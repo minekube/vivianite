@@ -1,4 +1,5 @@
 //! The answers of the real ViaNBT, see tools/java-oracle
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::PathBuf;
 use vivianite_nbt::{Compound, Error, Limiter, Reader, Tag};
