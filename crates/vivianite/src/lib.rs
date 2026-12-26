@@ -15,6 +15,7 @@ pub mod inside;
 mod item;
 mod json;
 mod key;
+mod math;
 mod packet;
 #[rustfmt::skip]
 pub mod packets;

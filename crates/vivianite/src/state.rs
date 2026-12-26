@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// More entities than any client can show. Java has no limit.
-const MAX_ENTITIES: usize = 1 << 16;
+pub(crate) const MAX_ENTITIES: usize = 1 << 16;
 const SENT_DATA: u16 = 1 << 15;
 
 /// The entities that the client knows, for all steps together.
@@ -25,10 +25,13 @@ pub(crate) struct Entities {
     notes: HashMap<(i32, usize), Note>,
 }
 
-// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/storage/HeadYawStorage.java
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Note {
+    // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/storage/HeadYawStorage.java
     HeadYaw(i8),
+    // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/storage/EntityPositionStorage.java
+    // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_14to1_13_2/storage/EntityPositionStorage1_14.java
+    Position([f64; 3]),
 }
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/data/entity/TrackedEntityImpl.java

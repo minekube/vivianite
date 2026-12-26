@@ -170,25 +170,30 @@ const generate = Effect.gen(function* () {
     catch: (error) => new DataError({ message: `The sources of ViaBackwards: ${error}` }),
   });
 
-  // Which kinds of entities belong to which others. Since 1.14 they have the ids of the registry.
+  // Which kinds of entities belong to which others. Since 1.14 they have the ids of the registry, before that their own.
   for (const file of [...new Bun.Glob("EntityTypes*.java").scanSync(ENTITY_TYPES)].sort(byBytes)) {
     const source = new TextDecoder().decode(yield* read(ENTITY_TYPES, file));
-    if (!source.includes("void initialize(")) continue;
     const version = file.slice("EntityTypes".length, -".java".length).replaceAll("_", ".");
+    const hasRegistry = source.includes("void initialize(");
     yield* attempt(file, () => {
-      const types = [...source.slice(0, source.indexOf("private static final EntityType[] TYPES")).matchAll(/^ {4}([A-Z0-9_]+)\((\w+)(, null)?\)[,;]/gm)]
-        .map(([, name, parent, isAbstract]) => ({ name: name!, parent: parent!, isAbstract: isAbstract !== undefined }));
+      const types = hasRegistry
+        ? [...source.slice(0, source.indexOf("private static final EntityType[] TYPES")).matchAll(/^ {4}([A-Z0-9_]+)\((\w+)(, null)?\)[,;]/gm)]
+            .map(([, name, parent, isAbstract]) => ({ name: name!, parent: parent!, isAbstract: isAbstract !== undefined, id: -1 }))
+        : [...source.slice(source.indexOf("enum EntityType "), source.indexOf("private static final")).matchAll(/^ {8}([A-Z0-9_]+)(?:\((?:(-?\d+), )?(\w+)\))?[,;]/gm)]
+            .map(([, name, id, parent]) => ({ name: name!, parent: parent ?? "null", isAbstract: (id ?? "-1") === "-1", id: Number(id ?? -1) }));
       const place = (name: string) => {
         const index = types.findIndex((it) => it.name === name);
         if (index === -1) throw new Error(`there is no ${name}`);
         return index;
       };
       const sorted = [...global.get("entities")!.place.keys()];
-      const ids = identifiers.get(version)!.get("entities")!.global.map((it) => place(sorted[it]!.toUpperCase()));
-      if (ids.length !== types.filter((it) => !it.isAbstract).length) throw new Error("not every kind has an id");
+      const ids = hasRegistry
+        ? identifiers.get(version)!.get("entities")!.global.map((it) => place(sorted[it]!.toUpperCase()))
+        : Array.from({ length: Math.max(...types.map((it) => it.id)) + 1 }, (_, id) => types.findIndex((it) => it.id === id)).map((it) => (it === -1 ? NONE : it));
+      if (ids.filter((it) => it !== NONE).length !== types.filter((it) => !it.isAbstract).length) throw new Error("not every kind has an id");
       const parents = types.map((it) => (it.parent === "null" ? NONE : place(it.parent)));
       define(`ENTITY_TYPES_${constant(version)}`, "EntityTypes",
-        `EntityTypes { names: ${pool.texts(types.map((it) => it.name))}, parents: ${pool.add(u16(parents))}, by_id: ${pool.add(u16(ids))} }`);
+        `EntityTypes { names: ${pool.texts(types.map((it) => it.name))}, parents: ${pool.add(u16(parents))}, by_id: ${pool.add(u16(ids))}, has_registry: ${hasRegistry} }`);
     });
   }
 

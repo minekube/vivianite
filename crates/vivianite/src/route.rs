@@ -1,6 +1,7 @@
+use crate::data::EntityType;
 use crate::path::{STEPS, Step};
-use crate::protocol::{MappedTo, Protocol, Registry};
-use crate::protocols::base;
+use crate::protocol::{MappedTo, PacketSets, Protocol, Registry};
+use crate::protocols::{base, in_progress};
 use crate::rewriter::Rules;
 use crate::{Direction, Error, ErrorKind, ProtocolVersion, State, find_path};
 use std::sync::OnceLock;
@@ -23,6 +24,22 @@ impl Built {
         let (Some(place), Some(protocol)) = (place, step.protocol()) else { return Err(not_ported.into()) };
         Ok(place.get_or_init(|| Self::new(protocol, Some((step.client(), step.server)))))
     }
+}
+
+/// A step that nobody has begun
+struct Unported;
+
+impl Protocol for Unported {
+    fn name(&self) -> &'static str {
+        "Unported"
+    }
+
+    fn packets(&self) -> &'static PacketSets {
+        &PacketSets { clientbound_from: &[], clientbound_to: &[], serverbound_from: &[], serverbound_to: &[] }
+    }
+
+    #[allow(private_interfaces)]
+    fn register(&self, _: &mut Registry) {}
 }
 
 /// What a server can choose, with the defaults of upstream
@@ -59,11 +76,35 @@ impl Route {
     }
 
     pub fn with_settings(client: ProtocolVersion, server: ProtocolVersion, settings: Settings) -> Result<Self, Error> {
+        Self::of(client, server, settings, Built::of)
+    }
+
+    /// Also takes steps that aren't finished, to test them within a chain. What Java registers for each step, as the oracle writes it
+    /// down, says which numbers change and what is missing. That is an error only when a packet needs it. Never freed.
+    #[doc(hidden)]
+    pub fn outline(client: ProtocolVersion, server: ProtocolVersion, handlers: &str) -> Result<Self, Error> {
+        Self::of(client, server, Settings::default(), |step| {
+            if step.protocol().is_some() {
+                return Built::of(step);
+            }
+            let protocol = in_progress(step.name).unwrap_or(&Unported);
+            let mut registry = Registry::build(protocol, Some((step.client(), step.server)));
+            registry.outline(step.name, handlers);
+            Ok(Box::leak(Box::new(Built { name: step.name, registry })))
+        })
+    }
+
+    fn of(
+        client: ProtocolVersion,
+        server: ProtocolVersion,
+        settings: Settings,
+        build: impl Fn(&Step) -> Result<&'static Built, Error>,
+    ) -> Result<Self, Error> {
         let path = find_path(client, server).ok_or(ErrorKind::NoPath)?;
         let mut steps = base::protocols(server);
         let base = steps.len();
         for step in &path {
-            steps.push(Built::of(step)?);
+            steps.push(build(step)?);
         }
         let own = steps.get(base..).unwrap_or_default();
         let clientbound = Folded::new(&own.iter().rev().copied().collect::<Vec<_>>(), Direction::Clientbound);
@@ -119,6 +160,12 @@ impl Route {
         };
         let (step, id) = folded.next(state, position.saturating_sub(self.base), id).unwrap_or((self.len(), id));
         (self.base + step, id)
+    }
+
+    /// The entities of a step, by its name and theirs in Java
+    pub(crate) fn entity_type(&self, step: &str, name: &str) -> Option<(usize, EntityType)> {
+        let index = self.steps.iter().position(|it| it.name == step)?;
+        self.steps.get(index)?.registry.entity_types?.named(name).map(|it| (index, it))
     }
 
     /// The rules of the steps from the client to the server

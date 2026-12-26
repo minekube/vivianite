@@ -3,6 +3,25 @@ use crate::value::Stored;
 use crate::{Error, ErrorKind, Input, PacketType, Value};
 use std::collections::VecDeque;
 
+/// Where a packet keeps its values. A connection uses the same one for each packet, so that numbers need no allocation.
+#[derive(Default)]
+pub(crate) struct Buffers {
+    written: VecDeque<Entry>,
+    unread: VecDeque<Entry>,
+}
+
+impl Buffers {
+    /// Few packets have more values, and what they needed doesn't have to stay
+    const KEPT: usize = 16;
+
+    fn clear(&mut self) {
+        for values in [&mut self.written, &mut self.unread] {
+            values.clear();
+            values.shrink_to(Self::KEPT);
+        }
+    }
+}
+
 struct Entry {
     of_type: TypeRef,
     value: Value,
@@ -28,16 +47,18 @@ pub struct Wrapper<'a> {
 
 impl<'a> Wrapper<'a> {
     pub(crate) fn from_input(id: i32, input: Input<'a>) -> Self {
-        Self {
-            id,
-            packet_type: None,
-            input,
-            written: VecDeque::new(),
-            unread: VecDeque::new(),
-            dropped: Value::Nothing,
-            reads_only: false,
-            cancelled: false,
-        }
+        Self::with_buffers(id, input, Buffers::default())
+    }
+
+    pub(crate) fn with_buffers(id: i32, input: Input<'a>, buffers: Buffers) -> Self {
+        let Buffers { written, unread } = buffers;
+        Self { id, packet_type: None, input, written, unread, dropped: Value::Nothing, reads_only: false, cancelled: false }
+    }
+
+    pub(crate) fn into_buffers(self) -> Buffers {
+        let mut buffers = Buffers { written: self.written, unread: self.unread };
+        buffers.clear();
+        buffers
     }
 
     /// An empty packet, `PacketWrapper.create`

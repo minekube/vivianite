@@ -188,6 +188,24 @@ From part 1 on, each against the same work in Java (the jar of vialite on Linux 
 - Bytes per connection, idle and with 200 entities, counted by the allocator, and the process as RSS in a Linux container.
 - Start until the first packet. vialite's docs say 204 MB for an idle process, 148 MB with limits. Goal: under 10 MB (a goal, not a measurement).
 
+### The long chain (part 3)
+
+Server 26.4.1, one ordinary packet, on the owner's Mac while many other programs ran, so the fastest of many batches counts (that favours Java, as its
+garbage collection is not in it). `tools/java-oracle/Chains.java` and the example `measure` get the same packets. Nanoseconds:
+
+| Packet | 5 steps, Java | 5 steps, Rust | 50 steps (1.8), Java | 50 steps, Rust | Rust without folding |
+|---|--:|--:|--:|--:|--:|
+| MOVE_ENTITY_POS | 118 | 73 | 825 | 205 | 363 |
+| MOVE_ENTITY_POS_ROT | 120 | 87 | 855 | 234 | 391 |
+| MOVE_ENTITY_ROT | 93 | 55 | 622 | 101 | 335 |
+| ROTATE_HEAD | 58 | 28 | 635 | 49 | 315 |
+| ENTITY_POSITION_SYNC | 298 | 199 | 1,822 | 455 | 830 |
+| SET_ENTITY_MOTION | 161 | 48 | 660 | 93 | 306 |
+
+- Allocations per packet in Rust: 0, a test guards it. ENTITY_POSITION_SYNC has 3, as it becomes two packets. Java makes 128 to 1,193 bytes of garbage.
+- A new connection with 50 steps has 6.4 KB, and 34 KB with 200 entities. That is without items, registries and chunks. Not compared with Java yet.
+- This says nothing about chunks, items and text, which need more time and have only been compared for 26.3 and 26.4.
+
 ## Risks
 
 - **Upstream moves fast.** 21 commits in ViaVersion between 5.13.2 (16 December) and 24 December. The pin only moves when everything up to it is ported,

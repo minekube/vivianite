@@ -271,7 +271,7 @@ impl EntityType {
     }
 }
 
-/// The enums `EntityTypes1_14` to `EntityTypes26_4` of Java
+/// The enums `EntityTypes1_8` to `EntityTypes26_4` of Java
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/util/EntityTypeUtil.java
 #[derive(Debug)]
 pub struct EntityTypes {
@@ -279,6 +279,8 @@ pub struct EntityTypes {
     pub names: Texts,
     pub parents: &'static [u8],
     pub by_id: &'static [u8],
+    /// Whether the ids are those of a registry, as since 1.14
+    pub has_registry: bool,
 }
 
 impl EntityTypes {
@@ -286,10 +288,10 @@ impl EntityTypes {
         self.names.iter().position(|it| it == name).and_then(|it| u16::try_from(it).ok()).map(EntityType)
     }
 
-    /// Java takes a pig for what it doesn't know
+    /// Java takes a pig for what it doesn't know, before 1.14 nothing
     pub fn by_id(&self, id: i32) -> Option<EntityType> {
-        let known = usize::try_from(id).ok().and_then(|it| u16_at(self.by_id, it)).map(EntityType);
-        known.or_else(|| self.named("PIG"))
+        let known = usize::try_from(id).ok().and_then(|it| u16_at(self.by_id, it)).filter(|&it| it != NONE).map(EntityType);
+        known.or_else(|| self.named("PIG").filter(|_| self.has_registry))
     }
 
     pub fn is_or_has_parent(&self, mut of: EntityType, parent: EntityType) -> bool {

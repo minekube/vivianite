@@ -52,3 +52,9 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     server. Java checks the key of the server before, here the caller does.
 28. **JSON is read as Gson reads it** (`json.rs`): without quotes, with comments, with nothing between commas. What Gson accepts and Rust's JSON libraries
     don't would otherwise end a connection that works with Via. Only one thing differs: digits of other scripts in a text aren't a number.
+29. **Steps can be tested in a chain before they are finished.** `Route::outline` takes what Java registers for each step (`handlers.txt`), so numbers change
+    as they do there, and what nobody has ported yet is an error when a packet needs it. `Route::new` only takes finished steps. A step in progress
+    stands in a list of its own.
+30. **Packets that Java schedules for later follow the packet that caused them.** As what is in `output` comes before the packet itself, the packet goes into
+    `output` too then, and the verdict is `Cancel`.
+31. **A connection reuses the memory for the values of a packet**, at most 16 values and 4 KB of bytes. Larger packets take their memory with them.

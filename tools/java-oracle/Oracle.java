@@ -41,6 +41,7 @@ public final class Oracle {
             Via.getManager().getProviders().use(ConnectionOptionsProvider.class, new Session.Options());
             Via.getManager().getProviders().use(KeyExchangeProvider.class, new Session.Keys());
             Via.getManager().getProviders().use(LegacyKeyExchangeProvider.class, new Session.LegacyKeys());
+            if (only == null) Chains.write(answers, manager, (effort + 1) / 2);
             for (final String[] pair : PAIRS) {
                 if (only != null && !only.equals(pair[0] + "-on-" + pair[1])) continue;
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);

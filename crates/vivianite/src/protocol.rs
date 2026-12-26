@@ -1,5 +1,6 @@
+use crate::data::EntityTypes;
 use crate::rewriter::Rules;
-use crate::{Context, Direction, Error, PacketSet, PacketType, ProtocolVersion, State, Wrapper, shared};
+use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, ProtocolVersion, State, Wrapper, shared};
 use std::sync::Arc;
 
 /// What a step does with a packet
@@ -18,6 +19,12 @@ pub trait Protocol: Send + Sync {
     #[allow(private_interfaces)]
     fn rewriters(&self) -> Option<Rules> {
         None
+    }
+
+    /// The entities of the server
+    #[doc(hidden)]
+    fn entity_types(&self) -> Option<&'static EntityTypes> {
+        self.rewriters().map(|it| it.entity_types())
     }
 
     #[doc(hidden)]
@@ -94,6 +101,7 @@ pub(crate) struct Registry {
     /// Of the client and the server, base protocols have none
     pub(crate) versions: Option<(ProtocolVersion, ProtocolVersion)>,
     pub(crate) rules: Option<Rules>,
+    pub(crate) entity_types: Option<&'static EntityTypes>,
     clientbound: Mappings,
     serverbound: Mappings,
     pub(crate) problems: Vec<String>,
@@ -106,6 +114,7 @@ impl Registry {
             packets: protocol.packets(),
             versions,
             rules: protocol.rewriters(),
+            entity_types: protocol.entity_types(),
             clientbound: Mappings::default(),
             serverbound: Mappings::default(),
             problems: Vec::new(),
@@ -115,6 +124,33 @@ impl Registry {
         registry.register_id_changes(Direction::Clientbound);
         registry.register_id_changes(Direction::Serverbound);
         registry
+    }
+
+    /// Takes what Java registers for a step that isn't finished, a line of the oracle for each packet. Numbers change as they do there, and
+    /// what Java reads and nothing here does is an error.
+    pub(crate) fn outline(&mut self, step: &'static str, handlers: &str) {
+        self.problems.clear();
+        for line in handlers.lines() {
+            let columns: Vec<_> = line.split(' ').collect();
+            let &[name, direction, state, id, to, what] = columns.as_slice() else { continue };
+            let state = State::ALL.into_iter().find(|it| format!("{it:?}").eq_ignore_ascii_case(state));
+            let (Some(state), Ok(id), true) = (state, id.parse(), name == step) else { continue };
+            let direction = if direction == "to-client" { Direction::Clientbound } else { Direction::Serverbound };
+            let to = to.parse().ok().map(|id| PacketType { name: "OUTLINE", id, state, direction });
+            let place = PacketType { name: "OUTLINE", id, state, direction };
+            let known = self.mappings(direction).get(state, id.into());
+            if known.is_some_and(|it| !it.handlers.is_empty()) {
+                if what != "read" {
+                    self.problems.push(format!("Java doesn't read {line}"));
+                }
+                continue;
+            }
+            let not_ported: Handler = Arc::new(move |_, _| Err(ErrorKind::NotPorted(step).into()));
+            let handlers = if what == "read" { vec![not_ported] } else { Vec::new() };
+            if let Some(place) = self.place(place) {
+                *place = Some(Mapping { to: to.map_or(MappedTo::Nothing, MappedTo::Packet), handlers });
+            }
+        }
     }
 
     pub(crate) fn mappings(&self, direction: Direction) -> &Mappings {

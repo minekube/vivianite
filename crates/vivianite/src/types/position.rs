@@ -1,4 +1,5 @@
 use super::{Type, UnsignedInt, VarInt, VarLong};
+use crate::math::round;
 use crate::value::boxed;
 use crate::{Error, Input};
 
@@ -28,8 +29,7 @@ fn unpack(packed: i64) -> f64 {
 }
 
 fn pack(value: f64) -> i64 {
-    // `Math.round` goes up from the middle
-    ((value * 0.5 + 0.5) * MAX_QUANTIZED + 0.5).floor() as i64
+    round((value * 0.5 + 0.5) * MAX_QUANTIZED)
 }
 
 impl Type for LowPrecisionVector {

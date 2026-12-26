@@ -4,6 +4,7 @@ use crate::packets::serverbound_login;
 use crate::rewriter::Rules;
 use crate::state::{Entities, Note, Registries, StepState, World};
 use crate::types::VarInt;
+use crate::wrapper::Buffers;
 use crate::{Direction, Error, ErrorKind, Input, ProtocolVersion, Route, State, Wrapper};
 use std::sync::Arc;
 
@@ -26,10 +27,13 @@ pub struct Connection {
     pub(crate) username: Option<String>,
     pub(crate) compression_enabled: bool,
     output: Vec<Output>,
+    /// What steps send after the packet that is handled right now
+    later: Vec<(usize, Wrapper<'static>)>,
     /// The step that waits for keys, and how it writes them
     key_exchange: Option<(usize, WriteKeys)>,
     /// Where the next changed packet is written
     spare: Vec<u8>,
+    buffers: Buffers,
     /// Asks each step for each packet, as Java does
     plain: bool,
     entities: Entities,
@@ -38,6 +42,9 @@ pub struct Connection {
     steps: Box<[StepState]>,
     random: Random,
 }
+
+/// A connection doesn't keep the memory of a chunk for its next packet, most are far smaller
+const KEPT_BYTES: usize = 4096;
 
 type WriteKeys = fn(&mut Wrapper<'_>, Vec<u8>, Vec<u8>);
 
@@ -112,8 +119,10 @@ impl Connection {
             username: None,
             compression_enabled: false,
             output: Vec::new(),
+            later: Vec::new(),
             key_exchange: None,
             spare: Vec::new(),
+            buffers: Buffers::default(),
             plain: false,
         }
     }
@@ -122,6 +131,20 @@ impl Connection {
     #[doc(hidden)]
     pub fn plain(route: Arc<Route>, random: Random) -> Self {
         Self { plain: true, ..Self::new(route, random) }
+    }
+
+    /// As if login and configuration were over, to test steps that can't do these yet
+    #[doc(hidden)]
+    pub fn play_at_once(&mut self) {
+        self.established = true;
+        (self.client_state, self.server_state) = (State::Play, State::Play);
+    }
+
+    /// Lets a step know an entity, by the names of both in Java
+    #[doc(hidden)]
+    pub fn track(&mut self, step: &str, entity: i32, of_type: &str) -> Result<(), Error> {
+        let Some((step, of_type)) = self.route.entity_type(step, of_type) else { return Ok(()) };
+        self.entities.add(step, entity, of_type)
     }
 
     pub fn route(&self) -> &Route {
@@ -170,8 +193,26 @@ impl Connection {
             std::mem::swap(packet, &mut changed);
         }
         changed.clear();
-        self.spare = changed;
-        Ok(if result?.is_some() { Verdict::Pass } else { Verdict::Cancel })
+        if changed.capacity() <= KEPT_BYTES {
+            self.spare = changed;
+        }
+        let passes = result?.is_some();
+        if self.later.is_empty() {
+            return Ok(if passes { Verdict::Pass } else { Verdict::Cancel });
+        }
+        // The packet itself has to be in front of them
+        if passes {
+            let packet = std::mem::take(packet);
+            output.push(if direction == Direction::Clientbound { Output::ToClient(packet) } else { Output::ToServer(packet) });
+        }
+        // They can have others behind them
+        while !self.later.is_empty() {
+            for (step, wrapper) in std::mem::take(&mut self.later) {
+                Context { connection: self, step }.send(wrapper)?;
+                output.append(&mut self.output);
+            }
+        }
+        Ok(Verdict::Cancel)
     }
 
     /// Whether the packet has changed, `None` if it is cancelled
@@ -182,16 +223,18 @@ impl Connection {
         };
         let mut head = Input::new(packet, max_depth);
         let id = VarInt::get(&mut head)?;
-        let mut wrapper = Wrapper::from_input(id, Input::new(head.rest(), max_depth));
-        if !self.run(direction, self.state(direction), &mut wrapper, 0)? {
-            return Ok(None);
-        }
-        if wrapper.id() == id && wrapper.is_untouched() {
-            return Ok(Some(false));
-        }
-        changed.reserve(wrapper.input().remaining() + 16);
-        wrapper.write_to(changed)?;
-        Ok(Some(true))
+        let mut wrapper = Wrapper::with_buffers(id, Input::new(head.rest(), max_depth), std::mem::take(&mut self.buffers));
+        let result = if !self.run(direction, self.state(direction), &mut wrapper, 0)? {
+            None
+        } else if wrapper.id() == id && wrapper.is_untouched() {
+            Some(false)
+        } else {
+            changed.reserve(wrapper.input().remaining() + 16);
+            wrapper.write_to(changed)?;
+            Some(true)
+        };
+        self.buffers = wrapper.into_buffers();
+        Ok(result)
     }
 
     /// Takes a packet through all base protocols and then through the steps from `start` on. `false` if it is cancelled.
@@ -285,6 +328,11 @@ impl Context<'_> {
         self.send_from(Direction::Clientbound, wrapper).map(|packet| {
             self.connection.output.extend(packet.map(Output::ToClient));
         })
+    }
+
+    /// Sends another packet to the client that arrives after the one that is handled right now, `scheduleSend`
+    pub(crate) fn send_later(&mut self, wrapper: Wrapper<'static>) {
+        self.connection.later.push((self.step, wrapper));
     }
 
     /// Sends another packet to the server

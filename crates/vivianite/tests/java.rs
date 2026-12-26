@@ -207,6 +207,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
     let lines = answers(file);
     let mut lines = lines.iter().enumerate().peekable();
     let mut session = None;
+    let mut chain = None;
     let mut packets = 0;
     let mut not_ported = BTreeMap::new();
     while let Some((number, line)) = lines.next() {
@@ -218,8 +219,23 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
             session = Some(connect(Arc::new(route), Box::new(|| RANDOM)));
             continue;
         }
+        if line[0] == "chain" {
+            let route = chain.get_or_insert_with(|| {
+                let handlers = std::fs::read_to_string(folder().join("handlers.txt")).unwrap();
+                let route = Route::outline(version(&line[1]), version(&line[2]), &handlers).unwrap();
+                assert_eq!(route.problems().collect::<Vec<_>>(), []);
+                Arc::new(route)
+            });
+            let connection = session.insert(connect(Arc::clone(route), Box::new(|| RANDOM)));
+            connection.play_at_once();
+            continue;
+        }
         let place = format!("{file}:{}: {}", number + 1, line.join(" "));
         let Some(connection) = session.as_mut() else { continue };
+        if line[0] == "entity" {
+            connection.track(&line[1], line[2].parse().unwrap(), &line[3]).unwrap();
+            continue;
+        }
         let mut packet = bytes(&line[1]);
         let mut output = Vec::new();
         let result = match line[0].as_str() {
@@ -228,8 +244,17 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
             _ => panic!("{place}"),
         };
         let mut expected = Vec::new();
-        while let Some((_, event)) = lines.next_if(|(_, it)| !it[0].starts_with('>') && it[0] != "session") {
+        while let Some((_, event)) = lines.next_if(|(_, it)| !it[0].starts_with('>') && !["session", "chain"].contains(&it[0].as_str())) {
             expected.push(event.join(" "));
+        }
+        // Java sends some packets later, and we say so by sending the one before them ourselves
+        if let Some(at) = expected.iter().position(|it| it.starts_with('=')).filter(|at| expected.len() > at + 2) {
+            let own = std::mem::replace(&mut expected[at], "=cancel".into());
+            let state = expected.len() - 1;
+            expected[at..state].rotate_left(1);
+            if let Some(packet) = own.strip_prefix("=pass ") {
+                expected.insert(at, format!("+to-client {packet}"));
+            }
         }
         // We are who owns the connection: the answer of Java, or none if it doesn't like the key of the server
         let asked = output.iter().find_map(|it| if let Output::ExchangeKeys(it) = it { Some(authenticates(it)) } else { None });
@@ -282,7 +307,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
 #[test]
 fn sessions() {
     let mut files: Vec<_> = std::fs::read_dir(folder()).unwrap().map(|it| it.unwrap().file_name().into_string().unwrap()).collect();
-    files.retain(|it| it.starts_with("sessions-"));
+    files.retain(|it| it.starts_with("sessions-") || it.starts_with("chain-"));
     files.sort();
     assert!(!files.is_empty());
     for file in files {
