@@ -1,8 +1,10 @@
 //! Server 26.4, client 26.3
 
+mod blocks;
 mod items;
 
 use super::v26_3_to_26_4::{CANCEL_USE_ITEM, FROSTBITE, SERVERBOUND};
+use crate::chunk::Chunk;
 use crate::data::{EntityType, EntityTypes, StepData, TextMap, tables};
 use crate::entity_data::EntityData;
 use crate::item::Item;
@@ -15,7 +17,7 @@ use crate::particle::{Argument, Particle};
 use crate::protocol::{PacketSets, Protocol, Registry};
 use crate::rewriter::command::{self, Commands};
 use crate::rewriter::tag::RegistryType;
-use crate::rewriter::{Rewriters, Rules, entity, entity_data, particle, text};
+use crate::rewriter::{Rewriters, Rules, block, entity, entity_data, particle, text};
 use crate::types::{
     BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, Holder, INT, LONG, LOW_PRECISION_VECTOR, OPTIONAL_SOUND_EVENT, OPTIONAL_VAR_INT,
     PROFILE_PROPERTY_ARRAY, SOUND_EVENT, STRING, STRING_ARRAY, SoundEvent, TRUSTED_OPTIONAL_TAG, UUID, VAR_INT, VAR_INT_ARRAY_PRIMITIVE,
@@ -83,6 +85,14 @@ impl Rewriters for Rewriters26_4 {
                 .collect();
         }
         Ok(true)
+    }
+
+    fn handle_chunk(&self, context: &mut Context<'_>, chunk: &mut Chunk) -> Result<(), Error> {
+        blocks::handle_chunk(context, chunk)
+    }
+
+    fn handle_block_entity(&self, rules: Rules, _: &mut Context<'_>, of_type: i32, tag: &mut Compound) -> Result<(), Error> {
+        block::handle_block_entity_1_21_5(rules, of_type, tag)
     }
 
     fn removed_registries(&self) -> &'static [&'static str] {
@@ -197,7 +207,7 @@ impl Protocol for Protocol26_4To26_3 {
                 Ok(())
             });
         }
-        registry.not_ported(play::CHUNKS_BIOMES, "chunks");
+        registry.register(play::CHUNKS_BIOMES, blocks::handle_chunks_biomes);
         registry.append(play::EXPLODE, handle_explosion);
         registry.register_to(play::ADD_ENTITY_MOTION, clientbound_play_26_3::EXPLODE, handle_motion);
         registry.replace(play::COMMANDS, |wrapper, _| command::handle(&Rewriters26_4, wrapper, &COMMANDS));

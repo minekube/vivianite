@@ -1,9 +1,13 @@
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/BlockRewriter.java
 
-use super::{Rules, changes_ids};
-use crate::PacketType;
+use super::{Rules, changes_ids, nbt, text};
+use crate::chunk::{BLOCKS_PER_SECTION, Chunk, ChunkFormat, ChunkType, ceil_log2};
+use crate::nbt::Compound;
 use crate::protocol::Registry;
+use crate::types::Named;
 use crate::types::{BLOCK_POSITION1_14, INT, LONG, TRUSTED_COMPOUND_TAG, UNSIGNED_BYTE, VAR_INT, VAR_LONG_BLOCK_CHANGE_ARRAY};
+use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
+use std::sync::Arc;
 
 const BLOCK_BREAKS: i32 = 2001;
 
@@ -77,8 +81,86 @@ pub(crate) fn register_block_entity_data_1_18(registry: &mut Registry, rules: Ru
         };
         wrapper.write(VAR_INT, new);
         match wrapper.passthrough(TRUSTED_COMPOUND_TAG)? {
-            Some(tag) => rules.handle_block_entity(context, new, tag),
+            Some(tag) => rules.handle_block_entity(rules, context, new, tag),
             None => Ok(()),
         }
     });
+}
+
+pub(crate) fn register_level_chunk_1_18(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        let chunk = handle_chunk_1_18(rules, wrapper, context)?;
+        rules.handle_chunk(context, chunk)?;
+        handle_block_entities(rules, context, chunk)
+    });
+}
+
+/// Reads and writes a chunk with new ids for its blocks
+fn handle_chunk_1_18<'a>(rules: Rules, wrapper: &'a mut Wrapper<'_>, context: &mut Context<'_>) -> Result<&'a mut Chunk, Error> {
+    let world = context.world();
+    let sections = usize::try_from(world.sections).ok().filter(|it| *it > 0).ok_or(ErrorKind::Malformed("a chunk without a world"))?;
+    if world.biomes == -1 {
+        return Err(ErrorKind::Malformed("a chunk without the names of biomes").into());
+    }
+    let (Some(states), Some((before, after))) = (&rules.data().block_states, rules.version_types()) else {
+        return Err(ErrorKind::Malformed("a chunk without blocks").into());
+    };
+    let biome_bits = ceil_log2(world.biomes);
+    let chunk_type = |format: ChunkFormat, states: u32| {
+        let block_bits = ceil_log2(i32::try_from(states).unwrap_or(i32::MAX));
+        Arc::new(Named::new("chunk", ChunkType { format, sections, block_bits, biome_bits }))
+    };
+    let (before, after) = (chunk_type(before.chunk, states.ids.size), chunk_type(after.chunk, states.ids.mapped_size));
+    let chunk = wrapper.passthrough_and_map(&before, &after)?;
+    if !states.ids.is_identity() {
+        for section in &mut chunk.sections {
+            section.blocks.replace_ids(BLOCKS_PER_SECTION, |it| rules.new_block_state(it))?;
+        }
+    }
+    Ok(chunk)
+}
+
+/// Gives block entities their new types, and leaves out those that the client doesn't know
+fn handle_block_entities(rules: Rules, context: &mut Context<'_>, chunk: &mut Chunk) -> Result<(), Error> {
+    if let Some(mappings) = &rules.data().block_entities {
+        chunk.block_entities.retain_mut(|entity| match mappings.ids.get(entity.of_type) {
+            Some(new) => {
+                entity.of_type = new;
+                true
+            }
+            None => false,
+        });
+    }
+    for entity in &mut chunk.block_entities {
+        if let Some(tag) = &mut entity.tag {
+            rules.handle_block_entity(rules, context, entity.of_type, tag)?;
+        }
+    }
+    Ok(())
+}
+
+/// The texts on signs, and the items that somebody can see in a block
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/block/BlockRewriter1_21_5.java
+pub(crate) fn handle_block_entity_1_21_5(rules: Rules, of_type: i32, tag: &mut Compound) -> Result<(), Error> {
+    match rules.data().block_entities.as_ref().and_then(|it| it.mapped_name(of_type)) {
+        Some("sign" | "hanging_sign") => {
+            for side in ["front_text", "back_text"] {
+                let Some(side) = nbt::compound(tag, side) else { continue };
+                for messages in ["messages", "filtered_messages"] {
+                    text::process(rules, side.get_mut(messages).filter(|it| it.as_list().is_some()))?;
+                }
+            }
+            Ok(())
+        }
+        Some("shelf" | "campfire") => nbt::compounds(tag, "Items").into_iter().flatten().try_for_each(|it| show_item(rules, it)),
+        Some("vault") => {
+            let item = nbt::compound(tag, "shared_data").and_then(|it| nbt::compound(it, "display_item"));
+            item.map_or(Ok(()), |it| show_item(rules, it))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn show_item(rules: Rules, item: &mut Compound) -> Result<(), Error> {
+    if item.get("id").is_some_and(|it| it.as_text().is_some()) { text::handle_show_item(rules, item) } else { Ok(()) }
 }

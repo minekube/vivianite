@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use vivianite::packets::SETS;
 use vivianite::{
-    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Random, Route, State, Verdict, data, find_path, inside,
-    types,
+    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State, Verdict, data, find_path,
+    inside, types,
 };
 
 fn folder() -> PathBuf {
@@ -205,7 +205,10 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
     let mut not_ported = BTreeMap::new();
     while let Some((number, line)) = lines.next() {
         if line[0] == "session" {
-            let route = Route::new(version(&line[1]), version(&line[2])).unwrap();
+            let route = {
+                let settings = Settings { emulate_26_3_biome_zoom: line.iter().any(|it| it == "zooms-biomes") };
+                Route::with_settings(version(&line[1]), version(&line[2]), settings).unwrap()
+            };
             session = Some(connect(Arc::new(route), Box::new(|| RANDOM)));
             continue;
         }

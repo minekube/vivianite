@@ -3,6 +3,7 @@
 //! This is only the translation of one connection: packets go in and come out. Sockets, frames, compression, encryption, the time
 //! and random numbers belong to the caller.
 
+mod chunk;
 mod connection;
 #[doc(hidden)]
 pub mod data;
@@ -36,7 +37,7 @@ pub use input::Input;
 pub use packet::{Direction, PacketSet, PacketType, State};
 pub use path::{Step, find_path};
 pub use protocol::{MappedTo, Protocol};
-pub use route::Route;
+pub use route::{Route, Settings};
 pub use value::Value;
 pub use version::ProtocolVersion;
 pub use vivianite_nbt as nbt;

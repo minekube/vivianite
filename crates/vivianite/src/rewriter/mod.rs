@@ -17,6 +17,7 @@ pub(crate) mod tag;
 pub(crate) mod text;
 pub(crate) mod text_packets;
 
+use crate::chunk::Chunk;
 use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap};
 use crate::entity_data::EntityData;
 use crate::item::Item;
@@ -133,7 +134,13 @@ pub(crate) trait Rewriters: Send + Sync {
         Ok(true)
     }
 
-    fn handle_block_entity(&self, _: &mut Context<'_>, _of_type: i32, _: &mut Compound) -> Result<(), Error> {
+    /// Changes a chunk after its blocks have their new ids
+    fn handle_chunk(&self, _: &mut Context<'_>, _: &mut Chunk) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// The type is the new one. What is usual is only so since 1.21.5.
+    fn handle_block_entity(&self, _: Rules, _: &mut Context<'_>, _of_type: i32, _: &mut Compound) -> Result<(), Error> {
         Ok(())
     }
 }

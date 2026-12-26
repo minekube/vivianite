@@ -25,8 +25,18 @@ impl Built {
     }
 }
 
+/// What a server can choose, with the defaults of upstream
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/configuration/AbstractViaConfig.java
+#[derive(Debug, Clone, Default)]
+pub struct Settings {
+    /// Makes the borders of biomes for clients since 26.4 as those of 26.3 made them, instead of straight ones. Needs more time
+    /// for each chunk.
+    pub emulate_26_3_biome_zoom: bool,
+}
+
 /// Everything between two versions that is the same for all connections
 pub struct Route {
+    settings: Settings,
     client: ProtocolVersion,
     server: ProtocolVersion,
     /// The base protocols, then the steps from the client to the server
@@ -45,6 +55,10 @@ impl std::fmt::Debug for Route {
 impl Route {
     /// Fails if there is no way, or if a step of it is not ported yet
     pub fn new(client: ProtocolVersion, server: ProtocolVersion) -> Result<Self, Error> {
+        Self::with_settings(client, server, Settings::default())
+    }
+
+    pub fn with_settings(client: ProtocolVersion, server: ProtocolVersion, settings: Settings) -> Result<Self, Error> {
         let path = find_path(client, server).ok_or(ErrorKind::NoPath)?;
         let mut steps = base::protocols(server);
         let base = steps.len();
@@ -54,7 +68,7 @@ impl Route {
         let own = steps.get(base..).unwrap_or_default();
         let clientbound = Folded::new(&own.iter().rev().copied().collect::<Vec<_>>(), Direction::Clientbound);
         let serverbound = Folded::new(own, Direction::Serverbound);
-        Ok(Self { client, server, base, clientbound, serverbound, steps })
+        Ok(Self { settings, client, server, base, clientbound, serverbound, steps })
     }
 
     pub fn client(&self) -> ProtocolVersion {
@@ -63,6 +77,10 @@ impl Route {
 
     pub fn server(&self) -> ProtocolVersion {
         self.server
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
     }
 
     /// How many steps a packet goes through, without the base protocols

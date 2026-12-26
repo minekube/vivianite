@@ -102,11 +102,11 @@ fn blocks_1_21(shared: &mut Shared<'_>) {
             ("BLOCK_EVENT", block::register_block_event),
             ("BLOCK_UPDATE", block::register_block_update),
             ("BLOCK_ENTITY_DATA", block::register_block_entity_data_1_18),
+            ("LEVEL_CHUNK_WITH_LIGHT", block::register_level_chunk_1_18),
             ("LEVEL_EVENT", block::register_level_event_1_21),
             ("SECTION_BLOCKS_UPDATE", block::register_section_blocks_update_1_20),
         ],
     );
-    shared.not_ported(Play, Clientbound, &["LEVEL_CHUNK_WITH_LIGHT"], "chunks");
 }
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocol/shared_registration/def/entity/EntityRegistrations.java

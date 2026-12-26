@@ -118,7 +118,10 @@ final class Sessions {
     /** A login, some packets of the configuration, and some of the game */
     private void play(final List<Target> targets) {
         final List<Packet> played = new ArrayList<>();
-        out.line("session", client.getVersion(), server.getVersion());
+        final boolean zoomsBiomes = random.nextInt(3) == 0;
+        Settings.zoomBiomes(zoomsBiomes);
+        if (zoomsBiomes) out.line("session", client.getVersion(), server.getVersion(), "zooms-biomes");
+        else out.line("session", client.getVersion(), server.getVersion());
         if (!record(played, new Packet(Direction.SERVERBOUND, handshake()))) return;
         if (!invented(played, Direction.SERVERBOUND, 0, null)) return; // Hello
         if (!invented(played, Direction.CLIENTBOUND, 2, null)) return; // Login finished
@@ -143,7 +146,7 @@ final class Sessions {
         if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null)) return;
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
-        if (!inventory(played) || !entities(played)) return;
+        if (!inventory(played) || !entities(played) || !chunks(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -300,6 +303,29 @@ final class Sessions {
                 Types.VAR_INT.writePrimitive(data, entity);
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
             }
+        }
+        return true;
+    }
+
+    /** Chunks of the world that the client is in, and new biomes for them */
+    private boolean chunks(final List<Packet> played) {
+        final var session = session(played);
+        if (session.getProtocolInfo().getServerState() != State.PLAY || server.olderThan(ProtocolVersion.v26_1)) return true;
+        final var protocol = serverProtocol();
+        final var types = protocol.getPacketTypesProvider();
+        final var tracker = session.getEntityTracker(protocol);
+        // The steps between 26.4 and 26.4.1 have none, and look at no chunk
+        if (tracker == null) return true;
+        for (int i = random.nextInt(3); i > 0; i--) {
+            final var made = new Chunks(random, tags, protocol.getMappingData(), server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
+            final boolean isWhole = random.nextBoolean();
+            final var packet = packet(types.unmappedClientboundType(State.PLAY, isWhole ? "LEVEL_CHUNK_WITH_LIGHT" : "CHUNKS_BIOMES"));
+            if (isWhole) made.chunk(packet);
+            else made.biomes(packet);
+            final byte[] bytes = ByteBufUtil.getBytes(packet);
+            if (!isWorth(played, Direction.CLIENTBOUND, bytes)) continue;
+            if (!record(played, new Packet(Direction.CLIENTBOUND, bytes))) return false;
+            if (isWhole) valid.merge("PLAY LEVEL_CHUNK_WITH_LIGHT", 1, Integer::sum);
         }
         return true;
     }

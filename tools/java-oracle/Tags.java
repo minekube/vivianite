@@ -301,6 +301,18 @@ final class Tags {
     }
 
     /** Whatever could be meant where any tag can be */
+    /** What a block has beside its state, by the name of its type */
+    CompoundTag blockEntity(final String type) {
+        left = BUDGET;
+        final var side = (Supplier<Tag>) () -> compound("messages", list(text(2)), "filtered_messages", list(text(2)), "color", word("black"));
+        return switch (type.substring(type.indexOf(':') + 1)) {
+            case "sign", "hanging_sign" -> compound("front_text", side, "back_text", side);
+            case "shelf", "campfire" -> compound("Items", list(item(2)));
+            case "vault" -> compound("shared_data", (Supplier<Tag>) () -> compound("display_item", item(2)));
+            default -> compound("CustomName", text(2), "Items", list(item(2)));
+        };
+    }
+
     Tag any() {
         left = BUDGET;
         return switch (random.nextInt(4)) {

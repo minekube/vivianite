@@ -1,8 +1,10 @@
 //! Server 26.3, client 26.4
 
+mod blocks;
 pub(super) mod items;
 mod max_damage;
 
+use crate::chunk::Chunk;
 use crate::data::{EntityType, EntityTypes, StepData, tables};
 use crate::entity_data::EntityData;
 use crate::item::Item;
@@ -18,7 +20,7 @@ use crate::particle::Particle;
 use crate::protocol::{PacketSets, Protocol, Registry};
 use crate::rewriter::command::{self, Commands};
 use crate::rewriter::nbt::{self, MISSING};
-use crate::rewriter::{Rewriters, Rules, entity, entity_data, particle, registry, sound};
+use crate::rewriter::{Rewriters, Rules, block, entity, entity_data, particle, registry, sound};
 use crate::state::Note;
 use crate::types::{
     BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, Holder, INT, LONG, LOW_PRECISION_VECTOR, OPTIONAL_SOUND_EVENT, OPTIONAL_VAR_INT,
@@ -157,6 +159,14 @@ impl Rewriters for Rewriters26_4 {
         Ok(true)
     }
 
+    fn handle_chunk(&self, context: &mut Context<'_>, chunk: &mut Chunk) -> Result<(), Error> {
+        blocks::handle_chunk(context, chunk)
+    }
+
+    fn handle_block_entity(&self, rules: Rules, _: &mut Context<'_>, of_type: i32, tag: &mut Compound) -> Result<(), Error> {
+        block::handle_block_entity_1_21_5(rules, of_type, tag)
+    }
+
     fn handle_hashed_item(&self, item: &mut HashedItem) {
         items::handle_hashed(self.data(), item);
     }
@@ -211,7 +221,7 @@ impl Protocol for Protocol26_3To26_4 {
                 Ok(())
             });
         }
-        registry.not_ported(play::CHUNKS_BIOMES, "chunks");
+        registry.register(play::CHUNKS_BIOMES, blocks::handle_chunks_biomes);
         registry.replace(play::COMMANDS, |wrapper, _| command::handle(&Rewriters26_4, wrapper, &COMMANDS));
         registry.replace(play::EXPLODE, handle_explosion);
         registry.append(configuration::FINISH_CONFIGURATION, |_, context| {

@@ -43,3 +43,6 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     correctly if it knows what it has changed. Packets with many kinds of things in them come more often than others.
 24. **A comparison counts when it notices mistakes.** Before a part is done we break its code on purpose in a few places and look if the sessions differ.
     That found that no array with numbers had ever been valid in the sessions, and then three mistakes in the port.
+25. **Blocks and biomes of a chunk stay packed.** A handler that changes ids changes the palette, and only a section without one, or one whose palette has to
+    grow or shrink, is unpacked. Java unpacks into an object for each section.
+26. **Settings belong to a route** (`Settings`), not to the process. `emulate_26_3_biome_zoom` is the first one, off as in Via.

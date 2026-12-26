@@ -1,5 +1,6 @@
 //! How the values are written that change from version to version
 
+use crate::chunk::{CHUNK_26_1, CHUNK_26_4, ChunkFormat};
 use crate::data::tables;
 use crate::entity_data::{DATA_26_3, EntityDataType};
 use crate::item::components::{KEYS_26_3, V26_3, V26_4};
@@ -22,6 +23,7 @@ pub(crate) struct VersionTypes {
     pub(crate) optional_cost: Named<OptionalItemType>,
     pub(crate) particle: Named<ParticleType>,
     pub(crate) entity_data: Named<EntityDataType>,
+    pub(crate) chunk: ChunkFormat,
 }
 
 impl VersionTypes {
@@ -30,6 +32,7 @@ impl VersionTypes {
         keys: &'static [&'static Component],
         particles: &'static LazyReaders,
         entity_data: &'static [crate::entity_data::Kind],
+        chunk: ChunkFormat,
     ) -> Self {
         let item = ItemType(ItemFormat::Full, components);
         let particle = ParticleType { item: ItemType(ItemFormat::Template, components), readers: particles };
@@ -44,6 +47,7 @@ impl VersionTypes {
             optional_cost: Named::new("optional price", OptionalItemType(ItemFormat::OptionalCost, components)),
             particle: Named::new("particle", particle),
             entity_data: Named::new("data of an entity", EntityDataType { item, particle, kinds: entity_data }),
+            chunk,
         }
     }
 }
@@ -51,5 +55,5 @@ impl VersionTypes {
 static READERS_26_3: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_26_3, &[PARTICLES_26_2]));
 static READERS_26_4: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_26_4, &[PARTICLES_26_2, PARTICLES_26_4]));
 
-pub(crate) static TYPES_26_3: VersionTypes = VersionTypes::new(&V26_3, KEYS_26_3, &READERS_26_3, DATA_26_3);
-pub(crate) static TYPES_26_4: VersionTypes = VersionTypes::new(&V26_4, KEYS_26_3, &READERS_26_4, DATA_26_3);
+pub(crate) static TYPES_26_3: VersionTypes = VersionTypes::new(&V26_3, KEYS_26_3, &READERS_26_3, DATA_26_3, CHUNK_26_1);
+pub(crate) static TYPES_26_4: VersionTypes = VersionTypes::new(&V26_4, KEYS_26_3, &READERS_26_4, DATA_26_3, CHUNK_26_4);
