@@ -1,7 +1,11 @@
 //! Server 26.4, client 26.3
 
+mod items;
+
 use super::v26_3_to_26_4::{CANCEL_USE_ITEM, SERVERBOUND};
 use crate::data::{EntityTypes, StepData, TextMap, tables};
+use crate::item::components::{ITEMS_26_3, ITEMS_26_4};
+use crate::item::{Item, ItemTypes};
 use crate::nbt::Compound;
 use crate::packets::{
     clientbound_configuration_26_3, clientbound_configuration_26_4 as configuration, clientbound_login as login, clientbound_play_26_3,
@@ -24,6 +28,8 @@ static PACKETS: PacketSets = PacketSets {
 };
 
 const ENTITY_PATHS: i32 = 5;
+/// The type of a screen that 26.4 has added
+const JUKEBOX: i32 = 8;
 
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/storage/ProtocolStorables26_4.java
 struct Storage {
@@ -88,6 +94,38 @@ impl Rewriters for Rewriters26_4 {
     fn handle_show_item(&self, _: &str, components: &mut Compound) {
         text::remove_component(components, "dispense_behavior");
     }
+
+    fn item_types(&self) -> Option<(&'static ItemTypes, &'static ItemTypes)> {
+        Some((&ITEMS_26_4, &ITEMS_26_3))
+    }
+
+    fn backup_name(&self) -> &'static str {
+        "VB|Protocol26_4To26_3"
+    }
+
+    fn server_version(&self) -> &'static str {
+        "26.4"
+    }
+
+    fn hashes_items(&self) -> bool {
+        true
+    }
+
+    fn back_up_item(&self, item: &Item, backup: &mut Compound) -> Result<(), Error> {
+        items::back_up(item, backup)
+    }
+
+    fn restore_item(&self, rules: Rules, item: &mut Item, custom: &mut Compound) -> Result<(), Error> {
+        items::restore(rules, item, custom)
+    }
+
+    fn item_to_client(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+        items::to_client(rules, item)
+    }
+
+    fn item_to_server(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+        items::to_server(rules, item)
+    }
 }
 
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/Protocol26_4To26_3.java
@@ -110,7 +148,14 @@ impl Protocol for Protocol26_4To26_3 {
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
         register_entities(registry);
-        registry.replace(play::OPEN_SCREEN, |_, _| Err(ErrorKind::NotPorted("texts").into()));
+        registry.replace(play::OPEN_SCREEN, |wrapper, context| {
+            let container = *wrapper.passthrough(VAR_INT)?;
+            let kind = wrapper.read(VAR_INT)?;
+            context.storage::<Storage>()?.jukebox = if kind == JUKEBOX { container } else { -1 };
+            let menus = tables::V26_4_TO_26_3.menus.as_ref();
+            wrapper.write(VAR_INT, menus.and_then(|it| it.ids.get(kind)).unwrap_or(-1));
+            text::passthrough(&Rewriters26_4, wrapper)
+        });
         registry.register(play::CONTAINER_SET_DATA, |wrapper, context| {
             // Jukeboxes had no screen
             if *wrapper.passthrough(VAR_INT)? == context.storage::<Storage>()?.jukebox {

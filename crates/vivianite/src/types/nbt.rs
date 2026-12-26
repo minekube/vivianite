@@ -1,9 +1,17 @@
-use super::{Text, Type};
+use super::{Holder, Text, Type};
 use crate::value::boxed;
 use crate::{Error, Input};
 use vivianite_nbt::{Compound, Limiter, Tag};
 
-boxed!(Option<Tag>, Option<Option<Tag>>, Option<Compound>, Option<Option<Compound>>, RegistryEntry, Vec<RegistryEntry>);
+boxed!(
+    Holder<Option<Compound>>,
+    Option<Tag>,
+    Option<Option<Tag>>,
+    Option<Compound>,
+    Option<Option<Compound>>,
+    RegistryEntry,
+    Vec<RegistryEntry>
+);
 
 /// What a server may send as text or as data of a block has no limit in size, everything else has one
 fn limiter(is_trusted: bool) -> Limiter {
@@ -70,6 +78,22 @@ impl Type for OptionalTag {
     fn write(&self, output: &mut Vec<u8>, value: &Option<Tag>) -> Result<(), Error> {
         output.push(value.is_some().into());
         if value.is_some() { self.0.write(output, value) } else { Ok(()) }
+    }
+}
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/CompoundTagHolderType.java
+#[derive(Debug, Clone, Copy)]
+pub struct CompoundTagHolder;
+
+impl Type for CompoundTagHolder {
+    type Value = Holder<Option<Compound>>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Self::Value, Error> {
+        Holder::read(input, |input| CompoundTag { is_trusted: true }.read(input))
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Self::Value) -> Result<(), Error> {
+        value.write(output, |output, it| CompoundTag { is_trusted: true }.write(output, it))
     }
 }
 

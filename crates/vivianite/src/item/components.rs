@@ -9,10 +9,11 @@ use super::shape::Shape::{
     Record, Rewritten, Set, Text, TextMap, UnsignedByte, Uuid, VarInt, Words,
 };
 use super::shape::{Enum, Field, Nbt, Otherwise, Registry, Rewrite, Shape, When, always, inlined, not, present, unhashed};
-use super::{Component, Components, Content, ItemFormat, Items, LazyComponents};
+use super::{Component, Components, Content, ItemFormat, ItemTypes, Items, LazyComponents, ShapeType};
+use crate::rewriter::{full_name, text};
 use crate::{Error, ErrorKind};
 use std::sync::LazyLock;
-use vivianite_nbt::Compound;
+use vivianite_nbt::{Compound, List as NbtList, Tag};
 
 const ANY: usize = usize::MAX;
 const NO: &[u8] = &[0];
@@ -588,21 +589,43 @@ static PAINTING1_21_2: Shape = Holder {
 const WITHOUT_TAG: ErrorKind = ErrorKind::Malformed("a component without its data");
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/DebugStickState.java
-fn debug_stick(mut states: Option<Compound>, rewriting: &Rewriting<'_>) -> Result<Option<Compound>, Error> {
-    if let (Some(changed), Some(blocks)) = (&rewriting.data.changed_blocks, &rewriting.data.blocks) {
+fn debug_stick(mut states: Option<Compound>, rewriting: &Rewriting) -> Result<Option<Compound>, Error> {
+    if let (Some(changed), Some(blocks)) = (&rewriting.data().changed_blocks, &rewriting.data().blocks) {
         let is_gone = |name: &str| blocks.id(name).is_none_or(|it| changed.contains(it));
         states.as_mut().ok_or(WITHOUT_TAG)?.retain(|name, _| !is_gone(&name.to_utf8()));
     }
     Ok(states)
 }
 
-/// To the client Java goes on as if this was a text that shows an item, which needs the port of texts
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/LockCode.java
-fn lock(tag: Option<Compound>, rewriting: &Rewriting<'_>) -> Result<Option<Compound>, Error> {
-    if rewriting.to_client {
-        return Err(if tag.is_some() { ErrorKind::NotPorted("the lock of a container") } else { WITHOUT_TAG }.into());
+/// To the client this is changed as if it was a text that shows an item
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/LockCode.java
+fn lock(tag: Option<Compound>, rewriting: &Rewriting) -> Result<Option<Compound>, Error> {
+    if !rewriting.to_client {
+        return Ok(tag);
     }
-    Ok(tag)
+    let mut tag = tag.ok_or(WITHOUT_TAG)?;
+    tag.put("id", Tag::String("air".into()));
+    text::handle_show_item(rewriting.rules, &mut tag)?;
+    tag.remove("id");
+    let Some(place) = tag.get_mut("items") else { return Ok(Some(tag)) };
+    let items = rewriting.data().items.as_ref().ok_or(WITHOUT_TAG)?;
+    let new_name = |it: &Tag| -> Result<Option<Tag>, Error> {
+        let name = it.as_text().ok_or(WITHOUT_TAG)?.to_utf8();
+        let id = items.id(&name).and_then(|it| items.ids.get(it));
+        id.map(|it| Ok(Tag::String(full_name(items.mapped_name(it).ok_or(WITHOUT_TAG)?).into()))).transpose()
+    };
+    let names = match &*place {
+        // The name of a tag
+        Tag::String(name) if name.as_bytes().starts_with(b"#") => return Ok(Some(tag)),
+        name @ Tag::String(_) => new_name(name)?.into_iter().collect(),
+        Tag::List(names) => names.tags().iter().filter_map(|it| new_name(it).transpose()).collect::<Result<Vec<_>, _>>()?,
+        _ => return Err(WITHOUT_TAG.into()),
+    };
+    *place = match <[Tag; 1]>::try_from(names) {
+        Ok([name]) => name,
+        Err(names) => Tag::List(NbtList::from_tags(names)),
+    };
+    Ok(Some(tag))
 }
 
 components! {
@@ -879,6 +902,25 @@ static UNTIL_26_3: &[&Component] = &[&TOOLTIP_DISPLAY1_21_5, &CONSUMABLE26_3, &E
 pub(crate) static V26_4: LazyComponents = LazyLock::new(|| Components::new(&crate::data::tables::DATA_COMPONENT_TYPE_26_4, &[LATEST]));
 pub(crate) static V26_3: LazyComponents =
     LazyLock::new(|| Components::new(&crate::data::tables::DATA_COMPONENT_TYPE_26_3, &[UNTIL_26_3, LATEST]));
+
+/// `StructuredDataKeys26_3`
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys26_3.java
+static KEYS_26_3: &[&Component] = &[
+    &CONTAINER1_21_2,
+    &CHARGED_PROJECTILES1_21_2,
+    &BUNDLE_CONTENTS1_21_2,
+    &USE_REMAINDER,
+    &CAN_PLACE_ON1_21_11,
+    &CAN_BREAK1_21_11,
+    &SULFUR_CUBE_CONTENT,
+    &POT_DECORATIONS26_3,
+];
+/// The pattern of a trim outside of an item
+pub(crate) static TRIM_PATTERN: crate::types::Named<ShapeType> =
+    crate::types::Named::new("TRIM_PATTERN1_21_5", ShapeType(&TRIM_PATTERN1_21_5, &V26_4));
+
+pub(crate) static ITEMS_26_4: ItemTypes = ItemTypes::new(&V26_4, KEYS_26_3);
+pub(crate) static ITEMS_26_3: ItemTypes = ItemTypes::new(&V26_3, KEYS_26_3);
 
 #[cfg(test)]
 mod tests {

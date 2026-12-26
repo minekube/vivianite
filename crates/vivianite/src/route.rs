@@ -1,6 +1,7 @@
 use crate::path::{STEPS, Step};
 use crate::protocol::{MappedTo, Protocol, Registry};
 use crate::protocols::base;
+use crate::rewriter::Rules;
 use crate::{Direction, Error, ErrorKind, ProtocolVersion, State, find_path};
 use std::sync::OnceLock;
 
@@ -100,6 +101,11 @@ impl Route {
         };
         let (step, id) = folded.next(state, position.saturating_sub(self.base), id).unwrap_or((self.len(), id));
         (self.base + step, id)
+    }
+
+    /// The rules of the steps from the client to the server
+    pub(crate) fn rules(&self) -> impl Iterator<Item = Rules> {
+        self.steps.iter().filter_map(|it| it.registry.rules)
     }
 
     /// Mistakes in the registrations of the steps

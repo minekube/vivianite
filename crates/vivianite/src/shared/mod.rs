@@ -55,9 +55,13 @@ impl Shared<'_> {
 
     /// Handlers of packets from the server for steps that change something
     fn clientbound(&mut self, state: State, all: &[(&'static str, Register)]) {
+        self.register(state, Direction::Clientbound, all);
+    }
+
+    fn register(&mut self, state: State, direction: Direction, all: &[(&'static str, Register)]) {
         let Some(rules) = self.registry.rules else { return };
         for (name, register) in all {
-            if let Some(packet) = self.find(state, Direction::Clientbound, name) {
+            if let Some(packet) = self.find(state, direction, name) {
                 register(self.registry, rules, packet);
             }
         }

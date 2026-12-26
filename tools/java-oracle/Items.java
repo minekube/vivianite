@@ -1,0 +1,162 @@
+import com.viaversion.nbt.tag.ByteTag;
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.IntArrayTag;
+import com.viaversion.nbt.tag.IntTag;
+import com.viaversion.nbt.tag.StringTag;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.data.StructuredData;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
+import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.HashedItem;
+import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.protocol.Protocol;
+import com.viaversion.viaversion.api.type.Type;
+import com.viaversion.viaversion.api.type.types.version.VersionedTypesHolder;
+import com.viaversion.viaversion.data.item.ItemHasherBase;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.random.RandomGenerator;
+
+/** Items as a server sends them. Of random bytes the components are seldom right, and the ones that matter are rare. */
+final class Items {
+    /** What steps do something with, or what has other items in it */
+    private static final Set<String> OFTEN = Set.of("tooltip_display", "dispense_behavior", "consumable", "equippable", "damage", "max_damage",
+        "unbreakable", "container", "bundle_contents", "charged_projectiles", "use_remainder", "custom_name", "item_name", "lore", "written_book_content", "lock",
+        "custom_model_data", "instrument", "jukebox_playable", "enchantments", "attribute_modifiers", "can_break", "profile", "trim");
+    /** With the types that the client has */
+    private final Protocol<?, ?, ?, ?> atClient;
+    private final VersionedTypesHolder server;
+    private final int count;
+    private final RandomGenerator random;
+    private final List<Dictionary> dictionaries;
+    private final Tags tags;
+    private final List<StructuredDataKey<?>> often = new ArrayList<>();
+    private final List<String> backups = new ArrayList<>();
+    private int components;
+    private int depth;
+
+    private Items(final Protocol<?, ?, ?, ?> atClient, final Protocol<?, ?, ?, ?> atServer, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags) {
+        this.atClient = atClient;
+        this.server = atServer.types();
+        this.count = atServer.getMappingData().getItemMappings().size();
+        this.random = random;
+        this.dictionaries = dictionaries;
+        this.tags = tags;
+        for (; server.structuredData().key(components) != null; components++) {
+            if (OFTEN.contains(server.structuredData().key(components).identifier())) often.add(server.structuredData().key(components));
+        }
+    }
+
+    /** {@code null} if no step has items with components */
+    static Items of(final List<? extends Protocol<?, ?, ?, ?>> path, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags) {
+        final var changing = path.stream().filter(it -> it.types() != null && it.mappedTypes() != null && it.getItemRewriter() != null).toList();
+        if (changing.isEmpty()) return null;
+        final var items = new Items(changing.getFirst(), changing.getLast(), random, dictionaries, tags);
+        changing.stream().map(it -> it.getClass().getSimpleName()).forEach(it -> {
+            items.backups.add("VV|" + it);
+            items.backups.add("VB|" + it);
+        });
+        return items;
+    }
+
+    private boolean oneIn(final int times) {
+        return random.nextInt(times) == 0;
+    }
+
+    Item any() {
+        if (oneIn(10)) return StructuredItem.empty();
+        final int id = oneIn(10) ? random.nextInt(0, count + 5) : random.nextInt(1, count);
+        final var container = new StructuredDataContainer();
+        depth++;
+        for (int i = random.nextInt(depth > 1 ? 3 : 8); i > 0; i--) add(container);
+        depth--;
+        return new StructuredItem(id, oneIn(3) ? random.nextInt(1, 100) : 1, container);
+    }
+
+    void write(final ByteBuf output, final boolean isTemplate) {
+        (isTemplate ? server.itemTemplate() : server.item()).write(output, any());
+    }
+
+    private void add(final StructuredDataContainer container) {
+        if (oneIn(6)) {
+            for (int id = 0; id < components; id++) {
+                final var key = server.structuredData().key(id);
+                if (key.identifier().equals("custom_data")) put(container, key, id, customData());
+            }
+            return;
+        }
+        final StructuredDataKey<?> key = oneIn(3) ? server.structuredData().key(random.nextInt(components)) : often.get(random.nextInt(often.size()));
+        for (int id = 0; id < components; id++) {
+            if (server.structuredData().key(id) != key) continue;
+            if (oneIn(12)) {
+                container.data().put(key, StructuredData.empty(key, id));
+                return;
+            }
+            // Half of the made up values fail
+            for (int tries = 0; tries < 8; tries++) {
+                try {
+                    final Object value = key.type().readTrackingDepth(new Inventing(random, 1000, dictionaries, tags, depth > 2 ? null : this));
+                    put(container, key, id, value);
+                    container.data().get(key).write(Unpooled.buffer());
+                    return;
+                } catch (final RuntimeException | StackOverflowError e) {
+                    container.data().remove(key);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> void put(final StructuredDataContainer container, final StructuredDataKey<T> key, final int id, final Object value) {
+        container.data().put(key, StructuredData.of(key, (T) value, id));
+    }
+
+    /** With what steps leave in it, which could also come from another Via behind this one, or from somebody who pretends to be one */
+    private CompoundTag customData() {
+        final var tag = new CompoundTag();
+        if (oneIn(2)) tag.put("plugin", new StringTag("a"));
+        if (oneIn(6)) tag.put("VV|custom_data", new ByteTag((byte) 1));
+        if (oneIn(8)) tag.put("VB|injected_cmd", new ByteTag((byte) 1));
+        final String step = backups.get(random.nextInt(backups.size()));
+        if (oneIn(6)) tag.put(step + "|damage", new IntTag(3));
+        if (oneIn(6)) tag.put(step + "|id", new IntTag(random.nextInt(count)));
+        if (oneIn(4)) {
+            final var hashes = new CompoundTag();
+            if (!oneIn(8)) hashes.putInt("id", random.nextInt(oneIn(8) ? count * 2 : count));
+            if (!oneIn(8)) hashes.putString("backup_tag", step);
+            for (int i = random.nextInt(3); i > 0; i--) hashes.putInt(Integer.toString(random.nextInt(oneIn(8) ? 300 : components)), random.nextInt());
+            if (!oneIn(4)) hashes.put("removed", new IntArrayTag(new int[]{random.nextInt(oneIn(8) ? 300 : components)}));
+            tag.put("VV|original_hashes", hashes);
+        }
+        return tag;
+    }
+
+    Type<Item> ofClient() {
+        return atClient.mappedTypes().item();
+    }
+
+    Type<Item> ofClientWithLengths() {
+        return atClient.mappedTypes().lengthPrefixedItem();
+    }
+
+    /** What the client says about an item that it has. {@code null} if it can't have it, as something in it was never sent. */
+    HashedItem hashed(final UserConnection session, final Item item) {
+        if (item.isEmpty()) return HashedStructuredItem.empty();
+        final HashedItem hashed;
+        try {
+            hashed = new ItemHasherBase(atClient, session).toHashedItem(item, true);
+        } catch (final RuntimeException e) {
+            return null;
+        }
+        // The client knows the hashes that Via doesn't
+        hashed.dataHashesById().int2IntEntrySet().forEach(it -> {
+            if (it.getIntValue() == ItemHasherBase.UNKNOWN_HASH) it.setValue(1234);
+        });
+        return hashed;
+    }
+}

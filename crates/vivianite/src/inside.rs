@@ -1,32 +1,27 @@
 //! What only the tests against Java look at
 
-use crate::data::StepData;
 use crate::item::hash::Hashing;
 pub use crate::item::hash::SyncedNames;
 use crate::item::rewrite::Rewriting;
 use crate::item::shape::Copying;
-use crate::item::{Component, Components, Content, Data, components};
-use crate::{Error, ErrorKind, Input};
+use crate::item::{Component, Components, Content, Data};
+use crate::rewriter::Rules;
+use crate::{Direction, Error, ErrorKind, Input, ProtocolVersion, Route};
 
 /// The components of one version, next to a step
 pub struct ComponentTester {
     components: &'static Components,
-    data: &'static StepData,
+    rules: Rules,
     is_after: bool,
-    is_backwards: bool,
 }
 
 impl ComponentTester {
     /// `is_after` takes the version that the client of the step has
-    pub fn new(client: &str, server: &str, is_after: bool) -> Option<Self> {
-        let version = if is_after { client } else { server };
-        let components = match version {
-            "26.4" => &components::V26_4,
-            "26.3" => &components::V26_3,
-            _ => return None,
-        };
-        let (owner, _, _, data) = crate::data::tables::ALL.iter().find(|it| it.1 == server && it.2 == client)?;
-        Some(Self { components, data, is_after, is_backwards: *owner != "ViaVersion" })
+    pub fn new(client: ProtocolVersion, server: ProtocolVersion, is_after: bool) -> Option<Self> {
+        let route = Route::new(client, server).ok()?;
+        let rules = route.at(Direction::Serverbound, route.base())?.1.registry.rules?;
+        let (before, after) = rules.item_types()?;
+        Some(Self { components: if is_after { after } else { before }.components, rules, is_after })
     }
 
     pub fn names(&self) -> impl Iterator<Item = Option<&'static str>> {
@@ -44,13 +39,13 @@ impl ComponentTester {
 
     /// What the step makes of a value
     pub fn change(&self, id: i32, input: &mut Input<'_>) -> Result<Vec<u8>, Error> {
-        self.copy(id, input, Some(&Rewriting { data: self.data, to_client: !self.is_after, is_backwards: self.is_backwards }))
+        self.copy(id, input, Some(&Rewriting { rules: self.rules, to_client: !self.is_after }))
     }
 
-    fn copy(&self, id: i32, input: &mut Input<'_>, rewriting: Option<&Rewriting<'_>>) -> Result<Vec<u8>, Error> {
+    fn copy(&self, id: i32, input: &mut Input<'_>, rewriting: Option<&Rewriting>) -> Result<Vec<u8>, Error> {
         let mut output = Vec::new();
         input.nested(|input| match &self.component(id)?.content {
-            Content::Value(shape) => shape.copy(input, &mut output, &Copying { components: self.components, rewriting }),
+            Content::Value(shape) => shape.copy(input, &mut output, &Copying { components: self.components, rewriting, texts: None }),
             Content::Items(_) if rewriting.is_some() => Err(ErrorKind::NotPorted("items in components").into()),
             Content::Items(items) => items.write(&mut output, &items.read(input, self.components)?, self.components),
         })?;
@@ -60,7 +55,7 @@ impl ComponentTester {
     /// `None` if Java can't hash it
     pub fn hash(&self, id: i32, bytes: &[u8], synced: &dyn SyncedNames) -> Result<Option<u32>, Error> {
         let component = self.component(id)?;
-        let hashing = Hashing { data: self.data, is_mapped: self.is_after, components: self.components, synced };
+        let hashing = Hashing { data: self.rules.data(), is_mapped: self.is_after, components: self.components, synced };
         let data = match &component.content {
             Content::Value(_) => Data::Bytes(bytes.to_vec()),
             Content::Items(items) => Data::Items(items.read(&mut Input::new(bytes, 512), self.components)?),

@@ -1,0 +1,218 @@
+//! The packets that have items in them
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/ItemRewriter.java
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/StructuredItemRewriter.java
+
+use super::item::{hashed_to_server, to_client, to_server, types};
+use super::nbt::MISSING;
+use super::{Rules, changes, registry, text};
+use crate::item::Item;
+use crate::item::hashed::HashedItemType;
+use crate::item::rewrite::Rewriting;
+use crate::protocol::Registry;
+use crate::types::{
+    BOOLEAN, BYTE, FLOAT, Holder, INT, Named, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG,
+    TRUSTED_COMPOUND_TAG_HOLDER, VAR_INT,
+};
+use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
+
+static HASHED_ITEM_TYPE: Named<HashedItemType> = Named::new("HASHED_ITEM", HashedItemType);
+const HASHED_ITEM: &Named<HashedItemType> = &HASHED_ITEM_TYPE;
+
+/// `passthroughClientboundItem`
+fn item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, is_tracked: bool) -> Result<(), Error> {
+    let (before, after) = types(rules)?;
+    let mut item = wrapper.read(&before.item)?;
+    to_client(rules, context, &mut item, is_tracked)?;
+    wrapper.write(&after.item, item);
+    Ok(())
+}
+
+/// `passthroughClientboundItemTemplate`
+pub(super) fn template(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    let (before, after) = types(rules)?;
+    let mut item = wrapper.read(&before.template)?;
+    to_client(rules, context, &mut item, false)?;
+    wrapper.write(&after.template, item);
+    Ok(())
+}
+
+fn hashed_item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    hashed_to_server(rules, context, wrapper.passthrough(HASHED_ITEM)?);
+    Ok(())
+}
+
+pub(crate) fn register_set_content_1_21_2(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        let (before, after) = types(rules)?;
+        wrapper.passthrough(VAR_INT)?; // Container
+        wrapper.passthrough(VAR_INT)?; // State
+        let items: &mut Vec<Item> = wrapper.passthrough_and_map(&before.items, &after.items)?;
+        items.iter_mut().try_for_each(|it| to_client(rules, context, it, true))?;
+        item(rules, wrapper, context, true)
+    });
+}
+
+pub(crate) fn register_set_slot_1_21_2(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        wrapper.passthrough(VAR_INT)?; // Container
+        wrapper.passthrough(VAR_INT)?; // State
+        wrapper.passthrough(SHORT)?; // Slot
+        item(rules, wrapper, context, true)
+    });
+}
+
+pub(crate) fn register_open_screen(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, _| {
+        wrapper.passthrough(VAR_INT)?; // Container
+        let kind = wrapper.read(VAR_INT)?;
+        let kind = rules.data().menus.as_ref().map_or(Some(kind), |it| it.ids.get(kind));
+        let Some(kind) = kind else {
+            wrapper.cancel();
+            return Ok(());
+        };
+        wrapper.write(VAR_INT, kind);
+        text::passthrough(rules, wrapper)
+    });
+}
+
+pub(crate) fn register_set_equipment(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        wrapper.passthrough(VAR_INT)?; // Entity
+        loop {
+            // The highest bit says that more follow
+            let slot = *wrapper.passthrough(BYTE)?;
+            item(rules, wrapper, context, false)?;
+            if slot >= 0 {
+                return Ok(());
+            }
+        }
+    });
+}
+
+pub(crate) fn register_set_creative_mode_slot_1_21_5(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        if !context.world().insta_build {
+            wrapper.cancel();
+            return Ok(());
+        }
+        let (before, after) = types(rules)?;
+        wrapper.passthrough(SHORT)?; // Slot
+        let mut item = wrapper.read(&after.length_prefixed)?;
+        to_server(rules, context, &mut item)?;
+        wrapper.write(&before.length_prefixed, item);
+        Ok(())
+    });
+}
+
+pub(crate) fn register_container_click_1_21_5(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        wrapper.passthrough(VAR_INT)?; // Container
+        wrapper.passthrough(VAR_INT)?; // State
+        wrapper.passthrough(SHORT)?; // Slot
+        wrapper.passthrough(BYTE)?; // Button
+        wrapper.passthrough(VAR_INT)?; // Mode
+        let changed = *wrapper.passthrough(VAR_INT)?;
+        if changed > 128 {
+            return Err(ErrorKind::Limit("the slots that changed").into());
+        }
+        for _ in 0..changed {
+            wrapper.passthrough(SHORT)?; // Slot
+            hashed_item(rules, wrapper, context)?;
+        }
+        hashed_item(rules, wrapper, context) // On the cursor
+    });
+}
+
+pub(crate) fn register_set_player_inventory(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        wrapper.passthrough(VAR_INT)?; // Slot
+        item(rules, wrapper, context, true)
+    });
+}
+
+pub(crate) fn register_set_cursor_item(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| item(rules, wrapper, context, true));
+}
+
+pub(crate) fn register_cooldown_1_21_2(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    if !changes(&rules.data().items) {
+        return;
+    }
+    registry.register(packet, move |wrapper, _| {
+        // A group, which often is the name of the item
+        let group = wrapper.passthrough(STRING)?;
+        if let Some(new) = (Rewriting { rules, to_client: true }).item_name(group) {
+            *group = super::full_name(new.ok_or(MISSING)?);
+        }
+        Ok(())
+    });
+}
+
+pub(crate) fn register_merchant_offers_1_20_5(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        let (before, after) = types(rules)?;
+        wrapper.passthrough(VAR_INT)?; // Container
+        for _ in 0..*wrapper.passthrough(VAR_INT)? {
+            let mut price = wrapper.read(&before.cost)?;
+            to_client(rules, context, &mut price, true)?;
+            wrapper.write(&after.cost, price);
+            item(rules, wrapper, context, false)?; // What is sold
+            let mut second = wrapper.read(&before.optional_cost)?;
+            second.iter_mut().try_for_each(|it| to_client(rules, context, it, true))?;
+            wrapper.write(&after.optional_cost, second);
+            wrapper.passthrough(BOOLEAN)?; // Out of stock
+            wrapper.passthrough(INT)?; // How often it was bought
+            wrapper.passthrough(INT)?; // How often it can be
+            wrapper.passthrough(INT)?; // Experience
+            wrapper.passthrough(INT)?; // Special price
+            wrapper.passthrough(FLOAT)?; // How much the price changes
+            wrapper.passthrough(INT)?; // Demand
+        }
+        Ok(())
+    });
+}
+
+pub(crate) fn register_advancements_26_3(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
+        wrapper.passthrough(BOOLEAN)?; // Forget all others
+        for _ in 0..*wrapper.passthrough(VAR_INT)? {
+            wrapper.passthrough(STRING)?; // Name
+            wrapper.passthrough(OPTIONAL_STRING)?; // Parent
+            if *wrapper.passthrough(BOOLEAN)? {
+                advancement_display(rules, wrapper, context)?;
+            }
+            for _ in 0..*wrapper.passthrough(VAR_INT)? {
+                wrapper.passthrough(STRING_ARRAY)?; // Requirements
+            }
+            wrapper.passthrough(BOOLEAN)?; // Send telemetry
+            wrapper.passthrough(FLOAT)?; // X
+            wrapper.passthrough(FLOAT)?; // Y
+        }
+        Ok(())
+    });
+}
+
+/// `passthroughAdvancementDisplayData`
+fn advancement_display(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    text::passthrough(rules, wrapper)?; // Title
+    text::passthrough(rules, wrapper)?; // Description
+    template(rules, wrapper, context)?; // Icon
+    wrapper.passthrough(VAR_INT)?; // Frame
+    if *wrapper.passthrough(INT)? & 1 != 0 {
+        wrapper.passthrough(STRING)?; // Background
+    }
+    Ok(())
+}
+
+pub(crate) fn register_show_dialog(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, _| match wrapper.passthrough(TRUSTED_COMPOUND_TAG_HOLDER)? {
+        Holder::Id(_) => Ok(()),
+        Holder::Direct(dialog) => registry::update_dialog(rules, dialog.as_mut().ok_or(MISSING)?),
+    });
+}
+
+pub(crate) fn register_show_dialog_direct(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, _| {
+        registry::update_dialog(rules, wrapper.passthrough(TRUSTED_COMPOUND_TAG)?.as_mut().ok_or(MISSING)?)
+    });
+}

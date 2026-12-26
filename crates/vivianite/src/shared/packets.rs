@@ -3,7 +3,7 @@
 use super::{Group, Shared};
 use crate::ProtocolVersion;
 use crate::packet::{Direction, State};
-use crate::rewriter::{attribute, block, entity, registry, sound, statistics, tag, text_packets as texts};
+use crate::rewriter::{attribute, block, entity, item_packets as items, recipe, registry, sound, statistics, tag, text_packets as texts};
 use Direction::{Clientbound, Serverbound};
 use State::{Configuration, Login, Play};
 
@@ -82,9 +82,12 @@ fn registry_data_1_21(shared: &mut Shared<'_>) {
 }
 
 fn recipes_1_21_2(shared: &mut Shared<'_>) {
-    shared.not_ported(Play, Clientbound, &["UPDATE_RECIPES", "PLACE_GHOST_RECIPE"], "recipes");
+    shared.clientbound(
+        Play,
+        &[("UPDATE_RECIPES", recipe::register_update_recipes), ("PLACE_GHOST_RECIPE", recipe::register_place_ghost_recipe)],
+    );
     if shared.has_added() {
-        shared.not_ported(Play, Clientbound, &["RECIPE_BOOK_ADD"], "recipes");
+        shared.clientbound(Play, &[("RECIPE_BOOK_ADD", recipe::register_recipe_book_add)]);
     }
 }
 
@@ -143,21 +146,30 @@ fn common_entities_26_3(shared: &mut Shared<'_>) {
 }
 
 fn items_26_3(shared: &mut Shared<'_>) {
-    let clientbound = [
-        "CONTAINER_SET_SLOT",
-        "CONTAINER_SET_CONTENT",
-        "COOLDOWN",
-        "SET_EQUIPMENT",
-        "OPEN_SCREEN",
-        "MERCHANT_OFFERS",
-        "SET_PLAYER_INVENTORY",
-        "SET_CURSOR_ITEM",
-        "SHOW_DIALOG",
-        "UPDATE_ADVANCEMENTS",
-    ];
-    shared.not_ported(Play, Clientbound, &clientbound, "items");
-    shared.not_ported(Configuration, Clientbound, &["SHOW_DIALOG"], "dialogs");
-    shared.not_ported(Play, Serverbound, &["CONTAINER_CLICK", "SET_CREATIVE_MODE_SLOT"], "items");
+    shared.clientbound(
+        Play,
+        &[
+            ("CONTAINER_SET_SLOT", items::register_set_slot_1_21_2),
+            ("CONTAINER_SET_CONTENT", items::register_set_content_1_21_2),
+            ("COOLDOWN", items::register_cooldown_1_21_2),
+            ("SET_EQUIPMENT", items::register_set_equipment),
+            ("OPEN_SCREEN", items::register_open_screen),
+            ("MERCHANT_OFFERS", items::register_merchant_offers_1_20_5),
+            ("SET_PLAYER_INVENTORY", items::register_set_player_inventory),
+            ("SET_CURSOR_ITEM", items::register_set_cursor_item),
+            ("SHOW_DIALOG", items::register_show_dialog),
+            ("UPDATE_ADVANCEMENTS", items::register_advancements_26_3),
+        ],
+    );
+    shared.clientbound(Configuration, &[("SHOW_DIALOG", items::register_show_dialog_direct)]);
+    shared.register(
+        Play,
+        Serverbound,
+        &[
+            ("CONTAINER_CLICK", items::register_container_click_1_21_5),
+            ("SET_CREATIVE_MODE_SLOT", items::register_set_creative_mode_slot_1_21_5),
+        ],
+    );
 }
 
 fn particles_26_3(shared: &mut Shared<'_>) {

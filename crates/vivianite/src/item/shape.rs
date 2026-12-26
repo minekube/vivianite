@@ -6,6 +6,7 @@
 use super::rewrite::{Missing, Rewriting, Role};
 use super::{Components, Content};
 use crate::key::Key;
+use crate::rewriter::{Rules, text};
 use crate::types::{Text, Type, VarInt};
 use crate::{Error, ErrorKind, Input};
 use vivianite_nbt::{Compound, Limiter, Tag};
@@ -234,14 +235,16 @@ pub(crate) enum Rewrite {
     /// The first field is a set of blocks. With ids in it Java forgets the last field.
     BlockPredicate,
     /// The function gets nothing for an end tag
-    Compound(fn(Option<Compound>, &Rewriting<'_>) -> Result<Option<Compound>, Error>),
+    Compound(fn(Option<Compound>, &Rewriting) -> Result<Option<Compound>, Error>),
 }
 
 /// What is known when values are copied
 pub(crate) struct Copying<'a> {
     pub(crate) components: &'a Components,
     /// Nothing changes without it
-    pub(crate) rewriting: Option<&'a Rewriting<'a>>,
+    pub(crate) rewriting: Option<&'a Rewriting>,
+    /// Changes the texts too
+    pub(crate) texts: Option<Rules>,
 }
 
 impl Shape {
@@ -262,7 +265,15 @@ impl Shape {
                 Key::parse(&text)?;
                 Text::MAX.write(output, &text)?;
             }
-            Shape::Nbt(kind) => write_tag(output, kind.read(input)?.as_ref())?,
+            Shape::Nbt(kind) => {
+                let mut tag = kind.read(input)?;
+                if let Some(rules) = copying.texts
+                    && matches!(kind, Nbt::Text | Nbt::TrustedText)
+                {
+                    text::process(rules, tag.as_mut())?;
+                }
+                write_tag(output, tag.as_ref())?;
+            }
             Shape::Nested(of) => input.nested(|input| of.copy(input, output, copying))?,
             Shape::Optional(of) => {
                 let is_present = input.i8()? != 0;
@@ -366,6 +377,22 @@ impl Shape {
     }
 }
 
+/// A part of a value with the name of its field
+type Part<'a> = (Option<&'static str>, &'a [u8]);
+
+/// The bytes of each field of a [Shape::Record]
+pub(crate) fn fields<'a>(shape: &Shape, bytes: &'a [u8], components: &Components) -> Result<Vec<Part<'a>>, Error> {
+    let Shape::Record(fields) = shape else { return Err(ErrorKind::Malformed("the description of a component").into()) };
+    let mut input = Input::new(bytes, Input::CLIENTBOUND_DEPTH);
+    let mut all = Vec::with_capacity(fields.len());
+    for field in *fields {
+        let start = input.clone();
+        field.shape.copy(&mut input, &mut Vec::new(), &Copying { components, rewriting: None, texts: None })?;
+        all.push((field.name, start.rest().get(..start.remaining() - input.remaining()).unwrap_or_default()));
+    }
+    Ok(all)
+}
+
 pub(crate) fn choose(shapes: &'static [&'static Shape], index: i32) -> Result<&'static Shape, Error> {
     let shape = usize::try_from(index).ok().and_then(|it| shapes.get(it));
     shape.copied().ok_or_else(|| ErrorKind::Malformed("the kind of a value").into())
@@ -443,7 +470,7 @@ impl Rewrite {
         input: &mut Input<'_>,
         output: &mut Vec<u8>,
         copying: &Copying<'_>,
-        rewriting: &Rewriting<'_>,
+        rewriting: &Rewriting,
     ) -> Result<(), Error> {
         match self {
             Rewrite::Id(role) => VarInt::put(output, rewriting.id(*role, VarInt::get(input)?).unwrap_or(-1)),

@@ -3,11 +3,12 @@
 pub(crate) mod components;
 pub(crate) mod hash;
 mod hash_map;
+pub(crate) mod hashed;
 pub(crate) mod rewrite;
 pub(crate) mod shape;
 
-use crate::data::Names;
-use crate::types::{Type, VarInt};
+use crate::data::{Mapped, Names};
+use crate::types::{Array, Named, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use shape::{Copying, Shape};
@@ -121,6 +122,20 @@ pub(crate) enum Data {
     Items(Vec<Option<Item>>),
 }
 
+/// The ids of components while an item is changed, `StructuredDataContainer.setIdLookup`
+#[derive(Clone, Copy)]
+pub(crate) struct Lookup {
+    pub(crate) components: Option<&'static Mapped>,
+    pub(crate) is_after: bool,
+}
+
+impl Lookup {
+    fn id(self, kind: &Component) -> Option<i32> {
+        let components = self.components?;
+        if self.is_after { components.mapped_id(kind.name) } else { components.id(kind.name) }
+    }
+}
+
 impl Entries {
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -145,6 +160,11 @@ impl Entries {
     /// The value, if it isn't removed
     pub(crate) fn get(&self, kind: &'static Component) -> Option<&Data> {
         let data = self.0.iter().find(|it| std::ptr::eq(it.kind, kind)).map(|it| &it.data);
+        data.filter(|it| !matches!(it, Data::Removed))
+    }
+
+    pub(crate) fn get_mut(&mut self, kind: &'static Component) -> Option<&mut Data> {
+        let data = self.0.iter_mut().find(|it| std::ptr::eq(it.kind, kind)).map(|it| &mut it.data);
         data.filter(|it| !matches!(it, Data::Removed))
     }
 
@@ -173,8 +193,8 @@ impl Entries {
     }
 
     /// Does nothing if the version has no such component
-    pub(crate) fn set(&mut self, kind: &'static Component, data: Data, names: &Names) {
-        if let Some(id) = names.id(kind.name) {
+    pub(crate) fn set(&mut self, kind: &'static Component, data: Data, ids: Lookup) {
+        if let Some(id) = ids.id(kind) {
             self.put(Entry { kind, id, data });
         }
     }
@@ -188,13 +208,13 @@ impl Entries {
         &mut self,
         kind: &'static Component,
         with: &'static Component,
-        names: &Names,
+        ids: Lookup,
         change: impl FnOnce(Data) -> Result<Data, Error>,
     ) -> Result<(), Error> {
         match self.remove(kind) {
             None => {}
-            Some(Data::Removed) => self.put(Entry { kind: with, id: names.id(with.name).unwrap_or(-1), data: Data::Removed }),
-            Some(data) => self.set(with, change(data)?, names),
+            Some(Data::Removed) => self.put(Entry { kind: with, id: ids.id(with).unwrap_or(-1), data: Data::Removed }),
+            Some(data) => self.set(with, change(data)?, ids),
         }
         Ok(())
     }
@@ -227,7 +247,7 @@ impl Item {
                     Content::Items(items) => Data::Items(items.read(input, components)?),
                     Content::Value(shape) => {
                         let mut bytes = Vec::new();
-                        shape.copy(input, &mut bytes, &Copying { components, rewriting: None })?;
+                        shape.copy(input, &mut bytes, &Copying { components, rewriting: None, texts: None })?;
                         Data::Bytes(bytes)
                     }
                 })
@@ -274,9 +294,16 @@ impl ItemFormat {
         }
         let second = VarInt::get(input)?;
         let (id, amount) = if has_amount_first { (second, first) } else { (first, second) };
-        let count = VarInt::get_length(input)?;
-        let is_cost = matches!(self, ItemFormat::Cost | ItemFormat::OptionalCost);
-        let removed = if is_cost { 0 } else { VarInt::get_length(input)? };
+        let (count, removed) = if matches!(self, ItemFormat::Cost | ItemFormat::OptionalCost) {
+            (VarInt::get_length(input)?, 0)
+        } else {
+            // Java makes a map for both together, and does nothing for a negative number
+            let (count, removed) = (VarInt::get(input)?, VarInt::get(input)?);
+            if count.wrapping_add(removed) < 0 {
+                return Err(ErrorKind::Malformed("a length").into());
+            }
+            (usize::try_from(count).unwrap_or(0), usize::try_from(removed).unwrap_or(0))
+        };
         let mut entries = Entries::default();
         for _ in 0..count {
             entries.put(Item::read_entry(input, components, self == ItemFormat::LengthPrefixed)?);
@@ -355,7 +382,7 @@ impl Items {
     }
 }
 
-boxed!(Item, Option<Item>, Vec<Option<Item>>);
+boxed!(Item, Vec<Item>, Option<Item>);
 
 /// The components of a version, made when it is needed for the first time
 pub(crate) type LazyComponents = LazyLock<Components>;
@@ -373,6 +400,55 @@ impl Type for ItemType {
 
     fn write(&self, output: &mut Vec<u8>, value: &Item) -> Result<(), Error> {
         self.0.write(output, Some(value), self.1)
+    }
+}
+
+/// Something that is also a part of components
+#[derive(Clone, Copy)]
+pub(crate) struct ShapeType(pub(crate) &'static Shape, pub(crate) &'static LazyComponents);
+
+impl Type for ShapeType {
+    type Value = Vec<u8>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Vec<u8>, Error> {
+        let mut bytes = Vec::new();
+        input.nested(|input| self.0.copy(input, &mut bytes, &Copying { components: self.1, rewriting: None, texts: None }))?;
+        Ok(bytes)
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Vec<u8>) -> Result<(), Error> {
+        output.extend_from_slice(value);
+        Ok(())
+    }
+}
+
+/// What a version knows about items
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/version/Types1_20_5.java
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/version/Types26_1.java
+pub(crate) struct ItemTypes {
+    pub(crate) components: &'static LazyComponents,
+    /// Those that Java has for each version anew. A step takes them away and adds them at the end.
+    pub(crate) keys: &'static [&'static Component],
+    pub(crate) item: Named<ItemType>,
+    pub(crate) items: Named<Array<ItemType>>,
+    pub(crate) length_prefixed: Named<ItemType>,
+    pub(crate) template: Named<ItemType>,
+    pub(crate) cost: Named<ItemType>,
+    pub(crate) optional_cost: Named<OptionalItemType>,
+}
+
+impl ItemTypes {
+    pub(crate) const fn new(components: &'static LazyComponents, keys: &'static [&'static Component]) -> Self {
+        Self {
+            components,
+            keys,
+            item: Named::new("item", ItemType(ItemFormat::Full, components)),
+            items: Named::new("items", Array(ItemType(ItemFormat::Full, components))),
+            length_prefixed: Named::new("item with lengths", ItemType(ItemFormat::LengthPrefixed, components)),
+            template: Named::new("item template", ItemType(ItemFormat::Template, components)),
+            cost: Named::new("price", ItemType(ItemFormat::Cost, components)),
+            optional_cost: Named::new("optional price", OptionalItemType(ItemFormat::OptionalCost, components)),
+        }
     }
 }
 

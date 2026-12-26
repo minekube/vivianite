@@ -26,7 +26,7 @@ import java.util.stream.IntStream;
 /** Reads, writes, hashes and changes made up values of each component of an item */
 final class Components {
     /** What a server has sent with these names, eight each: {@code instrument_0} to {@code instrument_7} */
-    private static final List<String> REGISTRIES = List.of("damage_type", "enchantment", "banner_pattern", "trim_material", "trim_pattern",
+    static final List<String> REGISTRIES = List.of("damage_type", "enchantment", "banner_pattern", "trim_material", "trim_pattern",
         "instrument", "jukebox_song", "painting_variant", "block_transformer", "decorated_pot_pattern", "wolf_variant", "wolf_sound_variant",
         "pig_variant", "cow_variant", "chicken_variant", "zombie_nautilus_variant", "frog_variant", "cat_variant", "pig_sound_variant",
         "cow_sound_variant", "chicken_sound_variant", "cat_sound_variant");

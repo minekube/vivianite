@@ -1,5 +1,6 @@
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.RegistryEntry;
+import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.ProtocolPathEntry;
@@ -46,6 +47,9 @@ final class Sessions {
     private final Random random;
     private final List<Dictionary> dictionaries;
     private final Tags tags;
+    private final Items items;
+    /** What came of the last packet that was written down, if it wasn't cancelled */
+    private byte[] passed;
     /** Kind of packet -> how often it came through */
     private final Map<String, Integer> valid = new TreeMap<>();
 
@@ -59,6 +63,7 @@ final class Sessions {
         this.dictionaries = Dictionary.of(Stream.of(manager.getProtocolPath(client, server), manager.getProtocolPath(server, client))
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
+        this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags);
     }
 
     static void write(final Path file, final ProtocolManager manager, final String client, final String server, final int effort) throws Exception {
@@ -117,7 +122,10 @@ final class Sessions {
         // Most of what follows needs a world
         final PacketType login = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN");
         if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null)) return;
-        all(played, targets, State.PLAY);
+        final int inventory = random.nextInt(TARGETS_PER_SESSION);
+        if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
+        if (!inventory(played)) return;
+        all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
     private Protocol<?, ?, ?, ?> serverProtocol() {
@@ -135,7 +143,16 @@ final class Sessions {
         };
         final var biomes = new RegistryEntry[random.nextInt(1, 80)];
         Arrays.setAll(biomes, it -> new RegistryEntry("test:biome_" + it, null));
-        return List.of(registry(type, "minecraft:dimension_type", dimensions), registry(type, "minecraft:worldgen/biome", biomes));
+        final List<byte[]> packets = new ArrayList<>(List.of(registry(type, "minecraft:dimension_type", dimensions), registry(type, "minecraft:worldgen/biome", biomes)));
+        // Items have ids of these, and Via can only hash those that it knows
+        if (random.nextInt(8) != 0) {
+            for (final String name : Components.REGISTRIES) {
+                final var entries = new RegistryEntry[8];
+                Arrays.setAll(entries, it -> new RegistryEntry(name + "_" + it, null));
+                packets.add(registry(type, name, entries));
+            }
+        }
+        return packets;
     }
 
     /** One with entries as a server has them */
@@ -145,8 +162,7 @@ final class Sessions {
         for (int i = 0; i < TRIES; i++) {
             final String name = Tags.REGISTRIES.get(random.nextInt(Tags.REGISTRIES.size()));
             final byte[] packet = registry(type, (random.nextBoolean() ? "minecraft:" : "") + name, tags.entries(name));
-            final boolean error = session(played).play(Direction.CLIENTBOUND, packet).stream().anyMatch(it -> it[0].equals("=error"));
-            if (!error || random.nextInt(10) == 0) return record(played, new Packet(Direction.CLIENTBOUND, packet));
+            if (isWorth(played, Direction.CLIENTBOUND, packet)) return record(played, new Packet(Direction.CLIENTBOUND, packet));
         }
         return true;
     }
@@ -185,17 +201,75 @@ final class Sessions {
         return true;
     }
 
+    /** The client gets items, puts them somewhere else and clicks on them */
+    private boolean inventory(final List<Packet> played) {
+        final var info = session(played).getProtocolInfo();
+        if (items == null || info.getServerState() != State.PLAY || info.getClientState() != State.PLAY) return true;
+        final var toClient = serverProtocol().getPacketTypesProvider();
+        final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var creative = packet(toClient.unmappedClientboundType(State.PLAY, "GAME_EVENT"));
+        creative.writeByte(3); // Another game mode
+        creative.writeFloat(random.nextInt(4) == 0 ? 0 : 1);
+        if (!record(played, new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(creative)))) return false;
+        for (int i = random.nextInt(1, 5); i > 0; i--) {
+            final var set = packet(toClient.unmappedClientboundType(State.PLAY, "CONTAINER_SET_SLOT"));
+            slot(set);
+            items.write(set, false);
+            if (set.readableBytes() > 2 * MAX_BYTES || !isWorth(played, Direction.CLIENTBOUND, ByteBufUtil.getBytes(set))) continue;
+            if (!record(played, new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(set)))) return false;
+            if (passed == null) continue;
+            final var got = Unpooled.wrappedBuffer(passed);
+            for (int values = 0; values < 3; values++) Types.VAR_INT.readPrimitive(got);
+            got.readShort();
+            final var item = items.ofClient().read(got);
+            final var put = packet(toServer.unmappedServerboundType(State.PLAY, "SET_CREATIVE_MODE_SLOT"));
+            put.writeShort(1);
+            items.ofClientWithLengths().write(put, item);
+            if (isWorth(played, Direction.SERVERBOUND, ByteBufUtil.getBytes(put)) && !record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(put)))) return false;
+            final var hashed = items.hashed(session(played), item);
+            if (hashed == null) continue;
+            if (random.nextInt(4) == 0) hashed.setAmount(7);
+            if (random.nextInt(4) == 0) hashed.dataHashesById().put(3, 5);
+            final var click = packet(toServer.unmappedServerboundType(State.PLAY, "CONTAINER_CLICK"));
+            slot(click);
+            click.writeByte(0);
+            Types.VAR_INT.writePrimitive(click, 0);
+            Types.VAR_INT.writePrimitive(click, 1);
+            click.writeShort(1);
+            Types.HASHED_ITEM.write(click, hashed);
+            Types.HASHED_ITEM.write(click, random.nextBoolean() ? hashed : HashedStructuredItem.empty());
+            if (!record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(click)))) return false;
+        }
+        return true;
+    }
+
+    /** Errors end a session, so most of them are left out */
+    private boolean isWorth(final List<Packet> played, final Direction direction, final byte[] packet) {
+        return session(played).play(direction, packet).stream().noneMatch(it -> it[0].equals("=error")) || random.nextInt(10) == 0;
+    }
+
+    private static ByteBuf packet(final PacketType type) {
+        final ByteBuf packet = Unpooled.buffer();
+        Types.VAR_INT.writePrimitive(packet, type.getId());
+        return packet;
+    }
+
+    /** The slot 1 of a container */
+    private static void slot(final ByteBuf packet) {
+        Types.VAR_INT.writePrimitive(packet, 0);
+        Types.VAR_INT.writePrimitive(packet, 1);
+        packet.writeShort(1);
+    }
+
     /** Tries until a packet comes through. {@code false} if the session has ended with an error, some do. */
     private boolean invented(final List<Packet> played, final Direction direction, final int id, final Target target) {
         for (int i = 0; i < TRIES; i++) {
-            final Inventing body = new Inventing(random, MAX_BYTES, dictionaries, tags);
+            final Inventing body = new Inventing(random, MAX_BYTES, dictionaries, tags, direction == Direction.CLIENTBOUND ? items : null);
             final byte[] made = session(played).invent(direction, id, body);
             // Bytes that nobody has asked for have to stay
             final byte[] bytes = java.util.Arrays.copyOf(made, made.length + (random.nextInt(4) == 0 ? random.nextInt(4) : 0));
             final Packet packet = new Packet(direction, bytes);
-            final var events = session(played).play(direction, bytes);
-            final boolean error = events.stream().anyMatch(it -> it[0].equals("=error"));
-            if (error && random.nextInt(10) != 0) continue;
+            if (!isWorth(played, direction, bytes)) continue;
             if (!record(played, packet)) return false;
             if (target != null) valid.merge(name(target), 1, Integer::sum);
             return true;
@@ -208,9 +282,11 @@ final class Sessions {
         out.line(packet.direction == Direction.CLIENTBOUND ? ">to-client" : ">to-server", packet.bytes);
         final Session session = session(played);
         boolean error = false;
+        passed = null;
         for (final Object[] event : session.play(packet.direction, packet.bytes)) {
             out.line(event);
             error |= event[0].equals("=error");
+            if (event[0].equals("=pass")) passed = (byte[]) event[1];
         }
         if (error) return false;
         final var info = session.getProtocolInfo();

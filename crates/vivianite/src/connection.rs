@@ -1,4 +1,6 @@
 use crate::data::EntityType;
+use crate::item::hashed::OriginalItems;
+use crate::rewriter::Rules;
 use crate::state::{Entities, Note, Registries, StepState, World};
 use crate::types::VarInt;
 use crate::{Direction, Error, Input, Route, State, Wrapper};
@@ -28,6 +30,7 @@ pub struct Connection {
     /// Asks each step for each packet, as Java does
     plain: bool,
     entities: Entities,
+    pub(crate) original_items: OriginalItems,
     /// For each step, the base protocols too
     steps: Box<[StepState]>,
     random: Random,
@@ -75,6 +78,7 @@ impl Connection {
         let steps = route.base() + route.len();
         Self {
             entities: Entities::new(steps),
+            original_items: OriginalItems::default(),
             steps: (0..steps).map(|_| StepState::default()).collect(),
             random,
             route,
@@ -271,6 +275,16 @@ impl Context<'_> {
 
     pub(crate) fn output(&mut self, output: Output) {
         self.connection.output.push(output);
+    }
+
+    /// The step that has this name in the backups of items, if it works with hashes
+    pub(crate) fn hashing_step(&self, backup_name: &str) -> Option<Rules> {
+        self.route().rules().find(|it| it.hashes_items() && it.backup_name() == backup_name)
+    }
+
+    /// Whether no other step that works with hashes is between this one and the client
+    pub(crate) fn is_nearest_hashing(&self, rules: Rules) -> bool {
+        self.route().rules().find(|it| it.hashes_items()).is_some_and(|it| it.backup_name() == rules.backup_name())
     }
 
     pub(crate) fn random_i64(&mut self) -> i64 {

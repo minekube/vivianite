@@ -10,7 +10,7 @@ import java.util.Map;
 /** A file of answers: one line each, a word for what it is, then its columns. Bytes are hexadecimal, nothing is {@code -}. A long line that was there
  * before is only the number of that line, as {@code @12}: some registries are sent in each session. */
 final class Answers implements AutoCloseable {
-    private static final int LONG = 1000;
+    private static final int LONG = 100;
     private final PrintWriter out;
     private final Map<String, Integer> longLines = new HashMap<>();
     private int lines;

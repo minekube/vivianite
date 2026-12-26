@@ -1,8 +1,12 @@
 //! Server 26.3, client 26.4
 
+pub(super) mod items;
 mod max_damage;
 
 use crate::data::{EntityTypes, StepData, tables};
+use crate::item::components::{ITEMS_26_3, ITEMS_26_4};
+use crate::item::hashed::HashedItem;
+use crate::item::{Item, ItemTypes};
 use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Compound, Tag};
 use crate::packets::{
@@ -107,6 +111,35 @@ impl Rewriters for Rewriters26_4 {
             let is_full = components.contains("minecraft:damage");
             components.put(if is_full { "minecraft:damage" } else { "damage" }, Tag::Int(max_damage - 1));
         }
+    }
+
+    fn item_types(&self) -> Option<(&'static ItemTypes, &'static ItemTypes)> {
+        Some((&ITEMS_26_3, &ITEMS_26_4))
+    }
+
+    fn backup_name(&self) -> &'static str {
+        "VV|Protocol26_3To26_4"
+    }
+
+    fn hashes_items(&self) -> bool {
+        true
+    }
+
+    fn restore_item(&self, rules: Rules, item: &mut Item, custom: &mut Compound) -> Result<(), Error> {
+        items::restore(rules, item, custom);
+        Ok(())
+    }
+
+    fn handle_hashed_item(&self, item: &mut HashedItem) {
+        items::handle_hashed(self.data(), item);
+    }
+
+    fn item_to_client(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+        items::to_client(rules, item)
+    }
+
+    fn item_to_server(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+        items::to_server(rules, item)
     }
 }
 

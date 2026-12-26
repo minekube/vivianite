@@ -23,20 +23,23 @@ final class Inventing extends UnpooledHeapByteBuf {
     private final List<Dictionary> dictionaries;
     /** Tags that mean something, or nothing at all */
     private final Tags tags;
+    /** Whole items, or nothing at all */
+    private final Items items;
 
     Inventing(final RandomGenerator random) {
         this(random, LIMIT, List.of());
     }
 
     Inventing(final RandomGenerator random, final int limit, final List<Dictionary> dictionaries) {
-        this(random, limit, dictionaries, null);
+        this(random, limit, dictionaries, null, null);
     }
 
-    Inventing(final RandomGenerator random, final int limit, final List<Dictionary> dictionaries, final Tags tags) {
+    Inventing(final RandomGenerator random, final int limit, final List<Dictionary> dictionaries, final Tags tags, final Items items) {
         super(UnpooledByteBufAllocator.DEFAULT, 256, limit);
         this.random = random;
         this.dictionaries = dictionaries;
         this.tags = tags;
+        this.items = items;
     }
 
     private boolean isMissing() {
@@ -46,6 +49,13 @@ final class Inventing extends UnpooledHeapByteBuf {
     /** Whether one of the callers is a method of this name, or of this class */
     private static boolean calledBy(final String name) {
         return CALLER.walk(frames -> frames.skip(2).limit(6).anyMatch(it -> it.getMethodName().equals(name) || it.getDeclaringClass().getSimpleName().equals(name)));
+    }
+
+    /** An item where one begins */
+    private void needItem() {
+        if (items == null || !isMissing() || random.nextBoolean()) return;
+        final String caller = CALLER.walk(frames -> frames.skip(2).map(it -> it.getDeclaringClass().getSimpleName()).filter(it -> !it.equals("VarIntType")).findFirst().orElseThrow());
+        if (caller.equals("ItemType1_20_5") || caller.equals("ItemTemplateType26_1")) items.write(this, caller.equals("ItemTemplateType26_1"));
     }
 
     /** The first byte of something: maybe a word that a step knows, or a number of variable length */
@@ -131,7 +141,7 @@ final class Inventing extends UnpooledHeapByteBuf {
         for (int i = 0; i < missing; i++) writeByte('a' + random.nextInt(4));
     }
 
-    @Override public byte readByte() { needRoot(); needStart(); need(1); return super.readByte(); }
+    @Override public byte readByte() { needItem(); needRoot(); needStart(); need(1); return super.readByte(); }
     @Override public boolean readBoolean() { need(1); return super.readByte() != 0; }
     @Override public short readUnsignedByte() { need(1); return super.readUnsignedByte(); }
     @Override public short readShort() { needNumber(2); return super.readShort(); }

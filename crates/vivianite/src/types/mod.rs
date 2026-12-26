@@ -2,6 +2,7 @@
 
 mod array;
 mod chat;
+mod holder_set;
 mod nbt;
 mod number;
 mod optional;
@@ -13,7 +14,8 @@ mod uuid;
 pub use array::{Array, ByteArray, RemainingBytes, VarIntArray};
 pub(crate) use chat::CHAT_TYPE;
 pub use chat::{BitSet, KeyOfProfile, ProfileKey};
-pub use nbt::{AnyTag, CompoundTag, Entry, OptionalTag, RegistryEntry};
+pub use holder_set::{HolderSet, Holders};
+pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, OptionalTag, RegistryEntry};
 pub use number::{
     Boolean, Byte, Double, Float, Int, Long, OptionalVarInt, Short, UnsignedByte, UnsignedInt, UnsignedShort, VarInt, VarLong,
 };
@@ -209,6 +211,8 @@ types! {
     TRUSTED_TAG: AnyTag = AnyTag { is_trusted: true };
     OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: false });
     TRUSTED_OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: true });
+    TRUSTED_COMPOUND_TAG_HOLDER: CompoundTagHolder = CompoundTagHolder;
+    HOLDER_SET: Holders = Holders;
     REGISTRY_ENTRY: Entry = Entry;
     REGISTRY_ENTRY_ARRAY: Array<Entry> = Array(Entry);
     PROFILE_PROPERTY_ARRAY: Array<Property> = Array(Property);

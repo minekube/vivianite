@@ -3,7 +3,10 @@
 pub(crate) mod attribute;
 pub(crate) mod block;
 pub(crate) mod entity;
+pub(crate) mod item;
+pub(crate) mod item_packets;
 pub(crate) mod nbt;
+pub(crate) mod recipe;
 pub(crate) mod registry;
 pub(crate) mod sound;
 pub(crate) mod statistics;
@@ -12,7 +15,9 @@ pub(crate) mod text;
 pub(crate) mod text_packets;
 
 use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap};
+use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
+use crate::item::{Item, ItemTypes};
 use crate::nbt::{Compound, Tag};
 use crate::types::RegistryEntry;
 use crate::{Context, Error, Wrapper};
@@ -62,6 +67,49 @@ pub(crate) trait Rewriters: Send + Sync {
     /// Changes an item in a text, after what is the same for all steps. The id is the new one.
     fn handle_show_item(&self, _id: &str, _components: &mut Compound) {}
 
+    /// The items before and after the step
+    fn item_types(&self) -> Option<(&'static ItemTypes, &'static ItemTypes)> {
+        None
+    }
+
+    /// What the names of backups in an item begin with, `nbtTagName`
+    fn backup_name(&self) -> &'static str {
+        ""
+    }
+
+    /// The version of the server, as it stands in the names of its items
+    fn server_version(&self) -> &'static str {
+        ""
+    }
+
+    /// Whether the client of the step sends only hashes of the items that it has, `addItemHasher`
+    fn hashes_items(&self) -> bool {
+        false
+    }
+
+    /// Keeps what the client doesn't know, `backupInconvertibleData`
+    fn back_up_item(&self, _: &Item, _backup: &mut Compound) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// And gives it back to the server, `restoreBackupData`
+    fn restore_item(&self, _: Rules, _: &mut Item, _custom: &mut Compound) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// `handleItemDataComponentsToClient`
+    fn item_to_client(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+        item::data_to_client(rules, item)
+    }
+
+    /// `handleItemDataComponentsToServer`
+    fn item_to_server(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+        item::data_to_server(rules, item)
+    }
+
+    /// Changes the hashes of an item that the client has, before their ids
+    fn handle_hashed_item(&self, _: &mut HashedItem) {}
+
     fn handle_block_entity(&self, _: &mut Context<'_>, _of_type: i32, _: &mut Compound) -> Result<(), Error> {
         Ok(())
     }
@@ -88,19 +136,19 @@ pub(crate) fn full_name(name: &str) -> String {
 }
 
 impl dyn Rewriters {
-    fn to_client(&self, role: Role, id: i32) -> Option<i32> {
-        Rewriting { data: self.data(), to_client: true, is_backwards: self.is_backwards() }.id(role, id)
+    fn to_client(&'static self, role: Role, id: i32) -> Option<i32> {
+        Rewriting { rules: self, to_client: true }.id(role, id)
     }
 
     pub(crate) fn new_block_state(&self, id: i32) -> i32 {
         self.data().block_states.as_ref().and_then(|it| it.ids.get(id)).unwrap_or(0)
     }
 
-    pub(crate) fn new_block(&self, id: i32) -> Option<i32> {
+    pub(crate) fn new_block(&'static self, id: i32) -> Option<i32> {
         self.to_client(Role::Block, id)
     }
 
-    pub(crate) fn new_item(&self, id: i32) -> Option<i32> {
+    pub(crate) fn new_item(&'static self, id: i32) -> Option<i32> {
         self.to_client(Role::Item, id)
     }
 

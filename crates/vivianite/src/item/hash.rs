@@ -96,7 +96,7 @@ pub(crate) fn text(parts: &[&str]) -> Digest {
     units(all().count(), all())
 }
 
-fn boolean(value: bool) -> Digest {
+pub(crate) fn boolean(value: bool) -> Digest {
     Crc::new(13).add(&[value.into()]).digest()
 }
 
@@ -338,7 +338,7 @@ impl Field {
             return Ok(());
         }
         let Some(name) = self.name else {
-            let copying = shape::Copying { components: hashing.components, rewriting: None };
+            let copying = shape::Copying { components: hashing.components, rewriting: None, texts: None };
             return self.shape.copy(input, &mut Vec::new(), &copying);
         };
         let start = input.clone();
@@ -409,6 +409,11 @@ impl Data {
             _ => Err(nothing_there()),
         }
     }
+}
+
+/// Of the custom data of an item
+pub(crate) fn custom_data(tag: &Compound) -> Digest {
+    map(compound(tag, false).collect())
 }
 
 /// The entry of a component of an inventory: Java can't hash some of them

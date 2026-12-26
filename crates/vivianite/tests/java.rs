@@ -36,6 +36,10 @@ fn version(number: &str) -> ProtocolVersion {
     ProtocolVersion::from_number(number.parse().unwrap())
 }
 
+fn named(name: &str) -> ProtocolVersion {
+    ProtocolVersion::ALL.iter().copied().find(|it| it.name() == Some(name)).unwrap()
+}
+
 /// `String.hashCode()`
 fn java_hash(text: &str) -> i32 {
     text.encode_utf16().fold(0_i32, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()))
@@ -148,7 +152,7 @@ fn components() {
     let mut names = BTreeMap::new();
     for line in answers("components.txt").into_iter().skip(1) {
         let is_after = matches!(line[3].as_str(), "to" | "to-server");
-        let tester = inside::ComponentTester::new(&line[1], &line[2], is_after).unwrap();
+        let tester = inside::ComponentTester::new(named(&line[1]), named(&line[2]), is_after).unwrap();
         let id = line[4].parse().unwrap();
         let mut check = |what: &str, ours: String, expected: &str| {
             *counts.entry(what.into()).or_default() += 1;
@@ -182,7 +186,7 @@ fn components() {
     }
     assert!(different.is_empty());
     for ((client, server, is_after, id), name) in names {
-        let tester = inside::ComponentTester::new(&client, &server, is_after).unwrap();
+        let tester = inside::ComponentTester::new(named(&client), named(&server), is_after).unwrap();
         assert_eq!(tester.names().nth(id as usize).unwrap(), Some(name.as_str()));
     }
 }

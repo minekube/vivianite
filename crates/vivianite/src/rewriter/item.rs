@@ -1,0 +1,450 @@
+//! Items with components: new ids, and in their custom data what the server has to get back
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/StructuredItemRewriter.java
+// Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsStructuredItemRewriter.java
+
+use super::{Rules, full_name};
+use crate::item::components::{CUSTOM_DATA, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT};
+use crate::item::hash::{self, Hashing};
+use crate::item::hashed::HashedItem;
+use crate::item::rewrite::{Rewriting, Role};
+use crate::item::shape::{Copying, Nbt, fields};
+use crate::item::{Component, Components, Content, Data, Item, ItemTypes, Lookup};
+use crate::nbt::{Compound, Tag};
+use crate::types::{Text, Type, VarInt};
+use crate::{Context, Error, ErrorKind, Input, ProtocolVersion};
+
+/// Whether the custom data are ours alone
+const MARKER: &str = "VV|custom_data";
+const ORIGINAL_HASHES: &str = "VV|original_hashes";
+/// Whether a step has already told the resource pack which item it was
+const MODEL_DATA_MARKER: &str = "VB|injected_cmd";
+
+/// Without its types a step can't have items
+const NO_ITEMS: ErrorKind = ErrorKind::Malformed("an item without a version");
+
+pub(crate) fn types(rules: Rules) -> Result<(&'static ItemTypes, &'static ItemTypes), Error> {
+    rules.item_types().ok_or_else(|| NO_ITEMS.into())
+}
+
+pub(crate) fn lookup(rules: Rules, is_after: bool) -> Lookup {
+    Lookup { components: rules.data().data_components.as_ref(), is_after }
+}
+
+/// `nbtTagName(String)`
+fn backup_name(rules: Rules, name: &str) -> String {
+    format!("{}|{name}", rules.backup_name())
+}
+
+/// `createCustomTag`
+fn custom_tag(item: &mut Item, ids: Lookup) -> Result<&mut Compound, Error> {
+    if item.components.compound(&CUSTOM_DATA)?.is_none() {
+        let mut tag = Compound::new();
+        tag.put(MARKER, Tag::Byte(1));
+        item.components.set(&CUSTOM_DATA, Data::Compound(tag), ids);
+    }
+    item.components.compound(&CUSTOM_DATA)?.ok_or_else(|| NO_ITEMS.into())
+}
+
+/// `saveTag`: only the first value counts
+pub(crate) fn save(rules: Rules, item: &mut Item, name: &str, value: Tag) -> Result<(), Error> {
+    let custom = custom_tag(item, lookup(rules, true))?;
+    let name = backup_name(rules, name);
+    if !custom.contains(&name) {
+        custom.put(name, value);
+    }
+    Ok(())
+}
+
+/// `removeBackupTag`
+pub(crate) fn take(rules: Rules, custom: &mut Compound, name: &str) -> Option<Tag> {
+    custom.remove(&backup_name(rules, name))
+}
+
+pub(crate) fn read_tag(bytes: &[u8]) -> Result<Option<Tag>, Error> {
+    Nbt::Any.read(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH))
+}
+
+pub(crate) fn tag_data(tag: &Tag) -> Result<Data, Error> {
+    let mut bytes = Vec::new();
+    tag.write(&mut bytes)?;
+    Ok(Data::Bytes(bytes))
+}
+
+pub(crate) fn number_data(number: i32) -> Data {
+    let mut bytes = Vec::new();
+    VarInt::put(&mut bytes, number);
+    Data::Bytes(bytes)
+}
+
+pub(crate) fn number(item: &Item, kind: &'static Component) -> Result<Option<i32>, Error> {
+    item.components.bytes(kind).map(|it| VarInt::get(&mut Input::new(it, 0))).transpose()
+}
+
+/// `handleItemToClient`. An item in a container that the client can click on is tracked: it answers with hashes of what it got,
+/// and the server compares them with those of what it has sent.
+pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
+    if item.is_empty() {
+        return Ok(());
+    }
+    if let Some(custom) = item.components.compound(&CUSTOM_DATA)? {
+        // Somebody could have made up what we want to get back
+        let own = backup_name(rules, "");
+        custom.retain(|name, _| !name.as_bytes().starts_with(own.as_bytes()));
+    }
+    let original = if is_tracked && rules.hashes_items() { hash_if_needed(rules, context, item)? } else { None };
+    update_ids(rules, item, true);
+
+    let mut backup = Compound::new();
+    if rules.is_backwards() {
+        back_up_mapped(rules, context, item)?;
+    }
+    rules.back_up_item(item, &mut backup)?;
+    if !backup.is_empty() {
+        save(rules, item, "backup", Tag::Compound(backup))?;
+    }
+
+    if rules.data().items.is_some() {
+        item.id = rules.new_item(item.id).unwrap_or(-1);
+    }
+    rewrite(rules, context, item, true)?;
+    rules.item_to_client(rules, item)?;
+    match original {
+        Some(original) => store_original(rules, context, item, original),
+        None => Ok(()),
+    }
+}
+
+/// `handleItemToServer`
+pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    if item.is_empty() {
+        return Ok(());
+    }
+    if rules.data().items.is_some() {
+        item.id = Rewriting { rules, to_client: false }.id(Role::Item, item.id).unwrap_or(-1);
+    }
+    update_ids(rules, item, false);
+    rewrite(rules, context, item, false)?;
+    if let Some(custom) = item.components.compound(&CUSTOM_DATA)?.map(std::mem::take) {
+        restore(rules, item, custom)?;
+    }
+    rules.item_to_server(rules, item)
+}
+
+/// `updateItemDataComponentTypeIds`. A component without a new id keeps the old one.
+fn update_ids(rules: Rules, item: &mut Item, to_client: bool) {
+    let Some(components) = &rules.data().data_components else { return };
+    let ids = if to_client { Some(&components.ids) } else { components.back.as_ref() };
+    for entry in item.components.iter_mut() {
+        entry.id = ids.and_then(|it| it.get(entry.id)).unwrap_or(entry.id);
+    }
+}
+
+/// `handleRewritables`
+fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, to_client: bool) -> Result<(), Error> {
+    let (before, after) = types(rules)?;
+    let components: &Components = if to_client { before } else { after }.components;
+    let rewriting = Rewriting { rules, to_client };
+    for entry in item.components.iter_mut() {
+        match (&mut entry.data, &entry.kind.content) {
+            (Data::Items(items), _) => {
+                for item in items.iter_mut().flatten() {
+                    if to_client { self::to_client(rules, context, item, false) } else { to_server(rules, context, item) }?;
+                }
+            }
+            (Data::Bytes(bytes), Content::Value(shape)) if entry.kind.is_rewritable => {
+                let mut new = Vec::with_capacity(bytes.len());
+                let copying = Copying { components, rewriting: Some(&rewriting), texts: None };
+                shape.copy(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH), &mut new, &copying)?;
+                *bytes = new;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// `handleItemDataComponentsToClient`
+pub(crate) fn data_to_client(rules: Rules, item: &mut Item) -> Result<(), Error> {
+    for (kind, name) in [(&ITEM_NAME, "item_name"), (&CUSTOM_NAME, "custom_name")] {
+        if let Some(before) = change_texts(rules, item, kind)?
+            && let Some(before) = read_tag(&before)?
+        {
+            save(rules, item, name, before)?;
+        }
+    }
+    change_texts(rules, item, &LORE)?;
+    change_texts(rules, item, &WRITTEN_BOOK_CONTENT)?;
+    move_keys(rules, item, true)
+}
+
+/// `handleItemDataComponentsToServer`
+pub(crate) fn data_to_server(rules: Rules, item: &mut Item) -> Result<(), Error> {
+    move_keys(rules, item, false)
+}
+
+/// Gives back what the component was if it has changed
+fn change_texts(rules: Rules, item: &mut Item, kind: &'static Component) -> Result<Option<Vec<u8>>, Error> {
+    let components: &Components = types(rules)?.0.components;
+    let (Some(Data::Bytes(bytes)), Content::Value(shape)) = (item.components.get_mut(kind), &kind.content) else { return Ok(None) };
+    let mut new = Vec::with_capacity(bytes.len());
+    let copying = Copying { components, rewriting: None, texts: Some(rules) };
+    shape.copy(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH), &mut new, &copying)?;
+    Ok((*bytes != new).then(|| std::mem::replace(bytes, new)))
+}
+
+/// `replaceAnnoyingKeys`
+fn move_keys(rules: Rules, item: &mut Item, to_client: bool) -> Result<(), Error> {
+    let (before, after) = types(rules)?;
+    let (from, to) = if to_client { (before, after) } else { (after, before) };
+    for (from, to) in from.keys.iter().zip(to.keys) {
+        item.components.replace(from, to, lookup(rules, to_client), Ok)?;
+    }
+    Ok(())
+}
+
+/// The part of `BackwardsStructuredItemRewriter.backupInconvertibleData` for items that the client doesn't have
+fn back_up_mapped(rules: Rules, context: &Context<'_>, item: &mut Item) -> Result<(), Error> {
+    let Some(model) = rules.data().custom_models.as_ref().and_then(|it| it.get(item.id)) else { return Ok(()) };
+    let ids = lookup(rules, true);
+    let name = rules.data().items.as_ref().and_then(|it| it.name(item.id)).ok_or(NO_ITEMS)?;
+    let id = item.id;
+    custom_tag(item, ids)?.put(backup_name(rules, "id"), Tag::Int(id));
+    if context.route().client() < ProtocolVersion::V1_21_4 {
+        return Err(ErrorKind::NotPorted("custom models before 1.21.4").into());
+    }
+    add_model_data(rules, item, model, &full_name(name))?;
+    if !item.components.has(&CUSTOM_NAME) {
+        let mut words = Vec::new();
+        for word in name.split('_') {
+            let mut letters = word.chars();
+            words.push(letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect::<String>());
+        }
+        let mut text = Compound::new();
+        text.put("color", Tag::String("white".into()));
+        text.put("translate", Tag::String(format!("vb.item.{name}").into()));
+        text.put("fallback", Tag::String(format!("{} {}", rules.server_version(), words.join(" ")).into()));
+        text.put("italic", Tag::Byte(0));
+        item.components.set(&CUSTOM_NAME, tag_data(&Tag::Compound(text))?, ids);
+        custom_tag(item, ids)?.put(backup_name(rules, "added_custom_name"), Tag::Byte(1));
+    }
+    Ok(())
+}
+
+/// `addCustomModelData`: resource packs can look for the name of the item
+fn add_model_data(rules: Rules, item: &mut Item, model: i32, name: &str) -> Result<(), Error> {
+    let ids = lookup(rules, true);
+    let Some(data) = item.components.bytes(&CUSTOM_MODEL_DATA1_21_4).map(<[u8]>::to_vec) else {
+        let mut bytes = vec![1];
+        bytes.extend((model as f32).to_be_bytes());
+        bytes.extend([0, 1]);
+        Text::MAX.write(&mut bytes, &name.to_owned())?;
+        bytes.push(0);
+        item.components.set(&CUSTOM_MODEL_DATA1_21_4, Data::Bytes(bytes), ids);
+        let custom = custom_tag(item, ids)?;
+        custom.put(MODEL_DATA_MARKER, Tag::Byte(1));
+        custom.put(backup_name(rules, "added_custom_model_data"), Tag::Byte(1));
+        return Ok(());
+    };
+    if custom_tag(item, ids)?.contains(MODEL_DATA_MARKER) {
+        return Ok(());
+    }
+    let new = change_strings(rules, &data, |strings| strings.push(name.to_owned()))?;
+    item.components.set(&CUSTOM_MODEL_DATA1_21_4, Data::Bytes(new), ids);
+    let custom = custom_tag(item, ids)?;
+    custom.put(MODEL_DATA_MARKER, Tag::Byte(1));
+    custom.put(backup_name(rules, "injected_custom_model_data"), Tag::String(name.into()));
+    Ok(())
+}
+
+/// Changes the strings in the data of a custom model
+fn change_strings(rules: Rules, data: &[u8], change: impl FnOnce(&mut Vec<String>)) -> Result<Vec<u8>, Error> {
+    let Content::Value(shape) = &CUSTOM_MODEL_DATA1_21_4.content else { return Err(NO_ITEMS.into()) };
+    let mut new = Vec::new();
+    let mut change = Some(change);
+    for (name, bytes) in fields(shape, data, types(rules)?.1.components)? {
+        match change.take_if(|_| name == Some("strings")) {
+            Some(change) => {
+                let mut input = Input::new(bytes, 0);
+                let mut strings =
+                    (0..VarInt::get_length(&mut input)?).map(|_| Text::MAX.read(&mut input)).collect::<Result<Vec<_>, _>>()?;
+                change(&mut strings);
+                VarInt::put_length(&mut new, strings.len())?;
+                strings.iter().try_for_each(|it| Text::MAX.write(&mut new, it))?;
+            }
+            None => new.extend_from_slice(bytes),
+        }
+    }
+    Ok(new)
+}
+
+/// `restoreBackupData`. The custom data are not in the item meanwhile, only their place.
+fn restore(rules: Rules, item: &mut Item, mut custom: Compound) -> Result<(), Error> {
+    let ids = lookup(rules, false);
+    custom.remove(ORIGINAL_HASHES);
+    if take(rules, &mut custom, "added_custom_name").is_some() {
+        item.components.remove(&CUSTOM_NAME);
+    } else if let Some(name) = take(rules, &mut custom, "custom_name") {
+        item.components.set(&CUSTOM_NAME, tag_data(&name)?, ids);
+    }
+    if let Some(name) = take(rules, &mut custom, "item_name") {
+        item.components.set(&ITEM_NAME, tag_data(&name)?, ids);
+    }
+    if rules.is_backwards() {
+        restore_mapped(rules, item, &mut custom)?;
+    }
+    rules.restore_item(rules, item, &mut custom)?;
+    if custom.len() == 1 && custom.contains(MARKER) {
+        item.components.remove(&CUSTOM_DATA);
+    } else if let Some(place) = item.components.compound(&CUSTOM_DATA)? {
+        *place = custom;
+    }
+    Ok(())
+}
+
+/// The part of `BackwardsStructuredItemRewriter.restoreBackupData` for items that the client doesn't have
+fn restore_mapped(rules: Rules, item: &mut Item, custom: &mut Compound) -> Result<(), Error> {
+    if let Some(Tag::Int(id)) = take(rules, custom, "id") {
+        item.id = id;
+    }
+    if let Some(Tag::String(injected)) = take(rules, custom, "injected_custom_model_data") {
+        custom.remove(MODEL_DATA_MARKER);
+        if let Some(data) = item.components.bytes(&CUSTOM_MODEL_DATA1_21_4) {
+            let new = change_strings(rules, data, |strings| {
+                if let Some(index) = strings.iter().position(|it| injected == it.as_str()) {
+                    strings.remove(index);
+                }
+            })?;
+            item.components.set(&CUSTOM_MODEL_DATA1_21_4, Data::Bytes(new), lookup(rules, false));
+        }
+    } else if take(rules, custom, "added_custom_model_data").is_some() {
+        custom.remove(MODEL_DATA_MARKER);
+        item.components.remove(&CUSTOM_MODEL_DATA1_21_4);
+    }
+    Ok(())
+}
+
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/data/item/ItemHasherBase.java
+fn hash_item(rules: Rules, context: &mut Context<'_>, item: &Item, is_after: bool) -> Result<HashedItem, Error> {
+    let (before, after) = types(rules)?;
+    let components: &Components = if is_after { after } else { before }.components;
+    let hashing = Hashing { data: rules.data(), is_mapped: is_after, components, synced: &context.world().registries };
+    let mut hashed = HashedItem::new(item.id, item.amount);
+    for entry in item.components.iter() {
+        match entry.data {
+            Data::Removed => hashed.put_removed(entry.id),
+            _ => hashed.put(entry.id, hash::component(entry, &hashing)? as i32),
+        }
+    }
+    Ok(hashed)
+}
+
+/// `hashItemIfNeeded`: what the server will compare with. `None` if a step before this one has already remembered it.
+fn hash_if_needed(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<Option<HashedItem>, Error> {
+    let amount = item.amount;
+    if let Some(Tag::Compound(original)) = item.components.compound(&CUSTOM_DATA)?.and_then(|it| it.get(ORIGINAL_HASHES)) {
+        let step = original.get("backup_tag").and_then(Tag::as_text).and_then(|it| context.hashing_step(&it.to_utf8()));
+        if !context.is_nearest_hashing(rules) {
+            if step.is_some() {
+                return Ok(None);
+            }
+        } else if let Some(step) = step
+            && let Some(found) = read_original(step, original, amount)
+        {
+            return Ok(Some(found));
+        }
+    }
+    hash_item(rules, context, item, false).map(Some)
+}
+
+/// `backedUpOriginalHashes`
+fn read_original(step: Rules, original: &Compound, amount: i32) -> Option<HashedItem> {
+    let &Tag::Int(id) = original.get("id")? else { return None };
+    let data = step.data();
+    let is_in = |id: i32, size: u32| u32::try_from(id).is_ok_and(|it| it < size);
+    if !is_in(id, data.items.as_ref()?.ids.size) {
+        return None;
+    }
+    let components = data.data_components.as_ref()?.ids.size;
+    let mut item = HashedItem::new(id, amount).original_of(step.backup_name());
+    for (name, hash) in original.iter() {
+        if let Tag::Int(hash) = hash
+            && name != "id"
+        {
+            item.put(name.to_utf8().parse().ok().filter(|&it| is_in(it, components))?, *hash);
+        }
+    }
+    if let Some(Tag::IntArray(removed)) = original.get("removed") {
+        for &id in removed {
+            item.put_removed(Some(id).filter(|&it| is_in(it, components))?);
+        }
+    }
+    Some(item)
+}
+
+/// `storeOriginalHashedItemIfNeeded`, after everything else has changed
+fn store_original(rules: Rules, context: &mut Context<'_>, item: &mut Item, original: HashedItem) -> Result<(), Error> {
+    if !original.has_components() {
+        return Ok(());
+    }
+    if original.original_of.is_some() {
+        let custom = item.components.compound(&CUSTOM_DATA)?.map(|it| hash::custom_data(it) as i32).ok_or(NO_ITEMS)?;
+        context.connection.original_items.put(custom, original);
+        return Ok(());
+    }
+    let mut hashed = hash_item(rules, context, item, true)?;
+    if let Some(components) = &rules.data().data_components
+        && !components.ids.is_identity()
+        && let Some(back) = &components.back
+    {
+        hashed.update_ids(back);
+    }
+    if hashed.has_same_components(&original) {
+        return Ok(());
+    }
+    // `storeOriginalHashedItemInTag`
+    let mut tag = Compound::new();
+    tag.put("id", Tag::Int(original.id));
+    tag.put("backup_tag", Tag::String(rules.backup_name().into()));
+    for (id, hash) in original.hashes() {
+        tag.put(id.to_string(), Tag::Int(*hash));
+    }
+    tag.put("removed", Tag::IntArray(original.removed().into()));
+    let custom = custom_tag(item, lookup(rules, true))?;
+    custom.put(ORIGINAL_HASHES, Tag::Compound(tag));
+    if context.is_nearest_hashing(rules) {
+        let hash = hash::custom_data(custom) as i32;
+        context.connection.original_items.put(hash, original.original_of(rules.backup_name()));
+    }
+    Ok(())
+}
+
+/// `handleHashedItem`: what the client says it has, as the server knows it
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/ItemRewriter.java
+pub(crate) fn hashed_to_server(rules: Rules, context: &mut Context<'_>, item: &mut HashedItem) {
+    let is_own = |it: &HashedItem| it.original_of == Some(rules.backup_name());
+    if item.original_of.is_some() {
+        if is_own(item) {
+            item.original_of = None;
+        }
+        return;
+    }
+    rules.handle_hashed_item(item);
+    let data = rules.data();
+    if let Some(components) = &data.data_components {
+        if let Some(back) = components.back.as_ref().filter(|_| !components.ids.is_identity()) {
+            item.update_ids(back);
+        }
+        let custom = components.id("custom_data").and_then(|it| item.hash(it));
+        let original = custom.filter(|_| context.is_nearest_hashing(rules));
+        if let Some(mut original) = original.and_then(|it| context.connection.original_items.get(it, item)) {
+            if is_own(&original) {
+                original.original_of = None;
+            }
+            *item = original;
+            return;
+        }
+    }
+    if data.items.is_some() {
+        item.id = Rewriting { rules, to_client: false }.id(Role::Item, item.id).unwrap_or(-1);
+    }
+}
