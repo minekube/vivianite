@@ -37,7 +37,7 @@ const ENTITY_PATHS: i32 = 5;
 /// The type of a screen that 26.4 has added
 const JUKEBOX: i32 = 8;
 
-// Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/storage/ProtocolStorables26_4.java
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/storage/ProtocolStorables26_4.java
 struct Storage {
     compression_threshold: i32,
     /// What goes to the server is compressed after the next packet
@@ -163,7 +163,7 @@ impl Rewriters for Rewriters26_4 {
     }
 }
 
-// Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/Protocol26_4To26_3.java
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/Protocol26_4To26_3.java
 pub(crate) struct Protocol26_4To26_3;
 
 impl Protocol for Protocol26_4To26_3 {
@@ -391,7 +391,7 @@ fn register_login(registry: &mut Registry) {
     });
 }
 
-// Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/rewriter/EntityPacketRewriter26_4.java
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/rewriter/EntityPacketRewriter26_4.java
 fn register_entities(registry: &mut Registry) {
     registry.append(play::RESPAWN, |wrapper, _| {
         wrapper.reset_reader();

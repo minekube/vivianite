@@ -45,7 +45,7 @@ const ENTITY_PATHS: i32 = 5;
 pub(super) const FROSTBITE: i32 = 19;
 pub(super) const CANCEL_USE_ITEM: i32 = 7;
 
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/storage/ProtocolStorables26_4.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/storage/ProtocolStorables26_4.java
 #[derive(Default)]
 struct Storage {
     biome_zoom_seed: i64,
@@ -192,7 +192,7 @@ fn jukebox_song(name: &str) -> RegistryEntry {
     RegistryEntry { key: name.into(), tag: Some(Tag::Compound(song)) }
 }
 
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/Protocol26_3To26_4.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/Protocol26_3To26_4.java
 pub(crate) struct Protocol26_3To26_4;
 
 impl Protocol for Protocol26_3To26_4 {
@@ -361,7 +361,7 @@ fn strip_query(host: &mut String) {
     }
 }
 
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/rewriter/EntityPacketRewriter26_4.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/rewriter/EntityPacketRewriter26_4.java
 fn register_entities(registry: &mut Registry) {
     registry.append(play::RESPAWN, |wrapper, context| {
         wrapper.reset_reader();
@@ -455,7 +455,6 @@ fn store_seed(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<()
 }
 
 /// Some events were nothing but a sound. The client has none of them any more.
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/rewriter/BlockItemPacketRewriter26_4.java
 fn handle_level_event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     const BLOCKS: i32 = 4;
     const NEUTRAL: i32 = 6;
