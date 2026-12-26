@@ -39,3 +39,7 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     outputs (`ReadFromServer`, `WriteToServer`) in the order in which they take effect. Random numbers are a function that the caller gives.
 22. **The oracle invents texts, items and registries that mean something**, next to those that are random. Random bytes nearly never have the names that
     a handler looks for. How often a session got to a handler with a packet that Java accepted is what counts, and the oracle says which packets never did.
+23. **The oracle has a client that answers.** It puts items somewhere else and clicks on them with their hashes, as Via only gives an item back
+    correctly if it knows what it has changed. Packets with many kinds of things in them come more often than others.
+24. **A comparison counts when it notices mistakes.** Before a part is done we break its code on purpose in a few places and look if the sessions differ.
+    That found that no array with numbers had ever been valid in the sessions, and then three mistakes in the port.

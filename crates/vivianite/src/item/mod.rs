@@ -8,7 +8,7 @@ pub(crate) mod rewrite;
 pub(crate) mod shape;
 
 use crate::data::{Mapped, Names};
-use crate::types::{Array, Named, Type, VarInt};
+use crate::types::{Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use shape::{Copying, Shape};
@@ -90,6 +90,8 @@ impl Components {
 pub(crate) struct Item {
     pub(crate) id: i32,
     pub(crate) amount: i32,
+    /// Such an item always has an id
+    is_template: bool,
     pub(crate) components: Entries,
 }
 
@@ -238,6 +240,14 @@ impl Item {
         self.id == 0 || self.amount <= 0
     }
 
+    pub(crate) fn set_id(&mut self, id: i32) -> Result<(), Error> {
+        if self.is_template && id <= 0 {
+            return Err(ErrorKind::Malformed("an item without a new id").into());
+        }
+        self.id = id;
+        Ok(())
+    }
+
     fn read_entry(input: &mut Input<'_>, components: &Components, has_length: bool) -> Result<Entry, Error> {
         let id = VarInt::get(input)?;
         let kind = components.get(id)?;
@@ -312,7 +322,8 @@ impl ItemFormat {
             let id = VarInt::get(input)?;
             entries.put(Entry { kind: components.get(id)?, id, data: Data::Removed });
         }
-        Ok(Some(Item { id, amount, components: entries }))
+        let is_template = matches!(self, ItemFormat::Template | ItemFormat::OptionalTemplate);
+        Ok(Some(Item { id, amount, is_template, components: entries }))
     }
 
     pub(crate) fn write(self, output: &mut Vec<u8>, item: Option<&Item>, components: &Components) -> Result<(), Error> {
@@ -419,36 +430,6 @@ impl Type for ShapeType {
     fn write(&self, output: &mut Vec<u8>, value: &Vec<u8>) -> Result<(), Error> {
         output.extend_from_slice(value);
         Ok(())
-    }
-}
-
-/// What a version knows about items
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/version/Types1_20_5.java
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/version/Types26_1.java
-pub(crate) struct ItemTypes {
-    pub(crate) components: &'static LazyComponents,
-    /// Those that Java has for each version anew. A step takes them away and adds them at the end.
-    pub(crate) keys: &'static [&'static Component],
-    pub(crate) item: Named<ItemType>,
-    pub(crate) items: Named<Array<ItemType>>,
-    pub(crate) length_prefixed: Named<ItemType>,
-    pub(crate) template: Named<ItemType>,
-    pub(crate) cost: Named<ItemType>,
-    pub(crate) optional_cost: Named<OptionalItemType>,
-}
-
-impl ItemTypes {
-    pub(crate) const fn new(components: &'static LazyComponents, keys: &'static [&'static Component]) -> Self {
-        Self {
-            components,
-            keys,
-            item: Named::new("item", ItemType(ItemFormat::Full, components)),
-            items: Named::new("items", Array(ItemType(ItemFormat::Full, components))),
-            length_prefixed: Named::new("item with lengths", ItemType(ItemFormat::LengthPrefixed, components)),
-            template: Named::new("item template", ItemType(ItemFormat::Template, components)),
-            cost: Named::new("price", ItemType(ItemFormat::Cost, components)),
-            optional_cost: Named::new("optional price", OptionalItemType(ItemFormat::OptionalCost, components)),
-        }
     }
 }
 

@@ -3,7 +3,10 @@
 use super::{Group, Shared};
 use crate::ProtocolVersion;
 use crate::packet::{Direction, State};
-use crate::rewriter::{attribute, block, entity, item_packets as items, recipe, registry, sound, statistics, tag, text_packets as texts};
+use crate::rewriter::{
+    attribute, block, command, entity, entity_data, item_packets as items, particle, recipe, registry, sound, statistics, tag,
+    text_packets as texts,
+};
 use Direction::{Clientbound, Serverbound};
 use State::{Configuration, Login, Play};
 
@@ -13,7 +16,7 @@ use State::{Configuration, Login, Play};
 pub(super) static GROUPS: &[Group] = &[
     since(ProtocolVersion::V1_13, statistics),
     since(ProtocolVersion::V1_14, stop_sound),
-    range(ProtocolVersion::V1_19, ProtocolVersion::V26_4, commands_1_19),
+    range(ProtocolVersion::V1_19_4, ProtocolVersion::V26_4, commands_1_19_4),
     since(ProtocolVersion::V1_19_3, sounds_1_19_3),
     since(ProtocolVersion::V1_20_2, tags_1_20_2),
     since(ProtocolVersion::V1_20_2, configuration_state_switching),
@@ -66,14 +69,14 @@ fn tags_1_20_2(shared: &mut Shared<'_>) {
     }
 }
 
-fn commands_1_19(shared: &mut Shared<'_>) {
-    shared.not_ported(Play, Clientbound, &["COMMANDS"], "the commands");
+fn commands_1_19_4(shared: &mut Shared<'_>) {
+    shared.clientbound(Play, &[("COMMANDS", command::register_1_19_4)]);
 }
 
 fn commands_26_4(shared: &mut Shared<'_>) {
-    shared.not_ported(Play, Clientbound, &["COMMANDS"], "the commands");
+    shared.clientbound(Play, &[("COMMANDS", command::register_26_4)]);
     if shared.has_added() {
-        shared.not_ported(Configuration, Clientbound, &["COMMANDS"], "the commands");
+        shared.clientbound(Configuration, &[("COMMANDS", command::register_26_4)]);
     }
 }
 
@@ -131,10 +134,10 @@ fn entities_26_4(shared: &mut Shared<'_>) {
 }
 
 fn common_entities_26_3(shared: &mut Shared<'_>) {
-    shared.not_ported(Play, Clientbound, &["SET_ENTITY_DATA"], "the data of entities");
     shared.clientbound(
         Play,
         &[
+            ("SET_ENTITY_DATA", entity_data::register),
             ("REMOVE_ENTITIES", |registry, _, packet| entity::register_remove_entities(registry, packet)),
             ("GAME_EVENT", |registry, _, packet| entity::register_game_event(registry, packet)),
             ("PLAYER_ABILITIES", |registry, _, packet| entity::register_player_abilities(registry, packet)),
@@ -173,11 +176,12 @@ fn items_26_3(shared: &mut Shared<'_>) {
 }
 
 fn particles_26_3(shared: &mut Shared<'_>) {
-    shared.not_ported(Play, Clientbound, &["LEVEL_PARTICLES", "EXPLODE"], "particles");
+    shared
+        .clientbound(Play, &[("LEVEL_PARTICLES", particle::register_level_particles_26_3), ("EXPLODE", particle::register_explode_1_21_9)]);
 }
 
 fn particles_26_4(shared: &mut Shared<'_>) {
-    shared.not_ported(Play, Clientbound, &["LEVEL_PARTICLES", "EXPLODE"], "particles");
+    shared.clientbound(Play, &[("LEVEL_PARTICLES", particle::register_level_particles_26_3), ("EXPLODE", particle::register_explode_26_4)]);
 }
 
 fn texts_26_3(shared: &mut Shared<'_>) {

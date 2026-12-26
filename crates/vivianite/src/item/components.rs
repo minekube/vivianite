@@ -9,7 +9,7 @@ use super::shape::Shape::{
     Record, Rewritten, Set, Text, TextMap, UnsignedByte, Uuid, VarInt, Words,
 };
 use super::shape::{Enum, Field, Nbt, Otherwise, Registry, Rewrite, Shape, When, always, inlined, not, present, unhashed};
-use super::{Component, Components, Content, ItemFormat, ItemTypes, Items, LazyComponents, ShapeType};
+use super::{Component, Components, Content, ItemFormat, Items, LazyComponents, ShapeType};
 use crate::rewriter::{full_name, text};
 use crate::{Error, ErrorKind};
 use std::sync::LazyLock;
@@ -535,7 +535,7 @@ static PROFILE_PROPERTIES: Shape =
 static GAME_PROFILE: Shape =
     Record(&[present("name", &OPTIONAL_TEXT), present("id", &Optional(&Uuid)), not("properties", &PROFILE_PROPERTIES, NONE)]);
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/ResolvableProfileType.java
-static RESOLVABLE_PROFILE: Shape = Record(&[
+pub(crate) static RESOLVABLE_PROFILE: Shape = Record(&[
     inlined(&Either(&Record(&[always("id", &Uuid), always("name", &Text), not("properties", &PROFILE_PROPERTIES, NONE)]), &GAME_PROFILE)),
     present("texture", &OPTIONAL_KEY),
     present("cape", &OPTIONAL_KEY),
@@ -905,7 +905,7 @@ pub(crate) static V26_3: LazyComponents =
 
 /// `StructuredDataKeys26_3`
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys26_3.java
-static KEYS_26_3: &[&Component] = &[
+pub(crate) static KEYS_26_3: &[&Component] = &[
     &CONTAINER1_21_2,
     &CHARGED_PROJECTILES1_21_2,
     &BUNDLE_CONTENTS1_21_2,
@@ -918,9 +918,6 @@ static KEYS_26_3: &[&Component] = &[
 /// The pattern of a trim outside of an item
 pub(crate) static TRIM_PATTERN: crate::types::Named<ShapeType> =
     crate::types::Named::new("TRIM_PATTERN1_21_5", ShapeType(&TRIM_PATTERN1_21_5, &V26_4));
-
-pub(crate) static ITEMS_26_4: ItemTypes = ItemTypes::new(&V26_4, KEYS_26_3);
-pub(crate) static ITEMS_26_3: ItemTypes = ItemTypes::new(&V26_3, KEYS_26_3);
 
 #[cfg(test)]
 mod tests {

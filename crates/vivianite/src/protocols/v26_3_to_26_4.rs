@@ -3,10 +3,10 @@
 pub(super) mod items;
 mod max_damage;
 
-use crate::data::{EntityTypes, StepData, tables};
-use crate::item::components::{ITEMS_26_3, ITEMS_26_4};
+use crate::data::{EntityType, EntityTypes, StepData, tables};
+use crate::entity_data::EntityData;
+use crate::item::Item;
 use crate::item::hashed::HashedItem;
-use crate::item::{Item, ItemTypes};
 use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Compound, Tag};
 use crate::packets::{
@@ -14,14 +14,17 @@ use crate::packets::{
     clientbound_play_26_3 as play, clientbound_play_26_4, serverbound_configuration_1_21_9, serverbound_handshake, serverbound_login,
     serverbound_play_26_3,
 };
+use crate::particle::Particle;
 use crate::protocol::{PacketSets, Protocol, Registry};
+use crate::rewriter::command::{self, Commands};
 use crate::rewriter::nbt::{self, MISSING};
-use crate::rewriter::{Rewriters, Rules, entity, registry};
+use crate::rewriter::{Rewriters, Rules, entity, entity_data, particle, registry, sound};
 use crate::state::Note;
 use crate::types::{
-    BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, Holder, INT, LONG, OPTIONAL_VAR_INT, PROFILE_PROPERTY_ARRAY, RegistryEntry,
-    SOUND_EVENT, STRING, UUID, VAR_INT,
+    BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, Holder, INT, LONG, LOW_PRECISION_VECTOR, OPTIONAL_SOUND_EVENT, OPTIONAL_VAR_INT,
+    PROFILE_PROPERTY_ARRAY, RegistryEntry, SOUND_EVENT, STRING, UUID, VAR_INT, Vector,
 };
+use crate::version_types::{TYPES_26_3, TYPES_26_4, VersionTypes};
 use crate::{Context, Error, ErrorKind, Options, ProtocolVersion, Wrapper};
 use max_damage::max_damage;
 
@@ -36,6 +39,8 @@ pub(super) static SERVERBOUND: &[&crate::PacketSet] =
     &[serverbound_play_26_3::ALL, serverbound_configuration_1_21_9::ALL, serverbound_login::ALL, serverbound_handshake::ALL];
 
 const ENTITY_PATHS: i32 = 5;
+/// The place of what 26.4 has added to zombies: whether one turns into another kind from the cold
+pub(super) const FROSTBITE: i32 = 19;
 pub(super) const CANCEL_USE_ITEM: i32 = 7;
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/storage/ProtocolStorables26_4.java
@@ -113,8 +118,8 @@ impl Rewriters for Rewriters26_4 {
         }
     }
 
-    fn item_types(&self) -> Option<(&'static ItemTypes, &'static ItemTypes)> {
-        Some((&ITEMS_26_3, &ITEMS_26_4))
+    fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {
+        Some((&TYPES_26_3, &TYPES_26_4))
     }
 
     fn backup_name(&self) -> &'static str {
@@ -128,6 +133,28 @@ impl Rewriters for Rewriters26_4 {
     fn restore_item(&self, rules: Rules, item: &mut Item, custom: &mut Compound) -> Result<(), Error> {
         items::restore(rules, item, custom);
         Ok(())
+    }
+
+    // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/rewriter/ParticleRewriter26_4.java
+    fn rewrite_particle(&self, rules: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
+        particle::rewrite(rules, context, particle)?;
+        match self.data().particles.as_ref().and_then(|it| it.mapped_name(particle.id)) {
+            Some("current_down") => particle.add_float(0.6),     // Radius
+            Some("bubble_column_up") => particle.add_float(0.0), // Chance to pop
+            _ => Ok(()),
+        }
+    }
+
+    fn handle_entity_data(
+        &self,
+        rules: Rules,
+        context: &mut Context<'_>,
+        of_type: Option<EntityType>,
+        data: &mut EntityData,
+    ) -> Result<bool, Error> {
+        entity_data::change(rules, context, data)?;
+        entity_data::add_index(rules, of_type, "ZOMBIE", data, FROSTBITE);
+        Ok(true)
     }
 
     fn handle_hashed_item(&self, item: &mut HashedItem) {
@@ -185,8 +212,8 @@ impl Protocol for Protocol26_3To26_4 {
             });
         }
         registry.not_ported(play::CHUNKS_BIOMES, "chunks");
-        registry.replace(play::COMMANDS, |_, _| Err(ErrorKind::NotPorted("the commands").into()));
-        registry.replace(play::EXPLODE, |_, _| Err(ErrorKind::NotPorted("particles").into()));
+        registry.replace(play::COMMANDS, |wrapper, _| command::handle(&Rewriters26_4, wrapper, &COMMANDS));
+        registry.replace(play::EXPLODE, handle_explosion);
         registry.append(configuration::FINISH_CONFIGURATION, |_, context| {
             for (name, file) in
                 [("block_sound_set", tables::BLOCK_SOUND_SET_REGISTRY_26_4), ("dispense_behavior", tables::DISPENSE_BEHAVIOR_REGISTRY_26_4)]
@@ -204,6 +231,69 @@ impl Protocol for Protocol26_3To26_4 {
         });
         register_login(registry);
     }
+}
+
+const COMMANDS: Commands = Commands {
+    argument: |wrapper, name| {
+        match name {
+            "time" => {
+                wrapper.write(BYTE, 1); // There is a least time
+                wrapper.passthrough(INT)?;
+            }
+            "vec2" | "vec3" => wrapper.write(BOOLEAN, true), // To the middle of a block
+            "loot_table" | "loot_predicate" | "loot_modifier" | "context_float_provider" | "context_int_provider" | "slot_source" => {
+                wrapper.write(VAR_INT, 1); // In any context
+            }
+            "brigadier:string" => {}
+            _ => return command::argument_1_19_4(wrapper, name),
+        }
+        Ok(())
+    },
+    renamed: |wrapper, name| {
+        if name != "brigadier:string" {
+            return Ok(None);
+        }
+        Ok(Some(match wrapper.read(VAR_INT)? {
+            0 => "word",
+            2 => "greedy_string",
+            _ => "quoted_string",
+        }))
+    },
+    suggestion: |wrapper| {
+        let kind = match strip_minecraft_namespace(&wrapper.read(STRING)?) {
+            "available_sounds" => 1,
+            "summonable_entities" => 2,
+            "post_effects" => 3,
+            _ => 0, // Ask the server
+        };
+        wrapper.write(VAR_INT, kind);
+        Ok(())
+    },
+    quotable_string: command::quotable_string_26_4,
+};
+
+/// What moves the player is a packet of its own now
+fn handle_explosion(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    const RULES: Rules = &Rewriters26_4;
+    particle::explosion(wrapper)?;
+    if wrapper.read(BOOLEAN)? {
+        let (x, y, z) = (wrapper.read(DOUBLE)?, wrapper.read(DOUBLE)?, wrapper.read(DOUBLE)?);
+        if let Some(player) = context.world().client_entity {
+            let mut motion = Wrapper::new(clientbound_play_26_4::ADD_ENTITY_MOTION);
+            motion.write(VAR_INT, player);
+            motion.write(LOW_PRECISION_VECTOR, Vector { x, y, z });
+            context.send(motion)?;
+        }
+    }
+    wrapper.write(BOOLEAN, true); // There is a particle
+    particle::passthrough(RULES, wrapper, context)?;
+    let sound = wrapper.read(SOUND_EVENT)?;
+    wrapper.write(OPTIONAL_SOUND_EVENT, None);
+    particle::block_particles(RULES, wrapper, context)?;
+    if wrapper.read(BOOLEAN)? {
+        wrapper.set(OPTIONAL_SOUND_EVENT, 0, sound::rewrite_optional(RULES, sound))?;
+    }
+    Ok(())
 }
 
 fn register_login(registry: &mut Registry) {

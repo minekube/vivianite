@@ -183,8 +183,6 @@ pub(crate) enum Registry {
     Synced(&'static str),
     /// Java has a list
     MobEffects,
-    /// Hashing it is an error
-    Unknown,
 }
 
 pub(crate) enum Nbt {

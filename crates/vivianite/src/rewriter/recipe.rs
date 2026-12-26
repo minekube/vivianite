@@ -1,7 +1,7 @@
 //! What the recipe book shows
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/RecipeDisplayRewriter.java
-// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/RecipeDisplayRewriter1_21_5.java
-// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/RecipeDisplayRewriter26_3.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_21_4to1_21_5/rewriter/RecipeDisplayRewriter1_21_5.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_2to26_3/rewriter/RecipeDisplayRewriter26_3.java
 
 use super::Rules;
 use super::item_packets::template;

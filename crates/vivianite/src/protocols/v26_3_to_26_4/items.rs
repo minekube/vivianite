@@ -9,7 +9,7 @@ use crate::item::components::{
 use crate::item::hash;
 use crate::item::hashed::HashedItem;
 use crate::item::shape::fields;
-use crate::item::{Component, Content, Data, Item, Lookup};
+use crate::item::{Component, Content, Data, Item, Items, Lookup};
 use crate::nbt::{Compound, Tag};
 use crate::rewriter::Rules;
 use crate::rewriter::item::{self as items, number, number_data};
@@ -104,6 +104,10 @@ pub(super) fn to_client(rules: Rules, item: &mut Item) -> Result<(), Error> {
         item.components.set(&TOOLTIP_DISPLAY26_4, Data::Bytes(UNSPLIT.into()), ids);
     }
     for entry in item.components.iter_mut() {
+        // Java looks for items and arrays of them, and what decorates a pot is a class of its own
+        if matches!(entry.kind.content, Content::Items(Items::Sides(_))) {
+            continue;
+        }
         if let Data::Items(nested) = &mut entry.data {
             nested.iter_mut().flatten().try_for_each(|it| limit_damage(rules, it))?;
         }

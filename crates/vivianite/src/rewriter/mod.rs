@@ -2,10 +2,13 @@
 
 pub(crate) mod attribute;
 pub(crate) mod block;
+pub(crate) mod command;
 pub(crate) mod entity;
+pub(crate) mod entity_data;
 pub(crate) mod item;
 pub(crate) mod item_packets;
 pub(crate) mod nbt;
+pub(crate) mod particle;
 pub(crate) mod recipe;
 pub(crate) mod registry;
 pub(crate) mod sound;
@@ -15,11 +18,14 @@ pub(crate) mod text;
 pub(crate) mod text_packets;
 
 use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap};
+use crate::entity_data::EntityData;
+use crate::item::Item;
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
-use crate::item::{Item, ItemTypes};
 use crate::nbt::{Compound, Tag};
+use crate::particle::Particle;
 use crate::types::RegistryEntry;
+use crate::version_types::VersionTypes;
 use crate::{Context, Error, Wrapper};
 
 /// What is particular about a step, for the handlers that many steps share.
@@ -67,8 +73,8 @@ pub(crate) trait Rewriters: Send + Sync {
     /// Changes an item in a text, after what is the same for all steps. The id is the new one.
     fn handle_show_item(&self, _id: &str, _components: &mut Compound) {}
 
-    /// The items before and after the step
-    fn item_types(&self) -> Option<(&'static ItemTypes, &'static ItemTypes)> {
+    /// How values are written before and after the step
+    fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {
         None
     }
 
@@ -109,6 +115,23 @@ pub(crate) trait Rewriters: Send + Sync {
 
     /// Changes the hashes of an item that the client has, before their ids
     fn handle_hashed_item(&self, _: &mut HashedItem) {}
+
+    /// `ParticleRewriter.rewriteParticle`
+    fn rewrite_particle(&self, rules: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
+        particle::rewrite(rules, context, particle)
+    }
+
+    /// Changes one of the data of an entity, `EntityDataFilter`. `false` if the client must not get it.
+    fn handle_entity_data(
+        &self,
+        rules: Rules,
+        context: &mut Context<'_>,
+        _: Option<EntityType>,
+        data: &mut EntityData,
+    ) -> Result<bool, Error> {
+        entity_data::change(rules, context, data)?;
+        Ok(true)
+    }
 
     fn handle_block_entity(&self, _: &mut Context<'_>, _of_type: i32, _: &mut Compound) -> Result<(), Error> {
         Ok(())

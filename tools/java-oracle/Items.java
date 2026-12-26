@@ -18,6 +18,8 @@ import com.viaversion.viaversion.data.item.ItemHasherBase;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.random.RandomGenerator;
@@ -28,6 +30,8 @@ final class Items {
     private static final Set<String> OFTEN = Set.of("tooltip_display", "dispense_behavior", "consumable", "equippable", "damage", "max_damage",
         "unbreakable", "container", "bundle_contents", "charged_projectiles", "use_remainder", "custom_name", "item_name", "lore", "written_book_content", "lock",
         "custom_model_data", "instrument", "jukebox_playable", "enchantments", "attribute_modifiers", "can_break", "profile", "trim");
+    /** What some items can take before they break, and one less */
+    private static final int[] DAMAGES = {58, 59, 130, 131, 249, 250, 1560, 1561, 2030, 2031, 64, 63, 336, 335};
     /** With the types that the client has */
     private final Protocol<?, ?, ?, ?> atClient;
     private final VersionedTypesHolder server;
@@ -49,6 +53,7 @@ final class Items {
         this.tags = tags;
         for (; server.structuredData().key(components) != null; components++) {
             if (OFTEN.contains(server.structuredData().key(components).identifier())) often.add(server.structuredData().key(components));
+            if (server.structuredData().key(components).identifier().equals("damage")) often.addAll(Collections.nCopies(3, server.structuredData().key(components)));
         }
     }
 
@@ -96,6 +101,28 @@ final class Items {
             if (oneIn(12)) {
                 container.data().put(key, StructuredData.empty(key, id));
                 return;
+            }
+            if (key.identifier().endsWith("damage") && !oneIn(4)) {
+                final int value = oneIn(2) ? random.nextInt(1, 4) : DAMAGES[random.nextInt(DAMAGES.length)];
+                put(container, key, id, value);
+                // Both together, around the point where the item breaks
+                for (int other = 0; other < components; other++) {
+                    final var second = server.structuredData().key(other);
+                    if (key.identifier().equals("damage") && second.identifier().equals("max_damage") && oneIn(2)) put(container, second, other, value + random.nextInt(-1, 2));
+                }
+                return;
+            }
+            final Class<?> kind = key.type().getOutputClass();
+            if ((kind == Item.class || kind == Item[].class) && depth <= 2 && !oneIn(4)) {
+                final var inside = new Item[kind == Item.class ? 1 : random.nextInt(1, 4)];
+                Arrays.setAll(inside, it -> any());
+                put(container, key, id, kind == Item.class ? inside[0] : inside);
+                try {
+                    container.data().get(key).write(Unpooled.buffer());
+                    return;
+                } catch (final RuntimeException e) {
+                    container.data().remove(key); // Not everything can be empty
+                }
             }
             // Half of the made up values fail
             for (int tries = 0; tries < 8; tries++) {

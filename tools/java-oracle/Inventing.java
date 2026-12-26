@@ -51,18 +51,82 @@ final class Inventing extends UnpooledHeapByteBuf {
         return CALLER.walk(frames -> frames.skip(2).limit(6).anyMatch(it -> it.getMethodName().equals(name) || it.getDeclaringClass().getSimpleName().equals(name)));
     }
 
+    /** Whether a method of this name is anywhere before */
+    private static boolean calledFrom(final String name) {
+        return CALLER.walk(frames -> frames.skip(2).limit(16).anyMatch(it -> it.getMethodName().equals(name)));
+    }
+
     /** An item where one begins */
     private void needItem() {
         if (items == null || !isMissing() || random.nextBoolean()) return;
         final String caller = CALLER.walk(frames -> frames.skip(2).map(it -> it.getDeclaringClass().getSimpleName()).filter(it -> !it.equals("VarIntType")).findFirst().orElseThrow());
+        // A particle or a value for an entity of any type
+        if (caller.equals("ParticleType") || caller.equals("ModernEntityDataType")) Types.VAR_INT.writePrimitive(this, random.nextInt(caller.equals("ParticleType") ? 130 : 45));
         if (caller.equals("ItemType1_20_5") || caller.equals("ItemTemplateType26_1")) items.write(this, caller.equals("ItemTemplateType26_1"));
     }
+
+    /** The place of a value of an entity, or the end, without which there would never be one */
+    private void needIndex() {
+        if (isMissing() && calledBy("ModernEntityDataType")) writeByte(random.nextInt(4) == 0 ? 0xFF : random.nextInt(30));
+    }
+
+    /**
+     * Numbers of what a handler looks up in a table, where a random one would seldom be another than the first ones, and lengths
+     * of what is inside of something else, that would otherwise grow until there is no place for the rest
+     */
+    private void needId() {
+        if (dictionaries.isEmpty() || !isMissing() || random.nextInt(8) == 0) return;
+        final var frames = CALLER.walk(all -> all.skip(2).limit(24).map(it -> new Frame(it.getDeclaringClass().getSimpleName(), it.getMethodName())).toList());
+        final String type = frames.getFirst().type;
+        if (!type.equals("VarIntType") && !type.equals("ByteType")) return;
+        // What the bytes are read for: a type that has a length, or a handler
+        Frame reader = null;
+        for (final Frame frame : frames) {
+            if (frame.type.startsWith("Item") || frame.type.startsWith("Particle")) return; // They have their own way
+            if (HANDLERS.contains(frame.method) || LENGTHS.contains(frame.type)) {
+                reader = frame;
+                break;
+            }
+        }
+        if (reader == null || frames.stream().noneMatch(it -> HANDLERS.contains(it.method))) return;
+        if (LENGTHS.contains(reader.type)) {
+            if (!type.equals("VarIntType") || reader.type.equals("StringType")) return; // Words have their own way
+            Types.VAR_INT.writePrimitive(this, random.nextInt(4));
+        } else if (type.equals("ByteType")) {
+            // Mostly an argument, with a suggestion or not
+            if (reader.method.equals("handle1_19")) writeByte(random.nextInt(4) == 0 ? random.nextInt(32) : random.nextBoolean() ? 2 : 18);
+        } else {
+            final int inside = (int) frames.stream().filter(it -> it.method.equals("handleSlotDisplay")).count();
+            Types.VAR_INT.writePrimitive(this, switch (reader.method) {
+                case "handle1_19" -> readerIndex() == 0 ? random.nextInt(1, 9) : random.nextInt(66);
+                case "handleSlotDisplay" -> inside > 3 ? 0 : random.nextInt(13);
+                case "handleOnlyWithComponentSlotDisplay" -> random.nextInt(125);
+                case "handleItemId" -> random.nextInt(1500);
+                case "handleSlotDisplayList" -> random.nextInt(3);
+                default -> random.nextInt(6);
+            });
+        }
+    }
+
+    private record Frame(String type, String method) {
+    }
+
+    private static final java.util.Set<String> HANDLERS = java.util.Set.of("handle1_19", "handleArgument", "handleArgumentType", "handleSuggestionType",
+        "handleRecipeDisplay", "handleSlotDisplay", "handleSlotDisplayList", "handleOnlyWithComponentSlotDisplay", "handleItemId", "handleIngredient",
+        "lambda$registerUpdateRecipes$0", "lambda$registerRecipeBookAdd$1");
+    private static final java.util.Set<String> LENGTHS = java.util.Set.of("VarIntArrayType", "StringType", "ArrayType", "HolderSetType");
+    /** Registries that a client doesn't have, and one that every client has */
+    private static final List<String> REMOVED = List.of("block_sound_set", "minecraft:dispense_behavior", "item");
 
     /** The first byte of something: maybe a word that a step knows, or a number of variable length */
     private void needStart() {
         if (!isMissing() || dictionaries.isEmpty() || random.nextBoolean()) return;
+        if (random.nextInt(8) == 0 && calledBy("VarIntType")) {
+            Types.VAR_INT.writePrimitive(this, random.nextInt(150));
+            return;
+        }
         if (calledBy("StringType")) {
-            final byte[] word = word().getBytes(StandardCharsets.UTF_8);
+            final byte[] word = (calledFrom("handle1_19") && random.nextBoolean() ? REMOVED.get(random.nextInt(REMOVED.size())) : word()).getBytes(StandardCharsets.UTF_8);
             Types.VAR_INT.writePrimitive(this, word.length);
             writeBytes(word);
         } else if (random.nextBoolean() && calledBy("VarIntType")) {
@@ -141,9 +205,9 @@ final class Inventing extends UnpooledHeapByteBuf {
         for (int i = 0; i < missing; i++) writeByte('a' + random.nextInt(4));
     }
 
-    @Override public byte readByte() { needItem(); needRoot(); needStart(); need(1); return super.readByte(); }
+    @Override public byte readByte() { needId(); needItem(); needRoot(); needStart(); need(1); return super.readByte(); }
     @Override public boolean readBoolean() { need(1); return super.readByte() != 0; }
-    @Override public short readUnsignedByte() { need(1); return super.readUnsignedByte(); }
+    @Override public short readUnsignedByte() { needIndex(); need(1); return super.readUnsignedByte(); }
     @Override public short readShort() { needNumber(2); return super.readShort(); }
     @Override public int readUnsignedShort() { needTagText(); needNumber(2); return super.readUnsignedShort(); }
     @Override public int readInt() { needNumber(4); return super.readInt(); }
@@ -162,11 +226,20 @@ final class Inventing extends UnpooledHeapByteBuf {
         return super.toString(index, length, charset);
     }
 
-    /** NBT is read through a stream that asks once at the beginning how much there is */
-    @Override public int readableBytes() {
-        final boolean stream = CALLER.walk(frames -> frames.skip(1).limit(3).anyMatch(it -> it.getDeclaringClass() == ByteBufInputStream.class));
-        return stream ? maxCapacity() - readerIndex() : super.readableBytes();
+    /** Asked by arrays before they read, so what they need has to be there */
+    @Override public boolean isReadable(final int size) {
+        if (size > 0 && size <= maxCapacity() - readerIndex()) need(size);
+        return super.isReadable(size);
     }
+
+    /** Asked once at the beginning by NBT, which is read through a stream, and by arrays with their length */
+    @Override public int readableBytes() {
+        final boolean goesOn = CALLER.walk(frames -> frames.skip(1).limit(3)
+            .anyMatch(it -> it.getDeclaringClass() == ByteBufInputStream.class || ARRAYS.contains(it.getDeclaringClass().getSimpleName()) && it.getMethodName().equals("read")));
+        return goesOn ? maxCapacity() - readerIndex() : super.readableBytes();
+    }
+
+    private static final java.util.Set<String> ARRAYS = java.util.Set.of("LongArrayType", "IntArrayType", "FloatArrayType", "FixedByteArrayType");
 
     byte[] bytes() {
         final byte[] all = new byte[writerIndex()];

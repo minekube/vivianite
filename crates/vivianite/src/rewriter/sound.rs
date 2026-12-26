@@ -47,7 +47,6 @@ pub(crate) fn handle_sound(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<()
 }
 
 /// `rewriteOptionalSoundEvent`: `None` if the client doesn't have the sound
-#[expect(dead_code, reason = "for explosions, which come with the particles")]
 pub(crate) fn rewrite_optional(rules: Rules, sound: Holder<SoundEvent>) -> Option<Holder<SoundEvent>> {
     let Some(sounds) = &rules.data().sounds else { return Some(sound) };
     match sound {

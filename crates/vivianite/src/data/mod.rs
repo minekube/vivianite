@@ -266,7 +266,6 @@ impl EntityType {
         self.0
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the data of entities"))]
     pub(crate) const fn from_index(index: u16) -> Self {
         Self(index)
     }

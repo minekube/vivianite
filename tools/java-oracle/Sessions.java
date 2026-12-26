@@ -1,6 +1,7 @@
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.RegistryEntry;
 import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.ProtocolPathEntry;
@@ -32,6 +33,11 @@ import java.util.stream.Stream;
 final class Sessions {
     private static final int TARGETS_PER_SESSION = 12;
     private static final int TRIES = 12;
+    /** Names of entities of which steps change the data */
+    private static final List<String> OFTEN = List.of("zombie", "husk", "falling_block");
+    /** Packets in which one of many kinds of things can stand */
+    private static final Map<String, Integer> TIMES = Map.of("COMMANDS", 12, "UPDATE_RECIPES", 4, "RECIPE_BOOK_ADD", 4, "PLACE_GHOST_RECIPE", 3,
+        "LEVEL_PARTICLES", 3, "EXPLODE", 3, "SET_ENTITY_DATA", 3);
     /** Longer packets are random data with a large length in front, which says nothing more than a short one */
     private static final int MAX_BYTES = 3000;
 
@@ -48,6 +54,8 @@ final class Sessions {
     private final List<Dictionary> dictionaries;
     private final Tags tags;
     private final Items items;
+    /** Ids of the server, more of those that a step mentions */
+    private final List<Integer> entityTypes = new ArrayList<>();
     /** What came of the last packet that was written down, if it wasn't cancelled */
     private byte[] passed;
     /** Kind of packet -> how often it came through */
@@ -64,6 +72,14 @@ final class Sessions {
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags);
+        final var data = manager.getProtocolPath(client, server).getLast().protocol().getMappingData();
+        if (data == null || data.getEntityMappings() == null) return;
+        for (int id = 0; id < data.getEntityMappings().size(); id++) {
+            final String name = data.getEntityMappings().identifier(id);
+            if (name == null) continue;
+            entityTypes.add(id);
+            for (final String often : OFTEN) if (name.endsWith(often)) Collections.addAll(entityTypes, id, id, id, id, id, id, id, id);
+        }
     }
 
     static void write(final Path file, final ProtocolManager manager, final String client, final String server, final int effort) throws Exception {
@@ -76,8 +92,8 @@ final class Sessions {
                     sessions.play(targets.subList(from, Math.min(from + TARGETS_PER_SESSION, targets.size())));
                 }
             }
-            final List<String> never = targets.stream().map(Sessions::name).filter(it -> !sessions.valid.containsKey(it)).toList();
-            System.err.printf("%s on %s: %d kinds of packets, never valid: %s%n", client, server, targets.size(), never);
+            final List<String> never = targets.stream().map(Sessions::name).distinct().filter(it -> !sessions.valid.containsKey(it)).toList();
+            System.err.printf("%s on %s: %d kinds of packets, never valid: %s%n", client, server, targets.stream().distinct().count(), never);
         }
     }
 
@@ -90,7 +106,10 @@ final class Sessions {
         final var fromServer = path.getLast().protocol().getPacketTypesProvider().unmappedClientboundPacketTypes();
         final var fromClient = path.getFirst().protocol().getPacketTypesProvider().unmappedServerboundPacketTypes();
         final List<Target> targets = new ArrayList<>();
-        fromServer.forEach((state, types) -> types.types().forEach(it -> targets.add(new Target(state, it, Direction.CLIENTBOUND))));
+        fromServer.forEach((state, types) -> types.types().forEach(it -> {
+            final int times = TIMES.getOrDefault(it.getName(), 1);
+            targets.addAll(Collections.nCopies(times, new Target(state, it, Direction.CLIENTBOUND)));
+        }));
         fromClient.forEach((state, types) -> types.types().forEach(it -> targets.add(new Target(state, it, Direction.SERVERBOUND))));
         targets.sort(java.util.Comparator.comparing((Target it) -> it.state).thenComparing(it -> it.direction).thenComparing(it -> it.type.getId()));
         return targets;
@@ -124,7 +143,7 @@ final class Sessions {
         if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null)) return;
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
-        if (!inventory(played)) return;
+        if (!inventory(played) || !entities(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -221,7 +240,12 @@ final class Sessions {
             final var got = Unpooled.wrappedBuffer(passed);
             for (int values = 0; values < 3; values++) Types.VAR_INT.readPrimitive(got);
             got.readShort();
-            final var item = items.ofClient().read(got);
+            final Item item;
+            try {
+                item = items.ofClient().read(got);
+            } catch (final RuntimeException e) {
+                continue; // Lists have a limit only where they are read, so Via writes what no client accepts
+            }
             final var put = packet(toServer.unmappedServerboundType(State.PLAY, "SET_CREATIVE_MODE_SLOT"));
             put.writeShort(1);
             items.ofClientWithLengths().write(put, item);
@@ -261,10 +285,34 @@ final class Sessions {
         packet.writeShort(1);
     }
 
-    /** Tries until a packet comes through. {@code false} if the session has ended with an error, some do. */
+    /** Entities of types that a step does something with, and data of them */
+    private boolean entities(final List<Packet> played) {
+        if (session(played).getProtocolInfo().getServerState() != State.PLAY || entityTypes.isEmpty()) return true;
+        final var types = serverProtocol().getPacketTypesProvider();
+        for (int entity = 100 + random.nextInt(1, 4); entity > 100; entity--) {
+            final ByteBuf spawn = Unpooled.buffer();
+            Types.VAR_INT.writePrimitive(spawn, entity);
+            Types.UUID.write(spawn, new java.util.UUID(1, entity));
+            Types.VAR_INT.writePrimitive(spawn, entityTypes.get(random.nextInt(entityTypes.size())));
+            if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "ADD_ENTITY").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
+            for (int i = 0; i < 2; i++) {
+                final ByteBuf data = Unpooled.buffer();
+                Types.VAR_INT.writePrimitive(data, entity);
+                if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
+            }
+        }
+        return true;
+    }
+
     private boolean invented(final List<Packet> played, final Direction direction, final int id, final Target target) {
+        return invented(played, direction, id, target, new byte[0]);
+    }
+
+    /** Tries until a packet with this beginning comes through. {@code false} if the session has ended with an error, some do. */
+    private boolean invented(final List<Packet> played, final Direction direction, final int id, final Target target, final byte[] beginning) {
         for (int i = 0; i < TRIES; i++) {
             final Inventing body = new Inventing(random, MAX_BYTES, dictionaries, tags, direction == Direction.CLIENTBOUND ? items : null);
+            body.writeBytes(beginning);
             final byte[] made = session(played).invent(direction, id, body);
             // Bytes that nobody has asked for have to stay
             final byte[] bytes = java.util.Arrays.copyOf(made, made.length + (random.nextInt(4) == 0 ? random.nextInt(4) : 0));
@@ -295,9 +343,13 @@ final class Sessions {
         return true;
     }
 
+    private Session last;
+
     /** A new session in which these packets were played */
     private Session session(final List<Packet> played) {
-        final Session session = new Session(server);
+        // Via keeps every player until the channel is closed
+        if (last != null) last.close();
+        final Session session = last = new Session(server);
         played.forEach(it -> session.play(it.direction, it.bytes));
         return session;
     }

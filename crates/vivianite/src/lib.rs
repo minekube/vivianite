@@ -6,16 +6,17 @@
 mod connection;
 #[doc(hidden)]
 pub mod data;
+mod entity_data;
 mod error;
 mod input;
 #[doc(hidden)]
 pub mod inside;
-#[expect(dead_code, reason = "the packets with items come next")]
 mod item;
 mod key;
 mod packet;
 #[rustfmt::skip]
 pub mod packets;
+mod particle;
 mod path;
 mod protocol;
 mod protocols;
@@ -26,6 +27,7 @@ mod state;
 pub mod types;
 mod value;
 mod version;
+mod version_types;
 mod wrapper;
 
 pub use connection::{Connection, Context, Options, Output, Random, Verdict};

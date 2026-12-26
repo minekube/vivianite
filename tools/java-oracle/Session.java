@@ -59,6 +59,10 @@ final class Session extends UserConnectionImpl {
         }
     }
 
+    void close() {
+        channel.close();
+    }
+
     /**
      * Takes a packet through Via. The events are the packets that were sent before it, then {@code =pass} with its bytes,
      * {@code =cancel} or {@code =error}, then those that were scheduled for later.

@@ -153,7 +153,7 @@ impl Hashing<'_> {
             Registry::BlockEntities => &self.data.block_entities,
             Registry::Attributes => &self.data.attributes,
             Registry::DataComponents => &self.data.data_components,
-            Registry::Synced(_) | Registry::MobEffects | Registry::Unknown => &None,
+            Registry::Synced(_) | Registry::MobEffects => &None,
         };
         mapped.as_ref().ok_or_else(|| ErrorKind::Malformed("a registry without names").into())
     }

@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 /// More entities than any client can show. Java has no limit.
 const MAX_ENTITIES: usize = 1 << 16;
-#[cfg_attr(not(test), expect(dead_code, reason = "for the data of entities"))]
 const SENT_DATA: u16 = 1 << 15;
 
 /// The entities that the client knows, for all steps together.
@@ -42,7 +41,6 @@ impl Entities {
         self.rows.get(&id)?.get(step).copied().filter(|&it| it != 0)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "for the data of entities"))]
     pub(crate) fn get(&self, step: usize, id: i32) -> Option<EntityType> {
         self.slot(step, id).map(|it| EntityType::from_index((it & !SENT_DATA) - 1))
     }

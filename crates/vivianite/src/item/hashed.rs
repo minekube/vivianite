@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 /// An item with the hashes of its components by their ids
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/HashedStructuredItem.java
-// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/OriginalHashedItem.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/data/item/OriginalHashedItem.java
 #[derive(Debug, Clone, Default)]
 pub(crate) struct HashedItem {
     pub(crate) id: i32,

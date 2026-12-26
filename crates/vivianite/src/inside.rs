@@ -20,7 +20,7 @@ impl ComponentTester {
     pub fn new(client: ProtocolVersion, server: ProtocolVersion, is_after: bool) -> Option<Self> {
         let route = Route::new(client, server).ok()?;
         let rules = route.at(Direction::Serverbound, route.base())?.1.registry.rules?;
-        let (before, after) = rules.item_types()?;
+        let (before, after) = rules.version_types()?;
         Some(Self { components: if is_after { after } else { before }.components, rules, is_after })
     }
 

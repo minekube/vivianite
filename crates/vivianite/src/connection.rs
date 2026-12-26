@@ -324,6 +324,11 @@ impl Context<'_> {
         self.connection.entities.add(self.step, id, of_type)
     }
 
+    /// The type of an entity as this step knows it
+    pub(crate) fn entity(&self, id: i32) -> Option<EntityType> {
+        self.connection.entities.get(self.step, id)
+    }
+
     pub(crate) fn remove_entity(&mut self, id: i32) {
         self.connection.entities.remove(self.step, id);
     }

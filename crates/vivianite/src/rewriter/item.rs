@@ -8,9 +8,10 @@ use crate::item::hash::{self, Hashing};
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
 use crate::item::shape::{Copying, Nbt, fields};
-use crate::item::{Component, Components, Content, Data, Item, ItemTypes, Lookup};
+use crate::item::{Component, Components, Content, Data, Item, Lookup};
 use crate::nbt::{Compound, Tag};
 use crate::types::{Text, Type, VarInt};
+use crate::version_types::VersionTypes;
 use crate::{Context, Error, ErrorKind, Input, ProtocolVersion};
 
 /// Whether the custom data are ours alone
@@ -22,8 +23,8 @@ const MODEL_DATA_MARKER: &str = "VB|injected_cmd";
 /// Without its types a step can't have items
 const NO_ITEMS: ErrorKind = ErrorKind::Malformed("an item without a version");
 
-pub(crate) fn types(rules: Rules) -> Result<(&'static ItemTypes, &'static ItemTypes), Error> {
-    rules.item_types().ok_or_else(|| NO_ITEMS.into())
+pub(crate) fn types(rules: Rules) -> Result<(&'static VersionTypes, &'static VersionTypes), Error> {
+    rules.version_types().ok_or_else(|| NO_ITEMS.into())
 }
 
 pub(crate) fn lookup(rules: Rules, is_after: bool) -> Lookup {
@@ -104,7 +105,7 @@ pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item
     }
 
     if rules.data().items.is_some() {
-        item.id = rules.new_item(item.id).unwrap_or(-1);
+        item.set_id(rules.new_item(item.id).unwrap_or(-1))?;
     }
     rewrite(rules, context, item, true)?;
     rules.item_to_client(rules, item)?;
@@ -120,7 +121,7 @@ pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item
         return Ok(());
     }
     if rules.data().items.is_some() {
-        item.id = Rewriting { rules, to_client: false }.id(Role::Item, item.id).unwrap_or(-1);
+        item.set_id(Rewriting { rules, to_client: false }.id(Role::Item, item.id).unwrap_or(-1))?;
     }
     update_ids(rules, item, false);
     rewrite(rules, context, item, false)?;
@@ -304,7 +305,7 @@ fn restore(rules: Rules, item: &mut Item, mut custom: Compound) -> Result<(), Er
 /// The part of `BackwardsStructuredItemRewriter.restoreBackupData` for items that the client doesn't have
 fn restore_mapped(rules: Rules, item: &mut Item, custom: &mut Compound) -> Result<(), Error> {
     if let Some(Tag::Int(id)) = take(rules, custom, "id") {
-        item.id = id;
+        item.set_id(id)?;
     }
     if let Some(Tag::String(injected)) = take(rules, custom, "injected_custom_model_data") {
         custom.remove(MODEL_DATA_MARKER);

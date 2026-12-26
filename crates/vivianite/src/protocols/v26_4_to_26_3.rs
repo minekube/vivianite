@@ -2,23 +2,26 @@
 
 mod items;
 
-use super::v26_3_to_26_4::{CANCEL_USE_ITEM, SERVERBOUND};
-use crate::data::{EntityTypes, StepData, TextMap, tables};
-use crate::item::components::{ITEMS_26_3, ITEMS_26_4};
-use crate::item::{Item, ItemTypes};
+use super::v26_3_to_26_4::{CANCEL_USE_ITEM, FROSTBITE, SERVERBOUND};
+use crate::data::{EntityType, EntityTypes, StepData, TextMap, tables};
+use crate::entity_data::EntityData;
+use crate::item::Item;
 use crate::nbt::Compound;
 use crate::packets::{
     clientbound_configuration_26_3, clientbound_configuration_26_4 as configuration, clientbound_login as login, clientbound_play_26_3,
     clientbound_play_26_4 as play, serverbound_configuration_1_21_9, serverbound_login, serverbound_play_26_3,
 };
+use crate::particle::{Argument, Particle};
 use crate::protocol::{PacketSets, Protocol, Registry};
+use crate::rewriter::command::{self, Commands};
 use crate::rewriter::tag::RegistryType;
-use crate::rewriter::{Rewriters, Rules, entity, text};
+use crate::rewriter::{Rewriters, Rules, entity, entity_data, particle, text};
 use crate::types::{
-    BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, INT, LONG, OPTIONAL_VAR_INT, PROFILE_PROPERTY_ARRAY, STRING, UUID, VAR_INT,
-    VAR_INT_ARRAY_PRIMITIVE,
+    BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, Holder, INT, LONG, LOW_PRECISION_VECTOR, OPTIONAL_SOUND_EVENT, OPTIONAL_VAR_INT,
+    PROFILE_PROPERTY_ARRAY, SOUND_EVENT, STRING, STRING_ARRAY, SoundEvent, TRUSTED_OPTIONAL_TAG, UUID, VAR_INT, VAR_INT_ARRAY_PRIMITIVE,
 };
-use crate::{Context, Error, ErrorKind, Options, Output, Wrapper};
+use crate::version_types::{TYPES_26_3, TYPES_26_4, VersionTypes};
+use crate::{Context, Error, Options, Output, Wrapper};
 
 static PACKETS: PacketSets = PacketSets {
     clientbound_from: &[play::ALL, configuration::ALL, login::ALL],
@@ -95,8 +98,8 @@ impl Rewriters for Rewriters26_4 {
         text::remove_component(components, "dispense_behavior");
     }
 
-    fn item_types(&self) -> Option<(&'static ItemTypes, &'static ItemTypes)> {
-        Some((&ITEMS_26_4, &ITEMS_26_3))
+    fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {
+        Some((&TYPES_26_4, &TYPES_26_3))
     }
 
     fn backup_name(&self) -> &'static str {
@@ -113,6 +116,26 @@ impl Rewriters for Rewriters26_4 {
 
     fn back_up_item(&self, item: &Item, backup: &mut Compound) -> Result<(), Error> {
         items::back_up(item, backup)
+    }
+
+    // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_4to26_3/rewriter/ParticleRewriter26_4.java
+    fn rewrite_particle(&self, rules: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
+        particle::rewrite(rules, context, particle)?;
+        match self.data().particles.as_ref().and_then(|it| it.mapped_name(particle.id)) {
+            Some("current_down" | "bubble_column_up") => particle.remove_float(), // Radius, chance to pop
+            _ => Ok(()),
+        }
+    }
+
+    fn handle_entity_data(
+        &self,
+        rules: Rules,
+        context: &mut Context<'_>,
+        of_type: Option<EntityType>,
+        data: &mut EntityData,
+    ) -> Result<bool, Error> {
+        entity_data::change(rules, context, data)?;
+        Ok(entity_data::remove_index(rules, of_type, "ZOMBIE", data, FROSTBITE))
     }
 
     fn restore_item(&self, rules: Rules, item: &mut Item, custom: &mut Compound) -> Result<(), Error> {
@@ -175,9 +198,9 @@ impl Protocol for Protocol26_4To26_3 {
             });
         }
         registry.not_ported(play::CHUNKS_BIOMES, "chunks");
-        registry.append(play::EXPLODE, |_, _| Err(ErrorKind::NotPorted("particles").into()));
-        registry.register_to(play::ADD_ENTITY_MOTION, clientbound_play_26_3::EXPLODE, |_, _| Err(ErrorKind::NotPorted("particles").into()));
-        registry.replace(play::COMMANDS, |_, _| Err(ErrorKind::NotPorted("the commands").into()));
+        registry.append(play::EXPLODE, handle_explosion);
+        registry.register_to(play::ADD_ENTITY_MOTION, clientbound_play_26_3::EXPLODE, handle_motion);
+        registry.replace(play::COMMANDS, |wrapper, _| command::handle(&Rewriters26_4, wrapper, &COMMANDS));
         registry.cancel(configuration::COMMANDS);
         registry.append(serverbound_configuration_1_21_9::FINISH_CONFIGURATION, |_, context| {
             if std::mem::replace(&mut context.storage::<Storage>()?.is_mod_list_sent, true) {
@@ -190,6 +213,106 @@ impl Protocol for Protocol26_4To26_3 {
         });
         register_login(registry);
     }
+}
+
+const COMMANDS: Commands = Commands {
+    argument: |wrapper, name| {
+        match name {
+            "time" => {
+                let flags = wrapper.read(BYTE)?;
+                let least = if flags & 1 != 0 { wrapper.read(INT)? } else { i32::MIN };
+                if flags & 2 != 0 {
+                    wrapper.read(INT)?;
+                }
+                wrapper.write(INT, least);
+            }
+            "vec2" | "vec3" => _ = wrapper.read(BOOLEAN)?, // To the middle of a block
+            "loot_table" | "loot_predicate" | "loot_modifier" | "context_float_provider" | "context_int_provider" | "slot_source" => {
+                wrapper.read(VAR_INT)?; // In which context
+            }
+            "pattern" => {
+                wrapper.read(STRING)?;
+                wrapper.read(TRUSTED_OPTIONAL_TAG)?; // What the client says if it doesn't fit
+                wrapper.write(VAR_INT, 1);
+            }
+            "word" => wrapper.write(VAR_INT, 0),
+            "quoted_string" => wrapper.write(VAR_INT, 1),
+            "greedy_string" => wrapper.write(VAR_INT, 2),
+            _ => return command::argument_26_4(wrapper, name),
+        }
+        Ok(())
+    },
+    suggestion: |wrapper| {
+        let kind = wrapper.read(VAR_INT)?;
+        if kind == 4 {
+            wrapper.read(STRING_ARRAY)?;
+        }
+        let name = match kind {
+            1 => "minecraft:available_sounds",
+            2 => "minecraft:summonable_entities",
+            3 => "minecraft:post_effects",
+            _ => "minecraft:ask_server",
+        };
+        wrapper.write(STRING, name.into());
+        Ok(())
+    },
+    quotable_string: command::quotable_string_1_19,
+    ..command::COMMANDS_26_4
+};
+
+fn air_particle() -> Particle {
+    let id = tables::V26_4_TO_26_3.particles.as_ref().and_then(|it| it.mapped_id("block")).unwrap_or(-1);
+    Particle { id, argument: Argument::BlockState(0) }
+}
+
+fn empty_sound() -> Holder<SoundEvent> {
+    Holder::Direct(SoundEvent { identifier: "intentionally_empty".into(), fixed_range: None })
+}
+
+fn handle_explosion(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
+    wrapper.reset_reader();
+    particle::explosion(wrapper)?;
+    wrapper.write(BOOLEAN, false); // The player is moved by another packet
+    if wrapper.read(BOOLEAN)? {
+        wrapper.passthrough(&TYPES_26_3.particle)?;
+    } else {
+        wrapper.write(&TYPES_26_3.particle, air_particle());
+    }
+    let sound = wrapper.read(OPTIONAL_SOUND_EVENT)?;
+    let has_sound = sound.is_some();
+    wrapper.write(SOUND_EVENT, sound.unwrap_or_else(empty_sound));
+    for _ in 0..*wrapper.passthrough(VAR_INT)? {
+        wrapper.passthrough(&TYPES_26_3.particle)?;
+        wrapper.passthrough(FLOAT)?; // Scale
+        wrapper.passthrough(FLOAT)?; // Speed
+        wrapper.passthrough(VAR_INT)?; // How often it is chosen
+    }
+    wrapper.write(BOOLEAN, has_sound);
+    Ok(())
+}
+
+/// Only an explosion can move the player of 26.3 in addition, so there is one far away that nobody hears or sees
+fn handle_motion(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    let entity = wrapper.read(VAR_INT)?;
+    let motion = wrapper.read(LOW_PRECISION_VECTOR)?;
+    if context.world().client_entity != Some(entity) {
+        wrapper.cancel();
+        return Ok(());
+    }
+    for coordinate in [0.0, 20_000.0, 0.0] {
+        wrapper.write(DOUBLE, coordinate);
+    }
+    wrapper.write(FLOAT, 0.0); // Power
+    wrapper.write(INT, 0); // Number of blocks
+    wrapper.write(BOOLEAN, true);
+    for part in [motion.x, motion.y, motion.z] {
+        wrapper.write(DOUBLE, part);
+    }
+    wrapper.write(&TYPES_26_3.particle, air_particle());
+    wrapper.write(SOUND_EVENT, empty_sound());
+    wrapper.write(VAR_INT, 0); // Particles of blocks
+    wrapper.write(BOOLEAN, false); // Sound
+    Ok(())
 }
 
 fn options(context: &mut Context<'_>, bits: i8) -> Result<Options, Error> {
