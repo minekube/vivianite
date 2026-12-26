@@ -206,7 +206,7 @@ fn texts_26_3(shared: &mut Shared<'_>) {
         ],
     );
     shared.clientbound(Configuration, &[("DISCONNECT", texts::register_component)]);
-    shared.not_ported(Login, Clientbound, &["LOGIN_DISCONNECT"], "texts");
+    shared.clientbound(Login, &[("LOGIN_DISCONNECT", texts::register_login_disconnect)]);
 }
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocol/shared_registration/def/base/ConfigurationRegistrations.java

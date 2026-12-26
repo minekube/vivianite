@@ -1,3 +1,9 @@
+import com.viaversion.viabackwards.protocol.v26_4to26_3.Protocol26_4To26_3;
+import com.viaversion.viaversion.protocols.v26_3to26_4.crypto.SessionKeys26_4;
+import com.viaversion.viaversion.protocols.v26_3to26_4.provider.KeyExchangeProvider;
+import com.viaversion.viaversion.protocols.v26_3to26_4.provider.LegacyKeyExchangeProvider;
+import java.security.GeneralSecurityException;
+import java.security.KeyPair;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
@@ -56,6 +62,34 @@ final class Session extends UserConnectionImpl {
         @Override
         public void applyOutbound(final UserConnection connection, final byte options, final int threshold) {
             ((Session) connection).events.add(new Object[]{"+write-to-server", options, threshold});
+        }
+    }
+
+    /**
+     * The platform that answers a server for the client, always with the same. It is written down as {@code +exchange-keys}, whether to
+     * authenticate, and both parts of the answer.
+     */
+    static final class Keys implements KeyExchangeProvider {
+        @Override
+        public void handleKeyExchange(final UserConnection connection, final KeyExchange asked) {
+            final KeyPair own = LoginKeys.x25519();
+            final SessionKeys26_4 keys;
+            try {
+                keys = SessionKeys26_4.create(false, own, "a", own.getPublic(), "b", 1, 2, true);
+            } catch (final GeneralSecurityException e) {
+                throw new IllegalStateException(e);
+            }
+            ((Session) connection).events.add(new Object[]{"+exchange-keys", asked.shouldAuthenticate(), own.getPublic().getEncoded(), keys.integrityDigest()});
+            new KeyExchange(Protocol26_4To26_3.class, connection, keys, own.getPublic(), asked.shouldAuthenticate()).sendResponse();
+        }
+    }
+
+    static final class LegacyKeys implements LegacyKeyExchangeProvider {
+        @Override
+        public void handleKeyExchange(final UserConnection connection, final LegacyKeyExchange asked) {
+            final byte[] secret = {1, 2, 3}, challenge = {4, 5};
+            ((Session) connection).events.add(new Object[]{"+exchange-keys", asked.shouldAuthenticate(), secret, challenge});
+            new LegacyKeyExchange(connection, asked.serverHash(), asked.secretKey(), secret, challenge, asked.shouldAuthenticate()).sendResponse();
         }
     }
 

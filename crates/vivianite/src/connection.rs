@@ -1,9 +1,10 @@
 use crate::data::EntityType;
 use crate::item::hashed::OriginalItems;
+use crate::packets::serverbound_login;
 use crate::rewriter::Rules;
 use crate::state::{Entities, Note, Registries, StepState, World};
 use crate::types::VarInt;
-use crate::{Direction, Error, Input, Route, State, Wrapper};
+use crate::{Direction, Error, ErrorKind, Input, ProtocolVersion, Route, State, Wrapper};
 use std::sync::Arc;
 
 /// A player's connection to a server of another version.
@@ -25,6 +26,8 @@ pub struct Connection {
     pub(crate) username: Option<String>,
     pub(crate) compression_enabled: bool,
     output: Vec<Output>,
+    /// The step that waits for keys, and how it writes them
+    key_exchange: Option<(usize, WriteKeys)>,
     /// Where the next changed packet is written
     spare: Vec<u8>,
     /// Asks each step for each packet, as Java does
@@ -35,6 +38,8 @@ pub struct Connection {
     steps: Box<[StepState]>,
     random: Random,
 }
+
+type WriteKeys = fn(&mut Wrapper<'_>, Vec<u8>, Vec<u8>);
 
 /// Where a connection takes random numbers from, for sounds. They are no secrets.
 pub type Random = Box<dyn FnMut() -> i64 + Send>;
@@ -48,6 +53,23 @@ pub enum Output {
     ReadFromServer(Options),
     /// From here on what goes to the server has other options
     WriteToServer(Options),
+    /// The server wants an encryption that the client doesn't know. Answer it with [Connection::answer_keys].
+    ExchangeKeys(Box<KeyRequest>),
+}
+
+/// What a server asks for that wants to encrypt the connection. The client can't answer it, as another version does it in another
+/// way, so the owner of the connection has to: it makes the keys, joins the session server if the server wants that, answers, and
+/// encrypts what goes to the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyRequest {
+    /// Before 26.4, with RSA. The answer is the secret and then the challenge, both encrypted with the key of the server, and
+    /// the encryption begins right after it.
+    // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/provider/LegacyKeyExchangeProvider.java
+    Rsa { server_id: String, server_key: Vec<u8>, challenge: Vec<u8>, should_authenticate: bool },
+    /// Since 26.4, with X25519. The answer is a public key and the 32 bytes that prove it, and the encryption begins with
+    /// [Output::ReadFromServer] and [Output::WriteToServer].
+    // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/provider/KeyExchangeProvider.java
+    X25519 { salt: i64, server_id: String, server_key: Vec<u8>, username: String, protocol: ProtocolVersion, should_authenticate: bool },
 }
 
 /// Encryption and compression, which since 26.4 begin when both sides have said so
@@ -90,6 +112,7 @@ impl Connection {
             username: None,
             compression_enabled: false,
             output: Vec::new(),
+            key_exchange: None,
             spare: Vec::new(),
             plain: false,
         }
@@ -124,6 +147,16 @@ impl Connection {
     /// Translates a packet of the client, in the same way
     pub fn serverbound(&mut self, packet: &mut Vec<u8>, output: &mut Vec<Output>) -> Result<Verdict, Error> {
         self.translate(Direction::Serverbound, packet, output)
+    }
+
+    /// The answer to [Output::ExchangeKeys]: gives the packet for the server, through the steps after the one that has asked
+    pub fn answer_keys(&mut self, key: Vec<u8>, proof: Vec<u8>, output: &mut Vec<Output>) -> Result<(), Error> {
+        let (step, write) = self.key_exchange.take().ok_or(ErrorKind::Malformed("an answer that nobody waits for"))?;
+        let mut wrapper = Wrapper::new(serverbound_login::ENCRYPTION_KEY);
+        write(&mut wrapper, key, proof);
+        let result = Context { connection: self, step }.send_to_server(wrapper);
+        output.append(&mut self.output);
+        result
     }
 
     fn translate(&mut self, direction: Direction, packet: &mut Vec<u8>, output: &mut Vec<Output>) -> Result<Verdict, Error> {
@@ -271,6 +304,12 @@ impl Context<'_> {
             Some(Direction::Serverbound) => self.send_to_server(packet),
             _ => self.send(packet),
         }
+    }
+
+    /// Lets the owner answer the server
+    pub(crate) fn exchange_keys(&mut self, request: KeyRequest, write: WriteKeys) {
+        self.connection.key_exchange = Some((self.step, write));
+        self.output(Output::ExchangeKeys(Box::new(request)));
     }
 
     pub(crate) fn output(&mut self, output: Output) {

@@ -1,8 +1,9 @@
 use super::{Type, VarInt};
+use crate::json::Json;
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 
-boxed!(String, Option<String>);
+boxed!(String, Option<String>, Json, Option<Json>);
 
 /// Text with the length of its bytes. What is no UTF-8 is replaced, as Java does.
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/StringType.java
@@ -107,5 +108,28 @@ impl Type for Text {
         VarInt::put_length(output, value.len())?;
         output.extend_from_slice(value.as_bytes());
         Ok(())
+    }
+}
+
+/// Texts to show, as JSON. They were everywhere before 1.20.3, and in a refused login they still are.
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ComponentType.java
+#[derive(Debug, Clone, Copy)]
+pub struct Component;
+
+impl Component {
+    const TEXT: Text = Text::with_max(262_144);
+}
+
+impl Type for Component {
+    type Value = Json;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Json, Error> {
+        Json::parse(&Self::TEXT.read(input)?)
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Json) -> Result<(), Error> {
+        let mut text = String::new();
+        value.write(&mut text);
+        Self::TEXT.write(output, &text)
     }
 }

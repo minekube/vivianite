@@ -46,3 +46,9 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 25. **Blocks and biomes of a chunk stay packed.** A handler that changes ids changes the palette, and only a section without one, or one whose palette has to
     grow or shrink, is unpacked. Java unpacks into an object for each section.
 26. **Settings belong to a route** (`Settings`), not to the process. `emulate_26_3_biome_zoom` is the first one, off as in Via.
+27. **The exchange of keys goes to the caller** (`Output::ExchangeKeys`, `Connection::answer_keys`). Between 26.3 and 26.4 the encryption changed so much that
+    whoever stands between client and server has to do it alone, with keys of its own and with the account of the player. That is cryptography, secrets
+    and a request to the session server, and the library has none of them. It says what the server asked for and writes the answer in the format of that
+    server. Java checks the key of the server before, here the caller does.
+28. **JSON is read as Gson reads it** (`json.rs`): without quotes, with comments, with nothing between commas. What Gson accepts and Rust's JSON libraries
+    don't would otherwise end a connection that works with Via. Only one thing differs: digits of other scripts in a text aren't a number.

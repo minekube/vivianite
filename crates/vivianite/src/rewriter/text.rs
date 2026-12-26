@@ -1,14 +1,15 @@
 //! Texts, which can show items and entities and ask for a dialog
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/ComponentRewriterBase.java
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/text/NBTComponentRewriter.java
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/data/TranslatableMappings.java
 
 use super::nbt::{self, MISSING};
 use super::{Rules, changes, full_name, registry};
 use crate::data::Mapped;
+use crate::json::{Json, Object};
 use crate::nbt::{Compound, List, Tag, TagKind};
-use crate::types::{TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
+use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
 use crate::{Error, Wrapper};
 
 /// `processTag`. A tag can't be nested deeper than it was read.
@@ -172,4 +173,69 @@ pub(crate) fn passthrough(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(),
 /// `passthroughAndProcessOptional`
 pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     process(rules, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut())
+}
+
+/// `processText`. JSON can't be nested deeper than it was read.
+fn process_json(rules: Rules, json: Option<&mut Json>) {
+    match json {
+        Some(Json::Array(all)) => all.iter_mut().for_each(|it| process_json(rules, Some(it))),
+        Some(Json::Object(object)) => process_json_object(rules, object),
+        _ => {}
+    }
+}
+
+fn process_json_object(rules: Rules, object: &mut Object) {
+    let all = |json: Option<&mut Json>| {
+        if let Some(Json::Array(_)) = json {
+            process_json(rules, json);
+        }
+    };
+    if let Some(translate) = object.get_mut("translate")
+        && let Some(key) = translate.as_text()
+    {
+        if let Some(new) = rules.translations().and_then(|it| it.get(&key)) {
+            *translate = Json::Text(new.into());
+        }
+        all(object.get_mut("with"));
+    }
+    all(object.get_mut("extra"));
+    if let Some(Json::Object(event)) = object.get_mut("hover_event") {
+        handle_json_hover_event(rules, event);
+    }
+}
+
+fn handle_json_hover_event(rules: Rules, event: &mut Object) {
+    let Some(action) = event.get_mut("action").and_then(|it| it.as_text().map(|it| it.into_owned())) else { return };
+    match action.as_str() {
+        "show_text" => process_json(rules, event.get_mut("value")),
+        "show_entity" => {
+            process_json(rules, event.get_mut("name"));
+            rename_json(event, &rules.data().entities);
+            // Java writes the name even if it stays the same, and then it is a text
+            if let Some(id @ (Json::Bool(_) | Json::Number(_))) = event.get_mut("id")
+                && let Some(text) = id.as_text()
+            {
+                *id = Json::Text(text.as_ref().into());
+            }
+        }
+        "show_item" => {
+            rename_json(event, &rules.data().items);
+            event.remove("components");
+        }
+        _ => {}
+    }
+}
+
+fn rename_json(event: &mut Object, registry: &Option<Mapped>) {
+    if let Some(id) = event.get_mut("id")
+        && let Some(new) = id.as_text().and_then(|it| registry.as_ref()?.new_name(&it))
+    {
+        *id = Json::Text(full_name(new).into());
+    }
+}
+
+/// In a login texts are JSON in every version
+pub(crate) fn passthrough_json(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+    process_json(rules, Some(wrapper.passthrough(COMPONENT)?));
+    Ok(())
 }

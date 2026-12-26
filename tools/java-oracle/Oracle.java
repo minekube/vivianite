@@ -4,6 +4,8 @@ import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.version.VersionProvider;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.v26_3to26_4.provider.KeyExchangeProvider;
+import com.viaversion.viaversion.protocols.v26_3to26_4.provider.LegacyKeyExchangeProvider;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
@@ -37,6 +39,8 @@ public final class Oracle {
             if (only == null) tables(answers, manager, effort);
             Via.getManager().getProviders().use(VersionProvider.class, new Session.Versions());
             Via.getManager().getProviders().use(ConnectionOptionsProvider.class, new Session.Options());
+            Via.getManager().getProviders().use(KeyExchangeProvider.class, new Session.Keys());
+            Via.getManager().getProviders().use(LegacyKeyExchangeProvider.class, new Session.LegacyKeys());
             for (final String[] pair : PAIRS) {
                 if (only != null && !only.equals(pair[0] + "-on-" + pair[1])) continue;
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);
@@ -92,6 +96,12 @@ public final class Oracle {
                 // Most of them go on, so that there are long characters too
                 for (int j = 0; j < length; j++) input.writeByte(random.nextInt(3) == 0 ? 0x80 + random.nextInt(0x40) : borders[random.nextInt(borders.length)]);
                 out.line("STRING", ByteBufUtil.getBytes(input, 0, input.writerIndex()), again(Types.STRING, input));
+            }
+            for (int i = 0; i < effort * 20; i++) {
+                final ByteBuf input = Unpooled.buffer();
+                Types.STRING.write(input, new Json(new SplittableRandom(i)).any());
+                final byte[] output = again(Types.COMPONENT, input.duplicate());
+                out.line("COMPONENT", ByteBufUtil.getBytes(input), output == null ? "error" : output);
             }
             for (final Field field : Types.class.getFields()) {
                 if (!Type.class.isAssignableFrom(field.getType()) || field.isAnnotationPresent(Deprecated.class)) continue;

@@ -1,5 +1,5 @@
 use crate::rewriter::Rules;
-use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, ProtocolVersion, State, Wrapper, shared};
+use crate::{Context, Direction, Error, PacketSet, PacketType, ProtocolVersion, State, Wrapper, shared};
 use std::sync::Arc;
 
 /// What a step does with a packet
@@ -193,11 +193,6 @@ impl Registry {
             Some(Some(mapping)) => mapping.handlers = vec![Arc::new(handler)],
             _ => self.problems.push(format!("{} has no handler to replace", packet.name)),
         }
-    }
-
-    /// A packet that Java handles and we can't yet. It ends the connection, as passing it on would be wrong.
-    pub(crate) fn not_ported(&mut self, packet: PacketType, what: &'static str) {
-        self.register(packet, move |_, _| Err(ErrorKind::NotPorted(what).into()));
     }
 
     fn add(&mut self, packet: PacketType, to: MappedTo, handlers: Vec<Handler>) {

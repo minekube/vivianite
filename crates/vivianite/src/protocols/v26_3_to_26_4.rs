@@ -23,11 +23,11 @@ use crate::rewriter::nbt::{self, MISSING};
 use crate::rewriter::{Rewriters, Rules, block, entity, entity_data, particle, registry, sound};
 use crate::state::Note;
 use crate::types::{
-    BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, Holder, INT, LONG, LOW_PRECISION_VECTOR, OPTIONAL_SOUND_EVENT, OPTIONAL_VAR_INT,
-    PROFILE_PROPERTY_ARRAY, RegistryEntry, SOUND_EVENT, STRING, UUID, VAR_INT, Vector,
+    BLOCK_POSITION1_14, BOOLEAN, BYTE, BYTE_ARRAY_PRIMITIVE, DOUBLE, FLOAT, Holder, INT, LONG, LOW_PRECISION_VECTOR, OPTIONAL_SOUND_EVENT,
+    OPTIONAL_VAR_INT, PROFILE_PROPERTY_ARRAY, RegistryEntry, SOUND_EVENT, STRING, UUID, VAR_INT, Vector,
 };
 use crate::version_types::{TYPES_26_3, TYPES_26_4, VersionTypes};
-use crate::{Context, Error, ErrorKind, Options, ProtocolVersion, Wrapper};
+use crate::{Context, Error, ErrorKind, KeyRequest, Options, ProtocolVersion, Wrapper};
 use max_damage::max_damage;
 
 static PACKETS: PacketSets = PacketSets {
@@ -321,7 +321,20 @@ fn register_login(registry: &mut Registry) {
         Ok(())
     });
     registry.register(serverbound_login::HELLO, |wrapper, _| wrapper.passthrough(STRING).map(|_| ())); // Name
-    registry.not_ported(login::KEY, "the exchange of keys");
+    registry.register(login::KEY, |wrapper, context| {
+        let request = KeyRequest::Rsa {
+            server_id: wrapper.read(STRING)?,
+            server_key: wrapper.read(BYTE_ARRAY_PRIMITIVE)?,
+            challenge: wrapper.read(BYTE_ARRAY_PRIMITIVE)?,
+            should_authenticate: wrapper.read(BOOLEAN)?,
+        };
+        wrapper.cancel();
+        context.exchange_keys(request, |wrapper, secret, challenge| {
+            wrapper.write(BYTE_ARRAY_PRIMITIVE, secret);
+            wrapper.write(BYTE_ARRAY_PRIMITIVE, challenge);
+        });
+        Ok(())
+    });
     // Our side has made the packet itself, so it is already the one of the server
     registry.register(serverbound_login::ENCRYPTION_KEY, |_, _| Ok(()));
     registry.register(serverbound_login::OPTIONS_APPLIED, |wrapper, _| {

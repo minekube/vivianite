@@ -2,7 +2,7 @@
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/ComponentRewriterBase.java
 
 use super::Rules;
-use super::text::{passthrough as text, passthrough_optional as optional_text};
+use super::text::{passthrough as text, passthrough_json, passthrough_optional as optional_text};
 use crate::protocol::Registry;
 use crate::types::{
     BIT_SET, BOOL_OPTIONAL_VAR_INT, BOOLEAN, BYTE, CHAT_TYPE, LONG, OPTIONAL_SIGNATURE_BYTES, PROFILE_ACTIONS_ENUM1_21_4, PROFILE_KEY,
@@ -27,6 +27,7 @@ macro_rules! packets {
 
 packets! {
     register_component: text;
+    register_login_disconnect: passthrough_json;
     register_tab_list: |rules, wrapper| {
         text(rules, wrapper)?;
         text(rules, wrapper)

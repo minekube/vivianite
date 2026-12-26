@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use vivianite::packets::SETS;
 use vivianite::{
-    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State, Verdict, data, find_path,
-    inside, types,
+    Connection, Direction, ErrorKind, Input, KeyRequest, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State, Verdict, data,
+    find_path, inside, types,
 };
 
 fn folder() -> PathBuf {
@@ -194,6 +194,12 @@ fn components() {
 /// What the oracle has as every random number
 const RANDOM: i64 = 0x0123_4567_89AB_CDEF;
 
+fn authenticates(request: &KeyRequest) -> bool {
+    match request {
+        KeyRequest::Rsa { should_authenticate, .. } | KeyRequest::X25519 { should_authenticate, .. } => *should_authenticate,
+    }
+}
+
 /// Plays what Java has written down and expects the same packets at the same places.
 ///
 /// Gives how many packets are equal, and how often each thing that has no port yet has ended a session
@@ -221,9 +227,31 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
             ">to-server" => connection.serverbound(&mut packet, &mut output),
             _ => panic!("{place}"),
         };
+        let mut expected = Vec::new();
+        while let Some((_, event)) = lines.next_if(|(_, it)| !it[0].starts_with('>') && it[0] != "session") {
+            expected.push(event.join(" "));
+        }
+        // We are who owns the connection: the answer of Java, or none if it doesn't like the key of the server
+        let asked = output.iter().find_map(|it| if let Output::ExchangeKeys(it) = it { Some(authenticates(it)) } else { None });
+        let mut answer = String::new();
+        if asked.is_some() {
+            match expected.iter().find(|it| it.starts_with("+exchange-keys")) {
+                Some(line) => {
+                    let parts: Vec<_> = line.split(' ').collect();
+                    answer = parts[2..].join(" ");
+                    connection.answer_keys(bytes(parts[2]), bytes(parts[3]), &mut output).unwrap();
+                }
+                None => {
+                    assert_eq!(expected, ["=error"], "{place}");
+                    session = None;
+                    continue;
+                }
+            }
+        }
         let mut ours: Vec<_> = output
             .iter()
             .map(|it| match it {
+                Output::ExchangeKeys(it) => format!("+exchange-keys {} {answer}", authenticates(it)),
                 Output::ToClient(it) => format!("+to-client {}", hex(it)),
                 Output::ToServer(it) => format!("+to-server {}", hex(it)),
                 Output::ReadFromServer(it) => format!("+read-from-server {} {}", it.bits, it.compression_threshold),
@@ -239,10 +267,6 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
         if result.is_ok() {
             let states = [Direction::Clientbound, Direction::Serverbound].map(|it| name(connection.state(it)));
             ours.push(format!("state {}", states.join(" ")));
-        }
-        let mut expected = Vec::new();
-        while let Some((_, event)) = lines.next_if(|(_, it)| !it[0].starts_with('>') && it[0] != "session") {
-            expected.push(event.join(" "));
         }
         if let Err(ErrorKind::NotPorted(what)) = result.as_ref().map_err(|it| it.kind()) {
             *not_ported.entry((*what).to_owned()).or_default() += 1;

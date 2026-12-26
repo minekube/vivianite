@@ -13,6 +13,7 @@ mod input;
 #[doc(hidden)]
 pub mod inside;
 mod item;
+mod json;
 mod key;
 mod packet;
 #[rustfmt::skip]
@@ -31,7 +32,7 @@ mod version;
 mod version_types;
 mod wrapper;
 
-pub use connection::{Connection, Context, Options, Output, Random, Verdict};
+pub use connection::{Connection, Context, KeyRequest, Options, Output, Random, Verdict};
 pub use error::{Error, ErrorKind};
 pub use input::Input;
 pub use packet::{Direction, PacketSet, PacketType, State};

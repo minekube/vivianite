@@ -22,7 +22,7 @@ pub use number::{
 pub use optional::Optional;
 pub use position::{BlockChange, BlockPosition, BlockPosition1_14, Chunk, ChunkPosition, LowPrecisionVector, VarLongBlockChange, Vector};
 pub use sound::{Holder, ProfileProperty, Property, Sound, SoundEvent};
-pub use text::Text;
+pub use text::{Component, Text};
 pub use uuid::Uuid;
 
 use crate::value::Stored;
@@ -199,6 +199,8 @@ types! {
     OPTIONAL_VAR_INT: OptionalVarInt = OptionalVarInt;
     BOOL_OPTIONAL_VAR_INT: Optional<VarInt> = Optional(VarInt);
     VAR_LONG: VarLong = VarLong;
+    COMPONENT: Component = Component;
+    OPTIONAL_COMPONENT: Optional<Component> = Optional(Component);
     STRING_ARRAY: Array<Text> = Array(Text::MAX);
     VAR_INT_ARRAY_PRIMITIVE: VarIntArray = VarIntArray;
     BLOCK_POSITION1_14: BlockPosition1_14 = BlockPosition1_14;
@@ -221,6 +223,7 @@ types! {
     BIT_SET: BitSet = BitSet { bits: None };
     PROFILE_ACTIONS_ENUM1_21_4: BitSet = BitSet { bits: Some(8) };
     PROFILE_KEY: KeyOfProfile = KeyOfProfile;
+    KEY_SIGNATURE_BYTES: ByteArray = ByteArray::fixed(32);
     SIGNATURE_BYTES: ByteArray = ByteArray::fixed(256);
     OPTIONAL_SIGNATURE_BYTES: Optional<ByteArray> = Optional(ByteArray::fixed(256));
     SERVERBOUND_CUSTOM_PAYLOAD_DATA: RemainingBytes = RemainingBytes { max: 32_767 };

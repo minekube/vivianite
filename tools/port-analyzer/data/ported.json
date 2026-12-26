@@ -114,6 +114,7 @@
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/BooleanType.java": "e53ff4305709a6bded7aef2682630d87f64292f2",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ByteArrayType.java": "39f9e24100ebfef1bf945d0e553e344259b5e7c6",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ByteType.java": "64f1211c5cce7bedc9038d7ef04188b36246163e",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ComponentType.java": "c75ca9a302634d48ea1c35ee153fffd7a4ecb753",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/DoubleType.java": "7128f1ad3ae943d88301fea7bb73503d5f7416ab",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/EnumType.java": "9ad4baaaea982f8e7220501b9dc6db2a61e04c71",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/FakeEnumType.java": "3a78bca29042c47ed0abd1b5f85ff8417981aea4",
@@ -182,6 +183,7 @@
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/base/InitialBaseProtocol.java": "cd277ae063a054cdea24f62814fde9791f96228b",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/base/packet/BasePacketTypesProvider.java": "df4e998fb00dc5d6ab29ff52b0ab016e811a771f",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/base/v1_16/ClientboundBaseProtocol1_16.java": "5154fb0c6438143b3e4dbbdcebc162010bdf0597",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/base/v1_7/ClientboundBaseProtocol1_7.java": "b10ce0571051fa94e4d4bdb51f88c144beb6ccc1",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_19_3to1_19_4/rewriter/CommandRewriter1_19_4.java": "5b74247bea9bde13d844694301aee4befb0b265f",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_21_4to1_21_5/rewriter/RecipeDisplayRewriter1_21_5.java": "a627cd8bcc78e0b3c524975424457ab624c9de07",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_2to26_3/rewriter/RecipeDisplayRewriter26_3.java": "8bfc8a602e04663a26f5cef6f9a24862bff44d24",
@@ -198,5 +200,6 @@
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/AttributeRewriter.java": "49549d49cb778fae84525fea0ac0f00c05f410a6",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/SoundRewriter.java": "c782dc2e1d055fbbf9a79c2a76feca53a2a61e6f",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/StatisticsRewriter.java": "957efee3de37a6a8d89ae9f40fda6b8d98dae02d",
-  "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/block/BlockRewriter1_21_5.java": "ecf92e6e3af71a9d720eab38dd9258d4aa2fd8c7"
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/block/BlockRewriter1_21_5.java": "ecf92e6e3af71a9d720eab38dd9258d4aa2fd8c7",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java": "6bb278f49df1f827358542515a8ced27a94ae353"
 }

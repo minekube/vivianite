@@ -66,15 +66,4 @@ impl Shared<'_> {
             }
         }
     }
-
-    fn not_ported(&mut self, state: State, direction: Direction, names: &[&'static str], what: &'static str) {
-        if self.registry.rules.is_none() {
-            return;
-        }
-        for name in names {
-            if let Some(packet) = self.find(state, direction, name) {
-                self.registry.not_ported(packet, what);
-            }
-        }
-    }
 }

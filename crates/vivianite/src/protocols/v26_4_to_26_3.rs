@@ -19,11 +19,12 @@ use crate::rewriter::command::{self, Commands};
 use crate::rewriter::tag::RegistryType;
 use crate::rewriter::{Rewriters, Rules, block, entity, entity_data, particle, text};
 use crate::types::{
-    BLOCK_POSITION1_14, BOOLEAN, BYTE, DOUBLE, FLOAT, Holder, INT, LONG, LOW_PRECISION_VECTOR, OPTIONAL_SOUND_EVENT, OPTIONAL_VAR_INT,
-    PROFILE_PROPERTY_ARRAY, SOUND_EVENT, STRING, STRING_ARRAY, SoundEvent, TRUSTED_OPTIONAL_TAG, UUID, VAR_INT, VAR_INT_ARRAY_PRIMITIVE,
+    BLOCK_POSITION1_14, BOOLEAN, BYTE, BYTE_ARRAY_PRIMITIVE, DOUBLE, FLOAT, Holder, INT, KEY_SIGNATURE_BYTES, LONG, LOW_PRECISION_VECTOR,
+    OPTIONAL_SOUND_EVENT, OPTIONAL_VAR_INT, PROFILE_PROPERTY_ARRAY, SOUND_EVENT, STRING, STRING_ARRAY, SoundEvent, TRUSTED_OPTIONAL_TAG,
+    UUID, VAR_INT, VAR_INT_ARRAY_PRIMITIVE,
 };
 use crate::version_types::{TYPES_26_3, TYPES_26_4, VersionTypes};
-use crate::{Context, Error, Options, Output, Wrapper};
+use crate::{Context, Error, ErrorKind, KeyRequest, Options, Output, Wrapper};
 
 static PACKETS: PacketSets = PacketSets {
     clientbound_from: &[play::ALL, configuration::ALL, login::ALL],
@@ -42,12 +43,13 @@ struct Storage {
     /// What goes to the server is compressed after the next packet
     is_compression_pending: bool,
     is_mod_list_sent: bool,
+    username: Option<String>,
     jukebox: i32,
 }
 
 impl Default for Storage {
     fn default() -> Self {
-        Self { compression_threshold: -1, is_compression_pending: false, is_mod_list_sent: false, jukebox: -1 }
+        Self { compression_threshold: -1, is_compression_pending: false, is_mod_list_sent: false, username: None, jukebox: -1 }
     }
 }
 
@@ -348,10 +350,28 @@ fn register_login(registry: &mut Registry) {
         }
         Ok(())
     });
-    registry.register(serverbound_login::HELLO, |wrapper, _| wrapper.passthrough(STRING).map(|_| ())); // Name
+    registry.register(serverbound_login::HELLO, |wrapper, context| {
+        let username = wrapper.passthrough(STRING)?.clone();
+        context.storage::<Storage>()?.username = Some(username);
+        Ok(())
+    });
     // Our side has made the packet itself, so it is already the one of the server
     registry.register(serverbound_login::ENCRYPTION_KEY, |_, _| Ok(()));
-    registry.not_ported(login::KEY, "the exchange of keys");
+    registry.register(login::KEY, |wrapper, context| {
+        let (salt, server_id) = (wrapper.read(LONG)?, wrapper.read(STRING)?);
+        let (server_key, should_authenticate) = (wrapper.read(BYTE_ARRAY_PRIMITIVE)?, wrapper.read(BOOLEAN)?);
+        wrapper.cancel();
+        let username = context.storage::<Storage>()?.username.clone().ok_or(ErrorKind::Malformed("a login without a name"))?;
+        let protocol = context.route().server();
+        context.exchange_keys(
+            KeyRequest::X25519 { salt, server_id, server_key, username, protocol, should_authenticate },
+            |wrapper, key, proof| {
+                wrapper.write(BYTE_ARRAY_PRIMITIVE, key);
+                wrapper.write(KEY_SIGNATURE_BYTES, proof);
+            },
+        );
+        Ok(())
+    });
     registry.register(serverbound_login::LOGIN_ACKNOWLEDGED, |wrapper, context| {
         if std::mem::take(&mut context.storage::<Storage>()?.is_compression_pending) {
             context.send_now(wrapper)?;

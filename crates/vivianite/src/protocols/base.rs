@@ -1,5 +1,6 @@
 //! What happens in every connection, whatever its versions are: handshake, status and login, which hardly ever change
 
+use crate::json::{Json, Object};
 use crate::packets::{clientbound_login, clientbound_status, serverbound_handshake, serverbound_login, serverbound_status};
 use crate::protocol::{PacketSets, Protocol, Registry};
 use crate::route::Built;
@@ -92,7 +93,7 @@ base_protocol!(ServerboundBaseProtocol1_7, |registry: &mut Registry| {
 });
 
 fn register_clientbound(registry: &mut Registry, passthrough_uuid: fn(&mut Wrapper<'_>) -> Result<u128, Error>) {
-    registry.register(clientbound_status::STATUS_RESPONSE, |_, _| Err(ErrorKind::NotPorted("the status response").into()));
+    registry.register(clientbound_status::STATUS_RESPONSE, handle_status);
     registry.register(clientbound_login::SETUP_COMPRESSION, |wrapper, context| {
         context.connection.compression_enabled = *wrapper.passthrough(VAR_INT)? >= 0;
         Ok(())
@@ -111,7 +112,36 @@ fn register_clientbound(registry: &mut Registry, passthrough_uuid: fn(&mut Wrapp
     });
 }
 
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/base/v1_7/ClientboundBaseProtocol1_7.java
+/// Shows the server as one of the version that the client has. What isn't JSON stays as it is.
+///
+/// Java can say in addition which versions a server supports, and that a version is blocked. Both come from its configuration, and
+/// whoever owns the connection can do it as well.
+fn handle_status(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    const NO_OBJECT: ErrorKind = ErrorKind::Malformed("the version in a status");
+    let Ok(status) = Json::parse_all(wrapper.passthrough(STRING)?) else { return Ok(()) };
+    let mut status = match status.ok_or(ErrorKind::Malformed("a status without anything"))? {
+        Json::Object(status) => status,
+        _ => Object::default(),
+    };
+    if status.get_mut("version").is_none() {
+        status.put("version", Json::Object(Object::default()));
+    }
+    let Some(Json::Object(version)) = status.get_mut("version") else { return Err(NO_OBJECT.into()) };
+    let protocol = match version.get_mut("protocol") {
+        Some(it) => it.as_i64().ok_or(NO_OBJECT)? as i32,
+        None => 0,
+    };
+    if context.route().is_empty() {
+        context.connection.active = false;
+    } else if protocol == context.route().server().number() || protocol == 0 {
+        version.put("protocol", Json::Number(context.route().client().number().to_string().into()));
+    }
+    let mut text = String::new();
+    Json::Object(status).write_for_html(&mut text);
+    wrapper.set(STRING, 0, text)
+}
+
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/base/v1_7/ClientboundBaseProtocol1_7.java
 base_protocol!(ClientboundBaseProtocol1_7, |registry| {
     register_clientbound(registry, |wrapper| parse_uuid(wrapper.passthrough(STRING)?));
 });

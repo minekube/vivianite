@@ -10,6 +10,8 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
+import com.viaversion.viaversion.protocols.base.ServerboundLoginPackets;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
@@ -92,7 +94,7 @@ final class Sessions {
                     sessions.play(targets.subList(from, Math.min(from + TARGETS_PER_SESSION, targets.size())));
                 }
             }
-            final List<String> never = targets.stream().map(Sessions::name).distinct().filter(it -> !sessions.valid.containsKey(it)).toList();
+            final List<String> never = Stream.concat(targets.stream().map(Sessions::name), LOGIN.stream().map(it -> "LOGIN " + it.getName())).distinct().filter(it -> !sessions.valid.containsKey(it)).toList();
             System.err.printf("%s on %s: %d kinds of packets, never valid: %s%n", client, server, targets.stream().distinct().count(), never);
         }
     }
@@ -118,12 +120,17 @@ final class Sessions {
     /** A login, some packets of the configuration, and some of the game */
     private void play(final List<Target> targets) {
         final List<Packet> played = new ArrayList<>();
+        if (random.nextBoolean()) status();
         final boolean zoomsBiomes = random.nextInt(3) == 0;
         Settings.zoomBiomes(zoomsBiomes);
         if (zoomsBiomes) out.line("session", client.getVersion(), server.getVersion(), "zooms-biomes");
         else out.line("session", client.getVersion(), server.getVersion());
-        if (!record(played, new Packet(Direction.SERVERBOUND, handshake()))) return;
+        if (!record(played, new Packet(Direction.SERVERBOUND, handshake(random.nextInt(4) == 0 ? 3 : 2)))) return;
+        if (random.nextInt(20) == 0 && !login(played, ClientboundLoginPackets.KEY)) return; // Too early
         if (!invented(played, Direction.SERVERBOUND, 0, null)) return; // Hello
+        for (int i = random.nextInt(4); i > 0; i--) {
+            if (!login(played, random.nextBoolean() ? ClientboundLoginPackets.LOGIN_DISCONNECT : LOGIN.get(random.nextInt(LOGIN.size())))) return;
+        }
         if (!invented(played, Direction.CLIENTBOUND, 2, null)) return; // Login finished
         if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
             if (!invented(played, Direction.SERVERBOUND, 3, null)) return; // Login acknowledged
@@ -149,6 +156,54 @@ final class Sessions {
         if (!inventory(played) || !entities(played) || !chunks(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
+
+    /** Somebody only looks at the server */
+    private void status() {
+        final List<Packet> played = new ArrayList<>();
+        out.line("session", client.getVersion(), server.getVersion());
+        if (!record(played, new Packet(Direction.SERVERBOUND, handshake(1)))) return;
+        if (!record(played, new Packet(Direction.SERVERBOUND, new byte[]{0}))) return;
+        final ByteBuf response = Unpooled.buffer();
+        Types.VAR_INT.writePrimitive(response, 0);
+        Types.STRING.write(response, random.nextInt(8) == 0 ? new Json(random).any() : new Json(random).status(tags.text(1, false), server.getVersion()));
+        if (!record(played, new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(response)))) return;
+        final byte[] ping = {1, 1, 2, 3, 4, 5, 6, 7, 8};
+        if (record(played, new Packet(Direction.SERVERBOUND, ping))) record(played, new Packet(Direction.CLIENTBOUND, ping));
+    }
+
+    /** What can come between the name of the player and the end of the login */
+    private boolean login(final List<Packet> played, final PacketType type) {
+        final boolean isKey = type == ClientboundLoginPackets.KEY;
+        final byte[] body;
+        if (isKey) {
+            final ByteBuf key = Unpooled.buffer();
+            final boolean isNew = server.newerThanOrEqualTo(ProtocolVersion.v26_4);
+            if (isNew) key.writeLong(random.nextLong());
+            Types.STRING.write(key, random.nextBoolean() ? "" : "server");
+            Types.BYTE_ARRAY_PRIMITIVE.write(key, random.nextInt(10) == 0 ? new byte[]{1, 2, 3} : isNew ? LoginKeys.x25519().getPublic().getEncoded() : LoginKeys.rsa());
+            if (!isNew) Types.BYTE_ARRAY_PRIMITIVE.write(key, new byte[random.nextInt(8) == 0 ? 200 : 4]);
+            key.writeBoolean(random.nextBoolean());
+            body = ByteBufUtil.getBytes(key);
+        } else if (type == ClientboundLoginPackets.LOGIN_DISCONNECT) {
+            final ByteBuf text = Unpooled.buffer();
+            Types.STRING.write(text, new Json(random).of(tags.text(3, false)));
+            body = ByteBufUtil.getBytes(text);
+        } else {
+            body = new byte[0];
+        }
+        final Direction direction = type.direction();
+        for (int i = 0; i < TRIES; i++) {
+            final byte[] packet = session(played).invent(direction, type.getId(), (Inventing) new Inventing(random, MAX_BYTES, dictionaries, tags, null).writeBytes(body));
+            if (!isWorth(played, direction, packet)) continue;
+            if (!record(played, new Packet(direction, packet))) return false;
+            valid.merge("LOGIN " + type.getName(), 1, Integer::sum);
+            return true;
+        }
+        return true;
+    }
+
+    private static final List<PacketType> LOGIN = Stream.of(ClientboundLoginPackets.values(), ServerboundLoginPackets.values()).<PacketType>flatMap(Arrays::stream)
+        .filter(it -> it != ClientboundLoginPackets.LOGIN_FINISHED && it != ServerboundLoginPackets.LOGIN_ACKNOWLEDGED).toList();
 
     private Protocol<?, ?, ?, ?> serverProtocol() {
         return manager.getProtocolPath(client, server).getLast().protocol();
@@ -380,13 +435,13 @@ final class Sessions {
         return session;
     }
 
-    private byte[] handshake() {
+    private byte[] handshake(final int intent) {
         final ByteBuf packet = Unpooled.buffer();
         Types.VAR_INT.writePrimitive(packet, 0);
         Types.VAR_INT.writePrimitive(packet, client.getVersion());
         Types.STRING.write(packet, "localhost");
         packet.writeShort(25565);
-        Types.VAR_INT.writePrimitive(packet, random.nextInt(4) == 0 ? 3 : 2);
+        Types.VAR_INT.writePrimitive(packet, intent);
         return ByteBufUtil.getBytes(packet);
     }
 }
