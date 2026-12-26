@@ -5,12 +5,18 @@ import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.commands.ViaCommandHandler;
 import com.viaversion.viaversion.platform.NoopInjector;
+import com.viaversion.viaversion.protocol.ProtocolManagerImpl;
 import com.viaversion.viaversion.platform.UserConnectionViaVersionPlatform;
 import com.viaversion.viaversion.api.platform.ViaPlatformLoader;
 import java.io.File;
+import java.lang.reflect.Field;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.ConsoleHandler;
 import java.util.logging.Handler;
 import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 /**
@@ -22,20 +28,56 @@ final class ViaHost {
     private ViaHost() {
     }
 
-    static ProtocolManager start(final File directory) throws InterruptedException {
+    static ProtocolManager start(final File directory) throws Exception {
         // Standard output belongs to the answers
         final Logger root = Logger.getLogger("");
         for (final Handler handler : root.getHandlers()) root.removeHandler(handler);
         final Handler errors = new ConsoleHandler();
         errors.setLevel(Level.WARNING);
         root.addHandler(errors);
+        final AtomicReference<LogRecord> failure = new AtomicReference<>();
+        root.addHandler(new FailureHandler(failure));
 
         directory.mkdirs();
-        ViaManagerImpl.initAndLoad(new Platform(directory), new NoopInjector(), new ViaCommandHandler(false), ViaPlatformLoader.NOOP,
-            ViaBackwardsPlatformImpl::new, ViaRewindPlatformImpl::new);
+        // What ViaManagerImpl.initAndLoad does, but with a single thread for the data: with several, 1.21 -> 1.20.5 fails now and
+        // then, as nothing makes it wait for its entity types, and Via goes on without that step
+        final ViaManagerImpl via = ViaManagerImpl.builder().platform(new Platform(directory)).injector(new NoopInjector())
+            .commandHandler(new ViaCommandHandler(false)).loader(ViaPlatformLoader.NOOP).build();
+        final Field executor = ProtocolManagerImpl.class.getDeclaredField("mappingLoaderExecutor");
+        executor.setAccessible(true);
+        ((ExecutorService) executor.get(via.getProtocolManager())).shutdown();
+        executor.set(via.getProtocolManager(), Executors.newSingleThreadExecutor());
+        Via.init(via);
+        via.getPlatform().getConf().reload();
+        via.addEnableListener(ViaBackwardsPlatformImpl::new);
+        via.addEnableListener(ViaRewindPlatformImpl::new);
+        via.init();
+        via.onServerLoaded();
         final ProtocolManager manager = Via.getManager().getProtocolManager();
         while (!manager.checkForMappingCompletion()) Thread.sleep(20);
+        if (failure.get() != null) throw new IllegalStateException(failure.get().getMessage(), failure.get().getThrown());
         return manager;
+    }
+
+    private static final class FailureHandler extends Handler {
+        private final AtomicReference<LogRecord> failure;
+
+        FailureHandler(final AtomicReference<LogRecord> failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public void publish(final LogRecord record) {
+            if (record.getLevel() == Level.SEVERE) failure.compareAndSet(null, record);
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
     }
 
     private static final class Platform extends UserConnectionViaVersionPlatform {

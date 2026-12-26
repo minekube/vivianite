@@ -1,1 +1,23 @@
-{}
+{
+  "ViaNBT/src/main/java/com/viaversion/nbt/io/TagRegistry.java": "83ad1ba8ca17792d2c98a8efd67c784eceb483e3",
+  "ViaNBT/src/main/java/com/viaversion/nbt/limiter/TagLimiter.java": "40e444f4181857b9fe15a858b38154028895423e",
+  "ViaNBT/src/main/java/com/viaversion/nbt/limiter/TagLimiterImpl.java": "efdb3727cd70049b6460c4aa65ba47400893f5c6",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/ByteArrayTag.java": "de4bb9450a8be581aee378a1e77ec24d85de8d69",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/ByteTag.java": "5c4eb3912349061b9c20093e7db74b0aa7cfa49a",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/CompoundTag.java": "78c6b987a4f4e248cd8dddfa8b01330e08f82624",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/DoubleTag.java": "22c6dd34963bea01f2d676193eeae64824386c64",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/FloatTag.java": "a65c79497467ac836db800317f7a811d89e796f8",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/IntArrayTag.java": "d7f63cc919dd3767567442e9b2213ac8ae45c610",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/IntTag.java": "7704ea48adefcdcad535c5b017e13335b0474f66",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/ListTag.java": "ad58d5f6330296db4f6dff09a7c197140b6e098d",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/LongArrayTag.java": "fbd267d071156d326cb2016c9b2cb13e69425154",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/LongTag.java": "bcb63d4e5685a25bf3096cc5c72eb1e55da9bd8c",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/MixedListTag.java": "bb3d9bff748593219133ab3960800369728de96b",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/NumberArrayTag.java": "edb7481c4e27b11ae4f18e5cfff9492a9e59bd2b",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/NumberTag.java": "c53dc284b4d2cd2eec107197fb1048bcc0f37fd3",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/ShortTag.java": "1eb7374b85feece5bfe60efdf2fc3d73d819a3a4",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/StringTag.java": "f54df2e83f14bd8411c5e6e6733809c42d445cc3",
+  "ViaNBT/src/main/java/com/viaversion/nbt/tag/Tag.java": "16834dccff6cf9a4989647be2d9bbb9fa2f2c813",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/io/FastByteBufInputStream.java": "fb5f44c1591b19976871f0d13b9577ca89b82e75",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/io/FastByteBufOutputStream.java": "2c307dcc9250bac5c30d1744a8afa04a256855e7"
+}

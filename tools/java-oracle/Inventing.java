@@ -1,4 +1,5 @@
 import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufInputStream;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.buffer.UnpooledHeapByteBuf;
@@ -13,10 +14,15 @@ import java.util.random.RandomGenerator;
 final class Inventing extends UnpooledHeapByteBuf {
     /** More than this isn't invented, so that a loop with a large count ends */
     static final int LIMIT = 1 << 16;
+    private static final StackWalker CALLER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private final RandomGenerator random;
 
     Inventing(final RandomGenerator random) {
-        super(UnpooledByteBufAllocator.DEFAULT, 256, LIMIT);
+        this(random, LIMIT);
+    }
+
+    Inventing(final RandomGenerator random, final int limit) {
+        super(UnpooledByteBufAllocator.DEFAULT, 256, limit);
         this.random = random;
     }
 
@@ -25,6 +31,17 @@ final class Inventing extends UnpooledHeapByteBuf {
         for (int i = 0; i < missing; i++) {
             final int kind = random.nextInt(16);
             writeByte(kind < 6 ? random.nextInt(2) : kind < 12 ? random.nextInt(8) : kind < 15 ? random.nextInt(0x80) : random.nextInt(0x100));
+        }
+    }
+
+    /** A number of a fixed size is often a length too, so half of them are small */
+    private void needNumber(final int bytes) {
+        final int missing = readerIndex() + bytes - writerIndex();
+        if (missing == bytes && random.nextBoolean()) {
+            for (int i = 1; i < bytes; i++) writeByte(0);
+            writeByte(random.nextInt(5));
+        } else {
+            need(bytes);
         }
     }
 
@@ -37,10 +54,10 @@ final class Inventing extends UnpooledHeapByteBuf {
     @Override public byte readByte() { need(1); return super.readByte(); }
     @Override public boolean readBoolean() { need(1); return super.readByte() != 0; }
     @Override public short readUnsignedByte() { need(1); return super.readUnsignedByte(); }
-    @Override public short readShort() { need(2); return super.readShort(); }
-    @Override public int readUnsignedShort() { need(2); return super.readUnsignedShort(); }
-    @Override public int readInt() { need(4); return super.readInt(); }
-    @Override public long readUnsignedInt() { need(4); return super.readUnsignedInt(); }
+    @Override public short readShort() { needNumber(2); return super.readShort(); }
+    @Override public int readUnsignedShort() { needNumber(2); return super.readUnsignedShort(); }
+    @Override public int readInt() { needNumber(4); return super.readInt(); }
+    @Override public long readUnsignedInt() { needNumber(4); return super.readUnsignedInt(); }
     @Override public long readLong() { need(8); return super.readLong(); }
     @Override public float readFloat() { need(4); return super.readFloat(); }
     @Override public double readDouble() { need(8); return super.readDouble(); }
@@ -53,6 +70,12 @@ final class Inventing extends UnpooledHeapByteBuf {
     @Override public String toString(final int index, final int length, final java.nio.charset.Charset charset) {
         if (index == readerIndex()) needText(length);
         return super.toString(index, length, charset);
+    }
+
+    /** NBT is read through a stream that asks once at the beginning how much there is */
+    @Override public int readableBytes() {
+        final boolean stream = CALLER.walk(frames -> frames.skip(1).limit(3).anyMatch(it -> it.getDeclaringClass() == ByteBufInputStream.class));
+        return stream ? maxCapacity() - readerIndex() : super.readableBytes();
     }
 
     byte[] bytes() {

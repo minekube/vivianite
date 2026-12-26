@@ -11,10 +11,10 @@ const state = (it: Partial<State> = {}): State => ({
 
 describe("headers", () => {
   test("stand in comments of a file or of an item", () => {
-    expect(readHeaders("//! Ported from: Via/a/A.java\nfn a() {}\n    /// Ported from: Via/a/B.java\n")).toEqual(["Via/a/A.java", "Via/a/B.java"]);
+    expect(readHeaders("//! Ported from: Via/a/A.java\nfn a() {}\n    /// Ported from: Via/a/B.java\n// Ported from: Via/a/C.java")).toEqual(["Via/a/A.java", "Via/a/B.java", "Via/a/C.java"]);
   });
   test("don't count in code or in the middle of a text", () => {
-    expect(readHeaders('let a = "Ported from: Via/a/A.java";\n// Ported from: Via/a/A.java\n/// See Ported from: Via/a/A.java')).toEqual([]);
+    expect(readHeaders('let a = "Ported from: Via/a/A.java";\n/// See Ported from: Via/a/A.java')).toEqual([]);
   });
 });
 

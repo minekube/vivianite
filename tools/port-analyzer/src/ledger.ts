@@ -16,7 +16,7 @@ export interface State {
   outOfScope: Record<string, string>;
 }
 
-const HEADER = /^\s*\/\/[/!]\s*Ported from:\s*(.*)$/;
+const HEADER = /^\s*\/\/[/!]?\s*Ported from:\s*(.*)$/;
 const PATH = /^\S+\.java$/;
 
 /** The Java files that a Rust file names. Anything else after `Ported from:` is a mistake and is returned as it is. */
