@@ -23,6 +23,9 @@ indexing_slicing = "deny"
 todo = "deny"
 unimplemented = "deny"
 
+[workspace.dependencies]
+vivianite-nbt = { path = "crates/vivianite-nbt" }
+
 [profile.dev]
 debug = 0
 incremental = false

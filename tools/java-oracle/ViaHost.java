@@ -56,6 +56,8 @@ final class ViaHost {
         final ProtocolManager manager = Via.getManager().getProtocolManager();
         while (!manager.checkForMappingCompletion()) Thread.sleep(20);
         if (failure.get() != null) throw new IllegalStateException(failure.get().getMessage(), failure.get().getThrown());
+        // Packets that fail are answers here, not news
+        errors.setLevel(Level.OFF);
         return manager;
     }
 

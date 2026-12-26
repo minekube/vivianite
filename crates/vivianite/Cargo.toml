@@ -1,0 +1,15 @@
+[package]
+name = "vivianite"
+description = "Translates packets between versions of Minecraft Java Edition, as ViaVersion, ViaBackwards and ViaRewind do"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+vivianite-nbt.workspace = true
+
+[lints]
+workspace = true

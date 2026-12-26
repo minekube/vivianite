@@ -1,8 +1,11 @@
+import com.viaversion.viaversion.api.type.Types;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufInputStream;
 import io.netty.buffer.Unpooled;
 import io.netty.buffer.UnpooledByteBufAllocator;
 import io.netty.buffer.UnpooledHeapByteBuf;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.random.RandomGenerator;
 
 /**
@@ -16,14 +19,51 @@ final class Inventing extends UnpooledHeapByteBuf {
     static final int LIMIT = 1 << 16;
     private static final StackWalker CALLER = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE);
     private final RandomGenerator random;
+    /** Nothing at all, or words and numbers of two kinds that are equally likely */
+    private final List<Dictionary> dictionaries;
 
     Inventing(final RandomGenerator random) {
-        this(random, LIMIT);
+        this(random, LIMIT, List.of());
     }
 
-    Inventing(final RandomGenerator random, final int limit) {
+    Inventing(final RandomGenerator random, final int limit, final List<Dictionary> dictionaries) {
         super(UnpooledByteBufAllocator.DEFAULT, 256, limit);
         this.random = random;
+        this.dictionaries = dictionaries;
+    }
+
+    private boolean isMissing() {
+        return readerIndex() == writerIndex();
+    }
+
+    /** Whether one of the callers is a method of this name, or of this class */
+    private static boolean calledBy(final String name) {
+        return CALLER.walk(frames -> frames.skip(2).limit(6).anyMatch(it -> it.getMethodName().equals(name) || it.getDeclaringClass().getSimpleName().equals(name)));
+    }
+
+    /** The first byte of something: maybe a word that a step knows, or a number of variable length */
+    private void needStart() {
+        if (!isMissing() || dictionaries.isEmpty() || random.nextBoolean()) return;
+        if (calledBy("StringType")) {
+            final byte[] word = word().getBytes(StandardCharsets.UTF_8);
+            Types.VAR_INT.writePrimitive(this, word.length);
+            writeBytes(word);
+        } else if (random.nextBoolean() && calledBy("VarIntType")) {
+            Types.VAR_INT.writePrimitive(this, number());
+        }
+    }
+
+    private String word() {
+        final String word = any(any(dictionaries).words());
+        return word.indexOf(':') == -1 && random.nextInt(4) == 0 ? "minecraft:" + word : word;
+    }
+
+    private int number() {
+        return any(any(dictionaries).numbers());
+    }
+
+    private <T> T any(final List<T> list) {
+        return list.get(random.nextInt(list.size()));
     }
 
     private void need(final int bytes) {
@@ -36,12 +76,22 @@ final class Inventing extends UnpooledHeapByteBuf {
 
     /** A number of a fixed size is often a length too, so half of them are small */
     private void needNumber(final int bytes) {
-        final int missing = readerIndex() + bytes - writerIndex();
-        if (missing == bytes && random.nextBoolean()) {
+        if (bytes == 4 && isMissing() && !dictionaries.isEmpty() && random.nextInt(4) == 0) {
+            writeInt(number());
+        } else if (isMissing() && random.nextBoolean()) {
             for (int i = 1; i < bytes; i++) writeByte(0);
             writeByte(random.nextInt(5));
         } else {
             need(bytes);
+        }
+    }
+
+    /** The names in NBT have their length as a short in front */
+    private void needTagText() {
+        if (isMissing() && !dictionaries.isEmpty() && random.nextInt(4) == 0 && calledBy("readUTF")) {
+            final byte[] word = word().getBytes(StandardCharsets.UTF_8);
+            writeShort(word.length);
+            writeBytes(word);
         }
     }
 
@@ -51,11 +101,11 @@ final class Inventing extends UnpooledHeapByteBuf {
         for (int i = 0; i < missing; i++) writeByte('a' + random.nextInt(4));
     }
 
-    @Override public byte readByte() { need(1); return super.readByte(); }
+    @Override public byte readByte() { needStart(); need(1); return super.readByte(); }
     @Override public boolean readBoolean() { need(1); return super.readByte() != 0; }
     @Override public short readUnsignedByte() { need(1); return super.readUnsignedByte(); }
     @Override public short readShort() { needNumber(2); return super.readShort(); }
-    @Override public int readUnsignedShort() { needNumber(2); return super.readUnsignedShort(); }
+    @Override public int readUnsignedShort() { needTagText(); needNumber(2); return super.readUnsignedShort(); }
     @Override public int readInt() { needNumber(4); return super.readInt(); }
     @Override public long readUnsignedInt() { needNumber(4); return super.readUnsignedInt(); }
     @Override public long readLong() { need(8); return super.readLong(); }

@@ -11,7 +11,8 @@ Vivianite is a Rust port of ViaVersion, ViaBackwards and ViaRewind. Read [docs/p
   comparison isn't done. Never claim a run that didn't happen, and name the commit and the numbers of a run.
 - No placeholders, no silent defaults, no reduced models. A packet that a step can't handle yet is `Error::NotPorted`, never passed on.
 - `Ported from: ViaVersion/common/src/main/java/.../Name.java` stands in the Rust file that has the behaviour, and only there. Then
-  `bun run port done <path>` in `tools/port-analyzer` writes down which content was ported.
+  `bun run port done <path>` in `tools/port-analyzer` writes down which content was ported. While something of the file is missing it says
+  `Partly from:`, which counts for nothing.
 - The pins only move when everything up to the new ones is ported. `bun run port changes` lists what that is.
 - Keep the order of Java where it can be seen: fields, handlers, entries of NBT, extra packets. Keep its mistakes too. Where we differ on
   purpose, it is in docs/decisions.md.
@@ -39,5 +40,5 @@ cargo test --workspace --locked          # also compares the stored answers of J
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo fmt --check
 cd tools/port-analyzer && bun test && bun run typecheck && bun run port check
-cd tools/java-oracle && bun run oracle   # needs Java 17 or newer, asks the real Via
+cd tools/java-oracle && bun run typecheck && bun run oracle   # needs Java 24 or newer, asks the real Via
 ```

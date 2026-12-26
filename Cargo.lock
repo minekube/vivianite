@@ -3,5 +3,12 @@
 version = 4
 
 [[package]]
+name = "vivianite"
+version = "0.1.0"
+dependencies = [
+ "vivianite-nbt",
+]
+
+[[package]]
 name = "vivianite-nbt"
 version = "0.1.0"

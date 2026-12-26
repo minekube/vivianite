@@ -1,0 +1,173 @@
+use crate::path::{STEPS, Step};
+use crate::protocol::{MappedTo, Protocol, Registry};
+use crate::protocols::base;
+use crate::{Direction, Error, ErrorKind, ProtocolVersion, State, find_path};
+use std::sync::OnceLock;
+
+/// A step with its handlers. Each is built once per process, when it is needed for the first time.
+pub(crate) struct Built {
+    pub(crate) name: &'static str,
+    pub(crate) registry: Registry,
+}
+
+impl Built {
+    pub(crate) fn new(protocol: &dyn Protocol, versions: Option<(ProtocolVersion, ProtocolVersion)>) -> Self {
+        Self { name: protocol.name(), registry: Registry::build(protocol, versions) }
+    }
+
+    fn of(step: &Step) -> Result<&'static Self, Error> {
+        static BUILT: [OnceLock<Built>; 102] = [const { OnceLock::new() }; 102];
+        let not_ported = ErrorKind::NotPorted(step.name);
+        let place = STEPS.iter().position(|it| it.name == step.name).and_then(|it| BUILT.get(it));
+        let (Some(place), Some(protocol)) = (place, step.protocol()) else { return Err(not_ported.into()) };
+        Ok(place.get_or_init(|| Self::new(protocol, Some((step.client(), step.server)))))
+    }
+}
+
+/// Everything between two versions that is the same for all connections
+pub struct Route {
+    client: ProtocolVersion,
+    server: ProtocolVersion,
+    /// The base protocols, then the steps from the client to the server
+    steps: Vec<&'static Built>,
+    base: usize,
+    clientbound: Folded,
+    serverbound: Folded,
+}
+
+impl std::fmt::Debug for Route {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.steps.iter().map(|it| it.name)).finish()
+    }
+}
+
+impl Route {
+    /// Fails if there is no way, or if a step of it is not ported yet
+    pub fn new(client: ProtocolVersion, server: ProtocolVersion) -> Result<Self, Error> {
+        let path = find_path(client, server).ok_or(ErrorKind::NoPath)?;
+        let mut steps = base::protocols(server);
+        let base = steps.len();
+        for step in &path {
+            steps.push(Built::of(step)?);
+        }
+        let own = steps.get(base..).unwrap_or_default();
+        let clientbound = Folded::new(&own.iter().rev().copied().collect::<Vec<_>>(), Direction::Clientbound);
+        let serverbound = Folded::new(own, Direction::Serverbound);
+        Ok(Self { client, server, base, clientbound, serverbound, steps })
+    }
+
+    pub fn client(&self) -> ProtocolVersion {
+        self.client
+    }
+
+    pub fn server(&self) -> ProtocolVersion {
+        self.server
+    }
+
+    /// How many steps a packet goes through, without the base protocols
+    pub fn len(&self) -> usize {
+        self.steps.len() - self.base
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub(crate) fn base(&self) -> usize {
+        self.base
+    }
+
+    /// The step at a position on the way of a packet. The base protocols are first in both directions.
+    pub(crate) fn at(&self, direction: Direction, position: usize) -> Option<(usize, &'static Built)> {
+        let index = self.turn(direction, position)?;
+        self.steps.get(index).map(|it| (index, *it))
+    }
+
+    /// From an index in `steps` to the position in a direction, and back
+    pub(crate) fn turn(&self, direction: Direction, index: usize) -> Option<usize> {
+        match direction {
+            Direction::Clientbound if index >= self.base => (self.steps.len() + self.base).checked_sub(index + 1),
+            _ => Some(index),
+        }
+    }
+
+    /// From `position` on, the next position with a handler for the packet, and the id that it has there. After the last step the
+    /// position is the end.
+    pub(crate) fn next(&self, direction: Direction, state: State, position: usize, id: i32) -> (usize, i32) {
+        let folded = match direction {
+            Direction::Clientbound => &self.clientbound,
+            Direction::Serverbound => &self.serverbound,
+        };
+        let (step, id) = folded.next(state, position.saturating_sub(self.base), id).unwrap_or((self.len(), id));
+        (self.base + step, id)
+    }
+
+    /// Mistakes in the registrations of the steps
+    #[doc(hidden)]
+    pub fn problems(&self) -> impl Iterator<Item = (&'static str, &String)> {
+        self.steps.iter().flat_map(|it| it.registry.problems.iter().map(|problem| (it.name, problem)))
+    }
+
+    /// What each step does with each packet, to compare it with Java
+    #[doc(hidden)]
+    pub fn mappings(&self) -> Vec<(&'static str, Direction, State, i32, MappedTo, bool)> {
+        let mut all = Vec::new();
+        for step in &self.steps {
+            for direction in [Direction::Clientbound, Direction::Serverbound] {
+                let mappings = step.registry.mappings(direction);
+                for state in State::ALL {
+                    for id in 0..mappings.len(state) as i32 {
+                        if let Some(mapping) = mappings.get(state, id) {
+                            all.push((step.name, direction, state, id, mapping.to, !mapping.handlers.is_empty()));
+                        }
+                    }
+                }
+            }
+        }
+        all
+    }
+}
+
+/// For each step and each id, which step has the next handler and which id the packet has there. So the steps between are not
+/// looked at: of 50 steps about 40 have no handler for a packet.
+struct Folded([Vec<Next>; State::ALL.len()], usize);
+
+#[derive(Clone, Copy)]
+struct Next {
+    step: u8,
+    id: u8,
+}
+
+impl Folded {
+    fn new(steps: &[&Built], direction: Direction) -> Self {
+        let tables = State::ALL.map(|state| {
+            let width = steps.iter().map(|it| it.registry.mappings(direction).len(state)).max().unwrap_or(0);
+            let ids = || (0..width).map(|id| id as u8);
+            // From the last step back to the first
+            let mut rows = vec![ids().map(|id| Next { step: steps.len() as u8, id }).collect::<Vec<_>>()];
+            for (index, step) in steps.iter().enumerate().rev() {
+                let after = rows.last().cloned().unwrap_or_default();
+                let row = ids().map(|id| {
+                    let mapping = step.registry.mappings(direction).get(state, id.into());
+                    let new = match mapping {
+                        Some(it) if !it.handlers.is_empty() => return Next { step: index as u8, id },
+                        Some(crate::protocol::Mapping { to: MappedTo::Packet(to), .. }) => to.id,
+                        _ => id,
+                    };
+                    after.get(usize::from(new)).copied().unwrap_or(Next { step: steps.len() as u8, id: new })
+                });
+                rows.push(row.collect());
+            }
+            rows.into_iter().rev().flatten().collect()
+        });
+        Self(tables, steps.len())
+    }
+
+    /// `None` for an id that no step knows
+    fn next(&self, state: State, step: usize, id: i32) -> Option<(usize, i32)> {
+        let table = self.0.get(state as usize)?;
+        let width = table.len() / (self.1 + 1);
+        let id = usize::try_from(id).ok().filter(|&it| it < width)?;
+        table.get(step * width + id).map(|it| (it.step.into(), it.id.into()))
+    }
+}

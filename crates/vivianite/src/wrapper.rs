@@ -1,0 +1,319 @@
+use crate::types::{AsType, REMAINING_BYTES, Type, TypeRef, VarInt};
+use crate::value::Stored;
+use crate::{Error, ErrorKind, Input, PacketType, Value};
+use std::collections::VecDeque;
+
+struct Entry {
+    of_type: TypeRef,
+    value: Value,
+}
+
+/// A packet on its way through the steps.
+///
+/// A step reads values and writes them, or lets them pass, which is both. What it has written is what the next step reads. What
+/// no step reads stays bytes and is copied at the end.
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocol/packet/PacketWrapperImpl.java
+pub struct Wrapper<'a> {
+    id: i32,
+    packet_type: Option<PacketType>,
+    input: Input<'a>,
+    written: VecDeque<Entry>,
+    /// What the step before has written and this one has not read yet. The input comes after it.
+    unread: VecDeque<Entry>,
+    /// The last value that passed while nothing is written
+    dropped: Value,
+    reads_only: bool,
+    cancelled: bool,
+}
+
+impl<'a> Wrapper<'a> {
+    pub(crate) fn from_input(id: i32, input: Input<'a>) -> Self {
+        Self {
+            id,
+            packet_type: None,
+            input,
+            written: VecDeque::new(),
+            unread: VecDeque::new(),
+            dropped: Value::Nothing,
+            reads_only: false,
+            cancelled: false,
+        }
+    }
+
+    /// An empty packet, `PacketWrapper.create`
+    pub fn new(packet_type: PacketType) -> Wrapper<'static> {
+        let mut wrapper = Wrapper::from_input(0, Input::new(&[], Input::CLIENTBOUND_DEPTH));
+        wrapper.set_packet_type(packet_type);
+        wrapper
+    }
+
+    pub fn id(&self) -> i32 {
+        self.id
+    }
+
+    pub fn packet_type(&self) -> Option<PacketType> {
+        self.packet_type
+    }
+
+    /// Makes another packet of it. The values stay.
+    pub fn set_packet_type(&mut self, packet_type: PacketType) {
+        self.id = packet_type.id.into();
+        self.packet_type = Some(packet_type);
+    }
+
+    pub(crate) fn set_id(&mut self, id: i32) {
+        self.id = id;
+        self.packet_type = None;
+    }
+
+    pub fn cancel(&mut self) {
+        self.cancelled = true;
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled
+    }
+
+    pub fn set_cancelled(&mut self, cancelled: bool) {
+        self.cancelled = cancelled;
+    }
+
+    /// Takes the next value out of the packet
+    pub fn read<T: AsType>(&mut self, of_type: T) -> Result<<T::Type as Type>::Value, Error> {
+        let named = of_type.named();
+        match self.unread.pop_front() {
+            None => named.read(&mut self.input).map_err(|it| it.of_type(name(&of_type))),
+            Some(entry) => {
+                check(&entry, &of_type)?;
+                Stored::from_value(entry.value).ok_or_else(|| wrong_type(&entry.of_type, &of_type))
+            }
+        }
+    }
+
+    /// Adds a value to what the packet will have after this step
+    pub fn write<T: AsType>(&mut self, of_type: T, value: <T::Type as Type>::Value) {
+        if !self.reads_only {
+            self.written.push_back(Entry { of_type: of_type.to_ref(), value: value.into_value() });
+        }
+    }
+
+    /// Reads the next value and writes it again. It can still be changed through what this returns.
+    pub fn passthrough<T: AsType>(&mut self, of_type: T) -> Result<&mut <T::Type as Type>::Value, Error> {
+        let entry = match self.unread.pop_front() {
+            None => {
+                let value = of_type.named().read(&mut self.input).map_err(|it| it.of_type(name(&of_type)))?;
+                Entry { of_type: of_type.to_ref(), value: value.into_value() }
+            }
+            Some(entry) => {
+                check(&entry, &of_type)?;
+                entry
+            }
+        };
+        let value = if self.reads_only {
+            self.dropped = entry.value;
+            Some(&mut self.dropped)
+        } else {
+            self.written.push_back(entry);
+            self.written.back_mut().map(|it| &mut it.value)
+        };
+        value.and_then(Stored::as_mut).ok_or_else(|| ErrorKind::WrongType { found: "another value" }.into())
+    }
+
+    /// Reads with one type and writes with another one that has the same values
+    pub fn passthrough_and_map<T: AsType, M: AsType>(&mut self, of_type: T, mapped: M) -> Result<&mut <M::Type as Type>::Value, Error>
+    where
+        T::Type: Type<Value = <M::Type as Type>::Value>,
+    {
+        let value = self.read(of_type)?;
+        let mut value = value.into_value();
+        let place = if self.reads_only {
+            self.dropped = std::mem::take(&mut value);
+            Some(&mut self.dropped)
+        } else {
+            self.written.push_back(Entry { of_type: mapped.to_ref(), value });
+            self.written.back_mut().map(|it| &mut it.value)
+        };
+        place.and_then(Stored::as_mut).ok_or_else(|| ErrorKind::WrongType { found: "another value" }.into())
+    }
+
+    /// Everything that is left passes, unread values and bytes
+    pub fn passthrough_all(&mut self) -> Result<(), Error> {
+        self.written.append(&mut self.unread);
+        if self.input.remaining() > 0 {
+            self.passthrough(REMAINING_BYTES)?;
+        }
+        Ok(())
+    }
+
+    /// The value at `index` among those that were written with exactly this type
+    pub fn get<T: AsType>(&self, of_type: T, index: usize) -> Result<&<T::Type as Type>::Value, Error> {
+        let mut entries = self.written.iter().filter(|it| it.of_type.is(of_type.named()));
+        let entry = entries.nth(index).ok_or_else(|| missing(&of_type, index))?;
+        Stored::as_ref(&entry.value).ok_or_else(|| wrong_type(&entry.of_type, &of_type))
+    }
+
+    pub fn get_mut<T: AsType>(&mut self, of_type: T, index: usize) -> Result<&mut <T::Type as Type>::Value, Error> {
+        let mut entries = self.written.iter_mut().filter(|it| it.of_type.is(of_type.named()));
+        let entry = entries.nth(index).ok_or_else(|| missing(&of_type, index))?;
+        Stored::as_mut(&mut entry.value).ok_or_else(|| ErrorKind::WrongType { found: "another value" }.into())
+    }
+
+    pub fn set<T: AsType>(&mut self, of_type: T, index: usize, value: <T::Type as Type>::Value) -> Result<(), Error> {
+        self.get_mut(of_type, index).map(|it| *it = value)
+    }
+
+    /// Whether this many values and one more were written with exactly this type
+    pub fn is<T: AsType>(&self, of_type: T, index: usize) -> bool {
+        self.written.iter().filter(|it| it.of_type.is(of_type.named())).nth(index).is_some()
+    }
+
+    /// Whether an unread value of this kind is left. Bytes that no step has read don't count.
+    pub fn is_readable<T: AsType>(&self, of_type: T, index: usize) -> bool {
+        let base = of_type.named().base();
+        self.unread.iter().filter(|it| it.of_type.base() == base).nth(index).is_some()
+    }
+
+    /// What was written can be read, and then what was not read yet
+    pub fn reset_reader(&mut self) {
+        if self.unread.is_empty() {
+            std::mem::swap(&mut self.written, &mut self.unread);
+        } else {
+            self.rewind_reader(self.written.len());
+        }
+    }
+
+    /// The last `values` that were written can be read again
+    pub fn rewind_reader(&mut self, values: usize) {
+        if self.reads_only {
+            return;
+        }
+        for _ in 0..values {
+            let Some(entry) = self.written.pop_back() else { break };
+            self.unread.push_front(entry);
+        }
+    }
+
+    /// Forgets what was not read
+    pub fn clear_input(&mut self) {
+        self.input = Input::new(&[], Input::CLIENTBOUND_DEPTH);
+        self.unread.clear();
+    }
+
+    pub fn clear(&mut self) {
+        self.clear_input();
+        self.written.clear();
+    }
+
+    /// Within `action` values are read, but nothing is written
+    pub fn reads_only<R>(&mut self, action: impl FnOnce(&mut Self) -> R) -> R {
+        let before = std::mem::replace(&mut self.reads_only, true);
+        let result = action(self);
+        self.reads_only = before;
+        result
+    }
+
+    /// Whether nothing but the id can have changed
+    pub(crate) fn is_untouched(&self) -> bool {
+        self.input.position() == 0 && self.written.is_empty() && self.unread.is_empty()
+    }
+
+    pub(crate) fn input(&self) -> &Input<'a> {
+        &self.input
+    }
+
+    /// The id, all values, and the bytes that no step has read
+    pub(crate) fn write_to(&self, output: &mut Vec<u8>) -> Result<(), Error> {
+        VarInt::put(output, self.id);
+        for entry in self.written.iter().chain(&self.unread) {
+            entry.of_type.write_value(output, &entry.value).map_err(|it| it.of_type(entry.of_type.name()))?;
+        }
+        output.extend_from_slice(self.input.rest());
+        Ok(())
+    }
+}
+
+fn name<T: AsType>(of_type: &T) -> &'static str {
+    of_type.to_ref().name()
+}
+
+#[cold]
+fn missing<T: AsType>(of_type: &T, index: usize) -> Error {
+    Error::from(ErrorKind::NoSuchValue { index }).of_type(name(of_type))
+}
+
+#[cold]
+fn wrong_type<T: AsType>(found: &TypeRef, wanted: &T) -> Error {
+    Error::from(ErrorKind::WrongType { found: found.name() }).of_type(name(wanted))
+}
+
+fn check<T: AsType>(entry: &Entry, wanted: &T) -> Result<(), Error> {
+    let found = &entry.of_type;
+    if found.is(wanted.named()) || (found.base() == wanted.named().base() && found.output() == wanted.to_ref().output()) {
+        return Ok(());
+    }
+    Err(wrong_type(found, wanted))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::packets::clientbound_login::KEY;
+    use crate::types::{INT, Named, STRING, Text, VAR_INT};
+
+    fn bytes(wrapper: &Wrapper<'_>) -> Vec<u8> {
+        let mut output = Vec::new();
+        wrapper.write_to(&mut output).unwrap();
+        output
+    }
+
+    #[test]
+    fn values_travel_without_being_written_in_between() {
+        let mut packet = Wrapper::from_input(7, Input::new(&[5, 1, b'a', 9, 9], 128));
+        let number = *packet.passthrough(VAR_INT).unwrap();
+        packet.write(INT, number * 2);
+        packet.reset_reader();
+        // The next step reads one of them and adds another
+        assert_eq!(packet.read(VAR_INT).unwrap(), 5);
+        packet.write(VAR_INT, 300);
+        packet.reset_reader();
+        *packet.passthrough(VAR_INT).unwrap() += 1;
+        *packet.passthrough(INT).unwrap() += 1;
+        packet.passthrough(STRING).unwrap().push('b');
+        assert_eq!(bytes(&packet), [7, 0xAD, 2, 0, 0, 0, 11, 2, b'a', b'b', 9, 9]);
+    }
+
+    #[test]
+    fn another_type_can_read_a_value_only_if_it_has_the_same_class() {
+        static SHORT_TEXT: Named<Text> = Named::new("a short text", Text::with_max(16));
+        let mut packet = Wrapper::new(KEY);
+        packet.write(STRING, "a".into());
+        packet.write(VAR_INT, 1);
+        packet.reset_reader();
+        assert_eq!(packet.read(&SHORT_TEXT).unwrap(), "a");
+        assert_eq!(packet.read(INT).unwrap_err().kind(), &ErrorKind::WrongType { found: "VAR_INT" });
+    }
+
+    #[test]
+    fn values_are_found_by_the_identity_of_their_type() {
+        static OTHER: Named<Text> = Named::new("STRING", Text::MAX);
+        let mut packet = Wrapper::new(KEY);
+        packet.write(&OTHER, "other".into());
+        packet.write(STRING, "a".into());
+        assert_eq!(packet.get(STRING, 0).unwrap(), "a");
+        assert_eq!(packet.set(STRING, 1, "b".into()).unwrap_err().kind(), &ErrorKind::NoSuchValue { index: 1 });
+        assert!(packet.is(&OTHER, 0) && !packet.is(&OTHER, 1));
+    }
+
+    #[test]
+    fn rewinding_puts_values_before_those_that_were_not_read() {
+        let mut packet = Wrapper::new(KEY);
+        (1..=4).for_each(|it| packet.write(VAR_INT, it));
+        packet.reset_reader();
+        packet.passthrough(VAR_INT).unwrap();
+        packet.passthrough(VAR_INT).unwrap();
+        packet.rewind_reader(1);
+        assert_eq!(packet.read(VAR_INT).unwrap(), 2);
+        packet.passthrough_all().unwrap();
+        assert_eq!(bytes(&packet), [1, 1, 3, 4]);
+    }
+}

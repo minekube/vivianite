@@ -1,0 +1,2232 @@
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0200030148010400000000010007010000096f766572776f726c64
+=pass 0200030148010400000000010007010000096f766572776f726c64
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 0c
+=pass 0c
+state CONFIGURATION CONFIGURATION
+>to-client 01
+=pass 01
+state CONFIGURATION CONFIGURATION
+>to-client 12
+=pass 12
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 50
+=pass 50
+state PLAY PLAY
+>to-client 8301
+=pass 8301
+state PLAY PLAY
+>to-server 1a
+=pass 1a
+state PLAY PLAY
+>to-client 51
+=pass 51
+state PLAY PLAY
+>to-server 32
+=pass 32
+state PLAY PLAY
+>to-client 6f
+=pass 6f
+state PLAY PLAY
+>to-client 670000
+=pass 670000
+state PLAY PLAY
+>to-client 5800
+=pass 5800
+state PLAY PLAY
+>to-client 46
+=pass 46
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0206004a0005010303000100007d01000124636362626163616163616362646362646161646261616463646161636462646264636162
+=pass 0206004a0005010303000100007d01000124636362626163616163616362646362646161646261616463646161636462646264636162
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 04
+=pass 04
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 17000000
+=pass 17000000
+state PLAY PLAY
+>to-client 2b
+=pass 2b
+state PLAY PLAY
+>to-client 38
+=pass 38
+state PLAY PLAY
+>to-client 5b
+=pass 5b
+state PLAY PLAY
+>to-client 18
+=pass 18
+state PLAY PLAY
+>to-client 55
+=pass 55
+state PLAY PLAY
+>to-client 65
+=pass 65
+state PLAY PLAY
+>to-client 34000000
+=pass 34000000
+state PLAY PLAY
+>to-server 38
+=pass 38
+state PLAY PLAY
+>to-client 49
+=pass 49
+state PLAY PLAY
+>to-server 26
+=pass 26
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020205b40001040000e50202000101002506626261616161
+=pass 020205b40001040000e50202000101002506626261616161
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 02
+=pass 02
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 2c000000
+=pass 2c000000
+state PLAY PLAY
+>to-client 4800
+=pass 4800
+state PLAY PLAY
+>to-server 16000000
+=pass 16000000
+state PLAY PLAY
+>to-server 34
+=pass 34
+state PLAY PLAY
+>to-client 8501
+=pass 8501
+state PLAY PLAY
+>to-server 27
+=pass 27
+state PLAY PLAY
+>to-client 4300
+=pass 4300
+state PLAY PLAY
+>to-client 59
+=pass 59
+state PLAY PLAY
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 37
+=pass 37
+state PLAY PLAY
+>to-client 8b01000000
+=pass 8b01000000
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 000000
+=pass 000000
+state LOGIN LOGIN
+>to-client 020100010701063d041c03017b770702000a737061776e5f6d6f627300
+=pass 020100010701063d041c03017b770702000a737061776e5f6d6f627300
+state LOGIN LOGIN
+>to-server 0300
+=pass 0300
+state CONFIGURATION CONFIGURATION
+>to-client 14
+=pass 14
+state CONFIGURATION CONFIGURATION
+>to-server 01
+=pass 01
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 13
+=pass 13
+state PLAY PLAY
+>to-client 14
+=pass 14
+state PLAY PLAY
+>to-client 4c00
+=pass 4c00
+state PLAY PLAY
+>to-server 41
+=pass 41
+state PLAY PLAY
+>to-client 45
+=pass 45
+state PLAY PLAY
+>to-client 6e
+=pass 6e
+state PLAY PLAY
+>to-client 190000
+=pass 190000
+state PLAY PLAY
+>to-server 0b
+=pass 0b
+state PLAY PLAY
+>to-client 1700
+=pass 1700
+state PLAY PLAY
+>to-client 44
+=pass 44
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 021d010503005d4301010b010100510104087765696768746564
+=pass 021d010503005d4301010b010100510104087765696768746564
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 1000
+=pass 1000
+state CONFIGURATION CONFIGURATION
+>to-client 150000
+=pass 150000
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 30
+=pass 30
+state PLAY PLAY
+>to-client 04
+=pass 04
+state PLAY PLAY
+>to-client 3d000000
+=pass 3d000000
+state PLAY PLAY
+>to-client 32
+=pass 32
+state PLAY PLAY
+>to-server 21
+=pass 21
+state PLAY PLAY
+>to-server 00
+=pass 00
+state PLAY PLAY
+>to-client 36
+=pass 36
+state PLAY PLAY
+>to-client 47000000
+=pass 47000000
+state PLAY PLAY
+>to-client 70
+=pass 70
+state PLAY PLAY
+>to-client 10
+=pass 10
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0206007104490025017b030001040248000161
+=pass 0206007104490025017b030001040248000161
+state LOGIN LOGIN
+>to-server 03000000
+=pass 03000000
+state CONFIGURATION CONFIGURATION
+>to-server 05
+=pass 05
+state CONFIGURATION CONFIGURATION
+>to-client 0d
+=pass 0d
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 21
+=pass 21
+state PLAY PLAY
+>to-client 640000
+=pass 640000
+state PLAY PLAY
+>to-server 0c
+=pass 0c
+state PLAY PLAY
+>to-client 1b00
+=pass 1b00
+state PLAY PLAY
+>to-server 3b
+=pass 3b
+state PLAY PLAY
+>to-client 53
+=pass 53
+state PLAY PLAY
+>to-client 1d
+=pass 1d
+state PLAY PLAY
+>to-server 3000
+=pass 3000
+state PLAY PLAY
+>to-client 9001000000
+=pass 9001000000
+state PLAY PLAY
+>to-client 35000000
+=pass 35000000
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 0000
+=pass 0000
+state LOGIN LOGIN
+>to-client 021dba017a0502040101161a00006d010600
+=pass 021dba017a0502040101161a00006d010600
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 0300
+=pass 0300
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 0f0000
+=pass 0f0000
+state PLAY PLAY
+>to-client 71
+=pass 71
+state PLAY PLAY
+>to-server 14000000
+=pass 14000000
+state PLAY PLAY
+>to-client 7b
+=pass 7b
+state PLAY PLAY
+>to-client 06
+=pass 06
+state PLAY PLAY
+>to-client 77
+=pass 77
+state PLAY PLAY
+>to-client 6a
+=pass 6a
+state PLAY PLAY
+>to-client 6c
+=pass 6c
+state PLAY PLAY
+>to-client 4e
+=pass 4e
+state PLAY PLAY
+>to-client 0200
+=pass 0200
+state PLAY PLAY
+>to-server 1f
+=pass 1f
+state PLAY PLAY
+>to-client 7d0000
+=pass 7d0000
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02050167000101010103010146406d020303646164
+=pass 02050167000101010103010146406d020303646164
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 02
+=pass 02
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 0f
+=pass 0f
+state PLAY PLAY
+>to-server 1b0000
+=pass 1b0000
+state PLAY PLAY
+>to-server 2b
+=pass 2b
+state PLAY PLAY
+>to-client 7c
+=pass 7c
+state PLAY PLAY
+>to-client 01
+=pass 01
+state PLAY PLAY
+>to-server 09
+=pass 09
+state PLAY PLAY
+>to-client 29000000
+=pass 29000000
+state PLAY PLAY
+>to-server 20
+=pass 20
+state PLAY PLAY
+>to-client 00000000
+=pass 00000000
+state PLAY PLAY
+>to-server 2e
+=pass 2e
+state PLAY PLAY
+>to-client 22
+=pass 22
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02000506010500010600b9013c076c01071c656e6465725f706561726c735f76616e6973685f6f6e5f6465617468
+=pass 02000506010500010600b9013c076c01071c656e6465725f706561726c735f76616e6973685f6f6e5f6465617468
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 06
+=pass 06
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 25
+=pass 25
+state PLAY PLAY
+>to-server 080000
+=pass 080000
+state PLAY PLAY
+>to-client 8801000000
+=pass 8801000000
+state PLAY PLAY
+>to-client 24
+=pass 24
+state PLAY PLAY
+>to-server 43000000
+=pass 43000000
+state PLAY PLAY
+>to-server 2f
+=pass 2f
+state PLAY PLAY
+>to-client 05
+=pass 05
+state PLAY PLAY
+>to-server 3e
+=pass 3e
+state PLAY PLAY
+>to-client 69
+=pass 69
+state PLAY PLAY
+>to-client 4d
+=pass 4d
+state PLAY PLAY
+>to-client 6d
+=pass 6d
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 023c01004d0100040001c4000106006679106272696761646965723a737472696e67
+=pass 023c01004d0100040001c4000106006679106272696761646965723a737472696e67
+state LOGIN LOGIN
+>to-server 030000
+=pass 030000
+state CONFIGURATION CONFIGURATION
+>to-client 07
+=pass 07
+state CONFIGURATION CONFIGURATION
+>to-client 0a0000
+=pass 0a0000
+state CONFIGURATION CONFIGURATION
+>to-client 080000
+=pass 080000
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 6000
+=pass 6000
+state PLAY PLAY
+>to-server 05
+=pass 05
+state PLAY PLAY
+>to-client 73000000
+=pass 73000000
+state PLAY PLAY
+>to-client 2e
+=pass 2e
+state PLAY PLAY
+>to-client 07
+=pass 07
+state PLAY PLAY
+>to-server 3a080d7072696d6172795f6974656d7334646263626163636164636263616261636163636264646264646161646364636263616362636264646164646463616362646462610f6d696e6563726166743a626c6f636b06646461646364176d61785f626c6f636b5f6d6f64696669636174696f6e73066463626264631373686f775f64656174685f6d65737361676573146d696e6563726166743a686f7665724576656e74000006696e70757473266d696e6563726166743a70726f6a656374696c65735f63616e5f627265616b5f626c6f636b7311626c6f636b5f7472616e73666f726d65721b6d696e6563726166743a626c6f636b5f656e746974795f64617461076362646263616307656c656d656e74
+=pass 3a0217066463626264632d146d696e6563726166743a686f7665724576656e74
+state PLAY PLAY
+>to-server 40
+=pass 40
+state PLAY PLAY
+>to-client 56
+=pass 56
+state PLAY PLAY
+>to-client 54
+=pass 54
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 023e036d02000400011b000203020004050b626c6f636b5f64726f7073
+=pass 023e036d02000400011b000203020004050b626c6f636b5f64726f7073
+state LOGIN LOGIN
+>to-server 03000000
+=pass 03000000
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 2d
+=pass 2d
+state PLAY PLAY
+>to-client 1c
+=pass 1c
+state PLAY PLAY
+>to-client 26
+=pass 26
+state PLAY PLAY
+>to-client 42
+=pass 42
+state PLAY PLAY
+>to-client 23
+=pass 23
+state PLAY PLAY
+>to-client 52
+=pass 52
+state PLAY PLAY
+>to-client 3a0000
+=pass 3a0000
+state PLAY PLAY
+>to-server 0a
+=pass 0a
+state PLAY PLAY
+>to-client 37
+=pass 37
+state PLAY PLAY
+>to-client 5f
+=pass 5f
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020001040107016d07012d0005010509010f737061776e5f7061727469636c6573
+=pass 020001040107016d07012d0005010509010f737061776e5f7061727469636c6573
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 09
+=pass 09
+state CONFIGURATION CONFIGURATION
+>to-server 07
+=pass 07
+state CONFIGURATION CONFIGURATION
+>to-client 0b
+=pass 0b
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 5a
+=pass 5a
+state PLAY PLAY
+>to-client 0e
+=pass 0e
+state PLAY PLAY
+>to-client 5c
+=pass 5c
+state PLAY PLAY
+>to-client 3b
+=pass 3b
+state PLAY PLAY
+>to-client 3f
+=pass 3f
+state PLAY PLAY
+>to-client 7f
+=pass 7f
+state PLAY PLAY
+>to-client 41
+=pass 41
+state PLAY PLAY
+>to-server 24
+=pass 24
+state PLAY PLAY
+>to-client 66
+=pass 66
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 022d0206000500036101010497013f01700e6d696e6563726166743a6c6f6f70
+=pass 022d0206000500036101010497013f01700e6d696e6563726166743a6c6f6f70
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 050000
+=pass 050000
+state CONFIGURATION CONFIGURATION
+>to-client 11
+=pass 11
+state CONFIGURATION CONFIGURATION
+>to-client 030000
+=pass 030000
+state PLAY CONFIGURATION
+>to-server 0300
+=pass 0300
+state PLAY PLAY
+>to-client 780000
+=pass 780000
+state PLAY PLAY
+>to-server 3c
+=pass 3c
+state PLAY PLAY
+>to-server 33
+=pass 33
+state PLAY PLAY
+>to-server 22
+=pass 22
+state PLAY PLAY
+>to-client 3c
+=pass 3c
+state PLAY PLAY
+>to-server 29
+=pass 29
+state PLAY PLAY
+>to-client 79
+=pass 79
+state CONFIGURATION PLAY
+>to-server 2d
+=pass 2d
+state CONFIGURATION PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 0000
+=pass 0000
+state LOGIN LOGIN
+>to-client 02000004060302067e055e0701000600000c73746f6e6563757474696e67
+=pass 02000004060302067e055e0701000600000c73746f6e6563757474696e67
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 0000
+=pass 0000
+state CONFIGURATION CONFIGURATION
+>to-client 0e
+=pass 0e
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 0d
+=pass 0d
+state PLAY PLAY
+>to-client 40
+=pass 40
+state PLAY PLAY
+>to-client 8c01
+=pass 8c01
+state PLAY PLAY
+>to-client 2c00
+=pass 2c00
+state PLAY PLAY
+>to-client 11
+=pass 11
+state PLAY PLAY
+>to-client 63
+=pass 63
+state PLAY PLAY
+>to-client 4b
+=pass 4b
+state PLAY PLAY
+>to-client 0300
+=pass 0300
+state PLAY PLAY
+>to-server 3d
+=pass 3d
+state PLAY PLAY
+>to-client 25
+=pass 25
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0202022700000000040101050000000031136d696e6563726166743a6f766572776f726c64
+=pass 0202022700000000040101050000000031136d696e6563726166743a6f766572776f726c64
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 0f
+=pass 0f
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 0a0000
+=pass 0a0000
+state PLAY PLAY
+>to-client 61
+=pass 61
+state PLAY PLAY
+>to-client 68
+=pass 68
+state PLAY PLAY
+>to-server 31
+=pass 31
+state PLAY PLAY
+>to-client 7e
+=pass 7e
+state PLAY PLAY
+>to-server 36
+=pass 36
+state PLAY PLAY
+>to-client 4f
+=pass 4f
+state PLAY PLAY
+>to-client 57
+=pass 57
+state PLAY PLAY
+>to-client 8101
+=pass 8101
+state PLAY PLAY
+>to-client 7a
+=pass 7a
+state PLAY PLAY
+>to-client 8d01
+=pass 8d01
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020503620000010004ae01020604010501166d696e6563726166743a6d6f625f6772696566696e67
+=pass 020503620000010004ae01020604010501166d696e6563726166743a6d6f625f6772696566696e67
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 09
+=pass 09
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 890100
+=pass 890100
+state PLAY PLAY
+>to-client 12
+=pass 12
+state PLAY PLAY
+>to-client 6200
+=pass 6200
+state PLAY PLAY
+>to-client 20
+=pass 20
+state PLAY PLAY
+>to-client 8a01
+=pass 8a01
+state PLAY PLAY
+>to-client 2a
+=pass 2a
+state PLAY PLAY
+>to-server 15
+=pass 15
+state PLAY PLAY
+>to-client 1e
+=pass 1e
+state PLAY PLAY
+>to-client 39000000
+=pass 39000000
+state PLAY PLAY
+>to-client 0c
+=pass 0c
+state PLAY PLAY
+>to-client 08
+=pass 08
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020102010404035f010405010503c942060e6d696e6563726166743a7465726d
+=pass 020102010404035f010405010503c942060e6d696e6563726166743a7465726d
+state LOGIN LOGIN
+>to-server 03000000
+=pass 03000000
+state CONFIGURATION CONFIGURATION
+>to-server 08
+=pass 08
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 110000
+=pass 110000
+state PLAY PLAY
+>to-client 13
+=pass 13
+state PLAY PLAY
+>to-client 27
+=pass 27
+state PLAY PLAY
+>to-client 1f
+=pass 1f
+state PLAY PLAY
+>to-client 28
+=pass 28
+state PLAY PLAY
+>to-client 1a
+=pass 1a
+state PLAY PLAY
+>to-client 16
+=pass 16
+state PLAY PLAY
+>to-client 5e
+=pass 5e
+state PLAY PLAY
+>to-client 09
+=pass 09
+state PLAY PLAY
+>to-server 39
+=pass 39
+state PLAY PLAY
+>to-server 07
+=pass 07
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 026700007a01020104020107b8010102230763616463626264
+=pass 026700007a01020104020107b8010102230763616463626264
+state LOGIN LOGIN
+>to-server 0300
+=pass 0300
+state CONFIGURATION CONFIGURATION
+>to-client 06
+=pass 06
+state CONFIGURATION CONFIGURATION
+>to-client 13
+=pass 13
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 2a
+=pass 2a
+state PLAY PLAY
+>to-server 23
+=pass 23
+state PLAY PLAY
+>to-server 1c
+=pass 1c
+state PLAY PLAY
+>to-client 15
+=pass 15
+state PLAY PLAY
+>to-server 1d
+=pass 1d
+state PLAY PLAY
+>to-client 72
+=pass 72
+state PLAY PLAY
+>to-client 8e01000000
+=pass 8e01000000
+state PLAY PLAY
+>to-server 42
+=pass 42
+state PLAY PLAY
+>to-server 02
+=pass 02
+state PLAY PLAY
+>to-client 4a000000
+=pass 4a000000
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020000ed0a06e700060005016b4c01ab010f6164646974696f6e735f736f756e64
+=pass 020000ed0a06e700060005016b4c01ab010f6164646974696f6e735f736f756e64
+state LOGIN LOGIN
+>to-server 030000
+=pass 030000
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 190000
+=pass 190000
+state PLAY PLAY
+>to-server 28
+=pass 28
+state PLAY PLAY
+>to-server 01
+=pass 01
+state PLAY PLAY
+>to-server 0d
+=pass 0d
+state PLAY PLAY
+>to-server 3500
+=pass 3500
+state PLAY PLAY
+>to-server 060000
+=pass 060000
+state PLAY PLAY
+>to-client 820100
+=pass 820100
+state PLAY PLAY
+>to-server 04
+=pass 04
+state PLAY PLAY
+>to-client 8701
+=pass 8701
+state PLAY PLAY
+>to-server 1e
+=pass 1e
+state PLAY PLAY
+>to-client 8f01
+=pass 8f01
+state PLAY PLAY
+>to-server 12
+=pass 12
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02fd0434000603013701010106010500010e56567c637573746f6d5f64617461
+=pass 02fd0434000603013701010106010500010e56567c637573746f6d5f64617461
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03000000
+=pass 03000000
+state PLAY PLAY
+>to-client 33
+=pass 33
+state PLAY PLAY
+>to-client 5d
+=pass 5d
+state PLAY PLAY
+>to-client 8601
+=pass 8601
+state PLAY PLAY
+>to-client 8401
+=pass 8401
+state PLAY PLAY
+>to-server 440000
+=pass 440000
+state PLAY PLAY
+>to-client 8001
+=pass 8001
+state PLAY PLAY
+>to-client 2f
+=pass 2f
+state PLAY PLAY
+>to-client 75
+=pass 75
+state PLAY PLAY
+>to-server 10
+=pass 10
+state PLAY CONFIGURATION
+>to-client 76000000
+=pass 76000000
+state PLAY CONFIGURATION
+>to-client 74
+=pass 74
+state PLAY CONFIGURATION
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02064e00000201082e010001130705000013676c6f62616c5f736f756e645f6576656e74730000
+=pass 02064e00000201082e010001130705000013676c6f62616c5f736f756e645f6576656e74730000
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 04
+=pass 04
+state CONFIGURATION CONFIGURATION
+>to-server 030000
+=pass 030000
+state CONFIGURATION PLAY
+>to-client 030000
+=pass 030000
+state PLAY PLAY
+>to-client 6b
+=pass 6b
+state PLAY PLAY
+>to-client 3100
+=pass 3100
+state PLAY PLAY
+>to-server 3f
+=pass 3f
+state PLAY PLAY
+>to-server 18
+=pass 18
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 027500050204001a0101b60501070700010463646364
+=pass 027500050204001a0101b60501070700010463646364
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 12
+=pass 12
+state CONFIGURATION CONFIGURATION
+>to-client 03000000
+=pass 03000000
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 00
+=pass 00
+state PLAY PLAY
+>to-client 31
+=pass 31
+state PLAY PLAY
+>to-server 2f0000
+=pass 2f0000
+state PLAY PLAY
+>to-server 40
+=pass 40
+state PLAY PLAY
+>to-client 5e
+=pass 5e
+state PLAY PLAY
+>to-client 52
+=pass 52
+state PLAY PLAY
+>to-server 3a060c6d6f625f6772696566696e674a6364616363646462626361626463646261646261626162636462626362636261616361616162636461646363626364646263626464646361646463616362646361616264626462626264166372616674696e675f6465636f72617465645f706f740c6364646262626364626463611c6d696e6563726166743a6d61785f6d696e65636172745f73706565640a6261636b75705f746167166d696e6563726166743a746e745f6578706c6f6465731a6d696e6563726166743a6c696d697465645f6372616674696e6706686569676874001573656e645f636f6d6d616e645f666565646261636b0464617461000000
+=pass 3a041f4a63646163636464626263616264636462616462616261626364626263626362616163616161626364616463636263646462636264646463616464636163626463616162646264626262641b0a6261636b75705f746167371a6d696e6563726166743a6c696d697465645f6372616674696e672b0464617461000000
+state PLAY PLAY
+>to-client 34
+=pass 34
+state PLAY PLAY
+>to-client 1300
+=pass 1300
+state PLAY PLAY
+>to-client 12
+=pass 12
+state PLAY PLAY
+>to-client 04
+=pass 04
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0236bc00330000066801070400020001010163
+=pass 0236bc00330000066801070400020001010163
+state LOGIN LOGIN
+>to-server 0300
+=pass 0300
+state CONFIGURATION CONFIGURATION
+>to-client 0e
+=pass 0e
+state CONFIGURATION CONFIGURATION
+>to-client 0a
+=pass 0a
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 2600
+=pass 2600
+state PLAY PLAY
+>to-client 6a0000
+=pass 6a0000
+state PLAY PLAY
+>to-server 0a
+=pass 0a
+state PLAY PLAY
+>to-client 44
+=pass 44
+state PLAY PLAY
+>to-client 7c00
+=pass 7c00
+state PLAY PLAY
+>to-client 4f
+=pass 4f
+state PLAY PLAY
+>to-client 16
+=pass 16
+state PLAY PLAY
+>to-server 33
+=pass 33
+state PLAY PLAY
+>to-client 60
+=pass 60
+state PLAY PLAY
+>to-client 2e
+=pass 2e
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 000000
+=pass 000000
+state LOGIN LOGIN
+>to-client 0200050603074b15720040016607007f0354646464646461626161626261626161616262636161626364616363636363626464646264646363626361626363626162636263616463626464626264636161626363616263616463646163636262616163646363
+=pass 0200050603074b15720040016607007f0354646464646461626161626261626161616262636161626364616363636363626464646264646363626361626363626162636263616463626464626264636161626363616263616463646163636262616163646363
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 0800
+=pass 0800
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 8601
+=pass 8601
+state PLAY PLAY
+>to-server 2c
+=pass 2c
+state PLAY PLAY
+>to-server 190000
+=pass 190000
+state PLAY PLAY
+>to-client 7b
+=pass 7b
+state PLAY PLAY
+>to-client 8501
+=pass 8501
+state PLAY PLAY
+>to-server 150000
+=pass 150000
+state PLAY PLAY
+>to-server 01
+=pass 01
+state PLAY PLAY
+>to-client 53
+=pass 53
+state PLAY PLAY
+>to-client 1b
+=pass 1b
+state PLAY PLAY
+>to-server 0b
+=pass 0b
+state PLAY PLAY
+>to-client 8e01000000
+=pass 8e01000000
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00000000
+=pass 00000000
+state LOGIN LOGIN
+>to-client 02033000100200060501001b006904010106636263646362
+=pass 02033000100200060501001b006904010106636263646362
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 10
+=pass 10
+state CONFIGURATION CONFIGURATION
+>to-client 0300
+=pass 0300
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 18
+=pass 18
+state PLAY PLAY
+>to-client 590000
+=pass 590000
+state PLAY PLAY
+>to-client 20
+=pass 20
+state PLAY PLAY
+>to-server 1e
+=pass 1e
+state PLAY PLAY
+>to-client 8301
+=pass 8301
+state PLAY PLAY
+>to-client 68
+=pass 68
+state PLAY PLAY
+>to-server 13
+=pass 13
+state PLAY PLAY
+>to-client 8a01
+=pass 8a01
+state PLAY PLAY
+>to-client 03
+=pass 03
+state PLAY PLAY
+>to-client 500000
+=pass 500000
+state PLAY PLAY
+>to-server 31
+=pass 31
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020103000101010107000105000106010366616263616364616364646263626463626163636361626464616464626162646461626362646464616164646363616363636261626461626462646161616164636462616462616263636164626462636263636261626262616363626263636461626362616163
+=pass 020103000101010107000105000106010366616263616364616364646263626463626163636361626464616464626162646461626362646464616164646363616363636261626461626462646161616164636462616462616263636164626462636263636261626262616363626263636461626362616163
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 03000000
+=pass 03000000
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 1b0000
+=pass 1b0000
+state PLAY PLAY
+>to-server 42
+=pass 42
+state PLAY PLAY
+>to-client 640000
+=pass 640000
+state PLAY PLAY
+>to-server 30
+=pass 30
+state PLAY PLAY
+>to-server 34
+=pass 34
+state PLAY PLAY
+>to-client 38
+=pass 38
+state PLAY PLAY
+>to-client 77
+=pass 77
+state PLAY PLAY
+>to-client 0c0000
+=pass 0c0000
+state PLAY PLAY
+>to-client 09
+=pass 09
+state PLAY PLAY
+>to-server 37
+=pass 37
+state PLAY PLAY
+>to-server 22
+=pass 22
+state PLAY PLAY
+>to-client 4a
+=pass 4a
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 000000
+=pass 000000
+state LOGIN LOGIN
+>to-client 0201420101330000041101270101006fd600
+=pass 0201420101330000041101270101006fd600
+state LOGIN LOGIN
+>to-server 03000000
+=pass 03000000
+state CONFIGURATION CONFIGURATION
+>to-client 15
+=pass 15
+state CONFIGURATION CONFIGURATION
+>to-client 05
+=pass 05
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 05
+=pass 05
+state PLAY PLAY
+>to-client 8001
+=pass 8001
+state PLAY PLAY
+>to-client 6c
+=pass 6c
+state PLAY PLAY
+>to-client 14
+=pass 14
+state PLAY PLAY
+>to-server 29
+=pass 29
+state PLAY PLAY
+>to-server 1c
+=pass 1c
+state PLAY PLAY
+>to-server 3d
+=pass 3d
+state PLAY PLAY
+>to-client 3e
+=pass 3e
+state PLAY PLAY
+>to-client 29
+=pass 29
+state PLAY PLAY
+>to-client 1a
+=pass 1a
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02000036002b01010704010103060001c223706c61796572735f6e65746865725f706f7274616c5f64656661756c745f64656c6179000000
+=pass 02000036002b01010704010103060001c223706c61796572735f6e65746865725f706f7274616c5f64656661756c745f64656c6179000000
+state LOGIN LOGIN
+>to-server 0300
+=pass 0300
+state CONFIGURATION CONFIGURATION
+>to-server 07
+=pass 07
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 0f
+=pass 0f
+state PLAY PLAY
+>to-server 1a
+=pass 1a
+state PLAY PLAY
+>to-client 4c
+=pass 4c
+state PLAY PLAY
+>to-client 65
+=pass 65
+state PLAY PLAY
+>to-client 7d00
+=pass 7d00
+state PLAY PLAY
+>to-server 0f
+=pass 0f
+state PLAY PLAY
+>to-client 15
+=pass 15
+state PLAY PLAY
+>to-client 0a
+=pass 0a
+state PLAY PLAY
+>to-client 3a00
+=pass 3a00
+state PLAY PLAY
+>to-client 82010000
+=pass 82010000
+state PLAY PLAY
+>to-client 8101
+=pass 8101
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0201d50505860a050206010106010554030764636262646362
+=pass 0201d50505860a050206010106010554030764636262646362
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 030000
+=pass 030000
+state PLAY CONFIGURATION
+>to-server 030000
+=pass 030000
+state PLAY PLAY
+>to-client 4d0000
+=pass 4d0000
+state PLAY PLAY
+>to-client 2f0000
+=pass 2f0000
+state PLAY PLAY
+>to-server 1f
+=pass 1f
+state PLAY PLAY
+>to-client 7f
+=pass 7f
+state PLAY PLAY
+>to-server 21
+=pass 21
+state PLAY PLAY
+>to-server 2a
+=pass 2a
+state PLAY PLAY
+>to-client 1c00
+=pass 1c00
+state PLAY PLAY
+>to-client 4e
+=pass 4e
+state PLAY PLAY
+>to-client 72
+=pass 72
+state PLAY PLAY
+>to-client 48
+=pass 48
+state PLAY PLAY
+>to-client 45
+=pass 45
+state PLAY PLAY
+>to-client 5a
+=pass 5a
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020120071406040177003f002a0f7bf80017737061776e5f77616e646572696e675f74726164657273
+=pass 020120071406040177003f002a0f7bf80017737061776e5f77616e646572696e675f74726164657273
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 13
+=pass 13
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 11
+=pass 11
+state PLAY PLAY
+>to-client 42
+=pass 42
+state PLAY PLAY
+>to-client 0b
+=pass 0b
+state PLAY PLAY
+>to-client 32
+=pass 32
+state PLAY PLAY
+>to-server 2b
+=pass 2b
+state PLAY PLAY
+>to-client 66
+=pass 66
+state PLAY PLAY
+>to-client 54
+=pass 54
+state PLAY PLAY
+>to-client 0d
+=pass 0d
+state PLAY PLAY
+>to-server 02
+=pass 02
+state PLAY PLAY
+>to-client 5700
+=pass 5700
+state PLAY PLAY
+>to-client 8b0100
+=pass 8b0100
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020001010131011e0001015100000075040e6d696e6563726166743a6c6f6f70
+=pass 020001010131011e0001015100000075040e6d696e6563726166743a6c6f6f70
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 0b
+=pass 0b
+state CONFIGURATION CONFIGURATION
+>to-client 07
+=pass 07
+state CONFIGURATION CONFIGURATION
+>to-client 06
+=pass 06
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 06
+=pass 06
+state PLAY PLAY
+>to-client 73
+=pass 73
+state PLAY PLAY
+>to-client 10
+=pass 10
+state PLAY PLAY
+>to-client 35
+=pass 35
+state PLAY PLAY
+>to-client 8401000000
+=pass 8401000000
+state PLAY PLAY
+>to-client 58
+=pass 58
+state PLAY PLAY
+>to-client 75
+=pass 75
+state PLAY PLAY
+>to-server 14000000
+=pass 14000000
+state PLAY PLAY
+>to-client 4100
+=pass 4100
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02001a0308001f01004c00260105019d051c656e6465725f706561726c735f76616e6973685f6f6e5f6465617468
+=pass 02001a0308001f01004c00260105019d051c656e6465725f706561726c735f76616e6973685f6f6e5f6465617468
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 01
+=pass 01
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 8701
+=pass 8701
+state PLAY PLAY
+>to-server 09
+=pass 09
+state PLAY PLAY
+>to-client 8f010000
+=pass 8f010000
+state PLAY PLAY
+>to-client 01000000
+=pass 01000000
+state PLAY PLAY
+>to-client 5b
+=pass 5b
+state PLAY PLAY
+>to-client 61
+=pass 61
+state PLAY PLAY
+>to-client 2a
+=pass 2a
+state PLAY PLAY
+>to-client 18
+=pass 18
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 000000
+=pass 000000
+state LOGIN LOGIN
+>to-client 02010553077b010200000106051d01060006626264636464
+=pass 02010553077b010200000106051d01060006626264636464
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 03
+=pass 03
+state CONFIGURATION PLAY
+>to-client 11
+=pass 11
+state CONFIGURATION PLAY
+>to-client 03000000
+=pass 03000000
+state PLAY PLAY
+>to-client 27
+=pass 27
+state PLAY PLAY
+>to-client 43
+=pass 43
+state PLAY PLAY
+>to-server 3500
+=pass 3500
+state PLAY PLAY
+>to-server 04
+=pass 04
+state PLAY PLAY
+>to-server 0c000000
+=pass 0c000000
+state PLAY PLAY
+>to-client 3000
+=pass 3000
+state PLAY PLAY
+>to-client 6d
+=pass 6d
+state PLAY PLAY
+>to-server 1d0000
+=pass 1d0000
+state PLAY PLAY
+>to-client 37
+=pass 37
+state PLAY PLAY
+>to-server 12
+=pass 12
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0200000107046701017d601620000002010163
+=pass 0200000107046701017d601620000002010163
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 0d0000
+=pass 0d0000
+state CONFIGURATION CONFIGURATION
+>to-client 09
+=pass 09
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 9001
+=pass 9001
+state PLAY PLAY
+>to-server 06
+=pass 06
+state PLAY PLAY
+>to-client 28
+=pass 28
+state PLAY PLAY
+>to-server 25
+=pass 25
+state PLAY PLAY
+>to-client 19
+=pass 19
+state PLAY PLAY
+>to-client 3f
+=pass 3f
+state PLAY PLAY
+>to-server 16
+=pass 16
+state PLAY PLAY
+>to-client 3b00
+=pass 3b00
+state PLAY PLAY
+>to-server 2e
+=pass 2e
+state PLAY PLAY
+>to-client 56
+=pass 56
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 020600010601000006016b5505070f000100
+=pass 020600010601000006016b5505070f000100
+state LOGIN LOGIN
+>to-server 0300
+=pass 0300
+state CONFIGURATION CONFIGURATION
+>to-server 05
+=pass 05
+state CONFIGURATION CONFIGURATION
+>to-server 06
+=pass 06
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 47000000
+=pass 47000000
+state PLAY PLAY
+>to-client 3c
+=pass 3c
+state PLAY PLAY
+>to-server 38
+=pass 38
+state PLAY PLAY
+>to-client 2c
+=pass 2c
+state PLAY PLAY
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 3f000000
+=pass 3f000000
+state PLAY PLAY
+>to-client 17
+=pass 17
+state PLAY PLAY
+>to-server 00
+=pass 00
+state PLAY PLAY
+>to-client 08
+=pass 08
+state PLAY PLAY
+>to-client 36
+=pass 36
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02250600040538010600016600e7000210106272696761646965723a737472696e67
+=pass 02250600040538010600016600e7000210106272696761646965723a737472696e67
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 03000000
+=pass 03000000
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 2d
+=pass 2d
+state PLAY PLAY
+>to-client 6200
+=pass 6200
+state PLAY PLAY
+>to-server 41
+=pass 41
+state PLAY PLAY
+>to-client 46
+=pass 46
+state PLAY PLAY
+>to-client 8d01
+=pass 8d01
+state PLAY PLAY
+>to-client 22
+=pass 22
+state PLAY PLAY
+>to-server 3b
+=pass 3b
+state PLAY PLAY
+>to-client 76
+=pass 76
+state PLAY PLAY
+>to-client 7e
+=pass 7e
+state PLAY PLAY
+>to-client 49000000
+=pass 49000000
+state PLAY PLAY
+>to-client 6b
+=pass 6b
+state PLAY PLAY
+>to-client 6f
+=pass 6f
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02010501017a02000102001b012c2801030163
+=pass 02010501017a02000102001b012c2801030163
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 04
+=pass 04
+state CONFIGURATION CONFIGURATION
+>to-server 09
+=pass 09
+state CONFIGURATION CONFIGURATION
+>to-client 0300
+=pass 0300
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 0d
+=pass 0d
+state PLAY PLAY
+>to-server 27
+=pass 27
+state PLAY PLAY
+>to-client 7a
+=pass 7a
+state PLAY PLAY
+>to-client 55
+=pass 55
+state PLAY PLAY
+>to-client 71000000
+=pass 71000000
+state PLAY PLAY
+>to-client 23
+=pass 23
+state PLAY PLAY
+>to-client 39
+=pass 39
+state PLAY PLAY
+>to-client 3d
+=pass 3d
+state PLAY PLAY
+>to-client 0e
+=pass 0e
+state PLAY PLAY
+>to-client 6e
+=pass 6e
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 000000
+=pass 000000
+state LOGIN LOGIN
+>to-client 024e1a00010001010001000102000106010e6362646361646364636163626463
+=pass 024e1a00010001010001000102000106010e6362646361646364636163626463
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 0f
+=pass 0f
+state CONFIGURATION CONFIGURATION
+>to-client 03000000
+=pass 03000000
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 1d
+=pass 1d
+state PLAY PLAY
+>to-client 02
+=pass 02
+state PLAY PLAY
+>to-server 2000
+=pass 2000
+state PLAY PLAY
+>to-client 780000
+=pass 780000
+state PLAY PLAY
+>to-client 67
+=pass 67
+state PLAY PLAY
+>to-server 360000
+=pass 360000
+state PLAY PLAY
+>to-client 25
+=pass 25
+state PLAY PLAY
+>to-server 05
+=pass 05
+state PLAY PLAY
+>to-client 63
+=pass 63
+state PLAY PLAY
+>to-server 08
+=pass 08
+state PLAY PLAY
+>to-client 74
+=pass 74
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02016702017500550107e769050606060600
+=pass 02016702017500550107e769050606060600
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-client 01
+=pass 01
+state CONFIGURATION CONFIGURATION
+>to-server 000000
+=pass 000000
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 8801
+=pass 8801
+state PLAY PLAY
+>to-client 4000
+=pass 4000
+state PLAY PLAY
+>to-client 5c
+=pass 5c
+state PLAY PLAY
+>to-server 3c
+=pass 3c
+state PLAY PLAY
+>to-server 24000000
+=pass 24000000
+state PLAY PLAY
+>to-client 79
+=pass 79
+state CONFIGURATION PLAY
+>to-server 0e000000
+=pass 0e000000
+state CONFIGURATION PLAY
+>to-server 43
+=pass 43
+state CONFIGURATION PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 0252010611017d016e0103010007010307026363
+=pass 0252010611017d016e0103010007010307026363
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 04
+=pass 04
+state CONFIGURATION CONFIGURATION
+>to-client 08
+=pass 08
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-client 69
+=pass 69
+state PLAY PLAY
+>to-client 8901
+=pass 8901
+state PLAY PLAY
+>to-client 8c01000000
+=pass 8c01000000
+state PLAY PLAY
+>to-client 33
+=pass 33
+state PLAY PLAY
+>to-client 21
+=pass 21
+state PLAY PLAY
+>to-server 39
+=pass 39
+state PLAY PLAY
+>to-server 11
+=pass 11
+state PLAY PLAY
+>to-server 44
+=pass 44
+state PLAY PLAY
+>to-client 5d00
+=pass 5d00
+state PLAY PLAY
+>to-client 4b
+=pass 4b
+state PLAY PLAY
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd03
+=pass 008b06096c6f63616c686f737463dd03
+state LOGIN LOGIN
+>to-server 00
+=pass 00
+state LOGIN LOGIN
+>to-client 02000006010201012f030100070302010605636f756e74
+=pass 02000006010201012f030100070302010605636f756e74
+state LOGIN LOGIN
+>to-server 03000000
+=pass 03000000
+state CONFIGURATION CONFIGURATION
+>to-client 0c000000
+=pass 0c000000
+state CONFIGURATION CONFIGURATION
+>to-client 00
+=pass 00
+state CONFIGURATION CONFIGURATION
+>to-client 03
+=pass 03
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 23
+=pass 23
+state PLAY PLAY
+>to-server 17
+=pass 17
+state PLAY PLAY
+>to-client 2b00
+=pass 2b00
+state PLAY PLAY
+>to-client 07
+=pass 07
+state PLAY PLAY
+>to-server 10
+=pass 10
+state PLAY CONFIGURATION
+>to-client 70
+=pass 70
+state PLAY CONFIGURATION
+>to-client 2600
+=pass 2600
+state PLAY CONFIGURATION
+>to-client 5f
+=pass 5f
+state PLAY CONFIGURATION
+session 778 779
+>to-server 008a06096c6f63616c686f737463dd02
+=pass 008b06096c6f63616c686f737463dd02
+state LOGIN LOGIN
+>to-server 00000000
+=pass 00000000
+state LOGIN LOGIN
+>to-client 020300010201011761013e072100003100056263616164
+=pass 020300010201011761013e072100003100056263616164
+state LOGIN LOGIN
+>to-server 03
+=pass 03
+state CONFIGURATION CONFIGURATION
+>to-server 02
+=pass 02
+state CONFIGURATION CONFIGURATION
+>to-client 030000
+=pass 030000
+state PLAY CONFIGURATION
+>to-server 03
+=pass 03
+state PLAY PLAY
+>to-server 07
+=pass 07
+state PLAY PLAY
+>to-server 32
+=pass 32
+state PLAY PLAY
+>to-client 24
+=pass 24
+state PLAY PLAY
+>to-client 1e
+=pass 1e
+state PLAY PLAY
+>to-server 28
+=pass 28
+state PLAY PLAY
