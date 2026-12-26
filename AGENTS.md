@@ -40,5 +40,6 @@ cargo test --workspace --locked          # also compares the stored answers of J
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo fmt --check
 cd tools/port-analyzer && bun test && bun run typecheck && bun run port check
+cd tools/data && bun run typecheck && bun run check
 cd tools/java-oracle && bun run typecheck && bun run oracle   # needs Java 24 or newer, asks the real Via
 ```

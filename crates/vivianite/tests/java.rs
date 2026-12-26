@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use vivianite::packets::SETS;
-use vivianite::{Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Route, State, Verdict, find_path, types};
+use vivianite::{
+    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Route, State, Verdict, data, find_path, types,
+};
 
 fn folder() -> PathBuf {
     let folder = std::env::var_os("VIVIANITE_ANSWERS").map(PathBuf::from);
@@ -179,3 +181,132 @@ fn sessions() {
         println!("{file}: {folded} packets equal, folded and plain");
     }
 }
+
+/// FNV-1a with 64 bits
+struct Hash(u64);
+
+impl Hash {
+    fn bytes(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+
+    fn id(&mut self, id: Option<i32>) {
+        self.bytes(&id.unwrap_or(-1).to_le_bytes());
+    }
+
+    fn text(&mut self, text: Option<&str>) {
+        self.bytes(text.map_or(&[0], str::as_bytes));
+        self.id(None);
+    }
+}
+
+fn hash(fill: impl FnOnce(&mut Hash)) -> String {
+    let mut hash = Hash(0xcbf2_9ce4_8422_2325);
+    fill(&mut hash);
+    format!("{:x}", hash.0)
+}
+
+fn hash_mapped(name: &str, registry: &data::Mapped) -> String {
+    hash(|hash| {
+        // Java has classes for what goes both ways and for particles that never call themselves an identity
+        let can_be_identity = name != "particles" && (registry.names.is_some() || registry.back.is_none());
+        let is_identity = can_be_identity && registry.is_full_identity();
+        hash.id(Some(is_identity.into()));
+        (-1..=(registry.ids.size as i32).min(1 << 17)).for_each(|id| hash.id(registry.ids.get(id)));
+        if let Some(back) = &registry.back {
+            (-1..=(back.size as i32).min(1 << 17)).for_each(|id| hash.id(back.get(id)));
+        }
+        if let Some((names, mapped_names)) = registry.names {
+            for id in 0..=(registry.ids.size as i32).min(1 << 17) {
+                let name = names.get(id);
+                hash.text(name);
+                if let Some(name) = name {
+                    hash.id(registry.id(name));
+                    hash.text(registry.new_name(name));
+                }
+            }
+            for id in 0..=(registry.ids.mapped_size as i32).min(1 << 17) {
+                let name = mapped_names.get(id);
+                hash.text(name);
+                if let Some(name) = name {
+                    hash.id(registry.mapped_id(name));
+                    hash.text(registry.old_name(name));
+                }
+            }
+        }
+    })
+}
+
+/// A line for each registry of a step, as Java writes it
+fn hash_step(&(owner, from, to, step): &(&str, &str, &str, &data::StepData)) -> Vec<(String, String)> {
+    let mut lines = Vec::new();
+    let mut add = |what: &str, hash| lines.push((format!("{owner} {from} {to} {what}"), hash));
+    macro_rules! registries {
+        ($($name:ident)*) => { $(if let Some(it) = &step.$name { add(stringify!($name), hash_mapped(stringify!($name), it)); })* };
+    }
+    registries!(block_states blocks items sounds entities particles argument_types slot_displays recipe_serializers data_components
+        attributes block_entities statistics menus enchantments paintings fluids mob_effects potions);
+    let tags = &step.tags;
+    for (name, table) in [("block", &tags.blocks), ("item", &tags.items), ("entity_type", &tags.entities), ("fluid", &tags.fluids)] {
+        let Some(table) = table else { continue };
+        let hash = hash(|hash| {
+            for (name, ids) in table.iter() {
+                let ids = ids.collect::<Vec<_>>();
+                hash.text(Some(name.strip_prefix("minecraft:").unwrap_or(name)));
+                hash.id(Some(ids.len() as i32));
+                ids.iter().for_each(|&it| hash.id(Some(it)));
+            }
+        });
+        add(&format!("tags/{name}"), hash);
+    }
+    if let Some(blocks) = &step.changed_blocks {
+        add("changed_blocks", hash(|hash| blocks.iter().for_each(|it| hash.id(Some(it)))));
+    }
+    if let Some(attributes) = &step.changed_environment_attributes {
+        add("changed_environment_attributes", hash(|hash| attributes.iter().for_each(|it| hash.text(Some(it)))));
+    }
+    if let Some(models) = &step.custom_models {
+        add(
+            "custom_models",
+            hash(|hash| models.ids.iter().for_each(|id| [Some(id), models.get(id)].into_iter().for_each(|it| hash.id(it)))),
+        );
+    }
+    lines
+}
+
+/// Every id and every name of every mapping
+#[test]
+fn mappings() {
+    let ours: BTreeMap<_, _> = std::thread::scope(|scope| {
+        let steps = data::tables::ALL.chunks(8).map(|steps| scope.spawn(|| steps.iter().flat_map(hash_step).collect::<Vec<_>>()));
+        steps.collect::<Vec<_>>().into_iter().flat_map(|it| it.join().unwrap()).collect()
+    });
+    let expected: BTreeMap<_, _> = answers("mappings.txt").iter().map(|it| (it[..4].join(" "), it[4].clone())).collect();
+    let different = |it: &&String| ours.get(*it) != expected.get(*it);
+    let keys: BTreeSet<_> = ours.keys().chain(expected.keys()).collect();
+    let different: Vec<_> = keys.iter().copied().filter(different).collect();
+    println!("{} registries, {} of them not equal", keys.len(), different.len());
+    assert_eq!(different, CHANGED_BY_STEPS);
+}
+
+/// Java changes these when it starts, in the code of a step. That belongs to the port of the step, which has to remove its line here.
+const CHANGED_BY_STEPS: &[&str] = &[
+    "ViaBackwards 1.13 1.12 items",
+    "ViaBackwards 1.14 1.13.2 entities",
+    "ViaBackwards 1.16 1.15 entities",
+    "ViaBackwards 1.16.2 1.16 entities",
+    "ViaBackwards 1.19 1.18 block_states",
+    "ViaBackwards 1.19 1.18 entities",
+    "ViaBackwards 1.19 1.18 items",
+    "ViaBackwards 1.19.4 1.19.3 entities",
+    "ViaBackwards 1.20.3 1.20.2 entities",
+    "ViaBackwards 1.21.11 1.21.9 entities",
+    "ViaBackwards 1.21.2 1.21 entities",
+    "ViaBackwards 1.21.6 1.21.5 entities",
+    "ViaBackwards 26.2 26.1 entities",
+    "ViaBackwards 26.3 26.2 entities",
+    "ViaVersion 1.12 1.13 blocks",
+    "ViaVersion 1.12 1.13 items",
+];

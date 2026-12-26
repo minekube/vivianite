@@ -4,6 +4,8 @@
 //! and random numbers belong to the caller.
 
 mod connection;
+#[doc(hidden)]
+pub mod data;
 mod error;
 mod input;
 mod key;

@@ -1,0 +1,300 @@
+#!/usr/bin/env bun
+/** Turns the mappings of the pinned ViaVersion, ViaBackwards and ViaRewind into tables that the library reads in place. */
+
+import { join, relative } from "path";
+import { Console, Data, Effect } from "effect";
+import { idList, identity, inverse, loadMappings, type Ids } from "./mappings.ts";
+import { Compound, parseNbt, type Tag } from "./nbt.ts";
+
+const USAGE = `Usage: bun run data.ts [command]
+
+  generate   Write crates/vivianite/src/data/tables.{bin,rs}. This is the default
+  check      Fail if they are not what the pinned upstreams give`;
+
+const ROOT = join(import.meta.dir, "../..");
+const TARGET = join(ROOT, "crates/vivianite/src/data");
+const assets = (project: string) => join(ROOT, `upstream/${project}/common/src/main/resources/assets/${project.toLowerCase()}/data`);
+const VERSION = assets("ViaVersion");
+const BACKWARDS = assets("ViaBackwards");
+const REWIND = assets("ViaRewind");
+
+class DataError extends Data.TaggedError("DataError")<{ message: string }> {}
+
+/** Registries of ids, with the name of the field in Rust */
+const REGISTRIES = {
+  blockstates: "block_states",
+  blocks: "blocks",
+  items: "items",
+  sounds: "sounds",
+  entities: "entities",
+  particles: "particles",
+  argumenttypes: "argument_types",
+  slot_displays: "slot_displays",
+  recipe_serializers: "recipe_serializers",
+  data_component_type: "data_components",
+  attributes: "attributes",
+  blockentities: "block_entities",
+  statistics: "statistics",
+  menus: "menus",
+  enchantments: "enchantments",
+  paintings: "paintings",
+  fluids: "fluids",
+  mob_effects: "mob_effects",
+  potions: "potions",
+} as const;
+/** MappingDataBase loads these without an inverse */
+const ONE_WAY = new Set(["blockstates", "statistics", "menus", "enchantments", "paintings", "fluids", "mob_effects", "potions"]);
+const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "fluids", enchantment: "enchantments" } as const;
+
+/** Registries that a step sends as a whole */
+const REGISTRY_FILES = ["block-sound-set-registry-26.4", "dispense-behavior-registry-26.4"];
+
+const NONE = 0xffff;
+const u16 = (values: Iterable<number>) => {
+  const all = [...values];
+  if (all.some((it) => !Number.isInteger(it) || it < 0 || it > NONE)) throw new Error("a number doesn't fit into 16 bits");
+  return new Uint8Array(Uint16Array.from(all).buffer);
+};
+const u32 = (values: Iterable<number>) => new Uint8Array(Uint32Array.from(values).buffer);
+const constant = (name: string) => name.toUpperCase().replaceAll(/[^A-Z0-9]+/g, "_");
+const byBytes = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+/** The bytes of all tables. The same table is only there once. */
+class Pool {
+  private readonly parts: Uint8Array[] = [];
+  private readonly known = new Map<string, string>();
+  size = 0;
+
+  add(bytes: Uint8Array): string {
+    if (bytes.length === 0) return "&[]";
+    const key = Buffer.from(bytes).toString("latin1");
+    const known = this.known.get(key);
+    if (known) return known;
+    const place = `part(${this.size}, ${bytes.length})`;
+    this.known.set(key, place);
+    this.parts.push(bytes);
+    this.size += bytes.length;
+    return place;
+  }
+
+  texts(all: readonly string[]): string {
+    const bytes = all.map((it) => Buffer.from(it));
+    let end = 0;
+    return `Texts { text: ${this.add(Buffer.concat(bytes))}, ends: ${this.add(u32(bytes.map((it) => (end += it.length))))} }`;
+  }
+
+  bytes = () => Buffer.concat(this.parts);
+}
+
+const none = (id: number) => (id === -1 ? NONE : id);
+
+const idMap = (pool: Pool, ids: Ids): string => {
+  const { to, mappedSize, isIdentity } = ids;
+  const kind = () => {
+    if (isIdentity) return "Kind::Identity";
+    // Items of 1.12 have their damage in the id, so they are few in a large range
+    if (to.length >= NONE || to.some((it) => it >= NONE)) {
+      return `Kind::Sparse(${pool.add(u32(to.flatMap((it, id) => (it === -1 ? [] : [id, it]))))})`;
+    }
+    const runs: number[] = [];
+    for (let id = 0; id < to.length; id++) {
+      const previous = id === 0 ? undefined : to[id - 1]!;
+      if (previous === undefined || (previous === -1 ? to[id] !== -1 : to[id] !== previous + 1)) runs.push(id, none(to[id]!));
+    }
+    // Two numbers for each run or one for each id
+    return runs.length <= to.length ? `Kind::Runs(${pool.add(u16(runs))})` : `Kind::Direct(${pool.add(u16(to.map(none)))})`;
+  };
+  return `IdMap { size: ${to.length}, mapped_size: ${mappedSize}, kind: ${kind()} }`;
+};
+
+const readBytes = (path: string) =>
+  Effect.tryPromise({ try: () => Bun.file(path).bytes(), catch: (error) => new DataError({ message: `${relative(ROOT, path)}: ${error}` }) });
+
+const attempt = <A>(what: string, run: () => A) =>
+  Effect.try({ try: run, catch: (error) => new DataError({ message: `${what}: ${error instanceof Error ? error.message : error}` }) });
+
+const files = (folder: string, prefix: string) => [...new Bun.Glob(`${prefix}*.nbt`).scanSync(folder)].sort(byBytes);
+
+const generate = Effect.gen(function* () {
+  const hash = new Bun.CryptoHasher("sha256");
+  const read = (folder: string, name: string) => readBytes(join(folder, name)).pipe(
+    Effect.tap((bytes) => Effect.sync(() => hash.update(name).update(bytes))),
+  );
+  const readNbt = (folder: string, name: string) =>
+    Effect.flatMap(read(folder, name), (bytes) => attempt(name, () => parseNbt(bytes)));
+
+  const pool = new Pool();
+  const lines: string[] = [];
+  const define = (name: string, type: string, value: string) => lines.push(`pub static ${name}: ${type} = ${value};`);
+
+  // All names that ever were in a registry
+  const table = yield* readNbt(VERSION, "identifier-table.nbt");
+  const global = new Map([...table].map(([registry, names]) => {
+    const sorted = [...new Set(names as string[])].sort(byBytes);
+    define(`${constant(registry)}_NAMES`, "Texts", pool.texts(sorted));
+    return [registry, { names: names as string[], place: new Map(sorted.map((it, i) => [it, i])) }] as const;
+  }));
+
+  // The names of each version
+  const identifiers = new Map<string, Map<string, { global: number[]; rust: string }>>();
+  for (const file of files(VERSION, "identifiers-")) {
+    const data = yield* readNbt(VERSION, file);
+    const version = file.slice("identifiers-".length, -".nbt".length);
+    identifiers.set(version, yield* attempt(file, () => {
+      const registries = new Map<string, { global: number[]; rust: string }>();
+      for (const [registry, { names, place }] of global) {
+        const ids = loadMappings(data, registry);
+        if (!ids) continue;
+        const own = ids.to.map((it) => {
+          const name = names[it];
+          if (name === undefined) throw new Error(`${registry} has no name ${it}`);
+          return place.get(name)!;
+        });
+        // Of two equal names Java finds the last one
+        const sorted = own.map((_, id) => id).sort((a, b) => own[a]! - own[b]! || a - b);
+        const name = `${constant(registry)}_${constant(version)}`;
+        define(name, "Names", `Names { all: &${constant(registry)}_NAMES, ids: ${pool.add(u16(own))}, sorted: ${pool.add(u16(sorted))} }`);
+        registries.set(registry, { global: own, rust: name });
+      }
+      return registries;
+    }));
+  }
+
+  const java = yield* Effect.tryPromise({
+    try: async () => {
+      const folder = join(ROOT, "upstream/ViaBackwards/common/src/main/java");
+      const paths = [...new Bun.Glob("**/*.java").scanSync(folder)].sort();
+      return (await Promise.all(paths.map((it) => Bun.file(join(folder, it)).text()))).join("\n");
+    },
+    catch: (error) => new DataError({ message: `The sources of ViaBackwards: ${error}` }),
+  });
+
+  const steps: string[] = [];
+  /** The mappings of items of ViaVersion's steps, ViaBackwards takes them for the way back */
+  const forward = new Map<string, Ids>();
+  for (const [folder, suffix] of [[VERSION, ""], [BACKWARDS, ""], [REWIND, "_REWIND"]] as const) {
+    for (const file of files(folder, "mappings-")) {
+      const [from, to] = file.slice("mappings-".length, -".nbt".length).split("to") as [string, string];
+      const data = yield* readNbt(folder, file);
+      yield* attempt(file, () => {
+        const fields: string[] = [];
+        // Block states had the id of their block before 1.13, and there Java calls them blocks
+        const isFlattening = from === "1.12" && to === "1.13";
+        for (const [registry, field] of Object.entries(REGISTRIES)) {
+          if (isFlattening && registry === "blockstates") continue;
+          const before = identifiers.get(from)?.get(registry);
+          const after = identifiers.get(to)?.get(registry);
+          const names = before && after;
+          let ids = loadMappings(data, isFlattening && registry === "blocks" ? "blockstates" : registry);
+          let back = ids && !ONE_WAY.has(registry) ? inverse(ids) : undefined;
+          if (registry === "items" && folder === BACKWARDS && new RegExp(`"${from}",\\s*"${to}",\\s*\\w+\\.class`).test(java)) {
+            back = forward.get(`${to}to${from}`);
+            // Java wraps it, and then it no longer calls itself an identity
+            if (back) ids ??= { ...identity(back.mappedSize, back.to.length), isIdentity: false };
+          }
+          if (!ids && names) {
+            ids = identity(before.global.length, after.global.length);
+            back = inverse(ids);
+          }
+          if (!ids) continue;
+          if (registry === "items" && folder === VERSION) forward.set(`${from}to${to}`, ids);
+          const known = names
+            ? `Some((&${before.rust}, &${after.rust}))`
+            : "None";
+          const isSame = names && before.global.length === after.global.length && before.global.every((it, i) => it === after.global[i]);
+          fields.push(`    ${field}: Some(Mapped {
+        ids: ${idMap(pool, ids)},
+        back: ${back ? `Some(${idMap(pool, back)})` : "None"},
+        names: ${known},
+        same_names: ${Boolean(isSame)},
+    }),`);
+        }
+        const tags = data.get("tags");
+        if (tags instanceof Compound) {
+          const unknown = [...tags.keys()].filter((it) => !(it in TAGS));
+          if (unknown.length > 0) throw new Error(`the tags ${unknown} would be lost`);
+          fields.push(`    tags: Tags {${Object.entries(TAGS).map(([registry, field]) => {
+            const all = tags.get(registry);
+            if (!(all instanceof Compound)) return `\n        ${field}: None,`;
+            let end = 0;
+            const lists = [...all.values()].map(idList);
+            return `\n        ${field}: Some(TagTable {
+            names: ${pool.texts([...all.keys()])},
+            ends: ${pool.add(u16(lists.map((it) => (end += it.length))))},
+            ids: ${pool.add(u16(lists.flat()))},
+        }),`;
+          }).join("")}\n    },`);
+        }
+        const blocks = data.get("changed_blocks") as Int32Array | undefined;
+        if (blocks) fields.push(`    changed_blocks: Some(IdSet(${pool.add(u16([...new Set(blocks)].sort((a, b) => a - b)))})),`);
+        const attributes = data.get("changed_environment_attributes") as Tag[] | undefined;
+        if (attributes) fields.push(`    changed_environment_attributes: Some(${pool.texts((attributes as string[]).toSorted(byBytes))}),`);
+        const models = data.get("custom_model_data");
+        if (models instanceof Compound) {
+          const rows = [...models].map(([id, it]) => [Number(id), it as number] as const).sort((a, b) => a[0] - b[0]);
+          fields.push(`    custom_models: Some(CustomModels {
+        ids: IdSet(${pool.add(u16(rows.map((it) => it[0])))}),
+        models: ${pool.add(u32(rows.map((it) => it[1])))},
+    }),`);
+        }
+        const name = `V${constant(from)}_TO_${constant(to)}${suffix}`;
+        steps.push(`    ("${folder === VERSION ? "ViaVersion" : folder === BACKWARDS ? "ViaBackwards" : "ViaRewind"}", "${from}", "${to}", &${name}),`);
+        define(name, "StepData", `StepData {\n${fields.join("\n")}\n    ..EMPTY\n}`);
+      });
+    }
+  }
+
+  const translations = yield* Effect.flatMap(read(BACKWARDS, "translation-mappings.json"), (bytes) =>
+    attempt("translation-mappings.json", () => JSON.parse(new TextDecoder().decode(bytes)) as Record<string, Record<string, string>>));
+  for (const [version, texts] of Object.entries(translations)) {
+    const sorted = Object.entries(texts).sort(([a], [b]) => byBytes(a, b));
+    define(`TRANSLATIONS_${constant(version)}`, "TextMap", `TextMap(${pool.texts(sorted.flat())})`);
+  }
+
+  for (const file of REGISTRY_FILES) define(constant(file), "&[u8]", pool.add(yield* read(VERSION, `${file}.nbt`)));
+
+  const bytes = pool.bytes();
+  const rust = `//! Generated by \`bun run generate\` in tools/data from the mappings of the pinned upstreams. Do not edit.
+//! SHA-256 of the sources: ${hash.digest("hex")}
+#![cfg_attr(rustfmt, rustfmt_skip)]
+
+use super::{CustomModels, EMPTY, IdMap, IdSet, Kind, Mapped, Names, StepData, TagTable, Tags, TextMap, Texts};
+
+static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
+
+const fn part(start: usize, length: usize) -> &'static [u8] {
+    BYTES.split_at(start).1.split_at(length).0
+}
+
+${lines.join("\n")}
+
+/// Whose mappings they are, from which version and to which one
+pub static ALL: &[(&str, &str, &str, &StepData)] = &[
+${steps.join("\n")}
+];
+`;
+  return { bytes, rust };
+});
+
+const write = Effect.gen(function* () {
+  const { bytes, rust } = yield* generate;
+  yield* Effect.promise(() => Bun.write(join(TARGET, "tables.bin"), bytes));
+  yield* Effect.promise(() => Bun.write(join(TARGET, "tables.rs"), rust));
+  yield* Console.log(`${bytes.length} bytes of tables, ${rust.split("\n").length} lines that name them`);
+});
+
+const check = Effect.gen(function* () {
+  const { bytes, rust } = yield* generate;
+  const isSame = bytes.equals(yield* readBytes(join(TARGET, "tables.bin"))) && Buffer.from(rust).equals(yield* readBytes(join(TARGET, "tables.rs")));
+  if (!isSame) yield* new DataError({ message: "The tables are not what the pinned upstreams give, run `bun run generate`" });
+  yield* Console.log("The tables are what the pinned upstreams give");
+});
+
+const [command = "generate"] = process.argv.slice(2);
+const main: Effect.Effect<void, DataError> =
+  command === "generate" ? write : command === "check" ? check : Effect.fail(new DataError({ message: USAGE }));
+
+process.exitCode = await Effect.runPromise(main.pipe(
+  Effect.as(0),
+  Effect.catch((error) => Console.error(error.message).pipe(Effect.as(1))),
+));

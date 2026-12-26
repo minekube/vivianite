@@ -1,0 +1,327 @@
+//! The mappings between versions, as tables that are read where they are
+
+pub mod tables;
+
+/// What stands for no id in a table
+const NONE: u16 = u16::MAX;
+
+fn u16_at(bytes: &[u8], index: usize) -> Option<u16> {
+    bytes.get(index * 2..)?.first_chunk().map(|it| u16::from_le_bytes(*it))
+}
+
+fn u32_at(bytes: &[u8], index: usize) -> Option<u32> {
+    bytes.get(index * 4..)?.first_chunk().map(|it| u32::from_le_bytes(*it))
+}
+
+/// The number of entries at the beginning for which `is_before` is true
+fn partition(length: usize, is_before: impl Fn(usize) -> bool) -> usize {
+    let (mut low, mut high) = (0, length);
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if is_before(middle) { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+/// Which id something has after a step
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/Mappings.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/IdentityMappings.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/IntArrayMappings.java
+#[derive(Debug)]
+pub struct IdMap {
+    pub size: u32,
+    pub mapped_size: u32,
+    pub kind: Kind,
+}
+
+/// The smallest of these is taken for each mapping
+#[derive(Debug)]
+pub enum Kind {
+    Identity,
+    /// `u16` pairs: the first id of a run and its new id, the others follow it. A run without new ids has [NONE].
+    Runs(&'static [u8]),
+    /// The new id of each id as `u16`
+    Direct(&'static [u8]),
+    /// `u32` pairs of an id and its new id
+    Sparse(&'static [u8]),
+}
+
+impl IdMap {
+    /// `getNewId`, `None` is -1 in Java
+    pub fn get(&self, id: i32) -> Option<i32> {
+        let id = u32::try_from(id).ok().filter(|&it| it < self.size)?;
+        let new = match self.kind {
+            Kind::Identity => (id < self.mapped_size).then_some(id)?,
+            Kind::Runs(runs) => {
+                let index = partition(runs.len() / 4, |it| u16_at(runs, it * 2).is_some_and(|start| u32::from(start) <= id));
+                let run = index.checked_sub(1)?;
+                let start = u16_at(runs, run * 2)?;
+                let new = u16_at(runs, run * 2 + 1).filter(|&it| it != NONE)?;
+                u32::from(new) + (id - u32::from(start))
+            }
+            Kind::Direct(ids) => u16_at(ids, id as usize).filter(|&it| it != NONE)?.into(),
+            Kind::Sparse(pairs) => {
+                let index = partition(pairs.len() / 8, |it| u32_at(pairs, it * 2).is_some_and(|key| key < id));
+                u32_at(pairs, index * 2).filter(|&key| key == id)?;
+                u32_at(pairs, index * 2 + 1)?
+            }
+        };
+        i32::try_from(new).ok()
+    }
+
+    pub fn is_identity(&self) -> bool {
+        matches!(self.kind, Kind::Identity)
+    }
+}
+
+/// A registry in a step
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/BiMappings.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/BiMappingsBase.java
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/data/ItemMappings.java
+#[derive(Debug)]
+pub struct Mapped {
+    pub ids: IdMap,
+    /// The way back, if Java has it at hand
+    pub back: Option<IdMap>,
+    /// Before and after the step. Only full mappings have names.
+    pub names: Option<(&'static Names, &'static Names)>,
+    pub same_names: bool,
+}
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/FullMappings.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/FullMappingsBase.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/FullIdentityMappings.java
+impl Mapped {
+    /// `isFullIdentity`: neither ids nor names change
+    pub fn is_full_identity(&self) -> bool {
+        self.ids.is_identity() && (self.names.is_none() || self.same_names)
+    }
+
+    /// The id before the step
+    pub fn id(&self, name: &str) -> Option<i32> {
+        self.names?.0.id(name)
+    }
+
+    pub fn mapped_id(&self, name: &str) -> Option<i32> {
+        self.names?.1.id(name)
+    }
+
+    pub fn name(&self, id: i32) -> Option<&'static str> {
+        self.names?.0.get(id)
+    }
+
+    pub fn mapped_name(&self, mapped_id: i32) -> Option<&'static str> {
+        self.names?.1.get(mapped_id)
+    }
+
+    /// `mappedIdentifier(String)`: the name after the step of what has this name before it
+    pub fn new_name(&self, name: &str) -> Option<&'static str> {
+        self.mapped_name(self.ids.get(self.id(name)?)?)
+    }
+
+    /// `identifier(String)`, the other way round
+    pub fn old_name(&self, mapped_name: &str) -> Option<&'static str> {
+        self.name(self.back.as_ref()?.get(self.mapped_id(mapped_name)?)?)
+    }
+}
+
+/// Texts one after another
+#[derive(Debug)]
+pub struct Texts {
+    pub text: &'static [u8],
+    /// `u32`
+    pub ends: &'static [u8],
+}
+
+impl Texts {
+    pub fn len(&self) -> usize {
+        self.ends.len() / 4
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ends.is_empty()
+    }
+
+    fn bytes(&self, index: usize) -> Option<&'static [u8]> {
+        let end = u32_at(self.ends, index)?;
+        let start = if index == 0 { 0 } else { u32_at(self.ends, index - 1)? };
+        self.text.get(start as usize..end as usize)
+    }
+
+    pub fn get(&self, index: usize) -> Option<&'static str> {
+        std::str::from_utf8(self.bytes(index)?).ok()
+    }
+
+    /// Where a text is, if they are sorted
+    pub fn find(&self, text: &str) -> Option<usize> {
+        let index = partition(self.len(), |it| self.bytes(it).is_some_and(|it| it < text.as_bytes()));
+        (self.bytes(index)? == text.as_bytes()).then_some(index)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &'static str> {
+        (0..self.len()).filter_map(|it| self.get(it))
+    }
+}
+
+/// The names of a registry in one version
+#[derive(Debug)]
+pub struct Names {
+    /// Those of all versions, sorted
+    pub all: &'static Texts,
+    /// Where the name of each id is in `all`, as `u16`
+    pub ids: &'static [u8],
+    /// The ids in the order of their names
+    pub sorted: &'static [u8],
+}
+
+impl Names {
+    pub fn len(&self) -> usize {
+        self.ids.len() / 2
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty()
+    }
+
+    /// Without the namespace, if it is the one of Minecraft
+    pub fn get(&self, id: i32) -> Option<&'static str> {
+        self.all.get(u16_at(self.ids, usize::try_from(id).ok()?)?.into())
+    }
+
+    pub fn id(&self, name: &str) -> Option<i32> {
+        let place = self.all.find(crate::key::strip_minecraft_namespace(name))?;
+        let place_of = |index| u16_at(self.ids, u16_at(self.sorted, index)?.into()).map(usize::from);
+        // The last one of equal names, as in a map that is filled from the first to the last
+        let after = partition(self.sorted.len() / 2, |it| place_of(it).is_some_and(|it| it <= place));
+        let index = after.checked_sub(1).filter(|&it| place_of(it) == Some(place))?;
+        u16_at(self.sorted, index).map(i32::from)
+    }
+}
+
+/// Sorted ids as `u16`
+#[derive(Debug, Clone, Copy)]
+pub struct IdSet(pub &'static [u8]);
+
+impl IdSet {
+    pub fn position(&self, id: i32) -> Option<usize> {
+        let id = u16::try_from(id).ok()?;
+        let index = partition(self.0.len() / 2, |it| u16_at(self.0, it).is_some_and(|it| it < id));
+        (u16_at(self.0, index)? == id).then_some(index)
+    }
+
+    pub fn contains(&self, id: i32) -> bool {
+        self.position(id).is_some()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = i32> {
+        (0..self.0.len() / 2).filter_map(|it| u16_at(self.0, it).map(i32::from))
+    }
+}
+
+/// Texts by texts
+#[derive(Debug)]
+pub struct TextMap(pub Texts);
+
+impl TextMap {
+    pub fn get(&self, key: &str) -> Option<&'static str> {
+        let texts = &self.0;
+        let index = partition(texts.len() / 2, |it| texts.bytes(it * 2).is_some_and(|it| it < key.as_bytes()));
+        (texts.bytes(index * 2)? == key.as_bytes()).then(|| texts.get(index * 2 + 1))?
+    }
+}
+
+/// Tags that are new in a version, with the ids after the step
+#[derive(Debug)]
+pub struct TagTable {
+    pub names: Texts,
+    pub ends: &'static [u8],
+    pub ids: &'static [u8],
+}
+
+impl TagTable {
+    pub fn iter(&self) -> impl Iterator<Item = (&'static str, impl Iterator<Item = i32>)> {
+        self.names.iter().enumerate().map(|(index, name)| {
+            let end = |it| u16_at(self.ends, it).map_or(0, usize::from);
+            let start = index.checked_sub(1).map_or(0, end);
+            (name, (start..end(index)).filter_map(|it| u16_at(self.ids, it).map(i32::from)))
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Tags {
+    pub items: Option<TagTable>,
+    pub blocks: Option<TagTable>,
+    pub entities: Option<TagTable>,
+    pub fluids: Option<TagTable>,
+    pub enchantments: Option<TagTable>,
+}
+
+/// Which model of a resource pack stands for an item that the client doesn't have
+#[derive(Debug)]
+pub struct CustomModels {
+    pub ids: IdSet,
+    /// `u32`
+    pub models: &'static [u8],
+}
+
+impl CustomModels {
+    pub fn get(&self, id: i32) -> Option<i32> {
+        u32_at(self.models, self.ids.position(id)?).map(|it| it as i32)
+    }
+}
+
+/// Everything that a step knows about ids and names
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/MappingDataBase.java
+#[derive(Debug)]
+pub struct StepData {
+    pub block_states: Option<Mapped>,
+    pub blocks: Option<Mapped>,
+    pub items: Option<Mapped>,
+    pub sounds: Option<Mapped>,
+    pub entities: Option<Mapped>,
+    pub particles: Option<Mapped>,
+    pub argument_types: Option<Mapped>,
+    pub slot_displays: Option<Mapped>,
+    pub recipe_serializers: Option<Mapped>,
+    pub data_components: Option<Mapped>,
+    pub attributes: Option<Mapped>,
+    pub block_entities: Option<Mapped>,
+    pub statistics: Option<Mapped>,
+    pub menus: Option<Mapped>,
+    pub enchantments: Option<Mapped>,
+    pub paintings: Option<Mapped>,
+    pub fluids: Option<Mapped>,
+    pub mob_effects: Option<Mapped>,
+    pub potions: Option<Mapped>,
+    pub tags: Tags,
+    pub changed_blocks: Option<IdSet>,
+    pub changed_environment_attributes: Option<Texts>,
+    pub custom_models: Option<CustomModels>,
+}
+
+pub const EMPTY: StepData = StepData {
+    block_states: None,
+    blocks: None,
+    items: None,
+    sounds: None,
+    entities: None,
+    particles: None,
+    argument_types: None,
+    slot_displays: None,
+    recipe_serializers: None,
+    data_components: None,
+    attributes: None,
+    block_entities: None,
+    statistics: None,
+    menus: None,
+    enchantments: None,
+    paintings: None,
+    fluids: None,
+    mob_effects: None,
+    potions: None,
+    tags: Tags { items: None, blocks: None, entities: None, fluids: None, enchantments: None },
+    changed_blocks: None,
+    changed_environment_attributes: None,
+    custom_models: None,
+};

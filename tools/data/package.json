@@ -1,0 +1,17 @@
+{
+  "name": "data",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "bun run data.ts",
+    "check": "bun run data.ts check",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "effect": "4.2.2"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.5",
+    "typescript": "5.9.3"
+  }
+}

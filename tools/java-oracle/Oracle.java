@@ -29,6 +29,7 @@ public final class Oracle {
             Tables.paths(answers.resolve("paths.txt"), manager);
             Tables.packets(answers.resolve("packets.txt"), manager);
             Tables.handlers(answers.resolve("handlers.txt"), manager);
+            Mappings.write(answers.resolve("mappings.txt"), manager);
             nbt(answers.resolve("nbt.txt"), effort);
             types(answers.resolve("types.txt"), effort);
             Via.getManager().getProviders().use(VersionProvider.class, new Session.Versions());
