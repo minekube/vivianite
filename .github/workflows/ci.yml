@@ -1,0 +1,28 @@
+name: CI
+
+# Only pull requests: main gets nothing that didn't pass here, and the minutes are shared by the whole organisation
+on:
+  pull_request:
+    paths: ["crates/**", "Cargo.*", "clippy.toml", "rust-toolchain.toml", "tools/port-analyzer/**", ".github/workflows/ci.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # One job, as each one is rounded up to a minute and has to compile again
+    name: Tests, clippy, format
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install --no-self-update
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked

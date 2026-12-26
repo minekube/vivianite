@@ -1,0 +1,24 @@
+[submodule "upstream/ViaVersion"]
+	path = upstream/ViaVersion
+	url = https://github.com/ViaVersion/ViaVersion
+	shallow = true
+[submodule "upstream/ViaBackwards"]
+	path = upstream/ViaBackwards
+	url = https://github.com/ViaVersion/ViaBackwards
+	shallow = true
+[submodule "upstream/ViaRewind"]
+	path = upstream/ViaRewind
+	url = https://github.com/ViaVersion/ViaRewind
+	shallow = true
+[submodule "upstream/ViaNBT"]
+	path = upstream/ViaNBT
+	url = https://github.com/ViaVersion/ViaNBT
+	shallow = true
+[submodule "upstream/Mappings"]
+	path = upstream/Mappings
+	url = https://github.com/ViaVersion/Mappings
+	shallow = true
+[submodule "upstream/ViaProxy"]
+	path = upstream/ViaProxy
+	url = https://github.com/ViaVersion/ViaProxy
+	shallow = true

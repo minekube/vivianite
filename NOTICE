@@ -1,0 +1,31 @@
+Vivianite
+Copyright (C) 2026 Minekube and contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+Vivianite is a port of the work of others, who found out how all these versions of Minecraft differ, and kept at it for ten years:
+
+  ViaVersion     https://github.com/ViaVersion/ViaVersion
+                 Copyright (C) 2016-2026 ViaVersion and contributors
+                 GPL-3.0-or-later, its directory "api" MIT
+  ViaBackwards   https://github.com/ViaVersion/ViaBackwards
+                 Copyright (C) 2016-2026 ViaVersion and contributors
+                 GPL-3.0-or-later
+  ViaRewind      https://github.com/ViaVersion/ViaRewind
+                 Copyright (C) 2018-2026 ViaVersion and contributors
+                 GPL-3.0-or-later
+  ViaNBT         https://github.com/ViaVersion/ViaNBT
+                 Copyright (C) 2013-2017 Steveice10
+                 Copyright (C) 2021-2024 ViaVersion and contributors
+                 MIT
+  Mappings       https://github.com/ViaVersion/Mappings
+                 the files under "mappings" are free to copy, use and expand upon
+
+The notice of the parts under MIT:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

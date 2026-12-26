@@ -1,0 +1,23 @@
+{
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/commands/": "commands of a server",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/dump/": "error reports of a server",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/update/": "looks for updates of the plugin",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/unsupported/": "warns about other plugins",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/platform/": "platform code",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/ViaListener.java": "platform code",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/ViaAPIBase.java": "API for plugins",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/UserConnectionViaAPI.java": "API for plugins",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/legacy/": "API for plugins",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/template/": "an example for new steps",
+  "ViaVersion/api/src/main/java-templates/": "version of the plugin",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/command/": "commands of a server",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/legacy/": "API for plugins",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/platform/": "platform code",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/ViaAPI.java": "API for plugins",
+  "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/template/": "an example for new steps",
+  "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/ViaBackwardsPlatformImpl.java": "platform code",
+  "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/ViaBackwardsPlatform.java": "platform code",
+  "ViaBackwards/common/src/main/java-templates/": "version of the plugin",
+  "ViaRewind/common/src/main/java/com/viaversion/viarewind/ViaRewindPlatformImpl.java": "platform code",
+  "ViaRewind/common/src/main/java/com/viaversion/viarewind/api/ViaRewindPlatform.java": "platform code"
+}
