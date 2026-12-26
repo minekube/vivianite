@@ -1,16 +1,25 @@
 //! How values are written in packets
 
 mod array;
+mod chat;
+mod nbt;
 mod number;
 mod optional;
+mod position;
+mod sound;
 mod text;
 mod uuid;
 
-pub use array::{ByteArray, RemainingBytes};
+pub use array::{Array, ByteArray, RemainingBytes, VarIntArray};
+pub(crate) use chat::CHAT_TYPE;
+pub use chat::{BitSet, KeyOfProfile, ProfileKey};
+pub use nbt::{AnyTag, CompoundTag, Entry, OptionalTag, RegistryEntry};
 pub use number::{
     Boolean, Byte, Double, Float, Int, Long, OptionalVarInt, Short, UnsignedByte, UnsignedInt, UnsignedShort, VarInt, VarLong,
 };
 pub use optional::Optional;
+pub use position::{BlockChange, BlockPosition, BlockPosition1_14, Chunk, ChunkPosition, LowPrecisionVector, VarLongBlockChange, Vector};
+pub use sound::{Holder, ProfileProperty, Property, Sound, SoundEvent};
 pub use text::Text;
 pub use uuid::Uuid;
 
@@ -188,5 +197,27 @@ types! {
     OPTIONAL_VAR_INT: OptionalVarInt = OptionalVarInt;
     BOOL_OPTIONAL_VAR_INT: Optional<VarInt> = Optional(VarInt);
     VAR_LONG: VarLong = VarLong;
+    STRING_ARRAY: Array<Text> = Array(Text::MAX);
+    VAR_INT_ARRAY_PRIMITIVE: VarIntArray = VarIntArray;
+    BLOCK_POSITION1_14: BlockPosition1_14 = BlockPosition1_14;
+    LOW_PRECISION_VECTOR: LowPrecisionVector = LowPrecisionVector;
+    CHUNK_POSITION: Chunk = Chunk;
+    VAR_LONG_BLOCK_CHANGE_ARRAY: Array<VarLongBlockChange> = Array(VarLongBlockChange);
+    COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: false };
+    TRUSTED_COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: true };
+    TAG: AnyTag = AnyTag { is_trusted: false };
+    TRUSTED_TAG: AnyTag = AnyTag { is_trusted: true };
+    OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: false });
+    TRUSTED_OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: true });
+    REGISTRY_ENTRY: Entry = Entry;
+    REGISTRY_ENTRY_ARRAY: Array<Entry> = Array(Entry);
+    PROFILE_PROPERTY_ARRAY: Array<Property> = Array(Property);
+    SOUND_EVENT: Sound = Sound;
+    OPTIONAL_SOUND_EVENT: Optional<Sound> = Optional(Sound);
+    BIT_SET: BitSet = BitSet { bits: None };
+    PROFILE_ACTIONS_ENUM1_21_4: BitSet = BitSet { bits: Some(8) };
+    PROFILE_KEY: KeyOfProfile = KeyOfProfile;
+    SIGNATURE_BYTES: ByteArray = ByteArray::fixed(256);
+    OPTIONAL_SIGNATURE_BYTES: Optional<ByteArray> = Optional(ByteArray::fixed(256));
     SERVERBOUND_CUSTOM_PAYLOAD_DATA: RemainingBytes = RemainingBytes { max: 32_767 };
 }

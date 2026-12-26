@@ -1,3 +1,5 @@
+import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viaversion.api.minecraft.RegistryEntry;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.ProtocolPathEntry;
@@ -11,6 +13,7 @@ import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +45,7 @@ final class Sessions {
     private final Answers out;
     private final Random random;
     private final List<Dictionary> dictionaries;
+    private final Tags tags;
     /** Kind of packet -> how often it came through */
     private final Map<String, Integer> valid = new TreeMap<>();
 
@@ -54,6 +58,7 @@ final class Sessions {
         // ViaBackwards uses the data of ViaVersion's step in the other direction
         this.dictionaries = Dictionary.of(Stream.of(manager.getProtocolPath(client, server), manager.getProtocolPath(server, client))
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
+        this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
     }
 
     static void write(final Path file, final ProtocolManager manager, final String client, final String server, final int effort) throws Exception {
@@ -96,6 +101,12 @@ final class Sessions {
         if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
             if (!invented(played, Direction.SERVERBOUND, 3, null)) return; // Login acknowledged
         }
+        for (final byte[] packet : registries()) {
+            if (!record(played, new Packet(Direction.CLIENTBOUND, packet))) return;
+        }
+        for (int i = random.nextInt(5); i > 0; i--) {
+            if (!meantRegistry(played)) return;
+        }
         if (!all(played, targets, State.CONFIGURATION)) return;
         if (session(played).getProtocolInfo().getServerState() == State.CONFIGURATION) {
             if (!finishConfiguration(played, Direction.CLIENTBOUND)) return;
@@ -103,7 +114,56 @@ final class Sessions {
         if (session(played).getProtocolInfo().getClientState() == State.CONFIGURATION) {
             if (!finishConfiguration(played, Direction.SERVERBOUND)) return;
         }
+        // Most of what follows needs a world
+        final PacketType login = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN");
+        if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null)) return;
         all(played, targets, State.PLAY);
+    }
+
+    private Protocol<?, ?, ?, ?> serverProtocol() {
+        return manager.getProtocolPath(client, server).getLast().protocol();
+    }
+
+    /** The dimensions and biomes of the server, without which no world can begin */
+    private List<byte[]> registries() {
+        final PacketType type = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "REGISTRY_DATA");
+        if (type == null) return List.of();
+        final var dimensions = new RegistryEntry[]{
+            new RegistryEntry("minecraft:overworld", random.nextBoolean() ? null : dimension(-64, 384)),
+            new RegistryEntry("the_nether", dimension(0, 256)),
+            new RegistryEntry("test:flat", dimension(16 * random.nextInt(-4, 4), 16 * random.nextInt(1, 5))),
+        };
+        final var biomes = new RegistryEntry[random.nextInt(1, 80)];
+        Arrays.setAll(biomes, it -> new RegistryEntry("test:biome_" + it, null));
+        return List.of(registry(type, "minecraft:dimension_type", dimensions), registry(type, "minecraft:worldgen/biome", biomes));
+    }
+
+    /** One with entries as a server has them */
+    private boolean meantRegistry(final List<Packet> played) {
+        final PacketType type = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "REGISTRY_DATA");
+        if (type == null) return true;
+        for (int i = 0; i < TRIES; i++) {
+            final String name = Tags.REGISTRIES.get(random.nextInt(Tags.REGISTRIES.size()));
+            final byte[] packet = registry(type, (random.nextBoolean() ? "minecraft:" : "") + name, tags.entries(name));
+            final boolean error = session(played).play(Direction.CLIENTBOUND, packet).stream().anyMatch(it -> it[0].equals("=error"));
+            if (!error || random.nextInt(10) == 0) return record(played, new Packet(Direction.CLIENTBOUND, packet));
+        }
+        return true;
+    }
+
+    private CompoundTag dimension(final int minY, final int height) {
+        final var tag = new CompoundTag();
+        tag.putInt("height", height);
+        tag.putInt("min_y", minY);
+        return tag;
+    }
+
+    private static byte[] registry(final PacketType type, final String key, final RegistryEntry[] entries) {
+        final ByteBuf packet = Unpooled.buffer();
+        Types.VAR_INT.writePrimitive(packet, type.getId());
+        Types.STRING.write(packet, key);
+        Types.REGISTRY_ENTRY_ARRAY.write(packet, entries);
+        return ByteBufUtil.getBytes(packet);
     }
 
     private boolean finishConfiguration(final List<Packet> played, final Direction direction) {
@@ -128,7 +188,7 @@ final class Sessions {
     /** Tries until a packet comes through. {@code false} if the session has ended with an error, some do. */
     private boolean invented(final List<Packet> played, final Direction direction, final int id, final Target target) {
         for (int i = 0; i < TRIES; i++) {
-            final Inventing body = new Inventing(random, MAX_BYTES, dictionaries);
+            final Inventing body = new Inventing(random, MAX_BYTES, dictionaries, tags);
             final byte[] made = session(played).invent(direction, id, body);
             // Bytes that nobody has asked for have to stay
             final byte[] bytes = java.util.Arrays.copyOf(made, made.length + (random.nextInt(4) == 0 ? random.nextInt(4) : 0));

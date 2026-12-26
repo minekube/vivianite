@@ -139,7 +139,8 @@ pub(crate) struct Hashing<'a> {
 
 /// The names in the registries that the server has sent
 pub trait SyncedNames {
-    fn names(&self, registry: &str) -> Option<&[String]>;
+    /// The name of an id, without the namespace of Minecraft. The outer `None` is a registry that was not sent.
+    fn name(&self, registry: &str, id: i32) -> Option<Option<&str>>;
 }
 
 impl Hashing<'_> {
@@ -160,10 +161,7 @@ impl Hashing<'_> {
     pub(crate) fn name(&self, registry: Registry, id: i32) -> Result<Digest, Error> {
         let name = match registry {
             Registry::MobEffects => return components::MOB_EFFECTS.name(id).map(|it| text(&["minecraft:", it])),
-            Registry::Synced(name) => {
-                let names = self.synced.names(name).ok_or(ErrorKind::Malformed("a registry that was not sent"))?;
-                usize::try_from(id).ok().and_then(|it| names.get(it)).map(String::as_str)
-            }
+            Registry::Synced(name) => self.synced.name(name, id).ok_or(ErrorKind::Malformed("a registry that was not sent"))?,
             _ => {
                 let mapped = self.registry(registry)?;
                 if self.is_mapped { mapped.mapped_name(id) } else { mapped.name(id) }

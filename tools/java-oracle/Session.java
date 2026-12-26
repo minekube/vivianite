@@ -1,3 +1,4 @@
+import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
 import com.viaversion.viaversion.api.protocol.packet.State;
@@ -18,7 +19,10 @@ import java.util.List;
 
 /** One connection of the real Via on the side of the client, that writes down what it sends */
 final class Session extends UserConnectionImpl {
-    /** {@code +to-client}, {@code +to-server} and the bytes, for each packet that a step sent in addition */
+    /**
+     * {@code +to-client}, {@code +to-server} and the bytes, for each packet that a step sent in addition, and
+     * {@code +read-from-server} or {@code +write-to-server} with the options and the threshold of the compression
+     */
     private final List<Object[]> events = new ArrayList<>();
     private final EmbeddedChannel channel;
     private final ProtocolVersion server;
@@ -39,6 +43,19 @@ final class Session extends UserConnectionImpl {
         @Override
         public ProtocolVersion getClosestServerProtocol(final UserConnection connection) {
             return ((Session) connection).server;
+        }
+    }
+
+    /** Has to be the provider of Via too */
+    static final class Options implements ConnectionOptionsProvider {
+        @Override
+        public void applyInbound(final UserConnection connection, final byte options, final int threshold) {
+            ((Session) connection).events.add(new Object[]{"+read-from-server", options, threshold});
+        }
+
+        @Override
+        public void applyOutbound(final UserConnection connection, final byte options, final int threshold) {
+            ((Session) connection).events.add(new Object[]{"+write-to-server", options, threshold});
         }
     }
 
@@ -71,7 +88,7 @@ final class Session extends UserConnectionImpl {
             final State state = getProtocolInfo().getState(direction);
             getProtocolInfo().getPipeline().transform(direction, state, wrapper);
             wrapper.writeToBuffer(Unpooled.buffer());
-        } catch (final CancelException | RuntimeException | StackOverflowError e) {
+        } catch (final CancelException | RuntimeException | StackOverflowError | OutOfMemoryError e) {
             // What was made up until here is a packet that fails, and that is worth a question too
         } catch (final Exception e) {
             // The same
@@ -90,6 +107,7 @@ final class Session extends UserConnectionImpl {
 
     private void sent(final String to, final ByteBuf packet) {
         events.add(new Object[]{to, ByteBufUtil.getBytes(packet)});
+        packet.release();
     }
 
     @Override

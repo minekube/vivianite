@@ -257,6 +257,57 @@ pub struct Tags {
     pub enchantments: Option<TagTable>,
 }
 
+/// A kind of entity in one version, or a family of them
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EntityType(u16);
+
+impl EntityType {
+    pub(crate) const fn index(self) -> u16 {
+        self.0
+    }
+
+    #[cfg_attr(not(test), expect(dead_code, reason = "for the data of entities"))]
+    pub(crate) const fn from_index(index: u16) -> Self {
+        Self(index)
+    }
+}
+
+/// The enums `EntityTypes1_14` to `EntityTypes26_4` of Java
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/util/EntityTypeUtil.java
+#[derive(Debug)]
+pub struct EntityTypes {
+    /// As the constants are called in Java
+    pub names: Texts,
+    pub parents: &'static [u8],
+    pub by_id: &'static [u8],
+}
+
+impl EntityTypes {
+    pub fn named(&self, name: &str) -> Option<EntityType> {
+        self.names.iter().position(|it| it == name).and_then(|it| u16::try_from(it).ok()).map(EntityType)
+    }
+
+    /// Java takes a pig for what it doesn't know
+    pub fn by_id(&self, id: i32) -> Option<EntityType> {
+        let known = usize::try_from(id).ok().and_then(|it| u16_at(self.by_id, it)).map(EntityType);
+        known.or_else(|| self.named("PIG"))
+    }
+
+    pub fn is_or_has_parent(&self, mut of: EntityType, parent: EntityType) -> bool {
+        // A family has far fewer generations
+        for _ in 0..16 {
+            if of == parent {
+                return true;
+            }
+            match u16_at(self.parents, of.0.into()).filter(|&it| it != NONE) {
+                Some(next) => of = EntityType(next),
+                None => return false,
+            }
+        }
+        false
+    }
+}
+
 /// Which model of a resource pack stands for an item that the client doesn't have
 #[derive(Debug)]
 pub struct CustomModels {

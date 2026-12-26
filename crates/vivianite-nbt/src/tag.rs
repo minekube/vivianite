@@ -148,8 +148,13 @@ impl Tag {
             Tag::Short(value) => output.extend_from_slice(&value.to_be_bytes()),
             Tag::Int(value) => output.extend_from_slice(&value.to_be_bytes()),
             Tag::Long(value) => output.extend_from_slice(&value.to_be_bytes()),
-            Tag::Float(value) => output.extend_from_slice(&value.to_be_bytes()),
-            Tag::Double(value) => output.extend_from_slice(&value.to_be_bytes()),
+            // The stream that Java writes to knows only one NaN
+            Tag::Float(value) => {
+                output.extend_from_slice(&if value.is_nan() { 0x7FC0_0000_u32.to_be_bytes() } else { value.to_be_bytes() })
+            }
+            Tag::Double(value) => {
+                output.extend_from_slice(&if value.is_nan() { (0x7FF8_u64 << 48).to_be_bytes() } else { value.to_be_bytes() })
+            }
             Tag::ByteArray(value) => {
                 write_length(value.len(), output)?;
                 output.extend_from_slice(value);
@@ -306,8 +311,9 @@ impl List {
         }
     }
 
-    pub fn retain(&mut self, keep: impl FnMut(&Tag) -> bool) {
-        self.tags.retain(keep);
+    /// Removes all tags for which this is false. The kind of a tag has to stay.
+    pub fn retain_mut(&mut self, keep: impl FnMut(&mut Tag) -> bool) {
+        self.tags.retain_mut(keep);
     }
 
     fn accept(&mut self, kind: TagKind) -> bool {
@@ -409,6 +415,10 @@ impl Compound {
 
     pub fn iter(&self) -> impl Iterator<Item = (&Text, &Tag)> {
         self.entries.iter().map(|(name, tag)| (name, tag))
+    }
+
+    pub fn into_entries(self) -> impl Iterator<Item = (Text, Tag)> {
+        self.entries.into_iter()
     }
 
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (&Text, &mut Tag)> {

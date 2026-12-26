@@ -1,3 +1,5 @@
+use crate::data::EntityType;
+use crate::state::{Entities, Note, Registries, StepState, World};
 use crate::types::VarInt;
 use crate::{Direction, Error, Input, Route, State, Wrapper};
 use std::sync::Arc;
@@ -25,13 +27,38 @@ pub struct Connection {
     spare: Vec<u8>,
     /// Asks each step for each packet, as Java does
     plain: bool,
+    entities: Entities,
+    /// For each step, the base protocols too
+    steps: Box<[StepState]>,
+    random: Random,
 }
+
+/// Where a connection takes random numbers from, for sounds. They are no secrets.
+pub type Random = Box<dyn FnMut() -> i64 + Send>;
 
 /// A packet that a step sends in addition: its id and its body
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
     ToClient(Vec<u8>),
     ToServer(Vec<u8>),
+    /// From here on what comes from the server has other options, see [Options]
+    ReadFromServer(Options),
+    /// From here on what goes to the server has other options
+    WriteToServer(Options),
+}
+
+/// Encryption and compression, which since 26.4 begin when both sides have said so
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/provider/ConnectionOptionsProvider.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Options {
+    pub bits: i8,
+    /// For [Self::COMPRESSION], -1 if the server hasn't said it
+    pub compression_threshold: i32,
+}
+
+impl Options {
+    pub const ENCRYPTION: i8 = 1;
+    pub const COMPRESSION: i8 = 2;
 }
 
 /// What became of a packet
@@ -44,8 +71,12 @@ pub enum Verdict {
 }
 
 impl Connection {
-    pub fn new(route: Arc<Route>) -> Self {
+    pub fn new(route: Arc<Route>, random: Random) -> Self {
+        let steps = route.base() + route.len();
         Self {
+            entities: Entities::new(steps),
+            steps: (0..steps).map(|_| StepState::default()).collect(),
+            random,
             route,
             client_state: State::Handshake,
             server_state: State::Handshake,
@@ -62,8 +93,8 @@ impl Connection {
 
     /// The same without folded steps, to compare both
     #[doc(hidden)]
-    pub fn plain(route: Arc<Route>) -> Self {
-        Self { plain: true, ..Self::new(route) }
+    pub fn plain(route: Arc<Route>, random: Random) -> Self {
+        Self { plain: true, ..Self::new(route, random) }
     }
 
     pub fn route(&self) -> &Route {
@@ -213,7 +244,6 @@ impl Context<'_> {
 
     /// Sends another packet to the client, through the steps that come after this one. It arrives before the packet that is
     /// handled right now.
-    #[allow(dead_code)] // The step from 26.3 to 26.4 is the first that needs it
     pub(crate) fn send(&mut self, wrapper: Wrapper<'_>) -> Result<(), Error> {
         self.send_from(Direction::Clientbound, wrapper).map(|packet| {
             self.connection.output.extend(packet.map(Output::ToClient));
@@ -221,11 +251,79 @@ impl Context<'_> {
     }
 
     /// Sends another packet to the server
-    #[allow(dead_code)]
     pub(crate) fn send_to_server(&mut self, wrapper: Wrapper<'_>) -> Result<(), Error> {
         self.send_from(Direction::Serverbound, wrapper).map(|packet| {
             self.connection.output.extend(packet.map(Output::ToServer));
         })
+    }
+
+    /// Sends the packet itself, before everything that the handler sends after it
+    pub(crate) fn send_now(&mut self, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+        let mut cancelled = Wrapper::from_input(wrapper.id(), Input::new(&[], Input::CLIENTBOUND_DEPTH));
+        cancelled.cancel();
+        let direction = wrapper.packet_type().map(|it| it.direction);
+        let packet = std::mem::replace(wrapper, cancelled);
+        match direction {
+            Some(Direction::Serverbound) => self.send_to_server(packet),
+            _ => self.send(packet),
+        }
+    }
+
+    pub(crate) fn output(&mut self, output: Output) {
+        self.connection.output.push(output);
+    }
+
+    pub(crate) fn random_i64(&mut self) -> i64 {
+        (self.connection.random)()
+    }
+
+    /// `Random.nextFloat`: from 0 on, below 1
+    pub(crate) fn random_f32(&mut self) -> f32 {
+        (self.random_i64() as u64 >> 40) as f32 / (1 << 24) as f32
+    }
+
+    fn state(&mut self) -> &mut StepState {
+        // There is one for each step, and handlers only run for steps
+        #[allow(clippy::indexing_slicing)]
+        &mut self.connection.steps[self.step]
+    }
+
+    pub(crate) fn world(&mut self) -> &mut World {
+        &mut self.state().world
+    }
+
+    /// Remembers the names in a registry
+    pub(crate) fn add_registry<'a>(&mut self, registry: &str, names: impl Iterator<Item = &'a str>) -> Result<(), Error> {
+        let lines = Registries::lines(names)?;
+        let mut others = self.connection.steps.iter().filter_map(|it| it.world.registries.get(registry));
+        let lines = others.find(|it| ***it == *lines).map_or_else(|| lines.as_str().into(), Arc::clone);
+        self.world().registries.put(registry, lines);
+        Ok(())
+    }
+
+    /// What this step keeps for itself, always with the same type
+    pub(crate) fn storage<T: Default + Send + 'static>(&mut self) -> Result<&mut T, Error> {
+        self.state().storage()
+    }
+
+    pub(crate) fn add_entity(&mut self, id: i32, of_type: EntityType) -> Result<(), Error> {
+        self.connection.entities.add(self.step, id, of_type)
+    }
+
+    pub(crate) fn remove_entity(&mut self, id: i32) {
+        self.connection.entities.remove(self.step, id);
+    }
+
+    pub(crate) fn clear_entities(&mut self) {
+        self.connection.entities.clear(self.step);
+    }
+
+    pub(crate) fn note(&self, entity: i32) -> Option<Note> {
+        self.connection.entities.note(self.step, entity)
+    }
+
+    pub(crate) fn set_note(&mut self, entity: i32, note: Note) {
+        self.connection.entities.set_note(self.step, entity, note);
     }
 
     fn send_from(&mut self, direction: Direction, mut wrapper: Wrapper<'_>) -> Result<Option<Vec<u8>>, Error> {

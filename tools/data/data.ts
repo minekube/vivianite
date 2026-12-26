@@ -17,6 +17,7 @@ const assets = (project: string) => join(ROOT, `upstream/${project}/common/src/m
 const VERSION = assets("ViaVersion");
 const BACKWARDS = assets("ViaBackwards");
 const REWIND = assets("ViaRewind");
+const ENTITY_TYPES = join(ROOT, "upstream/ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entities");
 
 class DataError extends Data.TaggedError("DataError")<{ message: string }> {}
 
@@ -169,6 +170,28 @@ const generate = Effect.gen(function* () {
     catch: (error) => new DataError({ message: `The sources of ViaBackwards: ${error}` }),
   });
 
+  // Which kinds of entities belong to which others. Since 1.14 they have the ids of the registry.
+  for (const file of [...new Bun.Glob("EntityTypes*.java").scanSync(ENTITY_TYPES)].sort(byBytes)) {
+    const source = new TextDecoder().decode(yield* read(ENTITY_TYPES, file));
+    if (!source.includes("void initialize(")) continue;
+    const version = file.slice("EntityTypes".length, -".java".length).replaceAll("_", ".");
+    yield* attempt(file, () => {
+      const types = [...source.slice(0, source.indexOf("private static final EntityType[] TYPES")).matchAll(/^ {4}([A-Z0-9_]+)\((\w+)(, null)?\)[,;]/gm)]
+        .map(([, name, parent, isAbstract]) => ({ name: name!, parent: parent!, isAbstract: isAbstract !== undefined }));
+      const place = (name: string) => {
+        const index = types.findIndex((it) => it.name === name);
+        if (index === -1) throw new Error(`there is no ${name}`);
+        return index;
+      };
+      const sorted = [...global.get("entities")!.place.keys()];
+      const ids = identifiers.get(version)!.get("entities")!.global.map((it) => place(sorted[it]!.toUpperCase()));
+      if (ids.length !== types.filter((it) => !it.isAbstract).length) throw new Error("not every kind has an id");
+      const parents = types.map((it) => (it.parent === "null" ? NONE : place(it.parent)));
+      define(`ENTITY_TYPES_${constant(version)}`, "EntityTypes",
+        `EntityTypes { names: ${pool.texts(types.map((it) => it.name))}, parents: ${pool.add(u16(parents))}, by_id: ${pool.add(u16(ids))} }`);
+    });
+  }
+
   const steps: string[] = [];
   /** The mappings of items of ViaVersion's steps, ViaBackwards takes them for the way back */
   const forward = new Map<string, Ids>();
@@ -258,7 +281,7 @@ const generate = Effect.gen(function* () {
 //! SHA-256 of the sources: ${hash.digest("hex")}
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
-use super::{CustomModels, EMPTY, IdMap, IdSet, Kind, Mapped, Names, StepData, TagTable, Tags, TextMap, Texts};
+use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, Kind, Mapped, Names, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
 

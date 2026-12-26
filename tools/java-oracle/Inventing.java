@@ -21,15 +21,22 @@ final class Inventing extends UnpooledHeapByteBuf {
     private final RandomGenerator random;
     /** Nothing at all, or words and numbers of two kinds that are equally likely */
     private final List<Dictionary> dictionaries;
+    /** Tags that mean something, or nothing at all */
+    private final Tags tags;
 
     Inventing(final RandomGenerator random) {
         this(random, LIMIT, List.of());
     }
 
     Inventing(final RandomGenerator random, final int limit, final List<Dictionary> dictionaries) {
+        this(random, limit, dictionaries, null);
+    }
+
+    Inventing(final RandomGenerator random, final int limit, final List<Dictionary> dictionaries, final Tags tags) {
         super(UnpooledByteBufAllocator.DEFAULT, 256, limit);
         this.random = random;
         this.dictionaries = dictionaries;
+        this.tags = tags;
     }
 
     private boolean isMissing() {
@@ -58,6 +65,10 @@ final class Inventing extends UnpooledHeapByteBuf {
         if (!isMissing() || random.nextBoolean()) return;
         final String caller = CALLER.walk(frames -> frames.skip(2).findFirst().orElseThrow().getDeclaringClass().getSimpleName());
         if (caller.equals("NamedCompoundTagType") || caller.equals("TagType")) {
+            if (tags != null && random.nextInt(4) != 0) {
+                Types.TRUSTED_TAG.write(this, tags.any());
+                return;
+            }
             writeByte(caller.equals("TagType") && random.nextInt(4) == 0 ? 8 : 10);
         }
     }
@@ -85,7 +96,9 @@ final class Inventing extends UnpooledHeapByteBuf {
 
     /** A number of a fixed size is often a length too, so half of them are small */
     private void needNumber(final int bytes) {
-        if (bytes == 4 && isMissing() && !dictionaries.isEmpty() && random.nextInt(4) == 0) {
+        if (bytes >= 4 && isMissing() && random.nextInt(8) == 0 && calledBy(bytes == 4 ? "readFloat" : "readDouble")) {
+            needNoNumber(bytes);
+        } else if (bytes == 4 && isMissing() && !dictionaries.isEmpty() && random.nextInt(4) == 0) {
             writeInt(number());
         } else if (isMissing() && random.nextBoolean()) {
             for (int i = 1; i < bytes; i++) writeByte(0);
@@ -93,6 +106,14 @@ final class Inventing extends UnpooledHeapByteBuf {
         } else {
             need(bytes);
         }
+    }
+
+    /** One of the many ways to say that a float isn't a number */
+    private void needNoNumber(final int bytes) {
+        if (!isMissing()) return;
+        writeByte(random.nextBoolean() ? 0x7F : 0xFF);
+        writeByte(0xF0 + random.nextInt(16));
+        for (int i = 2; i < bytes; i++) writeByte(random.nextInt(0x100));
     }
 
     /** The names in NBT have their length as a short in front */
@@ -117,9 +138,9 @@ final class Inventing extends UnpooledHeapByteBuf {
     @Override public int readUnsignedShort() { needTagText(); needNumber(2); return super.readUnsignedShort(); }
     @Override public int readInt() { needNumber(4); return super.readInt(); }
     @Override public long readUnsignedInt() { needNumber(4); return super.readUnsignedInt(); }
-    @Override public long readLong() { need(8); return super.readLong(); }
-    @Override public float readFloat() { need(4); return super.readFloat(); }
-    @Override public double readDouble() { need(8); return super.readDouble(); }
+    @Override public long readLong() { needNumber(8); return super.readLong(); }
+    @Override public float readFloat() { if (random.nextInt(8) == 0) needNoNumber(4); need(4); return super.readFloat(); }
+    @Override public double readDouble() { if (random.nextInt(8) == 0) needNoNumber(8); need(8); return super.readDouble(); }
     @Override public ByteBuf readBytes(final byte[] target) { need(target.length); return super.readBytes(target); }
     @Override public ByteBuf readBytes(final byte[] target, final int at, final int length) { need(length); return super.readBytes(target, at, length); }
     @Override public ByteBuf readBytes(final int length) { need(length); return super.readBytes(length); }

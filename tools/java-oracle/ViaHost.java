@@ -12,6 +12,7 @@ import java.io.File;
 import java.lang.reflect.Field;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.ConsoleHandler;
 import java.util.logging.Handler;
@@ -54,7 +55,13 @@ final class ViaHost {
         via.init();
         via.onServerLoaded();
         final ProtocolManager manager = Via.getManager().getProtocolManager();
-        while (!manager.checkForMappingCompletion()) Thread.sleep(20);
+        // A task of Via looks every few ticks if the data are there. Asking for the same here would be a race: only the first who asks
+        // after the end is told so
+        final long limit = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+        while (!manager.hasLoadedMappings()) {
+            if (System.nanoTime() > limit) throw new IllegalStateException("Via didn't finish loading its data");
+            Thread.sleep(20);
+        }
         if (failure.get() != null) throw new IllegalStateException(failure.get().getMessage(), failure.get().getThrown());
         // Packets that fail are answers here, not news
         errors.setLevel(Level.OFF);

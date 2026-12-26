@@ -19,14 +19,16 @@ pub mod packets;
 mod path;
 mod protocol;
 mod protocols;
+mod rewriter;
 mod route;
 mod shared;
+mod state;
 pub mod types;
 mod value;
 mod version;
 mod wrapper;
 
-pub use connection::{Connection, Context, Output, Verdict};
+pub use connection::{Connection, Context, Options, Output, Random, Verdict};
 pub use error::{Error, ErrorKind};
 pub use input::Input;
 pub use packet::{Direction, PacketSet, PacketType, State};

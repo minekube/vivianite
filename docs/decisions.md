@@ -31,3 +31,11 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 17. **Values of components are described, not programmed.** Java has a class with three methods for each: read, write, and write for the hash. Here one
     description (`Shape`) does all of it, and what a step changes stands in it as well. The value stays bytes until somebody asks for it.
 18. **Where Java hashes a `HashMap`, its order is rebuilt**, as the hash that the client gets depends on it (`item/hash_map.rs`).
+19. **A step says what is particular about it in one trait** (`Rewriters`), with the usual behaviour as the default. Java has a class with overridden methods
+    for each kind of rewriter. Handlers that many steps share take the trait, so a step that changes nothing of its own is a few lines.
+20. **Entities stand once per connection**, with two bytes per step for the type. Java has a map per step, up to 53 of them. There are at most 65,536
+    entities, more is an error. The names in the registries are shared between steps too, as long as they are the same.
+21. **What Java asks its platform for comes from the caller or goes to it.** Compression and encryption that 26.4 can switch on during the login are
+    outputs (`ReadFromServer`, `WriteToServer`) in the order in which they take effect. Random numbers are a function that the caller gives.
+22. **The oracle invents texts, items and registries that mean something**, next to those that are random. Random bytes nearly never have the names that
+    a handler looks for. How often a session got to a handler with a packet that Java accepted is what counts, and the oracle says which packets never did.

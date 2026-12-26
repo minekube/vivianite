@@ -1,0 +1,176 @@
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/EntityRewriter.java
+// Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/EntityRewriter.java
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/data/entity/EntityTrackerBase.java
+
+use super::{Rules, changes_ids};
+use crate::data::EntityType;
+use crate::protocol::Registry;
+use crate::types::{
+    BOOLEAN, BYTE, DOUBLE, FLOAT, INT, LONG, LOW_PRECISION_VECTOR, STRING, STRING_ARRAY, UNSIGNED_BYTE, UUID, VAR_INT,
+    VAR_INT_ARRAY_PRIMITIVE,
+};
+use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
+
+const CREATIVE: i32 = 1;
+
+/// Types that the handlers ask for
+#[derive(Clone, Copy)]
+pub(crate) struct Kinds {
+    player: Option<EntityType>,
+    falling_block: Option<EntityType>,
+}
+
+impl Kinds {
+    pub(crate) fn of(rules: Rules) -> Self {
+        Self { player: rules.entity_type_named("player"), falling_block: rules.entity_type_named("falling_block") }
+    }
+}
+
+pub(crate) fn register_remove_entities(registry: &mut Registry, packet: PacketType) {
+    registry.register(packet, |wrapper, context| {
+        for &id in wrapper.passthrough(VAR_INT_ARRAY_PRIMITIVE)?.iter() {
+            context.remove_entity(id);
+        }
+        Ok(())
+    });
+}
+
+pub(crate) fn register_game_event(registry: &mut Registry, packet: PacketType) {
+    registry.register(packet, |wrapper, context| {
+        if *wrapper.passthrough(UNSIGNED_BYTE)? == 3 {
+            let gamemode = f64::from(*wrapper.passthrough(FLOAT)? + 0.5).floor() as i32;
+            context.world().insta_build = gamemode == CREATIVE;
+        }
+        Ok(())
+    });
+}
+
+pub(crate) fn register_player_abilities(registry: &mut Registry, packet: PacketType) {
+    registry.register(packet, |wrapper, context| {
+        context.world().insta_build = *wrapper.passthrough(BYTE)? & 1 << 3 != 0;
+        Ok(())
+    });
+}
+
+pub(crate) fn register_mob_effect(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    if !changes_ids(&rules.data().mob_effects) {
+        return;
+    }
+    registry.register(packet, move |wrapper, _| {
+        wrapper.passthrough(VAR_INT)?; // Entity
+        let effect = wrapper.passthrough(VAR_INT)?;
+        match rules.data().mob_effects.as_ref().and_then(|it| it.ids.get(*effect)) {
+            Some(new) => *effect = new,
+            None => wrapper.cancel(),
+        }
+        Ok(())
+    });
+}
+
+/// `registerTrackerWithData1_21_9`
+pub(crate) fn register_tracker_with_data_1_21_9(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    let kinds = Kinds::of(rules);
+    registry.register(packet, move |wrapper, context| {
+        let id = *wrapper.passthrough(VAR_INT)?;
+        wrapper.passthrough(UUID)?;
+        let type_id = *wrapper.passthrough(VAR_INT)?;
+        for _ in 0..3 {
+            wrapper.passthrough(DOUBLE)?; // Position
+        }
+        wrapper.passthrough(LOW_PRECISION_VECTOR)?; // Movement
+        for _ in 0..3 {
+            wrapper.passthrough(BYTE)?; // Pitch, yaw and yaw of the head
+        }
+        wrapper.passthrough(VAR_INT)?; // Data
+        wrapper.set(VAR_INT, 1, rules.new_entity(type_id))?;
+        let of_type = rules.entity_type(type_id);
+        if let Some(of_type) = of_type {
+            context.add_entity(id, of_type)?;
+        }
+        if of_type == kinds.falling_block {
+            let state = wrapper.get_mut(VAR_INT, 2)?;
+            *state = rules.new_block_state(*state);
+        }
+        Ok(())
+    });
+}
+
+/// `registerLogin26_3`, and `registerLogin26_4` without a seed
+pub(crate) fn register_login(registry: &mut Registry, rules: Rules, packet: PacketType, has_seed: bool) {
+    let kinds = Kinds::of(rules);
+    registry.register(packet, move |wrapper, context| {
+        let id = *wrapper.passthrough(INT)?;
+        passthrough_login(wrapper)?;
+        let dimension = *wrapper.passthrough(VAR_INT)?;
+        let world = wrapper.passthrough(STRING)?;
+        track_world(context, kinds, dimension, world)?;
+        if has_seed {
+            wrapper.passthrough(LONG)?;
+        }
+        context.world().insta_build = *wrapper.passthrough(VAR_INT)? == CREATIVE;
+        track_player(context, kinds, id)
+    });
+}
+
+/// What stands between the id of the player and the dimension since 1.20.2
+pub(crate) fn passthrough_login(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+    wrapper.passthrough(BOOLEAN)?; // Hardcore
+    wrapper.passthrough(STRING_ARRAY)?; // Worlds
+    wrapper.passthrough(VAR_INT)?; // The most players
+    wrapper.passthrough(VAR_INT)?; // View distance
+    wrapper.passthrough(VAR_INT)?; // Simulation distance
+    wrapper.passthrough(BOOLEAN)?; // Reduced debug info
+    wrapper.passthrough(BOOLEAN)?; // Show death screen
+    wrapper.passthrough(BOOLEAN)?; // Limited crafting
+    Ok(())
+}
+
+pub(crate) fn register_respawn(registry: &mut Registry, rules: Rules, packet: PacketType, has_seed: bool) {
+    let kinds = Kinds::of(rules);
+    registry.register(packet, move |wrapper, context| {
+        let dimension = *wrapper.passthrough(VAR_INT)?;
+        let world = wrapper.passthrough(STRING)?;
+        track_world(context, kinds, dimension, world)?;
+        if has_seed {
+            wrapper.passthrough(LONG)?;
+        }
+        context.world().insta_build = *wrapper.passthrough(VAR_INT)? == CREATIVE;
+        Ok(())
+    });
+}
+
+/// `trackWorldDataByKey1_20_5`
+fn track_world(context: &mut Context<'_>, kinds: Kinds, dimension: i32, name: &str) -> Result<(), Error> {
+    let world = context.world();
+    let by_id = world.dimensions.iter().find(|it| it.id == dimension);
+    let known = by_id.or_else(|| world.dimensions.iter().find(|it| it.name == "overworld"));
+    let known = known.ok_or(ErrorKind::Malformed("a dimension"))?;
+    (world.sections, world.min_y) = (known.height >> 4, known.min_y);
+    world.dimension = dimension;
+    // Another world has other entities
+    if world.name.as_deref().is_some_and(|it| it != name) {
+        clear_entities(context, kinds)?;
+    }
+    let world = context.world();
+    if world.name.as_deref() != Some(name) {
+        world.name = Some(name.into());
+    }
+    Ok(())
+}
+
+/// All but the player
+fn clear_entities(context: &mut Context<'_>, kinds: Kinds) -> Result<(), Error> {
+    context.clear_entities();
+    match (context.world().client_entity, kinds.player) {
+        (Some(id), Some(player)) => context.add_entity(id, player),
+        _ => Ok(()),
+    }
+}
+
+/// `trackPlayer`: the player has another id now, and nothing is known of it but the type
+fn track_player(context: &mut Context<'_>, kinds: Kinds, id: i32) -> Result<(), Error> {
+    if let Some(before) = context.world().client_entity.replace(id) {
+        context.remove_entity(before);
+    }
+    kinds.player.map_or(Ok(()), |player| context.add_entity(id, player))
+}

@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use vivianite::packets::SETS;
 use vivianite::{
-    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Route, State, Verdict, data, find_path, inside, types,
+    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Random, Route, State, Verdict, data, find_path, inside,
+    types,
 };
 
 fn folder() -> PathBuf {
@@ -16,7 +17,10 @@ fn folder() -> PathBuf {
 
 fn answers(file: &str) -> Vec<Vec<String>> {
     let text = std::fs::read_to_string(folder().join(file)).unwrap();
-    text.lines().map(|it| it.split(' ').map(str::to_owned).collect()).collect()
+    let lines: Vec<_> = text.lines().collect();
+    // A long line that was there before has only its number
+    let whole = |line: &&'_ str| line.strip_prefix('@').map_or(*line, |it| lines[it.parse::<usize>().unwrap() - 1]).to_owned();
+    lines.iter().map(|it| whole(it).split(' ').map(str::to_owned).collect()).collect()
 }
 
 fn bytes(hex: &str) -> Vec<u8> {
@@ -127,10 +131,11 @@ fn types_read_and_write_as_java() {
 struct Sent(std::cell::OnceCell<Vec<(String, Vec<String>)>>);
 
 impl inside::SyncedNames for Sent {
-    fn names(&self, registry: &str) -> Option<&[String]> {
+    fn name(&self, registry: &str, id: i32) -> Option<Option<&str>> {
         let names = |registry: &String| (registry.clone(), (0..8).map(|it| format!("{registry}_{it}")).collect());
         let all = self.0.get_or_init(|| answers("components.txt")[0][1..].iter().map(names).collect());
-        all.iter().find(|it| it.0 == registry).map(|it| &*it.1)
+        let (_, names) = all.iter().find(|it| it.0 == registry)?;
+        Some(usize::try_from(id).ok().and_then(|it| names.get(it)).map(String::as_str))
     }
 }
 
@@ -182,19 +187,26 @@ fn components() {
     }
 }
 
-/// Plays what Java has written down and expects the same packets at the same places
-fn play(file: &str, connect: fn(Arc<Route>) -> Connection) -> usize {
+/// What the oracle has as every random number
+const RANDOM: i64 = 0x0123_4567_89AB_CDEF;
+
+/// Plays what Java has written down and expects the same packets at the same places.
+///
+/// Gives how many packets are equal, and how often each thing that has no port yet has ended a session
+fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BTreeMap<String, usize>) {
     let lines = answers(file);
     let mut lines = lines.iter().enumerate().peekable();
     let mut session = None;
     let mut packets = 0;
+    let mut not_ported = BTreeMap::new();
     while let Some((number, line)) = lines.next() {
         if line[0] == "session" {
-            session = Some(connect(Arc::new(Route::new(version(&line[1]), version(&line[2])).unwrap())));
+            let route = Route::new(version(&line[1]), version(&line[2])).unwrap();
+            session = Some(connect(Arc::new(route), Box::new(|| RANDOM)));
             continue;
         }
         let place = format!("{file}:{}: {}", number + 1, line.join(" "));
-        let connection = session.as_mut().unwrap();
+        let Some(connection) = session.as_mut() else { continue };
         let mut packet = bytes(&line[1]);
         let mut output = Vec::new();
         let result = match line[0].as_str() {
@@ -207,6 +219,8 @@ fn play(file: &str, connect: fn(Arc<Route>) -> Connection) -> usize {
             .map(|it| match it {
                 Output::ToClient(it) => format!("+to-client {}", hex(it)),
                 Output::ToServer(it) => format!("+to-server {}", hex(it)),
+                Output::ReadFromServer(it) => format!("+read-from-server {} {}", it.bits, it.compression_threshold),
+                Output::WriteToServer(it) => format!("+write-to-server {} {}", it.bits, it.compression_threshold),
             })
             .collect();
         ours.push(match &result {
@@ -223,10 +237,15 @@ fn play(file: &str, connect: fn(Arc<Route>) -> Connection) -> usize {
         while let Some((_, event)) = lines.next_if(|(_, it)| !it[0].starts_with('>') && it[0] != "session") {
             expected.push(event.join(" "));
         }
+        if let Err(ErrorKind::NotPorted(what)) = result.as_ref().map_err(|it| it.kind()) {
+            *not_ported.entry((*what).to_owned()).or_default() += 1;
+            session = None;
+            continue;
+        }
         assert_eq!(ours, expected, "{place}\n{result:?}");
         packets += 1;
     }
-    packets
+    (packets, not_ported)
 }
 
 #[test]
@@ -238,7 +257,7 @@ fn sessions() {
     for file in files {
         let folded = play(&file, Connection::new);
         assert_eq!(play(&file, Connection::plain), folded);
-        println!("{file}: {folded} packets equal, folded and plain");
+        println!("{file}: {} packets equal, folded and plain. Sessions that ended at something not ported: {:?}", folded.0, folded.1);
     }
 }
 

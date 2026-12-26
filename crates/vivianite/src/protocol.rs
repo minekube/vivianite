@@ -1,4 +1,5 @@
-use crate::{Context, Direction, Error, PacketSet, PacketType, ProtocolVersion, State, Wrapper, shared};
+use crate::rewriter::Rules;
+use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, ProtocolVersion, State, Wrapper, shared};
 use std::sync::Arc;
 
 /// What a step does with a packet
@@ -11,6 +12,13 @@ pub trait Protocol: Send + Sync {
     fn name(&self) -> &'static str;
 
     fn packets(&self) -> &'static PacketSets;
+
+    /// What the shared handlers need to know, `None` if the step changes nothing that they care for
+    #[doc(hidden)]
+    #[allow(private_interfaces)]
+    fn rewriters(&self) -> Option<Rules> {
+        None
+    }
 
     #[doc(hidden)]
     #[allow(private_interfaces)]
@@ -85,6 +93,7 @@ pub(crate) struct Registry {
     packets: &'static PacketSets,
     /// Of the client and the server, base protocols have none
     pub(crate) versions: Option<(ProtocolVersion, ProtocolVersion)>,
+    pub(crate) rules: Option<Rules>,
     clientbound: Mappings,
     serverbound: Mappings,
     pub(crate) problems: Vec<String>,
@@ -96,6 +105,7 @@ impl Registry {
         let mut registry = Self {
             packets: protocol.packets(),
             versions,
+            rules: protocol.rewriters(),
             clientbound: Mappings::default(),
             serverbound: Mappings::default(),
             problems: Vec::new(),
@@ -130,6 +140,11 @@ impl Registry {
         found
     }
 
+    /// Finds the packet with this name that the client gets
+    pub(crate) fn mapped(&self, name: &str, state: State) -> Option<PacketType> {
+        by_name(self.packets.clientbound_to, state, name)
+    }
+
     /// `registerClientbound` and `registerServerbound`
     pub(crate) fn register<F>(&mut self, packet: PacketType, handler: F)
     where
@@ -139,6 +154,50 @@ impl Registry {
             Some(to) => self.add(packet, MappedTo::Packet(to), vec![Arc::new(handler)]),
             None => self.problems.push(format!("{} has no counterpart of the same name", packet.name)),
         }
+    }
+
+    /// Makes another kind of packet of it
+    pub(crate) fn register_to<F>(&mut self, packet: PacketType, to: PacketType, handler: F)
+    where
+        F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
+    {
+        self.add(packet, MappedTo::Packet(to), vec![Arc::new(handler)]);
+    }
+
+    /// `cancelClientbound` and `cancelServerbound`
+    pub(crate) fn cancel(&mut self, packet: PacketType) {
+        let cancel = |wrapper: &mut Wrapper<'_>, _: &mut Context<'_>| {
+            wrapper.cancel();
+            Ok(())
+        };
+        self.add(packet, MappedTo::Nothing, vec![Arc::new(cancel)]);
+    }
+
+    /// Adds a handler that runs after those that are there, even if they have cancelled the packet
+    pub(crate) fn append<F>(&mut self, packet: PacketType, handler: F)
+    where
+        F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
+    {
+        match self.place(packet) {
+            Some(Some(mapping)) => mapping.handlers.push(Arc::new(handler)),
+            _ => self.register(packet, handler),
+        }
+    }
+
+    /// Puts a handler in the place of those that a shared registration has added
+    pub(crate) fn replace<F>(&mut self, packet: PacketType, handler: F)
+    where
+        F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
+    {
+        match self.place(packet) {
+            Some(Some(mapping)) => mapping.handlers = vec![Arc::new(handler)],
+            _ => self.problems.push(format!("{} has no handler to replace", packet.name)),
+        }
+    }
+
+    /// A packet that Java handles and we can't yet. It ends the connection, as passing it on would be wrong.
+    pub(crate) fn not_ported(&mut self, packet: PacketType, what: &'static str) {
+        self.register(packet, move |_, _| Err(ErrorKind::NotPorted(what).into()));
     }
 
     fn add(&mut self, packet: PacketType, to: MappedTo, handlers: Vec<Handler>) {

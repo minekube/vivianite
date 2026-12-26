@@ -1,3 +1,4 @@
+use crate::types::{BlockPosition, ChunkPosition};
 use std::any::Any;
 use std::fmt;
 
@@ -14,6 +15,8 @@ pub enum Value {
     Float(f32),
     Double(f64),
     OptionalInt(Option<i32>),
+    Block(BlockPosition),
+    Chunk(ChunkPosition),
     Boxed(Box<dyn Any + Send>),
 }
 
@@ -44,7 +47,10 @@ macro_rules! in_place {
     };
 }
 
-in_place!(bool: Bool, i8: Byte, i16: Short, i32: Int, i64: Long, f32: Float, f64: Double, Option<i32>: OptionalInt);
+in_place!(
+    bool: Bool, i8: Byte, i16: Short, i32: Int, i64: Long, f32: Float, f64: Double, Option<i32>: OptionalInt, BlockPosition: Block,
+    ChunkPosition: Chunk
+);
 
 macro_rules! boxed {
     ($($type:ty),* $(,)?) => {
@@ -78,6 +84,8 @@ impl fmt::Debug for Value {
             Value::Float(it) => it.fmt(f),
             Value::Double(it) => it.fmt(f),
             Value::OptionalInt(it) => it.fmt(f),
+            Value::Block(it) => it.fmt(f),
+            Value::Chunk(it) => it.fmt(f),
             Value::Boxed(_) => f.write_str("..."),
         }
     }

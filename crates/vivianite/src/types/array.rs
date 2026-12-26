@@ -1,5 +1,5 @@
 use super::{Type, VarInt};
-use crate::value::boxed;
+use crate::value::{Stored, boxed};
 use crate::{Error, ErrorKind, Input};
 
 boxed!(Vec<u8>, Option<Vec<u8>>);
@@ -79,6 +79,56 @@ impl Type for RemainingBytes {
     fn write(&self, output: &mut Vec<u8>, value: &Vec<u8>) -> Result<(), Error> {
         self.check(value.len())?;
         output.extend_from_slice(value);
+        Ok(())
+    }
+}
+
+/// A number of values and then the values. There can't be more of them than bytes, as each needs at least one.
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ArrayType.java
+#[derive(Debug, Clone, Copy)]
+pub struct Array<T>(pub T);
+
+impl<T: Type> Type for Array<T>
+where
+    Vec<T::Value>: Stored,
+{
+    type Value = Vec<T::Value>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Vec<T::Value>, Error> {
+        let length = VarInt::get_length(input)?;
+        let mut all = Vec::new();
+        for _ in 0..length {
+            all.push(self.0.read(input)?);
+        }
+        Ok(all)
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Vec<T::Value>) -> Result<(), Error> {
+        VarInt::put_length(output, value.len())?;
+        value.iter().try_for_each(|it| self.0.write(output, it))
+    }
+}
+
+boxed!(Vec<String>, Vec<i32>);
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/VarIntArrayType.java
+#[derive(Debug, Clone, Copy)]
+pub struct VarIntArray;
+
+impl Type for VarIntArray {
+    type Value = Vec<i32>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Vec<i32>, Error> {
+        let length = VarInt::get_length(input)?;
+        if length > input.remaining() {
+            return Err(ErrorKind::Limit("an array of numbers").into());
+        }
+        (0..length).map(|_| VarInt::get(input)).collect()
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Vec<i32>) -> Result<(), Error> {
+        VarInt::put_length(output, value.len())?;
+        value.iter().for_each(|&it| VarInt::put(output, it));
         Ok(())
     }
 }

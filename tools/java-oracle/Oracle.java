@@ -1,3 +1,4 @@
+import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.version.VersionProvider;
@@ -14,13 +15,14 @@ import java.util.List;
 import java.util.SplittableRandom;
 
 /**
- * Writes down what the real Via does: {@code Oracle <folder of Via> <folder for the answers> <effort>}.
+ * Writes down what the real Via does: {@code Oracle <folder of Via> <folder for the answers> <effort> [<client>-on-<server>]}.
+ * With a pair of versions it only writes their sessions.
  *
  * The same effort gives the same answers. The small one is stored in the repository for the tests, a larger one finds more.
  */
 public final class Oracle {
     /** Client and server. Every step that is ported has to be here on its own, and some long chains. */
-    private static final String[][] PAIRS = {{"26.4.1", "26.4"}, {"26.4", "26.4.1"}};
+    private static final String[][] PAIRS = {{"26.4.1", "26.4"}, {"26.4", "26.4.1"}, {"26.4", "26.3"}, {"26.3", "26.4"}};
 
     /** Those of the ported steps that change the components of items */
     private static final String[][] COMPONENTS = {{"26.4", "26.3"}, {"26.3", "26.4"}};
@@ -28,18 +30,15 @@ public final class Oracle {
     public static void main(final String[] args) throws Exception {
         final Path answers = Path.of(args[1]);
         final int effort = Integer.parseInt(args[2]);
+        final String only = args.length > 3 ? args[3] : null;
         try {
             Patches.write(Path.of("viaproxy.jar"), Path.of("classes"));
             final ProtocolManager manager = ViaHost.start(new File(args[0]));
-            Tables.paths(answers.resolve("paths.txt"), manager);
-            Tables.packets(answers.resolve("packets.txt"), manager);
-            Tables.handlers(answers.resolve("handlers.txt"), manager);
-            Mappings.write(answers.resolve("mappings.txt"), manager);
-            nbt(answers.resolve("nbt.txt"), effort);
-            types(answers.resolve("types.txt"), effort);
-            Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
+            if (only == null) tables(answers, manager, effort);
             Via.getManager().getProviders().use(VersionProvider.class, new Session.Versions());
+            Via.getManager().getProviders().use(ConnectionOptionsProvider.class, new Session.Options());
             for (final String[] pair : PAIRS) {
+                if (only != null && !only.equals(pair[0] + "-on-" + pair[1])) continue;
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);
             }
         } catch (final Throwable e) {
@@ -48,6 +47,17 @@ public final class Oracle {
             System.exit(1);
         }
         System.exit(0);
+    }
+
+    /** Everything that is not a session */
+    private static void tables(final Path answers, final ProtocolManager manager, final int effort) throws Exception {
+        Tables.paths(answers.resolve("paths.txt"), manager);
+        Tables.packets(answers.resolve("packets.txt"), manager);
+        Tables.handlers(answers.resolve("handlers.txt"), manager);
+        Mappings.write(answers.resolve("mappings.txt"), manager);
+        nbt(answers.resolve("nbt.txt"), effort);
+        types(answers.resolve("types.txt"), effort);
+        Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
     }
 
     /** {@code <named|unnamed> <input> <what it is written as, or "error">} */
