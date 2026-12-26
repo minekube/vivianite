@@ -162,7 +162,7 @@ ViaBackwards 1.21.11 1.21.9 block_states 68c0e1a0fa272052
 ViaBackwards 1.21.11 1.21.9 entities d7b29435ac119d16
 ViaBackwards 1.21.11 1.21.9 data_components ce290f8912a0bd2d
 ViaBackwards 1.21.11 1.21.9 items 446abfe59ed16ce4
-ViaBackwards 1.21.11 1.21.9 mob_effects 1138c416a9cafee
+ViaBackwards 1.21.11 1.21.9 mob_effects 9e3241bd40b87859
 ViaBackwards 1.21.11 1.21.9 particles cbe5baaa318eebff
 ViaBackwards 1.21.11 1.21.9 recipe_serializers d28975b98cb77e56
 ViaBackwards 1.21.11 1.21.9 slot_displays a1be0401d2c9f7a4
@@ -308,9 +308,9 @@ ViaBackwards 26.4 26.3 fluids d3ce01fd55b2bca3
 ViaBackwards 26.4 26.3 data_components b6703c371fd76340
 ViaBackwards 26.4 26.3 items 1faf731be3106ad6
 ViaBackwards 26.4 26.3 menus f53a937a8c402347
-ViaBackwards 26.4 26.3 mob_effects 732c39c46ea304b9
+ViaBackwards 26.4 26.3 mob_effects c044ae56f366ea51
 ViaBackwards 26.4 26.3 particles 9cca4ded54e889e5
-ViaBackwards 26.4 26.3 potions 947746812f0cecc4
+ViaBackwards 26.4 26.3 potions 424d617efb159b5d
 ViaBackwards 26.4 26.3 recipe_serializers 2ea59e25737cebce
 ViaBackwards 26.4 26.3 slot_displays 6b4e97e327bc9a86
 ViaBackwards 26.4 26.3 sounds 78b19e6965f8ab25
@@ -588,7 +588,7 @@ ViaVersion 1.21.9 1.21.11 block_states 68c0e1a0fa272052
 ViaVersion 1.21.9 1.21.11 entities 281b0c6d7a516cce
 ViaVersion 1.21.9 1.21.11 data_components c9a8a5e168dfc55b
 ViaVersion 1.21.9 1.21.11 items 5657773e1e7094aa
-ViaVersion 1.21.9 1.21.11 mob_effects afc2ee438a8b1af3
+ViaVersion 1.21.9 1.21.11 mob_effects 58fdeb46d4619820
 ViaVersion 1.21.9 1.21.11 particles cbe5baaa318eebff
 ViaVersion 1.21.9 1.21.11 recipe_serializers d28975b98cb77e56
 ViaVersion 1.21.9 1.21.11 slot_displays a1be0401d2c9f7a4
@@ -634,9 +634,9 @@ ViaVersion 26.3 26.4 fluids f863c87e2213a56d
 ViaVersion 26.3 26.4 data_components b0db32a423cf1e1c
 ViaVersion 26.3 26.4 items 4e581c25bdf43600
 ViaVersion 26.3 26.4 menus 275561e601780724
-ViaVersion 26.3 26.4 mob_effects f090a69d0ca3f4dc
+ViaVersion 26.3 26.4 mob_effects d10ea1cd7c481b70
 ViaVersion 26.3 26.4 particles b27262af67e63990
-ViaVersion 26.3 26.4 potions eff61566008b09fd
+ViaVersion 26.3 26.4 potions 86df9d4c688c40cc
 ViaVersion 26.3 26.4 recipe_serializers 2ea59e25737cebce
 ViaVersion 26.3 26.4 slot_displays 6b4e97e327bc9a86
 ViaVersion 26.3 26.4 sounds 1c66153730ce107e

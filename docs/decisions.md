@@ -23,3 +23,11 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 13. **An error ends a connection.** Java leaves the choice to the platform, but the steps may have different ideas of the connection afterwards.
 14. **The oracle loads the steps of Via with one thread.** With several, 1.21 to 1.20.5 sometimes fails to load: nothing makes it wait for the entity types
     that another step sets up. Via goes on without that step then. It is a race in the original (5.13.2), not in our use of it.
+15. **All mappings are one file of tables, read where it lies.** `tools/data` makes it from the pinned upstreams: runs, pairs or plain numbers,
+    whichever is smallest. Nothing is unpacked at runtime.
+16. **The components of an item keep their order.** Java has them in a hash map from fastutil, so there the order depends on ids, on the size of the map and on
+    what was removed. The client doesn't care about the order. For the comparison the oracle runs Java with maps that keep the order too
+    (`tools/java-oracle/Patches.java`), and that is the only thing about Java that it changes.
+17. **Values of components are described, not programmed.** Java has a class with three methods for each: read, write, and write for the hash. Here one
+    description (`Shape`) does all of it, and what a step changes stands in it as well. The value stays bytes until somebody asks for it.
+18. **Where Java hashes a `HashMap`, its order is rebuilt**, as the hash that the client gets depends on it (`item/hash_map.rs`).

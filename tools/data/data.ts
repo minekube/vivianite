@@ -42,8 +42,8 @@ const REGISTRIES = {
   mob_effects: "mob_effects",
   potions: "potions",
 } as const;
-/** MappingDataBase loads these without an inverse */
-const ONE_WAY = new Set(["blockstates", "statistics", "menus", "enchantments", "paintings", "fluids", "mob_effects", "potions"]);
+/** Nothing in Java asks for the way back of these */
+const ONE_WAY = new Set(["blockstates", "statistics", "menus", "enchantments", "paintings", "fluids"]);
 const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "fluids", enchantment: "enchantments" } as const;
 
 /** Registries that a step sends as a whole */

@@ -31,6 +31,12 @@ impl<'a> Input<'a> {
         self.depth -= 1;
         result
     }
+
+    /// Reads from the next bytes only. What is left of them is skipped.
+    pub fn part<T>(&mut self, length: usize, read: impl FnOnce(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
+        let reader = Reader::new(self.reader.take(length)?);
+        read(&mut Self { reader, ..*self })
+    }
 }
 
 impl<'a> Deref for Input<'a> {

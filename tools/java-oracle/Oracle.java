@@ -9,6 +9,7 @@ import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.SplittableRandom;
 
@@ -21,10 +22,14 @@ public final class Oracle {
     /** Client and server. Every step that is ported has to be here on its own, and some long chains. */
     private static final String[][] PAIRS = {{"26.4.1", "26.4"}, {"26.4", "26.4.1"}};
 
+    /** Those of the ported steps that change the components of items */
+    private static final String[][] COMPONENTS = {{"26.4", "26.3"}, {"26.3", "26.4"}};
+
     public static void main(final String[] args) throws Exception {
         final Path answers = Path.of(args[1]);
         final int effort = Integer.parseInt(args[2]);
         try {
+            Patches.write(Path.of("viaproxy.jar"), Path.of("classes"));
             final ProtocolManager manager = ViaHost.start(new File(args[0]));
             Tables.paths(answers.resolve("paths.txt"), manager);
             Tables.packets(answers.resolve("packets.txt"), manager);
@@ -32,6 +37,7 @@ public final class Oracle {
             Mappings.write(answers.resolve("mappings.txt"), manager);
             nbt(answers.resolve("nbt.txt"), effort);
             types(answers.resolve("types.txt"), effort);
+            Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
             Via.getManager().getProviders().use(VersionProvider.class, new Session.Versions());
             for (final String[] pair : PAIRS) {
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);
@@ -66,6 +72,17 @@ public final class Oracle {
     /** {@code <name> <input> <what it is written as, or "error">} for each type in Types */
     private static void types(final Path file, final int effort) throws Exception {
         try (var out = new Answers(file)) {
+            // The bytes at the borders of what UTF-8 allows, in any order
+            final byte[] borders = HexFormat.of().parseHex("41807f8f909fa0bfc0c1c2dfe0e1ecedeeeff0f1f3f4f5f7f8ff");
+            for (int i = 0; i < effort * 4; i++) {
+                final var random = new SplittableRandom(i);
+                final ByteBuf input = Unpooled.buffer();
+                final int length = random.nextInt(1, 9);
+                input.writeByte(length);
+                // Most of them go on, so that there are long characters too
+                for (int j = 0; j < length; j++) input.writeByte(random.nextInt(3) == 0 ? 0x80 + random.nextInt(0x40) : borders[random.nextInt(borders.length)]);
+                out.line("STRING", ByteBufUtil.getBytes(input, 0, input.writerIndex()), again(Types.STRING, input));
+            }
             for (final Field field : Types.class.getFields()) {
                 if (!Type.class.isAssignableFrom(field.getType()) || field.isAnnotationPresent(Deprecated.class)) continue;
                 for (int i = 0; i < effort; i++) {
@@ -87,7 +104,7 @@ public final class Oracle {
         final ByteBuf output = Unpooled.buffer();
         try {
             type.write(output, type.read(input));
-        } catch (final Exception e) {
+        } catch (final Exception | OutOfMemoryError e) { // Trusted tags have no limit, so a length can be anything
             return null;
         }
         return ByteBufUtil.getBytes(output);

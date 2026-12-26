@@ -53,6 +53,15 @@ final class Inventing extends UnpooledHeapByteBuf {
         }
     }
 
+    /** What a tag is, which a made up byte seldom gets right: a compound half of the time, and sometimes a text where it can be any tag */
+    private void needRoot() {
+        if (!isMissing() || random.nextBoolean()) return;
+        final String caller = CALLER.walk(frames -> frames.skip(2).findFirst().orElseThrow().getDeclaringClass().getSimpleName());
+        if (caller.equals("NamedCompoundTagType") || caller.equals("TagType")) {
+            writeByte(caller.equals("TagType") && random.nextInt(4) == 0 ? 8 : 10);
+        }
+    }
+
     private String word() {
         final String word = any(any(dictionaries).words());
         return word.indexOf(':') == -1 && random.nextInt(4) == 0 ? "minecraft:" + word : word;
@@ -101,7 +110,7 @@ final class Inventing extends UnpooledHeapByteBuf {
         for (int i = 0; i < missing; i++) writeByte('a' + random.nextInt(4));
     }
 
-    @Override public byte readByte() { needStart(); need(1); return super.readByte(); }
+    @Override public byte readByte() { needRoot(); needStart(); need(1); return super.readByte(); }
     @Override public boolean readBoolean() { need(1); return super.readByte() != 0; }
     @Override public short readUnsignedByte() { need(1); return super.readUnsignedByte(); }
     @Override public short readShort() { needNumber(2); return super.readShort(); }

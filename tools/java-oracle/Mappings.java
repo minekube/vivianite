@@ -9,6 +9,7 @@ import com.viaversion.viabackwards.api.data.BackwardsMappingData;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -45,7 +46,9 @@ final class Mappings {
                 final MappingData data = entry.getValue();
                 for (final var registry : REGISTRIES.entrySet()) {
                     final var mappings = (com.viaversion.viaversion.api.data.Mappings) Tables.field(MappingDataBase.class, registry.getKey()).get(data);
-                    if (mappings != null) out.line(entry.getKey(), registry.getValue(), hash(mappings));
+                    if (mappings == null) continue;
+                    final boolean isAskedForBack = mappings instanceof BiMappings || WITH_BACK.contains(registry.getKey());
+                    out.line(entry.getKey(), registry.getValue(), hash(mappings, isAskedForBack));
                 }
                 for (final RegistryType type : List.of(RegistryType.ITEM, RegistryType.BLOCK, RegistryType.ENTITY, RegistryType.FLUID)) {
                     final List<TagData> tags = data.getTags(type);
@@ -80,13 +83,17 @@ final class Mappings {
         }
     }
 
-    private static Hash hash(final com.viaversion.viaversion.api.data.Mappings mappings) {
+    /** Plain mappings that Java turns around when it needs that */
+    private static final Set<String> WITH_BACK = Set.of("mobEffectMappings", "potionMappings");
+
+    private static Hash hash(final com.viaversion.viaversion.api.data.Mappings mappings, final boolean isAskedForBack) {
         final Hash hash = new Hash();
         final int size = Math.min(mappings.size(), 1 << 17);
         hash.add(mappings.isIdentity() ? 1 : 0);
         for (int id = -1; id <= size; id++) hash.add(mappings.getNewId(id));
-        if (mappings instanceof BiMappings both) {
-            for (int id = -1; id <= mappings.mappedSize(); id++) hash.add(both.inverse().getNewId(id));
+        if (isAskedForBack) {
+            final var back = mappings.inverse();
+            for (int id = -1; id <= mappings.mappedSize(); id++) hash.add(back.getNewId(id));
         }
         if (mappings instanceof FullMappings full) {
             for (int id = 0; id <= mappings.size(); id++) {

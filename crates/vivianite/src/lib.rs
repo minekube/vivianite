@@ -8,6 +8,10 @@ mod connection;
 pub mod data;
 mod error;
 mod input;
+#[doc(hidden)]
+pub mod inside;
+#[expect(dead_code, reason = "the packets with items come next")]
+mod item;
 mod key;
 mod packet;
 #[rustfmt::skip]

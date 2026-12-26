@@ -81,7 +81,7 @@ impl IdMap {
 #[derive(Debug)]
 pub struct Mapped {
     pub ids: IdMap,
-    /// The way back, if Java has it at hand
+    /// The way back, if Java asks for it anywhere
     pub back: Option<IdMap>,
     /// Before and after the step. Only full mappings have names.
     pub names: Option<(&'static Names, &'static Names)>,

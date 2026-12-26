@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use vivianite::packets::SETS;
 use vivianite::{
-    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Route, State, Verdict, data, find_path, types,
+    Connection, Direction, ErrorKind, Input, MappedTo, Output, ProtocolVersion, Route, State, Verdict, data, find_path, inside, types,
 };
 
 fn folder() -> PathBuf {
@@ -122,6 +122,66 @@ fn types_read_and_write_as_java() {
     assert_eq!(ported.len(), types::ALL.len(), "a type has another name in Java");
 }
 
+/// What the made up server has sent, `instrument_0` to `instrument_7` and so on
+#[derive(Default)]
+struct Sent(std::cell::OnceCell<Vec<(String, Vec<String>)>>);
+
+impl inside::SyncedNames for Sent {
+    fn names(&self, registry: &str) -> Option<&[String]> {
+        let names = |registry: &String| (registry.clone(), (0..8).map(|it| format!("{registry}_{it}")).collect());
+        let all = self.0.get_or_init(|| answers("components.txt")[0][1..].iter().map(names).collect());
+        all.iter().find(|it| it.0 == registry).map(|it| &*it.1)
+    }
+}
+
+/// Every component of the ported versions: its bytes, its hash, and what a step makes of it
+#[test]
+fn components() {
+    let sent = Sent::default();
+    let mut counts = BTreeMap::<String, usize>::new();
+    let mut different = BTreeMap::<String, (usize, String)>::new();
+    let mut names = BTreeMap::new();
+    for line in answers("components.txt").into_iter().skip(1) {
+        let is_after = matches!(line[3].as_str(), "to" | "to-server");
+        let tester = inside::ComponentTester::new(&line[1], &line[2], is_after).unwrap();
+        let id = line[4].parse().unwrap();
+        let mut check = |what: &str, ours: String, expected: &str| {
+            *counts.entry(what.into()).or_default() += 1;
+            if ours != expected {
+                let key = format!("{what} {} {} {} {}", line[1], line[2], line[3], tester.names().nth(id as usize).unwrap().unwrap_or("?"));
+                let entry = different.entry(key).or_insert_with(|| (0, format!("{}\n  Java {expected}\n  ours {ours}", line.join(" "))));
+                entry.0 += 1;
+            }
+        };
+        let show = |result: Result<Vec<u8>, vivianite::Error>| result.map_or_else(|_| "error".into(), |it| hex(&it));
+        if line[0] == "value" {
+            names.insert((line[1].clone(), line[2].clone(), is_after, id), line[5].clone());
+            let data = bytes(&line[6]);
+            check("values", show(tester.again(id, &mut Input::new(&data, 512))), &line[7]);
+            if line[7] != "error" {
+                let hash = tester.hash(id, &bytes(&line[7]), &sent);
+                check("hashes", hash.map_or("error".into(), |it| it.map_or("-".into(), |it| (it as i32).to_string())), &line[8]);
+            }
+        } else {
+            let result = tester.change(id, &mut Input::new(&bytes(&line[5]), 512));
+            if result.as_ref().is_err_and(|it| matches!(it.kind(), ErrorKind::NotPorted(_))) {
+                *counts.entry("changes not ported".into()).or_default() += 1;
+            } else {
+                check("changes", show(result), &line[6]);
+            }
+        }
+    }
+    println!("components: {counts:?}");
+    for (what, (count, example)) in &different {
+        println!("{count} different: {what}\n  {example}");
+    }
+    assert!(different.is_empty());
+    for ((client, server, is_after, id), name) in names {
+        let tester = inside::ComponentTester::new(&client, &server, is_after).unwrap();
+        assert_eq!(tester.names().nth(id as usize).unwrap(), Some(name.as_str()));
+    }
+}
+
 /// Plays what Java has written down and expects the same packets at the same places
 fn play(file: &str, connect: fn(Arc<Route>) -> Connection) -> usize {
     let lines = answers(file);
@@ -211,7 +271,8 @@ fn hash(fill: impl FnOnce(&mut Hash)) -> String {
 fn hash_mapped(name: &str, registry: &data::Mapped) -> String {
     hash(|hash| {
         // Java has classes for what goes both ways and for particles that never call themselves an identity
-        let can_be_identity = name != "particles" && (registry.names.is_some() || registry.back.is_none());
+        let is_plain = registry.back.is_none() || matches!(name, "mob_effects" | "potions");
+        let can_be_identity = name != "particles" && (registry.names.is_some() || is_plain);
         let is_identity = can_be_identity && registry.is_full_identity();
         hash.id(Some(is_identity.into()));
         (-1..=(registry.ids.size as i32).min(1 << 17)).for_each(|id| hash.id(registry.ids.get(id)));

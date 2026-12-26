@@ -1,0 +1,393 @@
+//! Items with components, as they are since 1.20.5
+
+pub(crate) mod components;
+pub(crate) mod hash;
+mod hash_map;
+pub(crate) mod rewrite;
+pub(crate) mod shape;
+
+use crate::data::Names;
+use crate::types::{Type, VarInt};
+use crate::value::boxed;
+use crate::{Error, ErrorKind, Input};
+use shape::{Copying, Shape};
+use std::sync::LazyLock;
+use vivianite_nbt::{Compound, Limiter};
+
+/// What Java calls a `StructuredDataKey`: a component in the format of some versions. Each is a static and is compared by its
+/// address.
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/StructuredDataKey.java
+pub(crate) struct Component {
+    pub(crate) name: &'static str,
+    pub(crate) content: Content,
+    /// Whether a step can change something in it, which are the `Rewritable` ones
+    pub(crate) is_rewritable: bool,
+    pub(crate) is_hashable: bool,
+}
+
+pub(crate) enum Content {
+    Value(&'static Shape),
+    Items(Items),
+}
+
+/// How the items inside of a component are written
+pub(crate) enum Items {
+    One(ItemFormat),
+    List {
+        of: ItemFormat,
+        max: usize,
+    },
+    /// A container. Its empty slots aren't part of the hash.
+    Slots {
+        of: ItemFormat,
+        max: usize,
+    },
+    /// One for each of these names
+    Sides(&'static [&'static str]),
+}
+
+/// How one item is written
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ItemFormat {
+    /// The amount first, and 0 for no item
+    Full,
+    /// The same, with the length in front of each component
+    LengthPrefixed,
+    /// The id first. There is no empty one.
+    Template,
+    OptionalTemplate,
+    /// A price, whose components can't be removed ones
+    Cost,
+    OptionalCost,
+}
+
+/// The components of a version by their ids
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/StructuredDataType.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/StructuredDataTypeBase.java
+pub(crate) struct Components(Vec<Option<&'static Component>>);
+
+impl Components {
+    /// The first list that has a name wins, so that a version needs only what has changed since the one after it
+    pub(crate) fn new(names: &Names, lists: &[&[&'static Component]]) -> Self {
+        let find = |name| lists.iter().flat_map(|it| it.iter()).copied().find(|it| it.name == name);
+        Self((0..names.len()).map(|id| names.get(id as i32).and_then(find)).collect())
+    }
+
+    pub(crate) fn get(&self, id: i32) -> Result<&'static Component, Error> {
+        let component = usize::try_from(id).ok().and_then(|it| self.0.get(it)).copied().flatten();
+        component.ok_or_else(|| ErrorKind::Malformed("the id of a component").into())
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = Option<&'static Component>> {
+        self.0.iter().copied()
+    }
+}
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/StructuredItem.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/StructuredItemTemplate.java
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Item {
+    pub(crate) id: i32,
+    pub(crate) amount: i32,
+    pub(crate) components: Entries,
+}
+
+/// The components of an item, in the order in which they came
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/StructuredDataContainer.java
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Entries(Vec<Entry>);
+
+#[derive(Clone)]
+pub(crate) struct Entry {
+    pub(crate) kind: &'static Component,
+    pub(crate) id: i32,
+    pub(crate) data: Data,
+}
+
+impl std::fmt::Debug for Entry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {} {:?}", self.id, self.kind.name, self.data)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Data {
+    /// The item doesn't have what it would have without it
+    Removed,
+    /// As Java writes it
+    Bytes(Vec<u8>),
+    /// The same as a tag, since somebody has asked for it
+    Compound(Compound),
+    Items(Vec<Option<Item>>),
+}
+
+impl Entries {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Entry> {
+        self.0.iter()
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Entry> {
+        self.0.iter_mut()
+    }
+
+    fn position(&self, kind: &'static Component) -> Option<usize> {
+        self.0.iter().position(|it| std::ptr::eq(it.kind, kind))
+    }
+
+    pub(crate) fn has(&self, kind: &'static Component) -> bool {
+        self.position(kind).is_some()
+    }
+
+    /// The value, if it isn't removed
+    pub(crate) fn get(&self, kind: &'static Component) -> Option<&Data> {
+        let data = self.0.iter().find(|it| std::ptr::eq(it.kind, kind)).map(|it| &it.data);
+        data.filter(|it| !matches!(it, Data::Removed))
+    }
+
+    /// The bytes of a component that nobody has asked for as something else
+    pub(crate) fn bytes(&self, kind: &'static Component) -> Option<&[u8]> {
+        if let Data::Bytes(bytes) = self.get(kind)? { Some(bytes) } else { None }
+    }
+
+    /// The tag of a component, which can be changed in place
+    pub(crate) fn compound(&mut self, kind: &'static Component) -> Result<Option<&mut Compound>, Error> {
+        let Some(entry) = self.0.iter_mut().find(|it| std::ptr::eq(it.kind, kind)) else { return Ok(None) };
+        if let Data::Bytes(bytes) = &entry.data {
+            let mut input = Input::new(bytes, Input::CLIENTBOUND_DEPTH);
+            let Some(tag) = Compound::read_root(&mut input, &mut Limiter::default(), false)? else { return Ok(None) };
+            entry.data = Data::Compound(tag);
+        }
+        Ok(if let Data::Compound(it) = &mut entry.data { Some(it) } else { None })
+    }
+
+    /// Replaces a component where it is, or adds it at the end
+    pub(crate) fn put(&mut self, entry: Entry) {
+        match self.position(entry.kind).and_then(|it| self.0.get_mut(it)) {
+            Some(old) => *old = entry,
+            None => self.0.push(entry),
+        }
+    }
+
+    /// Does nothing if the version has no such component
+    pub(crate) fn set(&mut self, kind: &'static Component, data: Data, names: &Names) {
+        if let Some(id) = names.id(kind.name) {
+            self.put(Entry { kind, id, data });
+        }
+    }
+
+    pub(crate) fn remove(&mut self, kind: &'static Component) -> Option<Data> {
+        self.position(kind).map(|it| self.0.remove(it).data)
+    }
+
+    /// Takes it away and adds it at the end as another component
+    pub(crate) fn replace(
+        &mut self,
+        kind: &'static Component,
+        with: &'static Component,
+        names: &Names,
+        change: impl FnOnce(Data) -> Result<Data, Error>,
+    ) -> Result<(), Error> {
+        match self.remove(kind) {
+            None => {}
+            Some(Data::Removed) => self.put(Entry { kind: with, id: names.id(with.name).unwrap_or(-1), data: Data::Removed }),
+            Some(data) => self.set(with, change(data)?, names),
+        }
+        Ok(())
+    }
+}
+
+impl Entry {
+    fn write(&self, output: &mut Vec<u8>, components: &Components) -> Result<(), Error> {
+        match (&self.data, &self.kind.content) {
+            (Data::Bytes(it), _) => output.extend_from_slice(it),
+            (Data::Compound(it), _) => it.write_root(output, false)?,
+            (Data::Items(it), Content::Items(items)) => items.write(output, it, components)?,
+            _ => return Err(ErrorKind::Malformed("a component").into()),
+        }
+        Ok(())
+    }
+}
+
+impl Item {
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/ItemBase.java
+    pub(crate) fn is_empty(&self) -> bool {
+        self.id == 0 || self.amount <= 0
+    }
+
+    fn read_entry(input: &mut Input<'_>, components: &Components, has_length: bool) -> Result<Entry, Error> {
+        let id = VarInt::get(input)?;
+        let kind = components.get(id)?;
+        let read = |input: &mut Input<'_>| {
+            input.nested(|input| {
+                Ok(match &kind.content {
+                    Content::Items(items) => Data::Items(items.read(input, components)?),
+                    Content::Value(shape) => {
+                        let mut bytes = Vec::new();
+                        shape.copy(input, &mut bytes, &Copying { components, rewriting: None })?;
+                        Data::Bytes(bytes)
+                    }
+                })
+            })
+        };
+        let data = if has_length {
+            let length = VarInt::get_length(input)?;
+            // Java doesn't care whether something is left over
+            input.part(length, read)?
+        } else {
+            read(input)?
+        };
+        Ok(Entry { kind, id, data })
+    }
+
+    fn write_entry(entry: &Entry, output: &mut Vec<u8>, components: &Components, has_length: bool) -> Result<(), Error> {
+        VarInt::put(output, entry.id);
+        if !has_length {
+            return entry.write(output, components);
+        }
+        let mut bytes = Vec::new();
+        entry.write(&mut bytes, components)?;
+        VarInt::put_length(output, bytes.len())?;
+        output.extend_from_slice(&bytes);
+        Ok(())
+    }
+}
+
+/// Reads and writes items of a version
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_20_5.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemTemplateType26_1.java
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemCostType1_20_5.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/LengthPrefixedStructuredDataType.java
+impl ItemFormat {
+    /// `None` only for the optional ones
+    pub(crate) fn read(self, input: &mut Input<'_>, components: &Components) -> Result<Option<Item>, Error> {
+        if matches!(self, ItemFormat::OptionalTemplate | ItemFormat::OptionalCost) && input.i8()? == 0 {
+            return Ok(None);
+        }
+        let first = VarInt::get(input)?;
+        let has_amount_first = matches!(self, ItemFormat::Full | ItemFormat::LengthPrefixed);
+        if has_amount_first && first <= 0 {
+            return Ok(Some(Item::default()));
+        }
+        let second = VarInt::get(input)?;
+        let (id, amount) = if has_amount_first { (second, first) } else { (first, second) };
+        let count = VarInt::get_length(input)?;
+        let is_cost = matches!(self, ItemFormat::Cost | ItemFormat::OptionalCost);
+        let removed = if is_cost { 0 } else { VarInt::get_length(input)? };
+        let mut entries = Entries::default();
+        for _ in 0..count {
+            entries.put(Item::read_entry(input, components, self == ItemFormat::LengthPrefixed)?);
+        }
+        for _ in 0..removed {
+            let id = VarInt::get(input)?;
+            entries.put(Entry { kind: components.get(id)?, id, data: Data::Removed });
+        }
+        Ok(Some(Item { id, amount, components: entries }))
+    }
+
+    pub(crate) fn write(self, output: &mut Vec<u8>, item: Option<&Item>, components: &Components) -> Result<(), Error> {
+        let is_optional = matches!(self, ItemFormat::OptionalTemplate | ItemFormat::OptionalCost);
+        if is_optional {
+            output.push(item.is_some().into());
+        }
+        let Some(item) = item else {
+            return if is_optional { Ok(()) } else { Err(ErrorKind::Malformed("an item that is not there").into()) };
+        };
+        if matches!(self, ItemFormat::Full | ItemFormat::LengthPrefixed) {
+            if item.is_empty() {
+                output.push(0);
+                return Ok(());
+            }
+            VarInt::put(output, item.amount);
+            VarInt::put(output, item.id);
+        } else {
+            VarInt::put(output, item.id);
+            VarInt::put(output, item.amount);
+        }
+        let is_removed = |it: &&Entry| matches!(it.data, Data::Removed);
+        let removed = item.components.iter().filter(is_removed).count();
+        VarInt::put_length(output, item.components.0.len() - removed)?;
+        let is_cost = matches!(self, ItemFormat::Cost | ItemFormat::OptionalCost);
+        if !is_cost {
+            VarInt::put_length(output, removed)?;
+        }
+        for entry in item.components.iter().filter(|it| !is_removed(it)) {
+            Item::write_entry(entry, output, components, self == ItemFormat::LengthPrefixed)?;
+        }
+        if !is_cost {
+            item.components.iter().filter(is_removed).for_each(|it| VarInt::put(output, it.id));
+        }
+        Ok(())
+    }
+}
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/ContainterContents.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/PotDecorations26_3.java
+impl Items {
+    fn format(&self) -> ItemFormat {
+        match self {
+            Items::One(of) | Items::List { of, .. } | Items::Slots { of, .. } => *of,
+            Items::Sides(_) => ItemFormat::OptionalTemplate,
+        }
+    }
+
+    fn has_templates(&self) -> bool {
+        matches!(self.format(), ItemFormat::Template | ItemFormat::OptionalTemplate)
+    }
+
+    pub(crate) fn read(&self, input: &mut Input<'_>, components: &Components) -> Result<Vec<Option<Item>>, Error> {
+        let length = match self {
+            Items::One(_) => 1,
+            Items::Sides(names) => names.len(),
+            Items::List { max, .. } | Items::Slots { max, .. } => shape::read_length(input, *max)?,
+        };
+        (0..length).map(|_| self.format().read(input, components)).collect()
+    }
+
+    pub(crate) fn write(&self, output: &mut Vec<u8>, items: &[Option<Item>], components: &Components) -> Result<(), Error> {
+        if matches!(self, Items::List { .. } | Items::Slots { .. }) {
+            VarInt::put_length(output, items.len())?;
+        }
+        items.iter().try_for_each(|it| self.format().write(output, it.as_ref(), components))
+    }
+}
+
+boxed!(Item, Option<Item>, Vec<Option<Item>>);
+
+/// The components of a version, made when it is needed for the first time
+pub(crate) type LazyComponents = LazyLock<Components>;
+
+/// An item that is always there, although it may be empty
+#[derive(Clone, Copy)]
+pub(crate) struct ItemType(pub(crate) ItemFormat, pub(crate) &'static LazyComponents);
+
+impl Type for ItemType {
+    type Value = Item;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Item, Error> {
+        self.0.read(input, self.1)?.ok_or_else(|| ErrorKind::Malformed("an item that is not there").into())
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Item) -> Result<(), Error> {
+        self.0.write(output, Some(value), self.1)
+    }
+}
+
+/// An item of one of the optional formats
+#[derive(Clone, Copy)]
+pub(crate) struct OptionalItemType(pub(crate) ItemFormat, pub(crate) &'static LazyComponents);
+
+impl Type for OptionalItemType {
+    type Value = Option<Item>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Option<Item>, Error> {
+        self.0.read(input, self.1)
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Option<Item>) -> Result<(), Error> {
+        self.0.write(output, value.as_ref(), self.1)
+    }
+}

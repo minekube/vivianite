@@ -1887,7 +1887,7 @@ pub static V1_21_9_TO_1_21_11: StepData = StepData {
     }),
     mob_effects: Some(Mapped {
         ids: IdMap { size: 39, mapped_size: 40, kind: Kind::Identity },
-        back: None,
+        back: Some(IdMap { size: 40, mapped_size: 39, kind: Kind::Identity }),
         names: None,
         same_names: false,
     }),
@@ -2257,13 +2257,13 @@ pub static V26_3_TO_26_4: StepData = StepData {
     }),
     mob_effects: Some(Mapped {
         ids: IdMap { size: 40, mapped_size: 41, kind: Kind::Identity },
-        back: None,
+        back: Some(IdMap { size: 41, mapped_size: 40, kind: Kind::Identity }),
         names: None,
         same_names: false,
     }),
     potions: Some(Mapped {
         ids: IdMap { size: 46, mapped_size: 48, kind: Kind::Identity },
-        back: None,
+        back: Some(IdMap { size: 48, mapped_size: 46, kind: Kind::Identity }),
         names: None,
         same_names: false,
     }),
@@ -3194,7 +3194,7 @@ pub static V1_21_11_TO_1_21_9: StepData = StepData {
     }),
     mob_effects: Some(Mapped {
         ids: IdMap { size: 40, mapped_size: 39, kind: Kind::Runs(part(688096, 8)) },
-        back: None,
+        back: Some(IdMap { size: 39, mapped_size: 40, kind: Kind::Runs(part(645678, 4)) }),
         names: None,
         same_names: false,
     }),
@@ -4113,13 +4113,13 @@ pub static V26_4_TO_26_3: StepData = StepData {
     }),
     mob_effects: Some(Mapped {
         ids: IdMap { size: 41, mapped_size: 40, kind: Kind::Runs(part(707361, 8)) },
-        back: None,
+        back: Some(IdMap { size: 40, mapped_size: 41, kind: Kind::Runs(part(645678, 4)) }),
         names: None,
         same_names: false,
     }),
     potions: Some(Mapped {
         ids: IdMap { size: 48, mapped_size: 46, kind: Kind::Runs(part(707369, 8)) },
-        back: None,
+        back: Some(IdMap { size: 46, mapped_size: 48, kind: Kind::Runs(part(645678, 4)) }),
         names: None,
         same_names: false,
     }),

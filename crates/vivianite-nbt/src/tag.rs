@@ -444,6 +444,11 @@ impl Compound {
         Some(self.entries.remove(index).1)
     }
 
+    /// Removes all entries for which this is false, and keeps the order of the others
+    pub fn retain(&mut self, mut keep: impl FnMut(&Text, &Tag) -> bool) {
+        self.entries.retain(|(name, tag)| keep(name, tag));
+    }
+
     /// Reads as [Tag::read] does, but only accepts a compound. With `named` it skips the name of old versions.
     pub fn read_root(input: &mut Reader<'_>, limiter: &mut Limiter, named: bool) -> Result<Option<Self>, Error> {
         match input.i8()? {
