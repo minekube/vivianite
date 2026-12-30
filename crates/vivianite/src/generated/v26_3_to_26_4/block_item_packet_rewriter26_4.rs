@@ -53,9 +53,7 @@ pub(crate) fn backup_inconvertible_data(item: &Item, backup_tag: &Compound) -> R
 }
 
 pub(crate) fn restore_backup_data(item: &mut Item, custom_data: &mut Compound) -> Result<(), Error> {
-    if let Some(damage) = rewriter::item::take(RULES, &mut *custom_data, "damage")
-        && java::is_number(&damage)
-    {
+    if let Some(damage) = rewriter::item::take(RULES, &mut *custom_data, "damage").filter(|it| java::is_number(it)) {
         item.components.put_value(&DAMAGE, VAR_INT, &java::tag_to_int(&damage))?;
     }
     Ok(())

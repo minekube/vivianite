@@ -42,6 +42,8 @@ public final class FixedRandom {
     }
 
     public static UUID randomUUID() {
-        return new UUID((RANDOM & 0xffffffffffff0fffL) | 0x4000L, (RANDOM & 0x3fffffffffffffffL) | 0x8000000000000000L);
+        // Whoever asks again because this one is taken gets the next one
+        final long again = StackWalker.getInstance().walk(all -> all.filter(it -> it.getMethodName().equals("storeClickEvent")).count());
+        return new UUID((RANDOM & 0xffffffffffff0fffL) | 0x4000L, ((RANDOM & 0x3fffffffffffffffL) | 0x8000000000000000L) + Math.max(again - 1, 0));
     }
 }

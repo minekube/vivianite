@@ -51,7 +51,10 @@ const KNOWN: Record<string, RustType> = {
   [`${NBT}LongArrayTag`]: { kind: "object", rust: "Box<[i64]>" },
   [`${MINECRAFT}item.Item`]: { kind: "object", rust: "Item" },
   [`${MINECRAFT}item.StructuredItem`]: { kind: "object", rust: "Item" },
+  [`${MINECRAFT}item.HashedStructuredItem`]: { kind: "object", rust: "HashedItem" },
   [`${MINECRAFT}item.HashedItem`]: { kind: "object", rust: "HashedItem" },
+  [`${MINECRAFT}item.data.AdventureModePredicate`]: { kind: "value", rust: "AdventureModePredicate" },
+  [`${MINECRAFT}item.data.BlockPredicate`]: { kind: "value", rust: "BlockPredicate" },
   [`${MINECRAFT}data.StructuredDataContainer`]: { kind: "object", rust: "Entries" },
   [`${MINECRAFT}data.StructuredDataKey`]: { kind: "symbol", rust: "&'static Component" },
   [`${MINECRAFT}entitydata.EntityData`]: { kind: "object", rust: "EntityData" },
@@ -186,6 +189,10 @@ export class Types {
     if (simple(type) === "EitherHolder") {
       const [value] = given();
       return value === undefined ? null : { kind: "value", rust: `java::Either<Holder<${value}>, String>` };
+    }
+    if (simple(type) === "StructuredData" && !type.includes("?")) {
+      const [value] = given();
+      return value === undefined ? null : { kind: "value", rust: `item::Valued<${value}>` };
     }
     if (simple(type) === "Optional") {
       const [value] = given();

@@ -23,6 +23,11 @@ pub(crate) const JUKEBOX_SONG_TYPE: &Named<HolderOf<JukeboxPlayableJukeboxSongTy
     &IT
 };
 
+pub(crate) const TYPE1_21: &Named<JukeboxPlayableType1_21> = {
+    static IT: Named<JukeboxPlayableType1_21> = Named::new("JukeboxPlayable.TYPE1_21", JukeboxPlayableType1_21);
+    &IT
+};
+
 pub(crate) const TYPE1_21_5: &Named<JukeboxPlayableType1_21_5> = {
     static IT: Named<JukeboxPlayableType1_21_5> = Named::new("JukeboxPlayable.TYPE1_21_5", JukeboxPlayableType1_21_5);
     &IT
@@ -30,6 +35,30 @@ pub(crate) const TYPE1_21_5: &Named<JukeboxPlayableType1_21_5> = {
 
 pub(crate) fn new(song: Holder<JukeboxPlayableJukeboxSong>, show_in_tooltip: bool) -> Result<JukeboxPlayable, Error> {
     Ok(JukeboxPlayable { song: java::Either::Left(song), show_in_tooltip: show_in_tooltip })
+}
+
+pub(crate) struct JukeboxPlayableType1_21;
+
+impl Type for JukeboxPlayableType1_21 {
+    type Value = JukeboxPlayable;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<JukeboxPlayable, Error> {
+        let song =
+            crate::generated::api::either_holder_type::read_2_with_crate_generated_api_jukebox_playable_jukebox_song_type_and_jukebox_song(
+                input,
+            )?;
+        let show_in_tooltip = BOOLEAN.read(input)?;
+        return Ok(JukeboxPlayable { song: song, show_in_tooltip: show_in_tooltip });
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &JukeboxPlayable) -> Result<(), Error> {
+        crate::generated::api::either_holder_type::write_3_with_crate_generated_api_jukebox_playable_jukebox_song_type_and_jukebox_song(
+            output,
+            &value.song.clone(),
+        )?;
+        BOOLEAN.write(output, &value.show_in_tooltip)?;
+        Ok(())
+    }
 }
 
 pub(crate) struct JukeboxPlayableType1_21_5;

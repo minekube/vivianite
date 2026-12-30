@@ -2,7 +2,7 @@
 
 use super::hash::UNKNOWN;
 use crate::data::IdMap;
-use crate::types::{Type, VarInt};
+use crate::types::{Named, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use std::collections::HashMap;
@@ -101,6 +101,9 @@ boxed!(HashedItem);
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/HashedItemType1_21_5.java
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct HashedItemType;
+
+static HASHED_ITEM_TYPE: Named<HashedItemType> = Named::new("HASHED_ITEM", HashedItemType);
+pub(crate) const HASHED_ITEM: &Named<HashedItemType> = &HASHED_ITEM_TYPE;
 
 impl HashedItemType {
     const MAX_COMPONENTS: usize = 256;

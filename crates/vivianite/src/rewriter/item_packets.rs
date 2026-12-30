@@ -6,17 +6,14 @@ use super::item::{hashed_to_server, to_client, to_server, types};
 use super::nbt::MISSING;
 use super::{Rules, changes, changes_ids, registry, text};
 use crate::item::Item;
-use crate::item::hashed::HashedItemType;
+use crate::item::hashed::HASHED_ITEM;
 use crate::item::rewrite::Rewriting;
 use crate::protocol::Registry;
 use crate::types::{
-    BOOLEAN, BYTE, FLOAT, Holder, INT, Named, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG,
-    TRUSTED_COMPOUND_TAG_HOLDER, VAR_INT,
+    BOOLEAN, BYTE, FLOAT, Holder, INT, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG, TRUSTED_COMPOUND_TAG_HOLDER,
+    VAR_INT,
 };
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
-
-static HASHED_ITEM_TYPE: Named<HashedItemType> = Named::new("HASHED_ITEM", HashedItemType);
-const HASHED_ITEM: &Named<HashedItemType> = &HASHED_ITEM_TYPE;
 
 /// `passthroughClientboundItem`
 pub(crate) fn item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, is_tracked: bool) -> Result<(), Error> {

@@ -66,6 +66,7 @@ final class Items {
         for (; server.structuredData().key(components) != null; components++) {
             final String name = server.structuredData().key(components).identifier();
             if (OFTEN.contains(name) || name.endsWith("variant")) often.add(server.structuredData().key(components));
+            if (name.equals("attribute_modifiers") || name.equals("equippable")) often.addAll(Collections.nCopies(2, server.structuredData().key(components)));
             if (name.equals("damage")) often.addAll(Collections.nCopies(3, server.structuredData().key(components)));
         }
     }

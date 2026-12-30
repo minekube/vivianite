@@ -3,6 +3,11 @@
 
 use crate::java::prelude::*;
 
+pub(crate) const EMPTY: &Named<TypesEmpty> = {
+    static IT: Named<TypesEmpty> = Named::new("Types.EMPTY", TypesEmpty);
+    &IT
+};
+
 pub(crate) const GAME_PROFILE: &Named<TypesGameProfile> = {
     static IT: Named<TypesGameProfile> = Named::new("Types.GAME_PROFILE", TypesGameProfile);
     &IT
@@ -18,8 +23,18 @@ pub(crate) const OPTIONAL_BOOLEAN: &Named<Optional<Of<Boolean>>> = {
     &IT
 };
 
+pub(crate) const OPTIONAL_FLOAT: &Named<Optional<Of<Float>>> = {
+    static IT: Named<Optional<Of<Float>>> = Named::new("Types.OPTIONAL_FLOAT", Optional(Of(FLOAT)));
+    &IT
+};
+
 pub(crate) const OPTIONAL_HOLDER_SET: &Named<Optional<Of<Holders>>> = {
     static IT: Named<Optional<Of<Holders>>> = Named::new("Types.OPTIONAL_HOLDER_SET", Optional(Of(HOLDER_SET)));
+    &IT
+};
+
+pub(crate) const OPTIONAL_LONG: &Named<Optional<Of<Long>>> = {
+    static IT: Named<Optional<Of<Long>>> = Named::new("Types.OPTIONAL_LONG", Optional(Of(LONG)));
     &IT
 };
 
@@ -38,6 +53,20 @@ pub(crate) const RESOLVABLE_PROFILE: &Named<TypesResolvableProfile> = {
     static IT: Named<TypesResolvableProfile> = Named::new("Types.RESOLVABLE_PROFILE", TypesResolvableProfile);
     &IT
 };
+
+pub(crate) struct TypesEmpty;
+
+impl Type for TypesEmpty {
+    type Value = ();
+
+    fn read(&self, input: &mut Input<'_>) -> Result<(), Error> {
+        return Ok(());
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &()) -> Result<(), Error> {
+        Ok(())
+    }
+}
 
 pub(crate) struct TypesIdentifier;
 

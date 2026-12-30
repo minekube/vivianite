@@ -12,6 +12,15 @@ pub(crate) fn read_2_with_crate_generated_api_armor_trim_material1_20_5_type1_21
     return Ok(java::Either::Right(STRING.read(input)?));
 }
 
+pub(crate) fn read_2_with_crate_generated_api_jukebox_playable_jukebox_song_type_and_jukebox_song(
+    input: &mut Input<'_>,
+) -> Result<java::Either<Holder<crate::generated::api::jukebox_playable::JukeboxPlayableJukeboxSong>, String>, Error> {
+    if BOOLEAN.read(input)? {
+        return Ok(java::Either::Left(crate::generated::api::jukebox_playable::JUKEBOX_SONG_TYPE.read(input)?));
+    }
+    return Ok(java::Either::Right(STRING.read(input)?));
+}
+
 pub(crate) fn write_3_with_crate_generated_api_armor_trim_material1_20_5_type1_21_5_and_armor_trim_material1_20_5(
     output: &mut Vec<u8>,
     object: &java::Either<Holder<crate::generated::api::armor_trim_material1_20_5::ArmorTrimMaterial1_20_5>, String>,
@@ -19,6 +28,20 @@ pub(crate) fn write_3_with_crate_generated_api_armor_trim_material1_20_5_type1_2
     if matches!(object, java::Either::Left(_)) {
         BOOLEAN.write(output, &true)?;
         crate::generated::api::armor_trim_material1_20_5::TYPE1_21_5.write(output, object.left()?)?;
+    } else {
+        BOOLEAN.write(output, &false)?;
+        STRING.write(output, &String::from(object.right()?.as_str()))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn write_3_with_crate_generated_api_jukebox_playable_jukebox_song_type_and_jukebox_song(
+    output: &mut Vec<u8>,
+    object: &java::Either<Holder<crate::generated::api::jukebox_playable::JukeboxPlayableJukeboxSong>, String>,
+) -> Result<(), Error> {
+    if matches!(object, java::Either::Left(_)) {
+        BOOLEAN.write(output, &true)?;
+        crate::generated::api::jukebox_playable::JUKEBOX_SONG_TYPE.write(output, object.left()?)?;
     } else {
         BOOLEAN.write(output, &false)?;
         STRING.write(output, &String::from(object.right()?.as_str()))?;

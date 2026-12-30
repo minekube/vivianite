@@ -219,6 +219,11 @@ pub(crate) struct StepState {
 }
 
 impl StepState {
+    /// Without making it
+    pub(crate) fn known_storage<T: 'static>(&mut self) -> Option<&mut T> {
+        self.storage.iter_mut().find_map(|it| it.downcast_mut())
+    }
+
     pub(crate) fn storage<T: Default + Send + 'static>(&mut self) -> Result<&mut T, Error> {
         let known = self.storage.iter().position(|it| it.is::<T>());
         let place = known.unwrap_or_else(|| {

@@ -6,10 +6,10 @@
  */
 
 import type { Body, Value } from "./body.ts";
-import { refuse } from "./body.ts";
+import { isStatement, refuse } from "./body.ts";
 import { paren, snake, string } from "./names.ts";
 import { erased, type Node, simple, typeArguments } from "./tree.ts";
-import { element, entry, isText, unboxed } from "./types.ts";
+import { element, entry, isList, isSet, isText, unboxed } from "./types.ts";
 
 export type Call = Node & { args: Node[]; sig: string[] };
 type Entry = string | ((body: Body, node: Call, change: boolean) => Value);
@@ -154,16 +154,16 @@ const register = (kind: string): Entry => (body, node) => {
     if (kind !== "register" || node.args.length !== 3) return refuse(node, `${kind} with a state`);
     const packet = node.args[1]!;
     if (!body.program.is(packet.t!, "com.viaversion.viaversion.api.protocol.packet.PacketType")) return refuse(node, "a packet that is only a number");
-    return nothing(`registry.register_same(${body.copy(packet)}, ${body.world.handler(body, node.args[2]!, packet.n ?? "")})`);
+    return nothing(`registry.register_same(${body.copy(packet)}, ${body.world.handler(body, node.args[2]!, packet)})`);
   }
   const [from, second, third] = node.args as [Node, Node, Node | undefined];
   const packet = body.copy(from);
   if (kind === "cancel") return nothing(`registry.cancel(${packet})`);
-  const name = from.n ?? "";
   const isPacket = (it: Node) => body.program.is(it.t!, "com.viaversion.viaversion.api.protocol.packet.PacketType");
   const none = "|_, _| Ok(())";
   const isNone = (it: Node | undefined): it is undefined => !it || (it.k === "lit" && it.c === undefined);
-  const handler = (it: Node | undefined) => (isNone(it) ? none : body.world.handler(body, it, name));
+  const handler = (it: Node | undefined) => (isNone(it) ? none : body.world.handler(body, it, from));
+  if (kind === "register" && isNone(second) && !isNone(third)) return nothing(`registry.register_nothing(${packet}, ${body.world.handler(body, third, from)})`);
   if (!isPacket(second)) return nothing(`registry.${TO[kind]}(${packet}, ${handler(second)})`);
   if (kind === "register" && isNone(third)) return nothing(`registry.rename(${packet}, ${body.copy(second)})`);
   return kind === "register" ? nothing(`registry.register_to(${packet}, ${body.copy(second)}, ${handler(third)})`) : refuse(node, `${kind} with another packet`);
@@ -189,7 +189,7 @@ const mappedId = (name: string): Entry => (body, node) => {
 
 // What a step does with the data of entities
 
-interface Filter { type?: string; exact?: boolean; index?: string; kind?: string }
+interface Filter { type?: string; exact?: boolean; index?: string; kind?: string; isKept?: boolean }
 
 const EVENT = "event: &mut Event<'_, '_>";
 
@@ -204,6 +204,7 @@ const filtered = (write: (body: Body, node: Call, name: string) => string, also:
   const it = { ...JSON.parse(before.code), ...also(body, node) } as Filter;
   const conditions = [
     ...(it.type ? [`event.is${it.exact ? "_exactly" : "_a"}(${it.type})`] : []), ...(it.index ? [`event.data.index == ${it.index}`] : []), ...(it.kind ? [`event.data.kind == ${it.kind}`] : []),
+    ...(it.isKept === undefined ? [] : [`${it.isKept ? "" : "!"}event.keeps_type`]),
   ];
   return body.world.configure(body, node, "filter", conditions.join(" && "), (name) => write(body, node, name));
 };
@@ -277,7 +278,8 @@ const mapGet: Entry = (body, node, change) => {
 const changedItem = (code: (context: string, item: string) => string): Entry => (body, node) => {
   const it = body.expression(node.args[1]!, true);
   const change = context(body, node);
-  if (it.mode !== "own") return nothing(code(change, body.changeable(it, node.args[1]!)));
+  if (it.mode !== "own" && isStatement(node)) return nothing(code(change, body.changeable(it, node.args[1]!)));
+  if (it.mode !== "own") return own(`{\n${code(change, body.changeable(it, node.args[1]!))};\n${body.owned(body.expression(node.args[1]!), node.args[1]!)}\n}`, node.t!);
   return own(`{\nlet mut item = ${body.owned(it, node.args[1]!)};\n${code(change, "&mut item")};\nitem\n}`, node.t!);
 };
 
@@ -304,13 +306,21 @@ const mapEntries = (of: string): [string, Entry][] => Object.entries({
   "clear/0": "*$0.clear()",
   "get/1": mapGet,
   "getInt/1": mapGet,
+  "forEach/1": forEachPair,
   "containsKey/1": (body, node, change) => own(isConstants(body, node.of!) ? `${(mapGet as Extract<Entry, Function>)(body, node, change).code}.is_some()` : `${filled(body, node, false)}.contains(${keyOf(body, node.args[0]!, entry(node.of!.t!)![0])})`, "boolean"),
 } as Record<string, Entry>).map(([name, it]) => [`${of}.${name}`, it]);
+
+const forEachPair: Entry = (body, node) => {
+  const [key, value] = entry(node.of!.t!)!.map((type, index) => ({ code: ["key", "value"][index]!, type, mode: "ref" as const }));
+  for (const it of [key!, value!]) if (isText(it.type)) it.code += ".as_str()";
+  return nothing(`for (key, value) in ${filled(body, node, false)}.entries()? {\n(|| -> Result<(), Error> ${body.function(node.args[0]!, [key!, value!], "void")})()?;\n}`);
+};
 
 const setEntries = (of: string): [string, Entry][] => Object.entries({
   "add/1": (body, node) => own(`${filled(body, node, true)}.add(${body.owned(body.expression(node.args[0]!), node.args[0]!, element(node.of!.t!))})?`, "boolean"),
   "remove/1": (body, node) => own(`${filled(body, node, true)}.remove(${keyOf(body, node.args[0]!, element(node.of!.t!))})`, "boolean"),
   "contains/1": contains,
+  "containsAll/1": (body, node) => own(`${body.expression(node.args[0]!).code}.iter().all(|it| ${paren(body.present(body.expression(node.of!), node, false).code)}.contains(it))`, "boolean"),
   "size/0": "$0.len() as i32",
   "isEmpty/0": "$0.is_empty()",
   "clear/0": "*$0.clear()",
@@ -337,11 +347,16 @@ const dataHandler = (body: Body, lambda: Node, name: string): string => body.sep
 const COMPOUND = `com.viaversion.nbt.tag.CompoundTag`;
 
 /** `dataTypeMapper()`, which collects ids of types before it does something */
-interface TypeMapper { added: string[]; removed: string[]; skipped: string[] }
+interface TypeMapper extends Record<TypeList, string[]> { of?: string }
+type TypeList = "added" | "removed" | "skipped";
 
-const typeMapper = (key: keyof TypeMapper): Entry => (body, node) => {
+/** The version of a type of data like `entityDataTypes.wolfVariantType` */
+const versionOf = (body: Body, type: Node): string => (type.k === "sel" ? body.expression(type.of ?? type.a).code : "");
+
+const typeMapper = (key: TypeList): Entry => (body, node) => {
   const before = JSON.parse(body.expression(node.of!).code) as TypeMapper;
-  return symbol("type mapper", node.t!, JSON.stringify({ ...before, [key]: [...before[key], body.copy(node.args[0]!)] }));
+  const of = key === "added" ? before.of : versionOf(body, node.args[0]!);
+  return symbol("type mapper", node.t!, JSON.stringify({ ...before, [key]: [...before[key], body.copy(node.args[0]!)], of }));
 };
 
 /** The rewriter of texts of a step reads and writes them as JSON or as tags */
@@ -385,9 +400,24 @@ export const API: Record<string, Entry> = {
   "EntityDataFilter.Builder.type/1": filter((body, node) => ({ type: body.copy(node.args[0]!) })),
   "EntityDataFilter.Builder.exactType/1": filter((body, node) => ({ type: body.copy(node.args[0]!), exact: true })),
   "EntityDataFilter.Builder.index/1": filter((body, node) => ({ index: body.copy(node.args[0]!) })),
-  "EntityDataFilter.Builder.dataType/1": filter((body, node) => ({ kind: body.copy(node.args[0]!) })),
+  "EntityDataFilter.Builder.dataType/1": filter((body, node) => {
+    const kind = body.copy(node.args[0]!);
+    const kept = body.world.keptTypes.get(body.around.step!);
+    if (!kept?.ids.includes(kind)) return { kind };
+    // The same number is another type in the other version
+    const of = versionOf(body, node.args[0]!) || refuse(node, "a type of data of an unknown version");
+    return { kind, isKept: of === kept.of };
+  }),
   "EntityDataFilter.Builder.handler/1": filtered((body, node, name) => dataHandler(body, node.args[0]!, name)),
   "EntityDataFilter.Builder.cancel/1": filtered((_, __, name) => `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.cancel();\nOk(())\n}`, (body, node) => ({ index: body.copy(node.args[0]!) })),
+  "new EntityScaleHelper/2": (body, node) => symbol("scale helper", node.t!, body.copy(node.args[1]!)),
+  "EntityScaleHelper.addBabyScale/3": (body, node) => {
+    const helper = body.expression(node.of!);
+    if (helper.symbol !== "scale helper") return refuse(node, "a helper that isn't made here");
+    const [type, scale, index] = [body.copy(node.args[0]!), body.copy(node.args[1]!, "float"), body.copy(node.args[2]!, "int")];
+    return body.world.configure(body, node, "filter", `event.is_a(${type}) && event.data.index == ${index}`, (name) =>
+      `fn ${name}(${EVENT}) -> Result<(), Error> {\nrewriter::entity_data::scale_baby(RULES, event, ${helper.code}, ${scale})\n}`);
+  },
   "EntityDataFilter.Builder.toIndex/1": simpleFilter((it) => `event.data.index = ${it};`),
   "EntityDataFilter.Builder.addIndex/1": simpleFilter((it) => `event.add_index(${it});`),
   "EntityDataFilter.Builder.removeIndex/1": simpleFilter((it) => `event.remove_index(${it});`),
@@ -413,7 +443,8 @@ export const API: Record<string, Entry> = {
   "EntityDataFilter.DataTypeMapper.removed/1": typeMapper("removed"),
   "EntityDataFilter.DataTypeMapper.skip/1": typeMapper("skipped"),
   "EntityDataFilter.DataTypeMapper.register/0": (body, node) => {
-    const { added, removed, skipped } = JSON.parse(body.expression(node.of!).code) as TypeMapper;
+    const { added, removed, skipped, of } = JSON.parse(body.expression(node.of!).code) as TypeMapper;
+    if (of !== undefined && body.around.step) body.world.keptTypes.set(body.around.step, { ids: [...removed, ...skipped], of });
     // Java sorts them, too: it begins with the highest removed one and with the lowest added one
     const sorted = (it: string[]) => it.map((one) => (/^\d+$/.test(one) ? Number(one) : refuse(node, `the type ${one}, which isn't a number`))).sort((a, b) => a - b);
     const lists = [sorted(added), sorted(removed).reverse(), sorted(skipped)].map((it) => `&[${it.join(", ")}]`).join(", ");
@@ -598,6 +629,7 @@ export const API: Record<string, Entry> = {
     nothing(`rewriter::text::passthrough${isJson(body, body.expression(node.of!)) ? "_json" : ""}(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
   "ComponentRewriterBase.removeDataComponents/2": (body, node) => {
     const [tag, keys] = [node.args[0]!, node.args[1]!];
+    if (isList(keys.t ?? "")) return nothing(`for it in ${paren(body.expression(keys).code)}.iter() {\nrewriter::text::remove_component(${body.changeable(body.expression(tag, true), tag)}, it.name);\n}`);
     if (keys.k !== "array") return refuse(node, "names of components that aren't written here");
     const names = (keys.values as Node[]).map((it) => (typeof it.c === "string" ? `"${it.c}"` : `${component(body, it).code}.name`));
     return nothing(names.map((it) => `rewriter::text::remove_component(${body.changeable(body.expression(tag, true), tag)}, ${it})`).join(";\n"));
@@ -1014,11 +1046,17 @@ export const API: Record<string, Entry> = {
   "new Object2ObjectArrayMap/0": "java::Map::in_line()",
   "Collection.removeIf/1": (body, node) => {
     const of = node.of!;
+    if (of.k === "call" && of.n === "getValue" && simple(of.of?.t ?? "") === "ListTag") {
+      const list = body.changeable(body.expression(of.of!, true), of.of!);
+      if (simple(element(of.of!.t!)) !== "StringTag") return refuse(node, "Collection.removeIf of a list of something else than texts");
+      return nothing(`java::remove_strings(${list}, |value| ${body.function(node.args[0]!, [{ code: "value", type: element(of.of!.t!), mode: "ref" }], "boolean")})?`);
+    }
     if (of.k !== "call" || of.n !== "values" || simple(of.of?.t ?? "") !== "CompoundTag") return refuse(node, "Collection.removeIf of something else than the values of a tag");
     const from = body.changeable(body.expression(of.of!, true), of.of!);
     return nothing(`java::remove_if(${from}, |value| ${body.function(node.args[0]!, [{ code: "value", type: `${NBT}Tag`, mode: "ref" }], "boolean")})?`);
   },
   // Only what is known before it runs
+  "Stream.toList/0": (body, node) => body.stream(node),
   "Stream.toArray/1": (body, node) => {
     const values = known(body, node.of!) ?? refuse(node, "Stream.toArray of something that isn't known here");
     return { code: `&[${values.map((it) => JSON.stringify(it)).join(", ")}]`, type: node.t!, mode: "ref", static: true };
@@ -1031,6 +1069,8 @@ export const API: Record<string, Entry> = {
     const cases = [...of.fields.values()].filter((it) => it.s === "enum_constant").map((it) => `${rust}::${it.n} => ${JSON.stringify(it.n)}`);
     return { code: `(match ${body.copy(node.of!)} { ${cases.join(", ")} })`, type: "java.lang.String", mode: "ref" };
   },
+  "HashedStructuredItem.empty/0": "HashedItem::default()",
+  "List.toArray/1": (body, node) => ({ ...body.expression(node.of!), type: node.t! }),
   "new ArrayList/0": "Vec::new()",
   "new ArrayList/1": (_, node) => (node.sig[0] === "int" ? own("Vec::new()", node.t!) : refuse(node, "a copy of a collection")),
   "new HashMap/0": "java::Map::default()",
@@ -1039,9 +1079,15 @@ export const API: Record<string, Entry> = {
   "new LinkedHashMap/0": "java::Map::in_line()",
   "new LinkedHashSet/0": "java::Set::in_line()",
   "new HashSet/0": "java::Set::default()",
-  "new IntOpenHashSet/0": "java::Set::without_order()",
-  "new Int2IntOpenHashMap/0": "java::Map::without_order()",
+  "new IntOpenHashSet/0": "java::Set::in_line()",
+  "new IntLinkedOpenHashSet/1": (body, node) => (node.sig[0] === "int" ? own("java::Set::in_line()", node.t!) : own(`java::Set::of_line(${body.expression(node.args[0]!).code}.iter().copied())?`, node.t!)),
+  // The order of the library depends on what was removed, so it is the one in which they came, decision 16
+  "new Int2IntOpenHashMap/0": "java::Map::in_line()",
   "new Int2ObjectOpenHashMap/0": "java::Map::without_order()",
+  "List.get/1": (body, node) => {
+    const [list, type] = [body.present(body.expression(node.of!), node, false), element(node.of!.t!)];
+    return { code: `java::at(&${paren(list.code)}, ${body.copy(node.args[0]!, "int")})?`, type, mode: "ref" };
+  },
   "List.add/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.push(${body.owned(body.expression(node.args[0]!), node.args[0]!, element(node.of!.t!))})`),
   ...Object.fromEntries(["List", "ArrayList", "IntList", "IntArrayList"].flatMap((of): [string, Entry][] => [
     [`${of}.size/0`, "$0.len() as i32"], [`${of}.isEmpty/0`, "$0.is_empty()"], [`${of}.clear/0`, "*$0.clear()"], [`${of}.contains/1`, "$0.contains(&$1)"],
@@ -1049,9 +1095,9 @@ export const API: Record<string, Entry> = {
   "new IntArrayList/0": "Vec::<i32>::new()",
   "new IntArrayList/1": (_, node) => (node.sig[0] === "int" ? own("Vec::<i32>::new()", node.t!) : refuse(node, "a copy of a collection")),
   ...Object.fromEntries(["IntList", "IntArrayList", "AbstractIntList"].flatMap((of): [string, Entry][] => [
-    [`${of}.add/1`, "*$0.push($1)"], [`${of}.getInt/1`, "*java::at(&$0, $1)?"], [`${of}.toIntArray/0`, "$0.clone()"],
+    [`${of}.add/1`, "*$0.push($1)"], [`${of}.getInt/1`, (body: Body, node: Call) => own(`*java::at(&${paren(body.present(body.expression(node.of!), node, false).code)}, ${body.copy(node.args[0]!, "int")})?`, "int")], [`${of}.toIntArray/0`, "$0.clone()"],
   ])),
-  "IntCollection.toIntArray/0": "$0.clone()",
+  "IntCollection.toIntArray/0": (body, node) => own(`${paren(body.present(body.expression(node.of!), node, false).code)}${isSet(node.of!.t!) ? ".in_order()?.copied().collect::<Vec<i32>>()" : ".clone()"}`, node.t!),
   "Array.clone/0": "$0.clone()",
 
   // Items
@@ -1070,12 +1116,26 @@ export const API: Record<string, Entry> = {
   "StructuredDataKey.identifier/0": (body, node) => ({ code: `${paren(component(body, node.of!).code)}.name`, type: "java.lang.String", mode: "ref" }),
   "StructuredDataContainer.get/1": getComponent,
   "StructuredDataContainer.set/2": setComponent,
+  "StructuredDataContainer.getNonEmptyData/1": (body, node) => {
+    const key = component(body, node.args[0]!);
+    const field = body.world.field(body, node, "component", key.code, key);
+    if (field.optional) return refuse(node, "a component whose value can be nothing");
+    return own(`${paren(body.present(body.expression(node.of!), node, false).code)}.valued(&${key.code}, ${field.code})?`, node.t!, true);
+  },
+  "AdventureModePredicate.showInTooltip/0": "$0.show_in_tooltip",
+  "AdventureModePredicate.predicates/0": (body, node) => ({ code: `${paren(body.expression(node.of!).code)}.predicates`, type: node.t!, mode: "place" }),
+  "new AdventureModePredicate/2": (body, node) => own(`AdventureModePredicate { predicates: ${body.owned(body.expression(node.args[0]!), node.args[0]!)}, show_in_tooltip: ${body.copy(node.args[1]!, "boolean")} }`, node.t!),
+  "StructuredData.value/0": (body, node) => ({ code: `${paren(body.present(body.expression(node.of!), node, false).code)}.value`, type: node.t!, mode: "place" }),
+  "StructuredData.id/0": "$0.id",
+  "IdHolder.id/0": "$0.id",
   "StructuredDataContainer.set/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.put_value(&${component(body, node.args[0]!).code}, EMPTY, &())?`),
   "StructuredDataContainer.has/1": (body, node) => own(`${paren(body.present(body.expression(node.of!), node, false).code)}.has(&${component(body, node.args[0]!).code})`, "boolean"),
   "StructuredDataContainer.hasValue/1": (body, node) => own(`${paren(body.present(body.expression(node.of!), node, false).code)}.get(&${component(body, node.args[0]!).code}).is_some()`, "boolean"),
   "StructuredDataContainer.hasEmpty/1": (body, node) => own(`${paren(body.present(body.expression(node.of!), node, false).code)}.is_removed(&${component(body, node.args[0]!).code})`, "boolean"),
   "StructuredDataContainer.setEmpty/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.set_removed(&${component(body, node.args[0]!).code})`),
-  "StructuredDataContainer.remove/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.remove(&${component(body, node.args[0]!).code})`),
+  "StructuredDataContainer.remove/1": (body, node) => isList(node.args[0]!.t ?? "")
+    ? nothing(`for it in ${paren(body.expression(node.args[0]!).code)}.iter() {\n${paren(body.present(body.expression(node.of!, true), node, true).code)}.remove(it);\n}`)
+    : nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.remove(&${component(body, node.args[0]!).code})`),
   "StructuredDataContainer.replaceKey/2": (body, node) => {
     const [from, to] = [component(body, node.args[0]!), component(body, node.args[1]!)];
     const items = paren(body.present(body.expression(node.of!, true), node, true).code);
@@ -1150,6 +1210,8 @@ None => drop(${items}.remove(&${key.code})),
     return { code: `${it.code}_key${isText(type) ? ".as_str()" : ""}`, type, mode: "ref" };
   },
   "Map.Entry.getValue/0": entryValue,
+  "Int2IntMap.Entry.getIntKey/0": (body, node) => own(`*${body.expression(node.of!).code}_key`, "int"),
+  "Int2IntMap.Entry.getIntValue/0": (body, node) => own(`*${body.expression(node.of!).code}_value`, "int"),
   "Map.Entry.setValue/1": (body, node) => nothing(`*${body.expression(node.of!).code}_value = ${body.owned(body.expression(node.args[0]!), node.args[0]!, `${NBT}Tag`)}`),
   "Preconditions.checkArgument/1": "java::check($1)?",
   "Preconditions.checkArgument/2": "java::check($1)?",
@@ -1227,6 +1289,7 @@ None => drop(${items}.remove(&${key.code})),
   "new SoundEvent/2": "SoundEvent { identifier: $1o, fixed_range: $2o? }",
   "RegistryEntry.key/0": "$0.key -> place",
   "RegistryEntry.tag/0": (body, node, change) => ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.tag`, type: node.t!, mode: "place", optional: true }),
+  "ProtocolVersion.betweenInclusive/2": "$0 >= $1 && $0 <= $2",
   "ProtocolVersion.olderThan/1": "$0 < $1",
   "ProtocolVersion.olderThanOrEqualTo/1": "$0 <= $1",
   "ProtocolVersion.newerThan/1": "$0 > $1",

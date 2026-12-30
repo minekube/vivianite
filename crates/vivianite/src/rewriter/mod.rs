@@ -179,6 +179,11 @@ pub(crate) trait Rewriters: Send + Sync {
         text::handle_hover_event(rules, context, event)
     }
 
+    /// `handleWrittenBookContents`: the texts of a book among the components of an item in a text
+    fn handle_book(&self, rules: Rules, context: &mut Context<'_>, components: &mut Compound) -> Result<(), Error> {
+        text::handle_book(rules, context, components)
+    }
+
     /// `handleShowItem`: changes an item in a text. Its components aren't in it meanwhile.
     fn handle_show_item(
         &self,
@@ -238,6 +243,16 @@ pub(crate) trait Rewriters: Send + Sync {
     /// `handleItemDataComponentsToServer`
     fn item_to_server(&self, rules: Rules, _: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
         item::data_to_server(rules, item)
+    }
+
+    /// Whether the hashes of each item are kept, as the client says less about it than its server wants to know
+    fn stores_all_hashes(&self) -> bool {
+        false
+    }
+
+    /// Whether the step takes the hashes back in any case, not only if it is the nearest one to the client that knows them
+    fn is_first_serverbound(&self) -> bool {
+        false
     }
 
     /// Changes the hashes of an item that the client has, before their ids

@@ -541,13 +541,7 @@ pub(crate) fn restore_resolvable_int(tag: Option<&Tag>) -> Result<java::Either<i
         return Ok(java::Either::Right(string_tag.to_utf8().into_owned()));
     }
     return Ok(java::Either::Left(
-        (if let Some(number_tag) = tag
-            && java::is_number(number_tag)
-        {
-            java::tag_to_int(number_tag)
-        } else {
-            0
-        }),
+        (if let Some(number_tag) = tag.filter(|it| java::is_number(it)) { java::tag_to_int(number_tag) } else { 0 }),
     ));
 }
 
@@ -564,13 +558,7 @@ pub(crate) fn restore_resolvable_float(tag: Option<&Tag>) -> Result<java::Either
         return Ok(java::Either::Right(string_tag.to_utf8().into_owned()));
     }
     return Ok(java::Either::Left(
-        (if let Some(number_tag) = tag
-            && java::is_number(number_tag)
-        {
-            java::tag_to_float(number_tag)
-        } else {
-            0.0_f32
-        }),
+        (if let Some(number_tag) = tag.filter(|it| java::is_number(it)) { java::tag_to_float(number_tag) } else { 0.0_f32 }),
     ));
 }
 

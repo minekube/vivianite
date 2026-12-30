@@ -31,6 +31,8 @@ pub struct Connection {
     later: Vec<(usize, Wrapper<'static>)>,
     /// The step that waits for keys, and how it writes them
     key_exchange: Option<(usize, WriteKeys)>,
+    /// The steps that wait for time to pass
+    ticks: Vec<(usize, Tick)>,
     /// Where the next changed packet is written
     spare: Vec<u8>,
     buffers: Buffers,
@@ -45,6 +47,9 @@ pub struct Connection {
 
 /// A connection doesn't keep the memory of a chunk for its next packet, most are far smaller
 const KEPT_BYTES: usize = 4096;
+
+/// What a step does in each tick of the game
+type Tick = fn(&mut Context<'_>) -> Result<(), Error>;
 
 type WriteKeys = fn(&mut Wrapper<'_>, Vec<u8>, Vec<u8>);
 
@@ -123,6 +128,7 @@ impl Connection {
             output: Vec::new(),
             later: Vec::new(),
             key_exchange: None,
+            ticks: Vec::new(),
             spare: Vec::new(),
             buffers: Buffers::default(),
             plain: false,
@@ -180,6 +186,17 @@ impl Connection {
         let mut wrapper = Wrapper::new(serverbound_login::ENCRYPTION_KEY);
         write(&mut wrapper, key, proof);
         let result = Context { connection: self, step }.send_to_server(wrapper);
+        output.append(&mut self.output);
+        result
+    }
+
+    /// Has to be called once for each tick of the game, every 50 ms, as this library has no clock. It gives packets to send, and
+    /// does nothing for most connections: only a dialog that waits for the server counts for a client that doesn't know dialogs.
+    pub fn tick(&mut self, output: &mut Vec<Output>) -> Result<(), Error> {
+        if self.ticks.is_empty() || !self.active {
+            return Ok(());
+        }
+        let result = self.ticks.clone().into_iter().try_for_each(|(step, tick)| tick(&mut Context { connection: self, step }));
         output.append(&mut self.output);
         result
     }
@@ -376,6 +393,17 @@ impl Context<'_> {
         self.output(Output::ExchangeKeys(Box::new(request)));
     }
 
+    /// From now on this step does something in each tick of the game
+    pub(crate) fn start_ticks(&mut self, tick: Tick) {
+        if !self.connection.ticks.iter().any(|it| it.0 == self.step) {
+            self.connection.ticks.push((self.step, tick));
+        }
+    }
+
+    pub(crate) fn stop_ticks(&mut self) {
+        self.connection.ticks.retain(|it| it.0 != self.step);
+    }
+
     pub(crate) fn output(&mut self, output: Output) {
         self.connection.output.push(output);
     }
@@ -387,7 +415,8 @@ impl Context<'_> {
 
     /// Whether no other step that works with hashes is between this one and the client
     pub(crate) fn is_nearest_hashing(&self, rules: Rules) -> bool {
-        self.route().rules().find(|it| it.hashes_items()).is_some_and(|it| it.backup_name() == rules.backup_name())
+        rules.is_first_serverbound()
+            || self.route().rules().find(|it| it.hashes_items()).is_some_and(|it| it.backup_name() == rules.backup_name())
     }
 
     pub(crate) fn random_i64(&mut self) -> i64 {
@@ -430,6 +459,11 @@ impl Context<'_> {
     /// What this step keeps for itself, one thing of each type
     pub(crate) fn storage<T: Default + Send + 'static>(&mut self) -> Result<&mut T, Error> {
         self.state().storage()
+    }
+
+    /// The same without making it, for packets that say nothing to most connections
+    pub(crate) fn known_storage<T: 'static>(&mut self) -> Option<&mut T> {
+        self.state().known_storage()
     }
 
     /// What another step of the way keeps for itself, by the name of its class in Java

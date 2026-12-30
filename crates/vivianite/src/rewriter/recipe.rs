@@ -20,6 +20,9 @@ pub(crate) enum Format {
     V1_21_2,
     /// The pattern of a trim is not a slot any more
     V1_21_5,
+    /// Between the two
+    V1_21_4To1_21_5,
+    V1_21_5To1_21_4,
     /// A tag is a set of items
     V26_3,
 }
@@ -160,10 +163,21 @@ impl Displays<'_, '_, '_> {
             // Dye and target, or input and what is left of it
             "dyed" | "with_remainder" => self.slots(2, depth),
             // Base, material and pattern
-            "smithing_trim" if self.rules.recipes() < Format::V1_21_5 => self.slots(3, depth),
             "smithing_trim" => {
-                self.slots(2, depth)?; // Base and material
-                self.wrapper.passthrough(&TRIM_PATTERN)?;
+                self.slots(2, depth)?;
+                match self.rules.recipes() {
+                    Format::V1_21_2 => return self.slot(depth),
+                    Format::V1_21_5 | Format::V26_3 => drop(self.wrapper.passthrough(&TRIM_PATTERN)?),
+                    Format::V1_21_4To1_21_5 => {
+                        let (rules, context) = (self.rules, &mut *self.context);
+                        self.wrapper.reads_only(|wrapper| Displays { rules, wrapper, context }.slot(depth))?;
+                        self.wrapper.write(&TRIM_PATTERN, vec![1]); // The first one of the registry
+                    }
+                    Format::V1_21_5To1_21_4 => {
+                        self.wrapper.read(&TRIM_PATTERN)?;
+                        self.wrapper.write(VAR_INT, 0); // An empty slot
+                    }
+                }
                 Ok(())
             }
             "composite" => self.list(depth),

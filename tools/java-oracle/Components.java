@@ -32,7 +32,7 @@ final class Components {
         "cow_sound_variant", "chicken_sound_variant", "cat_sound_variant");
 
     /**
-     * {@code registries <names>}, {@code value <client> <server> <from|to> <id> <name> <input> <output or "error"> <hash or "error">}, and
+     * {@code registries <names>}, {@code value <client> <server> <from|to> <id> <name> <input> <output or "error"> <hash, "error", "-" if there can't be one or "?" if nobody asks>}, and
      * {@code change <client> <server> <to-client|to-server> <id> <input> <output or "error">}
      */
     static void write(final Path file, final ProtocolManager manager, final String[][] pairs, final int effort) throws Exception {
@@ -54,6 +54,8 @@ final class Components {
                 final var access = CodecContext.RegistryAccess.of(protocol, session);
                 for (final boolean isMapped : new boolean[]{false, true}) {
                     final VersionedTypesHolder types = isMapped ? protocol.mappedTypes() : protocol.types();
+                    // Clients send hashes since 1.21.5, so nobody asks for that of an older format
+                    final boolean isHashed = (isMapped ? client : server).newerThanOrEqualTo(ProtocolVersion.v1_21_5);
                     final var context = new CodecRegistryContext(protocol, access, isMapped);
                     for (int id = 0; types.structuredData().key(id) != null; id++) {
                         final StructuredDataKey<?> key = types.structuredData().key(id);
@@ -62,7 +64,7 @@ final class Components {
                             final Object[] value = value(key.type(), input, context);
                             if (value[0] == null && i % 8 != 0) continue;
                             final Object bytes = value[0] == null ? "error" : value[0];
-                            final Object hash = !types.structuredDataKeys().supportsOps(key) ? "-" : value[1];
+                            final Object hash = !isHashed ? "?" : !types.structuredDataKeys().supportsOps(key) ? "-" : value[1];
                             out.line("value", pair[0], pair[1], isMapped ? "to" : "from", id, key.identifier(), input.bytes(), bytes, hash);
                             if (value[0] == null) continue;
                             final byte[] changed = change(key, id, (byte[]) value[0], protocol, session, !isMapped);

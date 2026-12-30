@@ -1,5 +1,6 @@
 //! Items with components, as they are since 1.20.5
 
+pub(crate) mod adventure;
 pub(crate) mod components;
 pub(crate) mod hash;
 pub(crate) mod hash_map;
@@ -116,6 +117,12 @@ impl std::fmt::Debug for Entry {
     }
 }
 
+/// The value of a component with the id that it has at the moment
+pub(crate) struct Valued<V> {
+    pub(crate) value: V,
+    pub(crate) id: i32,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Data {
     /// The item doesn't have what it would have without it
@@ -208,6 +215,14 @@ impl Entries {
         Ok(if let Data::Compound(it) = &mut entry.data { Some(it) } else { None })
     }
 
+    /// The tag of a component, which is empty if there was none
+    pub(crate) fn compound_or_new(&mut self, kind: &'static Component) -> Result<&mut Compound, Error> {
+        if self.compound(kind)?.is_none() {
+            self.put_compound(kind, Compound::new());
+        }
+        self.compound(kind)?.ok_or(ErrorKind::Malformed("the tag of a component").into())
+    }
+
     /// Replaces a component where it is, or adds it at the end
     pub(crate) fn put(&mut self, entry: Entry) {
         match self.position(entry.kind).and_then(|it| self.0.get_mut(it)) {
@@ -225,6 +240,10 @@ impl Entries {
 
     pub(crate) fn remove(&mut self, kind: &'static Component) -> Option<Data> {
         self.position(kind).map(|it| self.0.remove(it).data)
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
     }
 
     pub(crate) fn lookup(&self) -> Lookup {
@@ -249,6 +268,12 @@ impl Entries {
             Some(_) => return Err(ErrorKind::Malformed("a component").into()),
         };
         of_type.read(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH)).map(Some)
+    }
+
+    /// `StructuredDataContainer.getNonEmptyData`
+    pub(crate) fn valued<T: Type>(&self, kind: &'static Component, of_type: &'static Named<T>) -> Result<Option<Valued<T::Value>>, Error> {
+        let Some(entry) = self.0.iter().find(|it| std::ptr::eq(it.kind, kind)) else { return Ok(None) };
+        Ok(self.value(kind, of_type)?.map(|value| Valued { value, id: entry.id }))
     }
 
     /// `StructuredDataContainer.set`

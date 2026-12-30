@@ -54,6 +54,11 @@ pub(crate) const MODIFIER_DATA_TYPE: &Named<AttributeModifiers1_21ModifierDataTy
     &IT
 };
 
+pub(crate) const TYPE1_21: &Named<AttributeModifiers1_21Type1_21> = {
+    static IT: Named<AttributeModifiers1_21Type1_21> = Named::new("AttributeModifiers1_21.TYPE1_21", AttributeModifiers1_21Type1_21);
+    &IT
+};
+
 pub(crate) const TYPE1_21_5: &Named<AttributeModifiers1_21Type1_21_5> = {
     static IT: Named<AttributeModifiers1_21Type1_21_5> = Named::new("AttributeModifiers1_21.TYPE1_21_5", AttributeModifiers1_21Type1_21_5);
     &IT
@@ -66,6 +71,24 @@ pub(crate) const TYPE1_21_6: &Named<AttributeModifiers1_21Type1_21_6> = {
 
 pub(crate) fn new(modifiers: Vec<AttributeModifiers1_21AttributeModifier>) -> Result<AttributeModifiers1_21, Error> {
     Ok(AttributeModifiers1_21 { modifiers: modifiers, show_in_tooltip: true })
+}
+
+pub(crate) struct AttributeModifiers1_21Type1_21;
+
+impl Type for AttributeModifiers1_21Type1_21 {
+    type Value = AttributeModifiers1_21;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<AttributeModifiers1_21, Error> {
+        let modifiers = ATTRIBUTE_MODIFIER_ARRAY_TYPE1_21.read(input)?;
+        let show_in_tooltip = BOOLEAN.read(input)?;
+        return Ok(AttributeModifiers1_21 { modifiers: modifiers, show_in_tooltip: show_in_tooltip });
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &AttributeModifiers1_21) -> Result<(), Error> {
+        ATTRIBUTE_MODIFIER_ARRAY_TYPE1_21.write(output, &value.modifiers)?;
+        BOOLEAN.write(output, &value.show_in_tooltip)?;
+        Ok(())
+    }
 }
 
 pub(crate) struct AttributeModifiers1_21Type1_21_5;
