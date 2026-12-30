@@ -2,6 +2,7 @@ import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.DoubleTag;
 import com.viaversion.nbt.tag.FloatTag;
+import com.viaversion.nbt.tag.IntArrayTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.LongTag;
@@ -14,6 +15,7 @@ import com.viaversion.viaversion.api.data.FullMappings;
 import com.viaversion.viaversion.api.data.MappingData;
 import com.viaversion.viaversion.api.minecraft.RegistryEntry;
 import com.viaversion.viaversion.api.protocol.Protocol;
+import com.viaversion.viaversion.util.SerializerVersion;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -32,6 +34,7 @@ final class Tags {
     private static final int BUDGET = 40;
     private final RandomGenerator random;
     private int left;
+    private boolean isOld;
     private final Names items = new Names(), blocks = new Names(), entities = new Names(), sounds = new Names(), particles = new Names(),
         attributes = new Names(), blockEntities = new Names(), components = new Names(), translations = new Names(), environment = new Names();
 
@@ -156,6 +159,11 @@ final class Tags {
         return () -> text(depth, oneIn(6));
     }
 
+    /** Texts have old names in them, and are JSON in some places */
+    void before1_21_5() {
+        isOld = true;
+    }
+
     /** Names of texts that a step looks for */
     void addTranslations(final List<String> words) {
         words.stream().filter(it -> it.startsWith("filled_map.") && it.length() > "filled_map.".length()).forEach(translations.changed::add);
@@ -168,6 +176,10 @@ final class Tags {
     Tag text(final int depth, final boolean isList) {
         if (left <= 0 || depth <= 0 || oneIn(8)) return new StringTag("text");
         if (isList) return list(text(depth - 1)).get();
+        if (isOld && !oneIn(12)) {
+            return compound("text", plain("a"), "translate", of(translations), "with", list(text(depth - 1)), "extra", list(text(depth - 1)),
+                "hoverEvent", oldHover(depth - 1), "clickEvent", oldClick());
+        }
         final var event = typed("action", plain("show_text", "show_entity", "show_item", "show_item"),
             "value", text(depth - 1), "name", text(depth - 1), "components", components(depth - 1));
         if (!oneIn(12)) event.putString("id", name(random.nextInt(3) == 0 ? entities : items));
@@ -178,6 +190,72 @@ final class Tags {
         return compound("text", plain("a"), "translate", of(translations), "with", list(text(depth - 1)), "extra", list(text(depth - 1)),
             "hover_event", (Supplier<Tag>) () -> event,
             "click_event", (Supplier<Tag>) () -> typed("action", plain("show_dialog", "open_url", "custom"), "id", plain("test:a"), "dialog", dialog(depth - 2)));
+    }
+
+    private Supplier<Tag> oldClick() {
+        return () -> typed("action", plain("open_url", "open_url", "run_command", "suggest_command", "change_page", "change_page", "copy_to_clipboard", "open_file", "a"), "value",
+            plain("https://example.com/a", "http://example.com", "HTTP://a b", "ftp://example.com", "example.com", "/say a", "say \n\u00a7a\u007f", "3", "0", "-1", "+4", "a"));
+    }
+
+    private Supplier<Tag> oldHover(final int depth) {
+        final Supplier<Tag> id = either(plain("dd12be42-52a9-4a91-a8a1-11c01849e498", "a"), () -> new IntArrayTag(new int[]{1, 2, 3, 4}));
+        return () -> {
+            final String action = any("show_text", "show_entity", "show_entity", "show_item", "show_item", "show_item", "a");
+            final Supplier<Tag> contents = switch (action) {
+                case "show_entity" -> () -> typed("type", of(entities), "id", id, "name", text(depth));
+                case "show_item" -> () -> oneIn(6) ? new StringTag(name(items)) : oldItem(depth).get();
+                default -> text(depth);
+            };
+            final CompoundTag event = new CompoundTag();
+            if (!oneIn(25)) event.putString("action", action);
+            final Tag made = contents.get();
+            if (action.equals("show_text")) event.put(oneIn(2) ? "value" : "contents", made);
+            else if (!oneIn(6)) event.put("contents", made);
+            else if (made instanceof final CompoundTag tag) event.putString("value", SerializerVersion.V1_20_3.toSNBT(legacy(tag)));
+            return event;
+        };
+    }
+
+    /** As it was before contents */
+    private CompoundTag legacy(final CompoundTag contents) {
+        final Tag name = contents.remove("name");
+        if (name != null) contents.putString("name", new Json(random).of(name));
+        final Tag components = contents.remove("components");
+        if (components != null) contents.put("tag", components);
+        return contents;
+    }
+
+    /** An item in a text, from 1.20.5 to 1.21.4 */
+    private Supplier<Tag> oldItem(final int depth) {
+        if (depth <= 0) return () -> compound("id", of(items), "count", (Supplier<Tag>) this::number);
+        final Supplier<Tag> json = () -> new StringTag(oneIn(12) ? "{" : new Json(random).of(text(depth).get()));
+        final Supplier<Tag> levels = () -> compound("minecraft:sharpness", (Supplier<Tag>) this::number, "a", (Supplier<Tag>) this::number);
+        final Supplier<Tag> enchantments = either(levels, () -> compound("levels", levels, "show_in_tooltip", bool()));
+        final Supplier<Tag> predicate = () -> compound("predicates", list(() -> compound("blocks", of(blocks))), "show_in_tooltip", bool());
+        final Object[] all = {
+            "~custom_name", json, "~item_name", json, "~lore", list(json),
+            "~written_book_content", (Supplier<Tag>) () -> compound("pages", list(() -> compound("raw", json, "filtered", json))),
+            "~hide_tooltip", (Supplier<Tag>) CompoundTag::new, "~hide_additional_tooltip", (Supplier<Tag>) CompoundTag::new,
+            "~unbreakable", (Supplier<Tag>) () -> compound("show_in_tooltip", bool()), "~can_place_on", predicate, "~can_break", predicate,
+            "~dyed_color", (Supplier<Tag>) () -> compound("rgb", (Supplier<Tag>) this::number, "show_in_tooltip", bool()),
+            "~attribute_modifiers", (Supplier<Tag>) () -> compound("modifiers", list(() -> compound("type", of(attributes), "amount", (Supplier<Tag>) this::number)), "show_in_tooltip", bool()),
+            "~trim", (Supplier<Tag>) () -> compound("material", plain("a"), "pattern", plain("b"), "show_in_tooltip", bool()),
+            "~enchantments", enchantments, "~stored_enchantments", enchantments,
+            "~jukebox_playable", (Supplier<Tag>) () -> compound("song", plain("cat"), "show_in_tooltip", bool()), "~instrument", plain("a"),
+            "~container", list(() -> typed("item", oldItem(depth - 1), "slot", (Supplier<Tag>) this::number)),
+            "~use_remainder", oldItem(depth - 1), "~bundle_contents", list(oldItem(depth - 1)),
+        };
+        return () -> {
+            final var components = new CompoundTag();
+            for (int i = random.nextInt(7); i > 0 && left > 0; i--) {
+                final int place = random.nextInt(all.length / 2) * 2;
+                put(components, (String) all[place], all[place + 1]);
+            }
+            final CompoundTag tag = compound("count", (Supplier<Tag>) this::number);
+            tag.put("components", components);
+            if (!oneIn(25)) tag.putString("id", name(items));
+            return tag;
+        };
     }
 
     private Supplier<Tag> item(final int depth) {
@@ -381,6 +459,7 @@ final class Tags {
             case "wolf_variant", "frog_variant", "cat_variant", "cow_variant", "pig_variant", "chicken_variant", "zombie_nautilus_variant" -> {
                 final String kind = registry.replace("_variant", "");
                 final Supplier<Tag> asset = plain("entity/" + kind + "/a", "entity/" + kind + "/" + kind + "_a", "minecraft:entity/" + kind + "/a_" + kind, "test:a", "");
+                if (isOld) yield compound("wild_texture", asset, "tame_texture", asset, "angry_texture", asset, "biomes", plain("a"));
                 yield compound("asset_id", asset, "baby_asset_id", asset, "model", plain("cold", "normal"),
                     "assets", (Supplier<Tag>) () -> compound("wild", asset, "tame", asset, "angry", asset),
                     "baby_assets", (Supplier<Tag>) () -> compound("wild", asset, "tame", asset, "angry", asset), "spawn_conditions", list(CompoundTag::new));
@@ -402,13 +481,14 @@ final class Tags {
     /** What a block has beside its state, by the name of its type */
     CompoundTag blockEntity(final String type) {
         left = BUDGET;
-        final var side = (Supplier<Tag>) () -> compound("messages", list(text(2)), "filtered_messages", list(text(2)), "color", word("black"));
+        final Supplier<Tag> text = isOld ? () -> new StringTag(new Json(random).of(text(2).get())) : text(2);
+        final var side = (Supplier<Tag>) () -> compound("messages", list(text), "filtered_messages", list(text), "color", word("black"));
         return switch (type.substring(type.indexOf(':') + 1)) {
             case "sign", "hanging_sign" -> compound("front_text", side, "back_text", side);
             case "decorated_pot" -> compound("sherds", either(list(of(items)), () -> compound("back", item(0), "left", item(0), "right", item(0), "front", item(0))));
             case "shelf", "campfire" -> compound("Items", list(item(2)));
             case "vault" -> compound("shared_data", (Supplier<Tag>) () -> compound("display_item", item(2)));
-            default -> compound("CustomName", text(2), "Items", list(item(2)));
+            default -> compound("CustomName", text, "Items", list(item(2)));
         };
     }
 

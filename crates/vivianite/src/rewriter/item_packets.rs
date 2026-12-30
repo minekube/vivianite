@@ -11,8 +11,8 @@ use crate::item::hashed::HASHED_ITEM;
 use crate::item::rewrite::Rewriting;
 use crate::protocol::Registry;
 use crate::types::{
-    BOOLEAN, BYTE, FLOAT, Holder, INT, Named, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG, TRUSTED_COMPOUND_TAG_HOLDER,
-    Type, VAR_INT,
+    BOOLEAN, BYTE, FLOAT, Holder, INT, Named, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG,
+    TRUSTED_COMPOUND_TAG_HOLDER, Type, VAR_INT,
 };
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 

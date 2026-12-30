@@ -28,9 +28,9 @@ pub(crate) mod prelude {
     pub(crate) use crate::particle::{Argument, Particle};
     pub(crate) use crate::protocol::{PacketSets, Protocol, Registry};
     pub(crate) use crate::rewriter::{Rewriters, Rules};
+    pub(crate) use crate::text::{self, SerializerVersion};
     pub(crate) use crate::types::*;
     pub(crate) use crate::version_types::*;
-    pub(crate) use crate::text::{self, SerializerVersion};
     pub(crate) use crate::{Context, Error, ErrorKind, Input, Options, Output, PacketType, ProtocolVersion, State, Wrapper};
     pub(crate) use crate::{java, math, packets, rewriter};
 }
@@ -92,6 +92,10 @@ pub(crate) fn index(index: i32) -> Result<usize, Error> {
 
 pub(crate) fn at<T>(list: &[T], place: i32) -> Result<&T, Error> {
     list.get(index(place)?).ok_or_else(|| ErrorKind::Malformed("an index beyond the end").into())
+}
+
+pub(crate) fn text_at(list: &[&'static str], place: i32) -> Result<&'static str, Error> {
+    at(list, place).copied()
 }
 
 pub(crate) fn at_mut<T>(list: &mut [T], place: i32) -> Result<&mut T, Error> {
@@ -281,14 +285,15 @@ pub(crate) fn trim(text: &str) -> String {
     text.trim_matches(|it| it <= ' ').into()
 }
 
-pub(crate) fn equals_ignore_case(a: &str, b: &str) -> bool {
+pub(crate) fn equals_ignore_case(a: &str, b: Option<&str>) -> bool {
+    let Some(b) = b else { return false };
     let same = |it: char| it.to_uppercase().flat_map(char::to_lowercase).collect::<String>();
     a.chars().map(same).eq(b.chars().map(same))
 }
 
-/// `Integer.parseInt`
-pub(crate) fn parse_int(text: &str) -> Result<i32, Error> {
-    text.parse().map_err(|_| ErrorKind::Malformed("text that is no number").into())
+/// `Integer.parseInt`, for which nothing is a text that is no number too
+pub(crate) fn parse_int(text: Option<&str>) -> Result<i32, Error> {
+    text.unwrap_or_default().parse().map_err(|_| ErrorKind::Malformed("text that is no number").into())
 }
 
 /// `Key`, an identifier that is valid, as somebody wrote it

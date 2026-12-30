@@ -174,7 +174,8 @@ public final class TreeWriter {
 
     /** With type arguments, without annotations */
     private static String plain(final TypeMirror type) {
-        return type.toString().replaceAll("@[\\w.]+(\\([^)]*\\))? ?", "").replace(" ", "");
+        // javac counts what it captures, so the numbers are others in each run
+        return type.toString().replaceAll("capture#\\d+", "capture").replaceAll("@[\\w.]+(\\([^)]*\\))? ?", "").replace(" ", "");
     }
 
     private String erased(final TypeMirror type) {
@@ -566,6 +567,8 @@ public final class TreeWriter {
             }
             case final CatchTree it -> {
                 open("catch", it);
+                // The variable has the type that all of them share
+                if (it.getParameter().getType() instanceof final UnionTypeTree types) put("types", types.toString());
                 put("var", it.getParameter(), path);
                 put("body", it.getBlock(), path);
                 out.append('}');

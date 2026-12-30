@@ -316,18 +316,12 @@ fn entries_1() -> Result<Vec<RegistryEntry>, Error> {
     let mut entries: Vec<RegistryEntry> = Vec::new();
     {
         let mut i: i32 = 0;
-        while i < (vec![String::from("temperate"), String::from("warm"), String::from("cold")].len() as i32) {
+        while i < (["temperate", "warm", "cold"].len() as i32) {
             let mut tag = Compound::new();
-            let mut asset_id = format!(
-                "entity/frog/{}",
-                java::at(&vec![String::from("temperate"), String::from("warm"), String::from("cold")], i)?.as_str()
-            );
+            let mut asset_id = format!("entity/frog/{}", java::text_at(&["temperate", "warm", "cold"], i)?);
             asset_id = format!("{}_frog", &*asset_id);
             tag.put("asset_id", Tag::String((&*asset_id).into()));
-            entries.push(RegistryEntry {
-                key: java::at(&vec![String::from("temperate"), String::from("warm"), String::from("cold")], i)?.as_str().into(),
-                tag: Some(Tag::Compound(tag)),
-            });
+            entries.push(RegistryEntry { key: java::text_at(&["temperate", "warm", "cold"], i)?.into(), tag: Some(Tag::Compound(tag)) });
             i = i.wrapping_add(1);
         }
     }
@@ -339,62 +333,48 @@ fn entries_2() -> Result<Vec<RegistryEntry>, Error> {
     {
         let mut i: i32 = 0;
         while i
-            < (vec![
-                String::from("tabby"),
-                String::from("black"),
-                String::from("red"),
-                String::from("siamese"),
-                String::from("british_shorthair"),
-                String::from("calico"),
-                String::from("persian"),
-                String::from("ragdoll"),
-                String::from("white"),
-                String::from("jellie"),
-                String::from("all_black"),
-            ]
-            .len() as i32)
+            < (["tabby", "black", "red", "siamese", "british_shorthair", "calico", "persian", "ragdoll", "white", "jellie", "all_black"]
+                .len() as i32)
         {
             let mut tag = Compound::new();
             let mut asset_id = format!(
                 "entity/cat/{}",
-                java::at(
-                    &vec![
-                        String::from("tabby"),
-                        String::from("black"),
-                        String::from("red"),
-                        String::from("siamese"),
-                        String::from("british_shorthair"),
-                        String::from("calico"),
-                        String::from("persian"),
-                        String::from("ragdoll"),
-                        String::from("white"),
-                        String::from("jellie"),
-                        String::from("all_black")
+                java::text_at(
+                    &[
+                        "tabby",
+                        "black",
+                        "red",
+                        "siamese",
+                        "british_shorthair",
+                        "calico",
+                        "persian",
+                        "ragdoll",
+                        "white",
+                        "jellie",
+                        "all_black"
                     ],
                     i
                 )?
-                .as_str()
             );
 
             tag.put("asset_id", Tag::String((&*asset_id).into()));
             entries.push(RegistryEntry {
-                key: java::at(
-                    &vec![
-                        String::from("tabby"),
-                        String::from("black"),
-                        String::from("red"),
-                        String::from("siamese"),
-                        String::from("british_shorthair"),
-                        String::from("calico"),
-                        String::from("persian"),
-                        String::from("ragdoll"),
-                        String::from("white"),
-                        String::from("jellie"),
-                        String::from("all_black"),
+                key: java::text_at(
+                    &[
+                        "tabby",
+                        "black",
+                        "red",
+                        "siamese",
+                        "british_shorthair",
+                        "calico",
+                        "persian",
+                        "ragdoll",
+                        "white",
+                        "jellie",
+                        "all_black",
                     ],
                     i,
                 )?
-                .as_str()
                 .into(),
                 tag: Some(Tag::Compound(tag)),
             });
@@ -408,13 +388,12 @@ fn entries_3() -> Result<Vec<RegistryEntry>, Error> {
     let mut entries: Vec<RegistryEntry> = Vec::new();
     {
         let mut i: i32 = 0;
-        while i < (vec![String::from("temperate")].len() as i32) {
+        while i < (["temperate"].len() as i32) {
             let mut tag = Compound::new();
-            let mut asset_id = format!("entity/pig/{}", java::at(&vec![String::from("temperate")], i)?.as_str());
+            let mut asset_id = format!("entity/pig/{}", java::text_at(&["temperate"], i)?);
             asset_id = format!("{}_pig", &*asset_id);
             tag.put("asset_id", Tag::String((&*asset_id).into()));
-            entries
-                .push(RegistryEntry { key: java::at(&vec![String::from("temperate")], i)?.as_str().into(), tag: Some(Tag::Compound(tag)) });
+            entries.push(RegistryEntry { key: java::text_at(&["temperate"], i)?.into(), tag: Some(Tag::Compound(tag)) });
             i = i.wrapping_add(1);
         }
     }
@@ -425,13 +404,12 @@ fn entries_4() -> Result<Vec<RegistryEntry>, Error> {
     let mut entries: Vec<RegistryEntry> = Vec::new();
     {
         let mut i: i32 = 0;
-        while i < (vec![String::from("temperate")].len() as i32) {
+        while i < (["temperate"].len() as i32) {
             let mut tag = Compound::new();
-            let mut asset_id = format!("entity/cow/{}", java::at(&vec![String::from("temperate")], i)?.as_str());
+            let mut asset_id = format!("entity/cow/{}", java::text_at(&["temperate"], i)?);
             asset_id = format!("{}_cow", &*asset_id);
             tag.put("asset_id", Tag::String((&*asset_id).into()));
-            entries
-                .push(RegistryEntry { key: java::at(&vec![String::from("temperate")], i)?.as_str().into(), tag: Some(Tag::Compound(tag)) });
+            entries.push(RegistryEntry { key: java::text_at(&["temperate"], i)?.into(), tag: Some(Tag::Compound(tag)) });
             i = i.wrapping_add(1);
         }
     }
@@ -442,13 +420,12 @@ fn entries_5() -> Result<Vec<RegistryEntry>, Error> {
     let mut entries: Vec<RegistryEntry> = Vec::new();
     {
         let mut i: i32 = 0;
-        while i < (vec![String::from("temperate")].len() as i32) {
+        while i < (["temperate"].len() as i32) {
             let mut tag = Compound::new();
-            let mut asset_id = format!("entity/chicken/{}", java::at(&vec![String::from("temperate")], i)?.as_str());
+            let mut asset_id = format!("entity/chicken/{}", java::text_at(&["temperate"], i)?);
             asset_id = format!("{}_chicken", &*asset_id);
             tag.put("asset_id", Tag::String((&*asset_id).into()));
-            entries
-                .push(RegistryEntry { key: java::at(&vec![String::from("temperate")], i)?.as_str().into(), tag: Some(Tag::Compound(tag)) });
+            entries.push(RegistryEntry { key: java::text_at(&["temperate"], i)?.into(), tag: Some(Tag::Compound(tag)) });
             i = i.wrapping_add(1);
         }
     }

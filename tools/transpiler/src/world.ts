@@ -129,8 +129,8 @@ export const countStatements = (node: Node | undefined) => {
   return Math.max(count, 1);
 };
 
-/** Whoever uses the library decides about it for each route */
-const OUR_SETTING = "emulate26_3BiomeZoom";
+/** Whoever uses the library decides about them for each route */
+const OUR_SETTINGS = ["emulate26_3BiomeZoom", "ignore1_20_5To1_21_4ClickItems"];
 
 /** A rewriter, of which a step has one of each kind. Not all of them have an interface that says so. */
 const isRewriterName = (type: string) => /Rewriter(\d[\d_]*)?$/.test(simple(type));
@@ -359,6 +359,9 @@ export class Vivianite implements World {
   private optionalParameter(method: Method, index: number): boolean {
     const it = method.node.params[index] as Node;
     if (it.nullable) return true;
+    // A method that catches everything catches also that something isn't there
+    const [only, ...others] = (method.node.body?.all ?? []) as Node[];
+    if (only?.k === "try" && others.length === 0 && /^java\.lang\.String$|\.nbt\.tag\.\w+$/.test(erased(it.t!))) return true;
     // It becomes a field, see `isOptional`
     if (method.name === "<init>" && method.of.node.kind === "record" && /^com\.viaversion\.nbt\.tag\.(Compound)?Tag$/.test(it.t!)) return true;
     // What a method takes in the place of another one is what the other one says it is
@@ -855,7 +858,7 @@ export class Vivianite implements World {
 
   /** The value of a setting if it is the same for everybody */
   private setting(node: Node): string | number | boolean | null {
-    if (node.n === OUR_SETTING || !/^(ViaVersion|ViaBackwards|ViaRewind)Config$/.test(simple(node.o ?? "")) || node.args.length > 0) return null;
+    if (OUR_SETTINGS.includes(node.n!) || !/^(ViaVersion|ViaBackwards|ViaRewind)Config$/.test(simple(node.o ?? "")) || node.args.length > 0) return null;
     // We keep no log
     if (node.n === "logTextComponentConversionErrors") return false;
     const above = this.program.classes.get(erased(node.o!));

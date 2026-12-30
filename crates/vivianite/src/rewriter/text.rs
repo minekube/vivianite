@@ -11,8 +11,8 @@ use super::{Rules, changes, full_name, registry};
 use crate::data::Mapped;
 use crate::json::{Json, Object};
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
-use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
 use crate::text::SerializerVersion;
+use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
 use crate::{Context, Error, ErrorKind, Wrapper};
 
 /// How texts are written before 1.21.5, `JsonNBTComponentRewriter`: an event has its `contents`, and the texts in an item are JSON in a

@@ -461,7 +461,7 @@ fn write_click<D: Data>(click: &Click, version: SerializerVersion) -> Part<D> {
         ClickAction::OpenUrl if is_new && !click.value.as_str().is_some_and(uri::is_valid) => return Err(Fault::Thrown),
         ClickAction::RunCommand | ClickAction::SuggestCommand if is_new && !is_chat(&click.value) => return Err(Fault::Refused),
         ClickAction::ChangePage if is_new => {
-            let number = click.value.as_str().and_then(|it| java::parse_int(it).ok());
+            let number = click.value.as_str().and_then(|it| java::parse_int(Some(it)).ok());
             D::of_int(page(number.ok_or(Fault::Thrown)?)?)
         }
         action if !action.is_user_definable() => return Err(Fault::Refused),

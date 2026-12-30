@@ -1,5 +1,6 @@
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.Protocol;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.util.Key;
 import io.netty.buffer.ByteBuf;
@@ -28,16 +29,23 @@ final class Meant {
     /** Block entities in which steps change something */
     private static final Set<String> WITH_CONTENT = Set.of("sign", "hanging_sign", "shelf", "campfire", "vault", "decorated_pot");
     private static final List<String> HOSTS = List.of("localhost", "localhost", "localhost", "localhost?a=b", "localhost?a=b\0FML2\0", "localhost\0FML", "a///b?c", "a///b?c///d\0e", "?");
+    private static final List<String> VISIBILITY = List.of("always", "never", "hideForOtherTeams", "hideForOwnTeam", "a");
+    private static final List<String> COLLISION = List.of("always", "never", "pushOtherTeams", "pushOwnTeam", "a");
+    private static final List<String> BACKGROUNDS = List.of("minecraft:textures/block/stone.png", "textures/a.png", "a:textures/b", "a", "textures/.png", "a:b:c");
     private final RandomGenerator random;
     private final List<Dictionary> dictionaries;
     private final Tags tags;
     private final Protocol<?, ?, ?, ?> ofServer;
+    private final ProtocolVersion server;
+    private final Items items;
 
-    Meant(final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Protocol<?, ?, ?, ?> ofServer) {
+    Meant(final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Protocol<?, ?, ?, ?> ofServer, final ProtocolVersion server, final Items items) {
         this.random = random;
         this.dictionaries = dictionaries;
         this.tags = tags;
         this.ofServer = ofServer;
+        this.server = server;
+        this.items = items;
     }
 
     /** Nothing half of the time, and where nothing is known about a packet */
@@ -53,6 +61,9 @@ final class Meant {
             if (packet.equals("ENTITY_EVENT") || packet.equals("SET_ENTITY_LINK")) made.writeInt(entity());
             else number(made, entity());
             if (packet.equals("ANIMATE")) made.writeByte(random.nextInt(7));
+            if (packet.equals("ENTITY_EVENT")) made.writeByte(any(29, 30, random.nextInt(100)));
+            if (packet.equals("UPDATE_MOB_EFFECT")) number(made, any(8, random.nextInt(40)));
+            if (packet.equals("SET_EQUIPMENT")) equipment(made);
         } else {
             switch (packet) {
                 case "LOGIN" -> made.writeInt(any(0, 7, 101, 102, 103)); // Id 0 is a special one in some steps
@@ -94,6 +105,19 @@ final class Meant {
                     made.writeBoolean(true);
                     text(made);
                     text(made);
+                    // The rest is seldom right on its own
+                    if (items == null || random.nextBoolean() || server.newerThanOrEqualTo(ProtocolVersion.v26_1)) break;
+                    items.write(made, false);
+                    number(made, random.nextInt(3));
+                    final boolean hasBackground = random.nextBoolean();
+                    made.writeInt(hasBackground ? 1 : 0);
+                    if (hasBackground) Types.STRING.write(made, BACKGROUNDS.get(random.nextInt(BACKGROUNDS.size())));
+                    made.writeFloat(1);
+                    made.writeFloat(2);
+                    number(made, 0);
+                    made.writeBoolean(false);
+                    number(made, 0, 0);
+                    made.writeBoolean(true); // Not read by older clients
                 }
                 case "LEVEL_PARTICLES" -> particles(made);
                 case "PLAYER_INPUT" -> made.writeByte(random.nextInt(0x80));
@@ -177,6 +201,19 @@ final class Meant {
         return particles != null && particles.id("orange_poplar_leaves") != -1;
     }
 
+    /** Of a saddle, which is data of the entity in older versions */
+    private void equipment(final ByteBuf packet) {
+        final var names = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getFullItemMappings();
+        if (names == null || random.nextInt(3) == 0) return;
+        final boolean isMore = random.nextBoolean();
+        packet.writeByte(isMore ? 7 | 0x80 : 7);
+        if (random.nextInt(3) == 0) number(packet, 0);
+        else number(packet, 1, names.id("saddle"), 0, 0);
+        if (!isMore) return;
+        packet.writeByte(random.nextInt(8));
+        number(packet, 0);
+    }
+
     private void team(final ByteBuf packet) {
         Types.STRING.write(packet, "team");
         final int action = random.nextInt(5);
@@ -184,15 +221,20 @@ final class Meant {
         if (action != 0 && action != 2) return;
         text(packet);
         packet.writeByte(random.nextInt(4));
-        number(packet, random.nextInt(4), random.nextInt(4), random.nextInt(16));
+        if (server.olderThan(ProtocolVersion.v1_21_5)) {
+            Types.STRING.write(packet, VISIBILITY.get(random.nextInt(VISIBILITY.size())));
+            Types.STRING.write(packet, COLLISION.get(random.nextInt(COLLISION.size())));
+            number(packet, random.nextInt(16));
+        } else {
+            number(packet, random.nextInt(4), random.nextInt(4), random.nextInt(16));
+        }
         text(packet);
         text(packet);
         if (action == 0) number(packet, 0);
     }
 
-    /** As it is since 1.21.5 */
     private void chat(final ByteBuf packet) {
-        number(packet, random.nextInt(100));
+        if (server.newerThanOrEqualTo(ProtocolVersion.v1_21_5)) number(packet, random.nextInt(100));
         Types.UUID.write(packet, new UUID(1, 101));
         number(packet, random.nextInt(100));
         final boolean isSigned = random.nextBoolean();

@@ -847,7 +847,7 @@ export const API: Record<string, Entry> = {
     if (b.optional) return own(`${body.optionalText(b)} == Some(${body.text(a, node.of!)})`, "boolean");
     return own(`${body.text(a, node.of!)} == ${body.text(b, node.args[0]!)}`, "boolean");
   },
-  "String.equalsIgnoreCase/1": "java::equals_ignore_case($0s, $1)",
+  "String.equalsIgnoreCase/1": "java::equals_ignore_case($0s, $1s?)",
   "String.length/0": "java::length($0s)",
   "String.isEmpty/0": "$0.is_empty()",
   "String.startsWith/1": "$0.starts_with($1)",
@@ -885,7 +885,7 @@ export const API: Record<string, Entry> = {
   },
   "StringBuilder.toString/0": "$0.clone()",
   "String.trim/0": "java::trim($0s)",
-  "Integer.parseInt/1": "java::parse_int($1)?",
+  "Integer.parseInt/1": "java::parse_int($1s?)?",
   "Integer.toString/1": "$1.to_string()",
   "Float.intBitsToFloat/1": "f32::from_bits($1 as u32)",
   "Float.floatToIntBits/1": "java::float_bits($1)",
@@ -914,6 +914,8 @@ export const API: Record<string, Entry> = {
   "Integer.intValue/0": "$0",
   "Number.intValue/0": "$0",
   "VelocityUtil.toLegacyVelocity/1": "math::to_legacy_velocity($1)",
+  "Via.getConfig/0": (body, node) => symbol("config", node.t!, context(body, node)),
+  "ViaVersionConfig.ignore1_20_5To1_21_4ClickItems/0": "!$0.route().settings().reads_1_20_5_click_items",
   "ThreadLocalRandom.current/0": (body, node) => symbol("random", node.t!, context(body, node)),
   "ThreadLocalRandom.nextFloat/0": "$0.random_f32()",
   "ThreadLocalRandom.nextDouble/0": "java::random_f64($0)",

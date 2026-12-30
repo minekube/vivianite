@@ -2,14 +2,19 @@ import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.IntArrayTag;
 import com.viaversion.nbt.tag.IntTag;
+import com.viaversion.nbt.tag.ListTag;
 import com.viaversion.nbt.tag.StringTag;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.data.StructuredData;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
 import com.viaversion.viaversion.api.minecraft.item.HashedItem;
 import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrim1_20_5;
+import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrimMaterial1_20_5;
+import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrimPattern;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.type.Type;
@@ -32,7 +37,8 @@ final class Items {
         "custom_model_data", "instrument", "jukebox_playable", "enchantments", "attribute_modifiers", "can_break", "profile", "trim",
         "map_decorations", "sign_text_front", "sign_text_back", "pot_decorations", "swing_animation", "attack_animation", "interact_animation", "map_color",
         "mob_visibility", "compostable", "cooking_fuel", "brewing_fuel", "death_protection", "block_transformer",
-        "damage_resistant", "damage_type", "provides_trim_material", "provides_banner_patterns", "blocks_attacks", "kinetic_weapon");
+        "damage_resistant", "damage_type", "provides_trim_material", "provides_banner_patterns", "blocks_attacks", "kinetic_weapon",
+        "tropical_fish_pattern", "stored_enchantments", "tool", "weapon", "dyed_color", "can_place_on", "hide_additional_tooltip", "hide_tooltip", "bucket_entity_data");
     /** What some items can take before they break, and one less */
     private static final int[] DAMAGES = {58, 59, 130, 131, 249, 250, 1560, 1561, 2030, 2031, 64, 63, 336, 335};
     /** With the types that the client has */
@@ -150,6 +156,12 @@ final class Items {
                 put(container, key, id, tags.mapDecorations(DECORATIONS));
                 return;
             }
+            if (key.identifier().equals("bucket_entity_data") && !oneIn(4)) {
+                final var fish = new CompoundTag();
+                fish.putInt("BucketVariantTag", random.nextInt());
+                put(container, key, id, fish);
+                return;
+            }
             final Class<?> kind = key.type().getOutputClass();
             if ((kind == Item.class || kind == Item[].class) && depth <= 2 && !oneIn(4)) {
                 final var inside = new Item[kind == Item.class ? 1 : random.nextInt(1, 4)];
@@ -166,7 +178,7 @@ final class Items {
             for (int tries = 0; tries < 8; tries++) {
                 try {
                     final Object value = key.type().readTrackingDepth(new Inventing(random, 1000, dictionaries, tags, depth > 2 ? null : this).withNamesFor(key.identifier()));
-                    put(container, key, id, value);
+                    put(container, key, id, value instanceof ArmorTrim1_20_5 trim ? withoutItems(trim) : value);
                     container.data().get(key).write(Unpooled.buffer());
                     return;
                 } catch (final RuntimeException | StackOverflowError e) {
@@ -174,6 +186,16 @@ final class Items {
                 }
             }
         }
+    }
+
+    /** The items of a trim, which clients since 1.21.5 don't get. Java still knows them when such a client clicks on it, we don't (decision 56). */
+    private static ArmorTrim1_20_5 withoutItems(final ArmorTrim1_20_5 trim) {
+        final var material = trim.material();
+        final var pattern = trim.pattern();
+        return new ArmorTrim1_20_5(material.isDirect() ? Holder.of(new ArmorTrimMaterial1_20_5(material.value().assetName(), 0, material.value().itemModelIndex(),
+            material.value().overrideArmorMaterials(), material.value().description())) : material,
+            pattern.isDirect() ? Holder.of(new ArmorTrimPattern(pattern.value().assetName(), pattern.value().description(), pattern.value().decal())) : pattern,
+            trim.showInTooltip());
     }
 
     @SuppressWarnings("unchecked")
@@ -190,6 +212,15 @@ final class Items {
         final String step = backups.get(random.nextInt(backups.size()));
         if (oneIn(6)) tag.put(step + "|damage", new IntTag(3));
         if (oneIn(6)) tag.put(step + "|id", new IntTag(random.nextInt(count)));
+        if (oneIn(6)) {
+            final var modifier = new CompoundTag();
+            modifier.putInt("attribute", random.nextInt(30));
+            modifier.putString("id", "a:b");
+            modifier.putDouble("amount", random.nextInt(5));
+            modifier.putInt("operation", random.nextInt(3));
+            modifier.putInt("slot", random.nextInt(8));
+            tag.put(step + "|hidden_attribute_modifiers", new ListTag<>(List.of(modifier)));
+        }
         if (oneIn(4)) {
             final var hashes = new CompoundTag();
             if (!oneIn(8)) hashes.putInt("id", random.nextInt(oneIn(8) ? count * 2 : count));

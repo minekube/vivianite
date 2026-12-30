@@ -194,6 +194,10 @@ const statements = new WeakSet<Node>();
 /** Whether nobody looks at what a call gives back */
 export const isStatement = (node: Node): boolean => statements.has(node);
 
+/** An array of nothing but written texts, which is only looked at */
+const literals = (code: string): string | undefined =>
+  /^vec!\[(String::from\("[^"\\]*"\)(, )?)+\]$/.test(code) ? code.slice(4).replaceAll(/String::from\(("[^"]*")\)/g, "$1") : undefined;
+
 export class Body {
   private readonly variables = new Map<Node, Variable>();
   private readonly order = new Map<Node, number>();
@@ -801,7 +805,7 @@ export class Body {
     if (node.n === "class") return { code: "", type: node.t!, mode: "symbol", symbol: `class ${node.of.o ?? node.of.t}` };
     if (node.n === "length" && node.of.t && isArray(node.of.t)) {
       const of = this.present(this.expression(node.of), node, false);
-      return { code: `${paren(of.code)}.len() as i32`, type: "int", mode: "own" };
+      return { code: `${literals(of.code) ?? paren(of.code)}.len() as i32`, type: "int", mode: "own" };
     }
     if (node.s !== "field" && node.s !== "enum_constant") return refuse(node, `the name ${node.n}`);
     const isStatic = node.static || node.s === "enum_constant";
@@ -1026,6 +1030,8 @@ export class Body {
     const list = this.present(this.expression(node.a, change), node, change);
     const index = this.copy(node.i, "int");
     const type = element(node.a.t!);
+    const texts = change ? undefined : literals(list.code);
+    if (texts) return { code: `java::text_at(&${texts}, ${index})?`, type, mode: "ref" };
     if (type === "byte") return { code: `*java::at(&${paren(list.code)}, ${index})? as i8`, type, mode: "own" };
     if (this.kind(type, node) === "copy") return { code: `*java::at(${this.shared(list, node)}, ${index})?`, type, mode: "own" };
     return change
@@ -1945,9 +1951,9 @@ export class Body {
   private attempt(node: Node): string {
     const [one, ...others] = node.catches as Node[];
     if (!one || others.length > 0 || node.finally || (node.with as Node[] | undefined)?.length) return refuse(node, "try");
-    const caught = (one.var.t as string).split("|").map((it) => simple(it.trim()));
-    const all = caught.includes("Exception");
-    if (!all && !caught.every((it) => /^(IllegalArgument|URISyntax|NumberFormat|JsonSyntax|RuntimeException)/.test(it))) return refuse(node, `a catch of ${caught.join(", ")}`);
+    const caught = ((one.types ?? one.var.t) as string).split("|").map((it) => simple(it.trim()));
+    const all = caught.some((it) => /^(Exception|RuntimeException|Throwable)$/.test(it));
+    if (!all && !caught.every((it) => /^(IllegalArgument|URISyntax|NumberFormat|JsonSyntax)/.test(it))) return refuse(node, `a catch of ${caught.join(", ")}`);
     const statements = node.body.all as Node[];
     const [only] = statements;
     const otherwise = (): string => this.within(() => this.statements(one.body.all));

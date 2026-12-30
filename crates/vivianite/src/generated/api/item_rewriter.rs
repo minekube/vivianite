@@ -22,5 +22,7 @@ pub(crate) fn ignore1_20_5_click_items_with_hashed_structured_item_empty_and_has
 }
 
 pub(crate) fn should_ignore1_20_5_click_items(context: &mut Context<'_>) -> Result<bool, Error> {
-    return Ok(context.route().client() >= ProtocolVersion::V1_20_5 && context.route().client() <= ProtocolVersion::V1_21_4);
+    return Ok(!context.route().settings().reads_1_20_5_click_items
+        && context.route().client() >= ProtocolVersion::V1_20_5
+        && context.route().client() <= ProtocolVersion::V1_21_4);
 }

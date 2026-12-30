@@ -49,6 +49,9 @@ pub struct Settings {
     /// Makes the borders of biomes for clients since 26.4 as those of 26.3 made them, instead of straight ones. Needs more time
     /// for each chunk.
     pub emulate_26_3_biome_zoom: bool,
+    /// Reads the items in clicks of clients from 1.20.5 to 1.21.4. Otherwise they are thrown away unread, as they can cost much, and
+    /// the server sends the whole container again. The other way round than `ignore-1_20_5-1_21_4-click-items`.
+    pub reads_1_20_5_click_items: bool,
 }
 
 /// Everything between two versions that is the same for all connections

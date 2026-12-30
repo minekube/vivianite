@@ -95,7 +95,7 @@ impl Data for Json {
         fn as_int(json: &Json) -> Part<i32> {
             match json {
                 Json::Number(_) => json.as_i64().map(|it| it as i32),
-                Json::Text(it) => it.as_str().and_then(|it| java::parse_int(it).ok()),
+                Json::Text(it) => it.as_str().and_then(|it| java::parse_int(Some(it)).ok()),
                 Json::Array(all) => return if let [only] = all.as_slice() { as_int(only) } else { Err(Fault::Thrown) },
                 _ => None,
             }

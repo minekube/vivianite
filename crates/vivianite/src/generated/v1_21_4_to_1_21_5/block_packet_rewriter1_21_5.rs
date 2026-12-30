@@ -15,7 +15,7 @@ pub(crate) fn handle_block_entity(context: &mut Context<'_>, block_entity: &mut 
     let custom_name = tag.text("CustomName");
     if let Some(custom_name) = custom_name.as_deref() {
         {
-            let given = crate::generated::v1_21_4_to_1_21_5::component_rewriter1_21_5::ugly_json_to_tag(context, custom_name)?;
+            let given = crate::generated::v1_21_4_to_1_21_5::component_rewriter1_21_5::ugly_json_to_tag(context, Some(custom_name))?;
             tag.put("CustomName", given);
         };
     }

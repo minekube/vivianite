@@ -6,7 +6,7 @@ use crate::version_types::{TYPES_26_3, TYPES_26_4};
 use crate::{Context, Error, Wrapper};
 use std::sync::Arc;
 
-// Instead of: BlockPacketRewriter26_4.registerChunksBiomes/1 packetType #80e8e072
+// Instead of: BlockPacketRewriter26_4.registerChunksBiomes/1 packetType #e9f11c1d
 pub(crate) fn handle_chunks_biomes(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let (sections, bits) = (context.world().sections, ceil_log2(context.world().biomes));
     let before = Arc::new(Named::new("biomes", ChunkBiomesType::new(TYPES_26_4.chunk, sections, bits)));

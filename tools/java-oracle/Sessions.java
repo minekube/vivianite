@@ -5,6 +5,7 @@ import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ClickEvents;
 import com.viaversion.viaversion.api.minecraft.RegistryEntry;
 import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
+import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.ProtocolPathEntry;
@@ -40,14 +41,14 @@ final class Sessions {
     private static final int TARGETS_PER_SESSION = 12;
     private static final int TRIES = 12;
     /** Names of entities of which steps change the data */
-    private static final List<String> OFTEN = List.of("zombie", "husk", "falling_block", "mannequin");
+    private static final List<String> OFTEN = List.of("zombie", "husk", "falling_block", "mannequin", "horse", "pig", "strider");
     /** Packets in which one of many kinds of things can stand */
     private static final Map<String, Integer> TIMES = Map.ofEntries(Map.entry("COMMANDS", 30), Map.entry("OPEN_SCREEN", 3), Map.entry("BLOCK_ENTITY_DATA", 2), Map.entry("UPDATE_ADVANCEMENTS", 2), Map.entry("PLAYER_CHAT", 3), Map.entry("SET_PLAYER_TEAM", 3), Map.entry("SET_TIME", 3),
         Map.entry("UPDATE_RECIPES", 4), Map.entry("RECIPE_BOOK_ADD", 4), Map.entry("PLACE_GHOST_RECIPE", 3), Map.entry("LEVEL_PARTICLES", 5), Map.entry("EXPLODE", 3), Map.entry("SET_ENTITY_DATA", 3));
     private static final Map<String, Integer> TIMES_TO_SERVER = Map.of("PLAYER_ACTION", 4, "ACCEPT_TELEPORTATION", 2);
     /** So many data are made for a place that a step looks at, with any type, as nobody can ask a step which one it wants */
     private static final int MEANT_DATA = 5;
-    private static final java.util.Set<Object> USUAL = java.util.Set.of(Types.BYTE, Types.VAR_INT, Types.OPTIONAL_VAR_INT, Types.BOOLEAN, Types.COMPOUND_TAG, Types.FLOAT);
+    private static final java.util.Set<Object> USUAL = java.util.Set.of(Types.BYTE, Types.VAR_INT, Types.OPTIONAL_VAR_INT, Types.STRING, Types.BOOLEAN, Types.COMPOUND_TAG, Types.FLOAT);
     /** Where a mannequin has who it is */
     private static final int PROFILE = 17;
     /** The place of a filter that looks at all data of its entities */
@@ -91,10 +92,11 @@ final class Sessions {
         this.dictionaries = Dictionary.of(Stream.of(manager.getProtocolPath(client, server), manager.getProtocolPath(server, client))
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
+        if (server.olderThan(ProtocolVersion.v1_21_5)) tags.before1_21_5();
         tags.addTranslations(dictionaries.getFirst().words());
         this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags);
         this.dialogs = manager.getProtocolPath(client, server).getFirst().protocol() instanceof Protocol1_21_6To1_21_5 ? new Dialogs(random, tags) : null;
-        this.meant = new Meant(random, dictionaries, tags, serverProtocol());
+        this.meant = new Meant(random, dictionaries, tags, serverProtocol(), server, items);
         final var data = manager.getProtocolPath(client, server).getLast().protocol().getMappingData();
         if (data == null || data.getEntityMappings() == null) return;
         for (int id = 0; id < data.getEntityMappings().size(); id++) {
@@ -137,6 +139,8 @@ final class Sessions {
                     sessions.play(targets.subList(from, Math.min(from + TARGETS_PER_SESSION, targets.size())));
                 }
             }
+            Settings.zoomBiomes(false);
+            Settings.readClicks(false);
             final List<String> never = Stream.concat(targets.stream().map(Sessions::name), LOGIN.stream().map(it -> "LOGIN " + it.getName())).distinct().filter(it -> !sessions.valid.containsKey(it)).toList();
             System.err.printf("%s on %s: %d kinds of packets, never valid: %s%n", client, server, targets.stream().distinct().count(), never);
         }
@@ -167,8 +171,12 @@ final class Sessions {
         if (random.nextBoolean()) status();
         final boolean zoomsBiomes = random.nextInt(3) == 0;
         Settings.zoomBiomes(zoomsBiomes);
-        if (zoomsBiomes) out.line("session", client.getVersion(), server.getVersion(), "zooms-biomes");
-        else out.line("session", client.getVersion(), server.getVersion());
+        final boolean readsClicks = random.nextInt(3) > 0;
+        Settings.readClicks(readsClicks);
+        final List<Object> session = new ArrayList<>(List.of("session", client.getVersion(), server.getVersion()));
+        if (zoomsBiomes) session.add("zooms-biomes");
+        if (readsClicks) session.add("reads-clicks");
+        out.line(session.toArray());
         if (!record(played, new Packet(Direction.SERVERBOUND, handshake(random.nextInt(4) == 0 ? 3 : 2)))) return;
         if (random.nextInt(20) == 0 && !login(played, ClientboundLoginPackets.KEY)) return; // Too early
         if (!invented(played, Direction.SERVERBOUND, 0, null)) return; // Hello
@@ -364,18 +372,27 @@ final class Sessions {
             }
             final var put = packet(toServer.unmappedServerboundType(State.PLAY, "SET_CREATIVE_MODE_SLOT"));
             put.writeShort(1);
-            items.ofClientWithLengths().write(put, item);
+            // Somebody in creative mode can take something away. A click has everything, or the flags are seen that only Java remembers.
+            final Item changed = item.isEmpty() ? item : item.copy();
+            if (random.nextInt(3) == 0 && !item.isEmpty()) {
+                final var known = List.copyOf(changed.dataContainer().data().keySet());
+                if (!known.isEmpty()) changed.dataContainer().data().remove(known.get(random.nextInt(known.size())));
+            }
+            final boolean hasHashes = client.newerThanOrEqualTo(ProtocolVersion.v1_21_5);
+            (hasHashes ? items.ofClientWithLengths() : items.ofClient()).write(put, changed);
             if (isWorth(played, Direction.SERVERBOUND, ByteBufUtil.getBytes(put)) && !record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(put)))) return false;
+            if (!hasHashes) {
+                final var click = click(toServer.unmappedServerboundType(State.PLAY, "CONTAINER_CLICK"));
+                items.ofClient().write(click, item);
+                items.ofClient().write(click, random.nextBoolean() ? item : StructuredItem.empty());
+                if (isWorth(played, Direction.SERVERBOUND, ByteBufUtil.getBytes(click)) && !record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(click)))) return false;
+                continue;
+            }
             final var hashed = items.hashed(session(played), item);
             if (hashed == null) continue;
             if (random.nextInt(4) == 0) hashed.setAmount(7);
             if (random.nextInt(4) == 0) hashed.dataHashesById().put(3, 5);
-            final var click = packet(toServer.unmappedServerboundType(State.PLAY, "CONTAINER_CLICK"));
-            slot(click);
-            click.writeByte(0);
-            Types.VAR_INT.writePrimitive(click, 0);
-            Types.VAR_INT.writePrimitive(click, 1);
-            click.writeShort(1);
+            final var click = click(toServer.unmappedServerboundType(State.PLAY, "CONTAINER_CLICK"));
             Types.HASHED_ITEM.write(click, hashed);
             Types.HASHED_ITEM.write(click, random.nextBoolean() ? hashed : HashedStructuredItem.empty());
             if (!record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(click)))) return false;
@@ -521,6 +538,17 @@ final class Sessions {
     private static ByteBuf packet(final PacketType type) {
         final ByteBuf packet = Unpooled.buffer();
         Types.VAR_INT.writePrimitive(packet, type.getId());
+        return packet;
+    }
+
+    /** A click that changes the slot 1, up to the item in it */
+    private static ByteBuf click(final PacketType type) {
+        final ByteBuf packet = packet(type);
+        slot(packet);
+        packet.writeByte(0);
+        Types.VAR_INT.writePrimitive(packet, 0);
+        Types.VAR_INT.writePrimitive(packet, 1);
+        packet.writeShort(1);
         return packet;
     }
 

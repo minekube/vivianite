@@ -8,10 +8,19 @@ final class Settings {
 
     /** {@code emulate-26_3-biome-zoom} */
     static void zoomBiomes(final boolean zooms) {
+        set("emulate26_3BiomeZoom", zooms);
+    }
+
+    /** {@code ignore-1_20_5-1_21_4-click-items}, which is on otherwise */
+    static void readClicks(final boolean reads) {
+        set("ignore1_20_5To1_21_4ClickItems", !reads);
+    }
+
+    private static void set(final String name, final boolean value) {
         try {
-            final var field = AbstractViaConfig.class.getDeclaredField("emulate26_3BiomeZoom");
+            final var field = AbstractViaConfig.class.getDeclaredField(name);
             field.setAccessible(true);
-            field.set(Via.getConfig(), zooms);
+            field.set(Via.getConfig(), value);
         } catch (final ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

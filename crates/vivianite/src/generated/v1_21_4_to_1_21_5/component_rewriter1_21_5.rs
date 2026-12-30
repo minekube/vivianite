@@ -17,7 +17,7 @@ pub(crate) fn process_compound_tag(context: &mut Context<'_>, tag: &mut Compound
             Ok(())
         })() {
             Ok(()) => {}
-            Err(error) if java::is_caught(&error, true) => {
+            Err(error) if java::is_caught(&error, false) => {
                 return Ok(());
             }
             Err(error) => return Err(error),
@@ -200,9 +200,7 @@ pub(crate) fn update_click_event(click_event_tag: &mut Compound) -> Result<(), E
     };
     if action == "open_url" {
         let uri = java::Uri::parse(&*click_event_tag.text_tag("value").ok_or(NULL)?.to_utf8())?;
-        if !java::equals_ignore_case("https", uri.scheme.as_deref().ok_or(NULL)?)
-            && !java::equals_ignore_case("http", uri.scheme.as_deref().ok_or(NULL)?)
-        {
+        if !java::equals_ignore_case("https", uri.scheme.as_deref()) && !java::equals_ignore_case("http", uri.scheme.as_deref()) {
             return Err(java::thrown());
         }
         {
@@ -210,7 +208,7 @@ pub(crate) fn update_click_event(click_event_tag: &mut Compound) -> Result<(), E
             click_event_tag.put("url", given);
         };
     } else if action == "change_page" {
-        let page = java::parse_int(&*click_event_tag.text("value").ok_or(NULL)?)?;
+        let page = java::parse_int(click_event_tag.text("value").as_deref())?;
         if page < 1 {
             return Err(java::thrown());
         }
@@ -269,7 +267,7 @@ pub(crate) fn update_component_list(context: &mut Context<'_>, messages: &List, 
             Ok((if skip_invalid {
                 ugly_json_to_tag_uncaught(context, &*message.to_utf8())?
             } else {
-                ugly_json_to_tag(context, &*message.to_utf8())?
+                ugly_json_to_tag(context, Some(&*message.to_utf8()))?
             }))
         })() {
             Ok(it) => it,
@@ -293,7 +291,7 @@ pub(crate) fn update_ugly_json_2(context: &mut Context<'_>, components_tag: &mut
         return Ok(());
     };
     {
-        let given = ugly_json_to_tag(context, json)?;
+        let given = ugly_json_to_tag(context, Some(json))?;
         components_tag.put(&*actual_key, given);
     };
     Ok(())
@@ -327,9 +325,9 @@ pub(crate) fn ugly_json_to_tag_uncaught(context: &mut Context<'_>, value: &str) 
     return Ok(contents);
 }
 
-pub(crate) fn ugly_json_to_tag(context: &mut Context<'_>, value: &str) -> Result<Tag, Error> {
+pub(crate) fn ugly_json_to_tag(context: &mut Context<'_>, value: Option<&str>) -> Result<Tag, Error> {
     match (|| -> Result<_, Error> {
-        return Ok(ugly_json_to_tag_uncaught(context, value)?);
+        return Ok(ugly_json_to_tag_uncaught(context, value.ok_or(NULL)?)?);
     })() {
         Ok(it) => return Ok(it),
         Err(error) if java::is_caught(&error, true) => {
@@ -350,11 +348,11 @@ pub(crate) fn handle_written_book_contents(context: &mut Context<'_>, tag: &mut 
     };
     for compound_tag in java::compounds_mut(&mut *pages_tag) {
         let raw = compound_tag.text("raw");
-        compound_tag.put("raw", ugly_json_to_tag(context, raw.as_deref().ok_or(NULL)?)?);
+        compound_tag.put("raw", ugly_json_to_tag(context, raw.as_deref())?);
         let filtered = compound_tag.text("filtered");
         if let Some(filtered) = filtered.as_deref() {
             {
-                let given = ugly_json_to_tag(context, filtered)?;
+                let given = ugly_json_to_tag(context, Some(filtered))?;
                 compound_tag.put("filtered", given);
             };
         }

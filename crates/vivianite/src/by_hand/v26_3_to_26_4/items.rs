@@ -94,7 +94,7 @@ pub(in crate::by_hand) fn downgrade(rules: Rules, item: &mut Item, ids: Lookup) 
     change_sounds(rules, item, &EQUIPPABLE26_4, &EQUIPPABLE1_21_6, ids, change)
 }
 
-// Instead of: BlockItemPacketRewriter26_4.handleItemDataComponentsToClient/3 #b2ee2957
+// Instead of: BlockItemPacketRewriter26_4.handleItemDataComponentsToClient/3 #39302755
 pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     let rules = RULES;
     let ids = items::lookup(rules, true);

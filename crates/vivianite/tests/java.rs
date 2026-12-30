@@ -219,7 +219,10 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
     while let Some((number, line)) = lines.next() {
         if line[0] == "session" {
             let route = {
-                let settings = Settings { emulate_26_3_biome_zoom: line.iter().any(|it| it == "zooms-biomes") };
+                let settings = Settings {
+                    emulate_26_3_biome_zoom: line.iter().any(|it| it == "zooms-biomes"),
+                    reads_1_20_5_click_items: line.iter().any(|it| it == "reads-clicks"),
+                };
                 Route::with_settings(version(&line[1]), version(&line[2]), settings).unwrap()
             };
             session = Some(connect(Arc::new(route), Box::new(|| RANDOM)));

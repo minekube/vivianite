@@ -191,7 +191,7 @@ fn restore_messages(tag: &mut Compound, bytes: &mut Vec<u8>) -> Result<(), Error
 
 /// A list of numbers that all are written as a tag, from one or many
 // Needs: RegistryDataRewriter26_3.toNumberProvider/1
-// Instead of: RegistryDataRewriter26_3.toNumberProviderList/1 #4210d90d
+// Instead of: RegistryDataRewriter26_3.toNumberProviderList/1 #0db12e39
 pub(crate) fn to_number_provider_list(tag: &mut Tag) -> Result<Option<Tag>, Error> {
     let elements = if let Tag::List(list) = tag { list.tags().to_vec() } else { vec![tag.clone()] };
     let mut list = List::of(TagKind::Compound);

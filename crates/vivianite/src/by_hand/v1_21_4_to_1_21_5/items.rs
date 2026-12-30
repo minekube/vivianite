@@ -2,15 +2,37 @@
 //!
 //! What the client gets of components is kept by its hash, and the items are put together from that again.
 
+use crate::generated::api::tooltip_display;
 use crate::generated::v1_21_4_to_1_21_5::RULES;
+use crate::item::components::*;
 use crate::item::hash::{self, Hashing};
 use crate::item::hashed::{HASHED_ITEM, HashedItem};
-use crate::item::{Components, Data, Entry, Item};
+use crate::item::{Component, Components, Data, Entry, Item};
 use crate::rewriter::item::{remove_foreign_backup, rewrite, to_server, types, update_ids};
-use crate::types::{BYTE, SHORT, VAR_INT};
+use crate::types::{BYTE, SHORT, Type, VAR_INT};
 use crate::version_types::TYPES_1_21_5;
 use crate::{Context, Error, ErrorKind, Input, Wrapper};
 use std::collections::HashMap;
+
+struct Kept {
+    last_use: u64,
+    /// Whether the tooltip of the item that had it first doesn't show it. Java has that in the component, whose bytes for the client
+    /// don't say it any more, and so gives it back with the component to whatever item has it.
+    is_hidden: bool,
+    bytes: Box<[u8]>,
+}
+
+/// What a tooltip can show or not
+const SHOWN: [&Component; 8] = [
+    &DYED_COLOR1_21_5,
+    &ATTRIBUTE_MODIFIERS1_21_5,
+    &TRIM1_21_5,
+    &ENCHANTMENTS1_21_5,
+    &STORED_ENCHANTMENTS1_21_5,
+    &CAN_PLACE_ON1_21_5,
+    &CAN_BREAK1_21_5,
+    &JUKEBOX_PLAYABLE1_21_5,
+];
 
 /// Components that the client has, as they are written, by their ids and hashes.
 ///
@@ -18,7 +40,7 @@ use std::collections::HashMap;
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_21_4to1_21_5/storage/ItemHashStorage1_21_5.java
 #[derive(Default)]
 struct SentComponents {
-    components: HashMap<(i32, i32), (u64, Box<[u8]>)>,
+    components: HashMap<(i32, i32), Kept>,
     /// Counts every use, to forget what was not used for the longest time
     uses: u64,
     weight: usize,
@@ -36,36 +58,37 @@ impl SentComponents {
         bytes.len().max(Self::MIN_WEIGHT)
     }
 
-    fn put(&mut self, id: i32, hash: i32, bytes: Vec<u8>) {
+    fn put(&mut self, id: i32, hash: i32, is_hidden: bool, bytes: Vec<u8>) {
         self.uses += 1;
         if let Some(known) = self.components.get_mut(&(id, hash)) {
-            known.0 = self.uses;
+            known.last_use = self.uses;
             return;
         }
         self.weight += Self::weight(&bytes);
-        self.components.insert((id, hash), (self.uses, bytes.into()));
+        self.components.insert((id, hash), Kept { last_use: self.uses, is_hidden, bytes: bytes.into() });
         while self.weight > Self::MAX_BYTES {
-            let oldest = self.components.iter().min_by_key(|it| it.1.0).map(|it| *it.0);
-            let Some((_, bytes)) = oldest.and_then(|it| self.components.remove(&it)) else { return };
-            self.weight -= Self::weight(&bytes);
+            let oldest = self.components.iter().min_by_key(|it| it.1.last_use).map(|it| *it.0);
+            let Some(kept) = oldest.and_then(|it| self.components.remove(&it)) else { return };
+            self.weight -= Self::weight(&kept.bytes);
         }
     }
 
-    fn get(&mut self, id: i32, hash: i32) -> Option<&[u8]> {
+    fn get(&mut self, id: i32, hash: i32) -> Option<&Kept> {
         self.uses += 1;
-        let (last_use, bytes) = self.components.get_mut(&(id, hash))?;
-        *last_use = self.uses;
-        if self.restored + bytes.len() > Self::MAX_RESTORED {
+        let kept = self.components.get_mut(&(id, hash))?;
+        kept.last_use = self.uses;
+        if self.restored + kept.bytes.len() > Self::MAX_RESTORED {
             return None;
         }
-        self.restored += bytes.len();
-        Some(bytes)
+        self.restored += kept.bytes.len();
+        Some(kept)
     }
 }
 
 /// `trackStructuredData`
 fn track(context: &mut Context<'_>, item: &Item) -> Result<(), Error> {
     let components: &Components = types(RULES)?.1.components;
+    let tooltip = item.components.value(&TOOLTIP_DISPLAY1_21_5, tooltip_display::TYPE1_21_5)?;
     for entry in item.components.iter() {
         if matches!(entry.data, Data::Removed) || !hash::is_known(entry) {
             continue;
@@ -75,13 +98,15 @@ fn track(context: &mut Context<'_>, item: &Item) -> Result<(), Error> {
         let mut bytes = Vec::new();
         Item::write_entry(entry, &mut bytes, components, false)?;
         if hash != hash::UNKNOWN && bytes.len() <= SentComponents::MAX_COMPONENT {
-            context.storage::<SentComponents>()?.put(entry.id, hash as i32, bytes);
+            let is_hidden = SHOWN.iter().any(|it| std::ptr::eq(*it, entry.kind))
+                && tooltip.as_ref().is_some_and(|it| it.hidden_components.contains(&entry.id));
+            context.storage::<SentComponents>()?.put(entry.id, hash as i32, is_hidden, bytes);
         }
     }
     Ok(())
 }
 
-// Instead of: BlockItemPacketRewriter1_21_5.handleItemToClient/2 #b6cee164
+// Instead of: BlockItemPacketRewriter1_21_5.handleItemToClient/2 #b03c9e34
 // Needs: BlockItemPacketRewriter1_21_5.backupHiddenAttributeModifiers/1
 // Needs: BlockItemPacketRewriter1_21_5.updateItemData/1
 // Needs: BlockItemPacketRewriter1_21_5.appendItemDataFixComponents/2
@@ -102,17 +127,42 @@ fn item_of(context: &mut Context<'_>, hashed: &HashedItem) -> Result<Item, Error
     let components: &Components = types(RULES)?.1.components;
     let mut item = Item::new(hashed.id, hashed.amount);
     let sent = context.storage::<SentComponents>()?;
+    let mut hidden = Vec::new();
     for (id, hash) in hashed.hashes() {
-        if let Some(bytes) = sent.get(*id, *hash) {
-            let mut input = Input::new(bytes, Input::CLIENTBOUND_DEPTH);
+        if let Some(kept) = sent.get(*id, *hash) {
+            if kept.is_hidden {
+                hidden.push(*id);
+            }
+            let mut input = Input::new(&kept.bytes, Input::CLIENTBOUND_DEPTH);
             input.is_copy = true;
             item.components.put(Item::read_entry(&mut input, components, false)?);
         }
     }
     for &id in hashed.removed() {
-        item.components.put(Entry { kind: components.get(id)?, id, data: Data::Removed });
+        // Java has it without a name, until it finds no id of the server for it
+        let Ok(kind) = components.get(id) else { continue };
+        item.components.put(Entry { kind, id, data: Data::Removed });
     }
+    hide(&mut item, hidden, components)?;
     Ok(item)
+}
+
+/// Says it where [`to_server`] looks for it, which takes it away again
+fn hide(item: &mut Item, hidden: Vec<i32>, components: &'static Components) -> Result<(), Error> {
+    let tooltip = item.components.value(&TOOLTIP_DISPLAY1_21_5, tooltip_display::TYPE1_21_5)?;
+    let mut tooltip = tooltip.map_or_else(|| tooltip_display::new(false, Default::default()), Ok)?;
+    let mut has_changed = false;
+    for id in hidden {
+        has_changed |= tooltip.hidden_components.add(id)?;
+    }
+    if has_changed {
+        let kind: &'static Component = &TOOLTIP_DISPLAY1_21_5;
+        let id = components.iter().position(|it| it.is_some_and(|it| std::ptr::eq(it, kind))).ok_or(ErrorKind::Malformed("a component"))?;
+        let mut bytes = Vec::new();
+        tooltip_display::TYPE1_21_5.write(&mut bytes, &tooltip)?;
+        item.components.put(Entry { kind, id: id as i32, data: Data::Bytes(bytes.into()) });
+    }
+    Ok(())
 }
 
 fn restore(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
@@ -150,14 +200,14 @@ mod tests {
     fn components_have_limits() {
         let mut sent = SentComponents::default();
         for hash in 0..512 {
-            sent.put(1, hash, vec![0; 8]);
+            sent.put(1, hash, false, vec![0; 8]);
         }
         assert!(sent.get(1, 0).is_some());
-        sent.put(1, 512, vec![0; SentComponents::MIN_WEIGHT * 2]);
+        sent.put(1, 512, false, vec![0; SentComponents::MIN_WEIGHT * 2]);
         assert!(sent.get(1, 0).is_some() && sent.get(1, 1).is_none() && sent.get(1, 2).is_none() && sent.get(1, 3).is_some());
         assert!(sent.weight <= SentComponents::MAX_BYTES);
 
-        sent.put(2, 0, vec![0; SentComponents::MAX_COMPONENT]);
+        sent.put(2, 0, false, vec![0; SentComponents::MAX_COMPONENT]);
         sent.restored = 0;
         assert_eq!((0..9).filter(|_| sent.get(2, 0).is_some()).count(), 8);
     }
