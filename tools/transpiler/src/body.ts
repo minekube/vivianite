@@ -124,7 +124,9 @@ export interface World {
   isEasyToCompare(of: Class): boolean;
   readonly program: Program;
   readonly types: Types;
-  readsTags(rewriter: string): boolean;
+  readsTags(rewriter: string, step: Step | null): boolean;
+  isPutLater(of: Class): boolean;
+  recipes(body: Body, node: Node): string;
   readonly keptTypes: Map<Step, { ids: string[]; of: string }>;
   /** The Rust function of a method, which is translated too. `null` if it has no source. */
   call(body: Body, node: Node, method: Method, receiver: Value | null, change?: boolean): Value;
@@ -188,6 +190,7 @@ const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|
 /** Which of what they are given the entries of `API` change that are functions */
 const CHANGED: Record<string, number[]> = {
   "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1],
+  "ComponentRewriter.processText/2": [1], "ComponentRewriterBase.processText/2": [1],
   "TagUtil.getNamespacedCompoundTag/2": [0], "ComponentRewriterBase.processTag/2": [1], "ComponentRewriterBase.handleShowItem/3": [1, 2], "TagUtil.getNamespacedCompoundTagList/2": [0],
 };
 
@@ -609,6 +612,8 @@ export class Body {
     if (!value.optional) return value;
     if (value.sure) return value.sure;
     const { of: _, ...rest } = value;
+    // The connection has it, and looks for it in its place
+    if (value.symbol === "stored") return { ...rest, optional: false };
     const kind = value.symbol === undefined ? this.kind(value.type, at) : "symbol";
     const missing = ".ok_or(NULL)?";
     if (kind === "copy" || value.mode === "own" || value.mode === "ref") return { ...rest, optional: false, code: `${paren(value.code)}${missing}` };
@@ -1120,7 +1125,8 @@ export class Body {
     if (node.c !== undefined) return this.constant(node.c, node.t!);
     // The text of an item is a tag of any kind until somebody looks inside
     const isPart = node.a.k === "call" && node.a.n === "get" && simple(node.a.o ?? "") === "StructuredDataContainer" && simple(node.t!) === "CompoundTag";
-    const value = this.expression(isPart ? { ...node.a, t: node.t! } : node.a, change);
+    const isValue = node.a.k === "call" && /^(getValue|value)$/.test(node.a.n!) && simple(node.a.o ?? "") === "EntityData";
+    const value = this.expression(isPart || isValue ? { ...node.a, t: node.t! } : node.a, change);
     const [from, to] = [unboxed(value.type), unboxed(node.t!)];
     if (from === to || erased(from) === erased(to)) return { ...value, type: node.t! };
     if (isNumber(from) && isNumber(to)) return { code: this.number(this.owned(value, node.a), from, to), type: to, mode: "own" };
@@ -1217,8 +1223,7 @@ export class Body {
       const all = (node.values as Node[]).map((it) => (inside === "byte" ? `${paren(this.copy(it, "byte"))} as u8` : this.owned(this.expression(it), it, inside)));
       return { code: `vec![${all.join(", ")}]`, type, mode: "own" };
     }
-    if (node.sizes.length !== 1) return refuse(node, "an array of arrays");
-    const zero = isNumber(inside) ? (inside === "boolean" ? "false" : inside === "float" || inside === "double" ? "0.0" : "0") : simple(inside) === "Item" ? "Item::default()" : null;
+    const zero = isNumber(inside) ? (inside === "boolean" ? "false" : inside === "float" || inside === "double" ? "0.0" : "0") : simple(inside) === "Item" ? "Item::default()" : node.sizes.length > 1 ? this.array({ ...node, t: inside, sizes: node.sizes.slice(1) }).code : null;
     if (node.sizes[0].c === 0) return { code: "Vec::new()", type, mode: "own" };
     if (zero === null) return refuse(node, `an empty array of ${simple(inside)}`);
     return { code: `java::array(${zero}${inside === "byte" ? "_u8" : ""}, ${this.copy(node.sizes[0], "int")})?`, type, mode: "own" };
@@ -1449,7 +1454,7 @@ export class Body {
     }
     if (this.isConfiguring(node, method)) return { code: this.unrolled(node, method!, receiver), type: "void", mode: "own" };
     const registration = REGISTRATIONS[key];
-    if (registration && receiver && (!registration.needs || [...this.program.family(receiver.type)].some((it) => it.simple === registration.needs) || (registration.needs === "NBTComponentRewriter" && this.world.readsTags(receiver.type)))) {
+    if (registration && receiver && (!registration.needs || [...this.program.family(receiver.type)].some((it) => it.simple === registration.needs) || (registration.needs === "NBTComponentRewriter" && this.world.readsTags(receiver.type, this.around.step)))) {
       if (registration.isAboutData && !this.world.hasData(this.around.step ?? refuse(node, "a registration of an unknown step"))) return { code: "", type: "void", mode: "own" };
       return this.template(registration.code, node, false);
     }
@@ -1806,6 +1811,7 @@ export class Body {
     if (node.k === "assign") {
       if (!this.world.givesBack(node)) return this.assignment(node);
       asStatement(node.b);
+      node.b.isKept = true;
       return this.action(node.b);
     }
     if (node.k === "un" && /[+-]{2}/.test(node.op)) {
@@ -1918,6 +1924,11 @@ export class Body {
       return `let ${mut || (rest.mode === undefined && of.mutated ? "mut " : "")}${name}${annotation} = ${code};`;
     };
     if (value.type === "null") {
+      // Something that the step doesn't have
+      if (of.assigned.length === 0 && this.world.types.of(type)?.kind === "symbol") {
+        this.bind(of, value);
+        return "";
+      }
       const rust = this.types(type, node).rust;
       return bind("None", {}, `: Option<${rust}>`);
     }
@@ -2252,6 +2263,7 @@ export class Body {
       const it = node.a.k === "id" ? this.variables.get(node.a)?.name : null;
       if (node.a.k === "call" && (node.a.args as Node[]).some((one) => one.k === "id" && this.variables.get(one)?.name === target.inPlace)) {
         statements.add(node.a);
+        node.a.isKept = true;
         const { code, type } = this.expression(node.a);
         if (type === "void") return `${code};\nreturn Ok(());`;
       }
@@ -2350,6 +2362,9 @@ export class Body {
     }
     if (node.in.n === "keySet") {
       this.bind(of, { code: `${name}.to_utf8()`, type: "java.lang.String", mode: "own" });
+      // What is in it changes meanwhile, but not which names it has
+      const holder = from.k === "id" ? this.variables.get(from) : undefined;
+      if (holder?.changes && [...walk(node.body)].some((it) => holder.changes!.has(it))) return `for ${name} in java::names(${this.shared(tag, from)}) {\n${this.loop(node.body, null)}\n}`;
       return `for (${name}, _) in ${iterator} {\n${this.loop(node.body, null)}\n}`;
     }
     this.bind(of, { code: name, type: of.node.t!, mode: "symbol", symbol: "entry" });
@@ -2570,6 +2585,8 @@ export class Body {
     try {
       return this.within(() => {
         const [wrapper] = lambda.params as Node[];
+        // One that stands in another method
+        if (wrapper && !this.variables.has(wrapper)) this.prepare(lambda, []);
         if (wrapper) this.parameter(this.variables.get(wrapper)!, { code: "wrapper", type: wrapper.t!, mode: "mut" });
         const code = lambda.body.k === "block" ? this.statements(lambda.body.all) : this.action(lambda.body);
         return `|wrapper, context| {\n${code}\n${/return Ok\(\(\)\);\s*$/.test(code) ? "" : "Ok(())\n"}}`;

@@ -153,6 +153,19 @@ const TYPES_BY_HAND: Record<string, [string, string]> = {
 
 export const stepOf = (file: string) => /\/(?:protocols?)\/(v\w+)\//.exec(file)?.[1] ?? null;
 
+/** An item before 1.20.5 that is null is one with nothing in it here. Whoever gives it back leaves it as it is. */
+const nothingForNull = (root: Node, name: string) => {
+  const isIt = (it: Node) => it.k === "id" && it.n === name;
+  for (const it of walk(root)) {
+    if (it.k === "return" && isNull(it.a)) it.a = { k: "id", l: it.l, n: name, t: ITEM };
+    if (it.k !== "bin" || !/^[!=]=$/.test(it.op) || !isIt(it.a) || !isNull(it.b)) continue;
+    const call: Node = { k: "call", l: it.l, t: "boolean", o: ITEM, n: "isNothing", sig: [], args: [], of: it.a };
+    const isNot = it.op === "!=";
+    for (const key of ["op", "b", ...(isNot ? [] : ["k"])]) delete (it as unknown as Record<string, unknown>)[key];
+    Object.assign(it, isNot ? { k: "un", op: "!", a: call } : { ...call, a: undefined });
+  }
+};
+
 const isNull = (it: Node | undefined) => it?.k === "lit" && it.c === undefined;
 
 export class Vivianite implements World {
@@ -178,6 +191,9 @@ export class Vivianite implements World {
     for (const it of program.classes.values()) for (const method of it.methods) if (method.node.body) prune(method.node, (node) => this.setting(node));
     for (const it of program.classes.values()) {
       const step = stepOf(it.file);
+      if (step && /^v\d+_\d+(_\d+)?to\d+_\d+(_\d+)?$/.test(step) && this.hasNullItems({ java: step }, "client") && this.hasNullItems({ java: step }, "server") && program.is(it.name, `${VIA}rewriter.ItemRewriter`)) {
+        for (const method of it.methods) if (method.node.body && /^handleItemTo(Client|Server)$/.test(method.name)) nothingForNull(method.node.body, method.node.params.at(-1)!.n!);
+      }
       if (step && !it.outer && it.node.kind === "class" && /^Protocol\w+$/.test(it.simple) && program.is(it.name, PROTOCOL)) {
         const isBackwards = !it.file.startsWith("ViaVersion/");
         const versions = this.versionsOf(it);
@@ -210,9 +226,11 @@ export class Vivianite implements World {
   // Classes
 
   /** Whether the packets have texts as tags for a rewriter of texts. One that knows both says it itself: `super(protocol, ReadType.NBT)`. */
-  readsTags(rewriter: string): boolean {
+  readsTags(rewriter: string, step: Step | null): boolean {
     const all = [...this.program.family(rewriter)];
     const both = all.findIndex((it) => it.simple === "JsonNBTComponentRewriter");
+    const isNbt = (node: Node) => [...walk(node)].some((it) => it.n === "NBT" && simple(it.o ?? it.t ?? "").includes("ReadType"));
+    if (both === 0 && step) return [...step.protocol.fields.values()].some((it) => it.init?.k === "new" && this.made(it.init) === all[0]!.name && isNbt(it.init));
     if (both === -1) return all.some((it) => it.simple === "NBTComponentRewriter");
     return all.slice(0, both).some((it) => it.methods.some((one) => one.name === "<init>" && one.node.body && [...walk(one.node.body)].some((node) => node.n === "NBT" && simple(node.o ?? node.t ?? "").includes("ReadType"))));
   }
@@ -258,6 +276,7 @@ export class Vivianite implements World {
 
   /** How the only object for a connection is found */
   private stored(of: Class, context: string, at: Node, step: Step | null): string {
+    if (this.isPutLater(of)) return `${context}.storage::<Option<${this.types.of(of.name)!.rust}>>()?.as_mut().ok_or(NULL)?`;
     const isOfStep = this.program.is(of.name, STORABLES) || this.program.is(of.name, `${VIA}api.data.entity.EntityTracker`);
     const putBy = isOfStep ? null : this.putBy(of);
     const part = isOfStep ? null : this.putPart(of);
@@ -292,6 +311,7 @@ export class Vivianite implements World {
   /** When a connection has an object that a step gives it as it begins to take part. What two steps use asks which of them it is. */
   whenKept(value: Value, step: Step | null): string | null {
     const of = this.program.classes.get(erased(value.type));
+    if (of && this.isPutLater(of)) return `${value.code}.storage::<Option<${this.types.of(of.name)!.rust}>>()?.is_some()`;
     const by = of ? this.putBy(of) : null;
     if (!of || !by) return null;
     const home = stepOf(of.file);
@@ -318,6 +338,18 @@ export class Vivianite implements World {
     const part = of ? this.putPart(of) : null;
     return !!part && part.holder.name === erased(holder) && part.method === method;
   }
+
+  /** Whether a step gives it to a connection while that is used, and with values */
+  isPutLater(of: Class): boolean {
+    const known = this.putLater.get(of);
+    if (known !== undefined) return known;
+    const all = this.putBy(of) ? [] : [...this.program.classes.values()].filter((it) => stepOf(it.file) !== null && stepOf(it.file) === stepOf(of.file)).flatMap((it) => it.methods);
+    const isLater = all.some((it) => it.name !== "init" && it.node.body && [...walk(it.node.body)].some((one) => one.k === "call" && one.n === "put" && one.args.length === 1 && one.args[0].k === "new" && one.args[0].args.length > 0 && erased(one.args[0].o) === of.name));
+    this.putLater.set(of, isLater);
+    return isLater;
+  }
+
+  private readonly putLater = new Map<Class, boolean>();
 
   private putBy(of: Class): Step | null {
     for (const step of this.steps.values()) {
@@ -478,7 +510,7 @@ export class Vivianite implements World {
   private optionalParameter(method: Method, index: number): boolean {
     const it = method.node.params[index] as Node;
     // An item with components is empty instead
-    if (/^handleItemTo(Client|Server)$/.test(method.name) && this.program.family(method.of.name).some((one) => one.simple === "StructuredItemRewriter")) return false;
+    if (/^handleItemTo(Client|Server)$/.test(method.name) && this.program.family(method.of.name).some((one) => /^(Structured)?ItemRewriter$/.test(one.simple))) return false;
     if (it.nullable) return true;
     // A method that catches everything catches also that something isn't there
     const [only, ...others] = (method.node.body?.all ?? []) as Node[];
@@ -1367,6 +1399,33 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     }
   }
 
+  /** What a rewriter of recipes does with each kind of them: `recipeHandlers.put("smelting", this::handleSmelting)` in what makes it */
+  recipes(body: Body, node: Node): string {
+    const receiver = node.of ? body.expression(node.of) : body.self(node);
+    const dynamic = this.dynamic(receiver, body) ?? erased(node.of?.t ?? "");
+    const step = body.around.step ?? refuse(node, "the recipes of an unknown step");
+    const family = [...this.program.family(dynamic)].reverse();
+    const own = family.findLast((it) => stepOf(it.file) === step.java);
+    const module = this.moduleOf(own ?? family.at(-1)!, step);
+    const key = `${module}::recipe`;
+    if (this.extras.has(key)) return key;
+    this.extras.set(key, { module, name: "recipe", code: "" });
+    const kinds = new Map<string, string>();
+    for (const of of family) for (const it of of.methods.find((one) => one.name === "<init>")?.node.body?.all as Node[] ?? []) {
+      const put = it.k === "do" && it.a.k === "call" && it.a.n === "put" && it.a.of?.n === "recipeHandlers" ? (it.a as Node) : null;
+      if (!put) continue;
+      const inner = new Body(this, { ...body.around, of, dynamic, self: null, context: "context" });
+      inner.prepare(put, []);
+      const handler = this.handlerOf(inner, put.args[1]);
+      const code = handler.startsWith("|") ? handler.replace(/^\|wrapper, context\| /, "") : `${handler}(wrapper, context)`;
+      kinds.delete(put.args[0].c);
+      kinds.set(put.args[0].c, code);
+    }
+    const arms = [...Map.groupBy(kinds, ([, code]) => code)].map(([code, all]) => `${all.map(([name]) => string(name)).join(" | ")} => ${code},`);
+    this.extras.set(key, { module, name: "recipe", line: 1e6, code: `/// `+"`handleRecipeType`"+`\npub(crate) fn recipe(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, kind: &str) -> Result<(), Error> {\nmatch strip_minecraft_namespace(kind) {\n${arms.join("\n")}\n_ => Ok(()),\n}\n}` });
+    return key;
+  }
+
   /** A handler that has a name, as more than one packet has it */
   private sharedHandler(body: Body, lambda: Node, name: string): string {
     if (lambda.k !== "lambda") return this.handlerOf(body, lambda);
@@ -1398,7 +1457,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const inner = new Body(this, { ...body.around, of: method.of, dynamic });
     inner.prepare(method.node.body, method.node.params).forEach((it, index) => {
       const value = body.expression(node.args[index]!);
-      if (node.args[index]!.c === undefined && value.symbol !== "type") refuse(node, "a handler that is made with a value");
+      if (node.args[index]!.c === undefined && value.symbol !== "type" && !(node.args[index]!.k === "sel" && this.known.packets.has(simple(node.args[index]!.o ?? "")))) refuse(node, "a handler that is made with a value");
       inner.parameter(it, value);
     });
     return [inner, all[0]!.a as Node];
@@ -1621,6 +1680,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (title === "Types") {
       const type = this.known.types.get(name);
       if (!type) {
+        if (name === "ITEM1_20_2_ARRAY") return { code: "&TYPES_1_20_3.items", type: node.t!, mode: "symbol", symbol: "type" };
         if (name === "ITEM1_20_2") return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
         const of = this.program.classes.get(erased(owner))!;
         const field = of.fields.get(name);
@@ -2114,7 +2174,7 @@ ${inner.code}.write(output, &it)
   }
 
   /** Whether the client or the server of a step can have no item at all, which there is before 1.20.5 */
-  hasNullItems(step: Step, direction: "client" | "server"): boolean {
+  hasNullItems(step: Pick<Step, "java">, direction: "client" | "server"): boolean {
     const [, major, minor, patch] = (direction === "client" ? /to(\d+)_(\d+)(?:_(\d+))?$/ : /^v(\d+)_(\d+)(?:_(\d+))?to/).exec(step.java)!;
     return Number(major) === 1 && (Number(minor) < 20 || (minor === "20" && Number(patch ?? 0) < 5));
   }

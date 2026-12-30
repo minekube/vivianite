@@ -93,6 +93,8 @@ const KNOWN: Record<string, RustType> = {
   [`${MINECRAFT}RegistryType`]: { kind: "copy", rust: "rewriter::tag::RegistryType" },
   "com.viaversion.viaversion.util.SerializerVersion": { kind: "copy", rust: "SerializerVersion" },
   "com.viaversion.viaversion.libs.mcstructs.text.TextComponent": { kind: "object", rust: "text::Component" },
+  "com.google.gson.JsonElement": { kind: "object", rust: "Json" },
+  "com.viaversion.viaversion.libs.gson.JsonElement": { kind: "object", rust: "Json" },
   "com.viaversion.viaversion.util.KeyMappings": { kind: "value", rust: "KeyMappings" },
   [`${API}protocol.packet.State`]: { kind: "copy", rust: "State" },
   [`${API}protocol.packet.PacketType`]: { kind: "copy", rust: "PacketType" },
@@ -196,6 +198,10 @@ export class Types {
     if (simple(type) === "Holder") {
       const [value] = given();
       return value === undefined ? null : { kind: "value", rust: `Holder<${value}>` };
+    }
+    if (simple(type) === "Pair") {
+      const [first, second] = given();
+      return first === undefined || second === undefined ? null : { kind: "value", rust: `(${first}, ${second})` };
     }
     if (simple(type) === "Either") {
       const [left, right] = given();

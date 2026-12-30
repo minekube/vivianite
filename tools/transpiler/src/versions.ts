@@ -31,7 +31,7 @@ export const versionKey = (program: Program, keys: string, name: string, hasTemp
 
 const KINDS: Record<string, string> = {
   "Types.BYTE": "Fixed(1)", "Types.VAR_INT": "VarInt", "Types.VAR_LONG": "VarLong", "Types.FLOAT": "Fixed(4)", "Types.STRING": "String",
-  "Types.TRUSTED_TAG": "Text", "Types.TRUSTED_OPTIONAL_TAG": "OptionalText", "Types.BOOLEAN": "Boolean", "Types.ROTATIONS": "Fixed(12)",
+  "Types.TRUSTED_TAG": "Text", "Types.COMPONENT": "Json", "Types.OPTIONAL_COMPONENT": "OptionalJson", "Types.TRUSTED_OPTIONAL_TAG": "OptionalText", "Types.BOOLEAN": "Boolean", "Types.ROTATIONS": "Fixed(12)",
   "Types.BLOCK_POSITION1_14": "Fixed(8)", "Types.OPTIONAL_POSITION_1_14": "Optional(8)", "Types.OPTIONAL_UUID": "Optional(16)",
   "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "OptionalVarInt",
   "Types.OPTIONAL_GLOBAL_POSITION": "OptionalGlobalPosition", "Types.VECTOR3F": "Fixed(12)", "Types.QUATERNION": "Fixed(16)",
@@ -43,7 +43,7 @@ const KINDS: Record<string, string> = {
 const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalBlockStateType: "OptionalBlockState" };
 
 /** Versions whose items have a tag. Their types stand in classes of their own, which the protocol to the version fills. */
-const TAGGED = ["1_20_3"];
+const TAGGED = ["1_20_3", "1_20_2"];
 
 const number = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */
@@ -73,18 +73,22 @@ export class Versions {
   private tagged(version: string): string {
     const of = this.program.classes.get(`${API}type.types.version.Types${version}`)!;
     const at = of.fields.get("PARTICLE")!;
+    // Another version can have made it
+    const made = /^Types1_\w+$/.test(simple(at.init?.o ?? "")) ? simple(at.init.o) : of.simple;
     const fills = [...this.program.classes.values()].filter((it) => /^Protocol\d\w*$/.test(it.simple)).flatMap((it) => it.methods).flatMap((it) => (it.node.body ? [...walk(it.node.body)] : []))
-      .filter((it) => it.k === "call" && simple(it.o ?? "").endsWith("Fillers") && [...walk(it)].some((one) => simple(one.o ?? "") === of.simple && one.n === "PARTICLE"));
+      .filter((it) => it.k === "call" && simple(it.o ?? "").endsWith("Fillers") && [...walk(it)].some((one) => simple(one.o ?? "") === made && one.n === "PARTICLE"));
     const since = /^fill(.*)$/.exec(fills[0]?.n ?? "")?.[1] ?? refuse(at, "the particles of a version");
     const entities = [...of.fields.values()].map((it) => simple(it.t ?? "")).find((it) => it.startsWith("EntityDataTypes")) ?? refuse(at, "the data of entities of a version");
     const chunk = CHUNKS.find(([since]) => number(version) >= number(since))?.[1] ?? refuse(at, `the chunks of ${version}`);
+    // An item in a particle is read as it was in the version that the list was made for
+    const format = (it: string) => (number(it) >= number("1_20_2") ? "Tagged" : "NamedTagged");
     return `static READERS_${version}: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_${version}, PARTICLES_${since}));
-pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(&READERS_${version}, &[${this.data(`${API}minecraft.entitydata.types.${entities}`, at).map((it) => `Kind::${it}`).join(", ")}], ${chunk});`;
+pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(ItemFormat::${format(version)}, ItemFormat::${format(simple(made).slice(5))}, &READERS_${version}, &[${this.data(`${API}minecraft.entitydata.types.${entities}`, at).map((it) => `Kind::${it}`).join(", ")}], ${chunk});`;
   }
 
   /** Whose content is said completely */
   files(): string[] {
-    return [...this.program.classes.values()].filter((it) => !it.outer && /^(VersionedTypes|StructuredDataKeys\d\w*|EntityDataTypes(1_2[01]|26)\w*)$/.test(it.simple) && !/1_20_2$/.test(it.simple)).map((it) => it.file).sort();
+    return [...this.program.classes.values()].filter((it) => !it.outer && /^(VersionedTypes|StructuredDataKeys\d\w*|EntityDataTypes(1_2[01]|26)\w*)$/.test(it.simple) && !/1_20$/.test(it.simple)).map((it) => it.file).sort();
   }
 
   code(): string {

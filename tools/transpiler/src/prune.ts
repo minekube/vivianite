@@ -40,6 +40,7 @@ export const prune = (root: Node, setting: Setting) => {
       if (isConstant(node.a)) return node.a.c === wins ? node.a : node.b;
       // What is in front still has to happen if the other one decides
       if (isConstant(node.b) && node.b.c !== wins) return node.a;
+      if (isConstant(node.b) && ![...walk(node.a)].some((it) => ["call", "assign", "new", "un"].includes(it.k))) return node.b;
     }
     if (node.k === "cond" && isConstant(node.if)) return node.if.c ? node.a : node.b;
     return node;

@@ -640,12 +640,12 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       for (let one: Node | undefined = it.k === "do" ? it.a : undefined; one; one = one.of) if (one.k === "call") chain.unshift(one);
       const [first, second, ...rest] = chain;
       if (first?.n === "onMappingDataLoaded" && !second) return;
-      if (first?.n !== "mapEntityTypeWithData" || rest.length > 0 || (second && second.n !== "tagName")) return void refuse(it, "what stands for an entity");
+      if (first?.n !== "mapEntityTypeWithData" || rest.length > 0 || (second && !/^(tag|json|plain)Name$/.test(second.n!))) return void refuse(it, "what stands for an entity");
       const name = first.args[0].n as string;
       const words = name.toLowerCase().split("_").map((one) => one[0]!.toUpperCase() + one.slice(1)).join(" ");
       const type = this.body.expression(first.args[0]).code;
       if (second) hasName = true;
-      lines.push(`rewriter::entity_data::Replacement { of: ${type}, name: ${second ? `Some((${string(`vb.entity.${name.toLowerCase()}`)}, ${string(words)}))` : "None"}, spawn: None },`);
+      lines.push(`rewriter::entity_data::Replacement { of: ${type}, name: ${second ? `Some(rewriter::entity_data::Name::${{ tagName: "Tag", jsonName: "Json", plainName: "Plain" }[second.n!]}(${second.n === "tagName" ? `${string(`vb.entity.${name.toLowerCase()}`)}, ` : ""}${string(words)}))` : "None"}, spawn: None },`);
     }, of);
     if (lines.length === 0) return [];
     const parts = [`fn entity_replacements(&self) -> &'static [rewriter::entity_data::Replacement] {\n&[\n${lines.join("\n")}\n]\n}`];
