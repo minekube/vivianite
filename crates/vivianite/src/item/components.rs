@@ -232,10 +232,10 @@ static USE_EFFECTS_SHAPE: Shape = Record(&[
     not("speed_multiplier", &Float, &0.2_f32.to_be_bytes()),
 ]);
 
-static BLOCKS_OF_PREDICATE: Shape = Optional(&Rewritten(Rewrite::Ids(Role::Block), &HolderSet(Registry::Blocks)));
+pub(super) static BLOCKS_OF_PREDICATE: Shape = Optional(&Rewritten(Rewrite::Ids(Role::Block), &HolderSet(Registry::Blocks)));
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlockPredicate.java
-static OPTIONAL_COMPOUND: Shape = Optional(&COMPOUND);
-static STATE_MATCHERS: Shape = Optional(&List { of: &STATE_MATCHER, max: ANY });
+pub(super) static OPTIONAL_COMPOUND: Shape = Optional(&COMPOUND);
+pub(super) static STATE_MATCHERS: Shape = Optional(&List { of: &STATE_MATCHER, max: ANY });
 static BLOCK_PREDICATE: Shape = Rewritten(
     Rewrite::BlockPredicate,
     &Record(&[unhashed(&BLOCKS_OF_PREDICATE), unhashed(&STATE_MATCHERS), unhashed(&OPTIONAL_COMPOUND), unhashed(&COMPONENT_MATCHERS)]),
@@ -254,13 +254,15 @@ static BLOCK_PREDICATES: Shape = List { of: &BLOCK_PREDICATE, max: ANY };
 const ADVENTURE: Component = Component { is_hashable: false, ..changes(&BLOCK_PREDICATES) };
 
 /// Before 1.21.11 there are no predicates that only ask whether a component is there
+pub(super) static COMPONENT_MATCHERS1_21_5: Shape =
+    Record(&[unhashed(&Shape::Components), unhashed(&List { of: &Record(&[unhashed(&VarInt), unhashed(&TAG)]), max: 64 })]);
 static BLOCK_PREDICATE1_21_5: Shape = Rewritten(
     Rewrite::BlockPredicate,
     &Record(&[
         unhashed(&BLOCKS_OF_PREDICATE),
         unhashed(&STATE_MATCHERS),
         unhashed(&OPTIONAL_COMPOUND),
-        unhashed(&Record(&[unhashed(&Shape::Components), unhashed(&List { of: &Record(&[unhashed(&VarInt), unhashed(&TAG)]), max: 64 })])),
+        unhashed(&COMPONENT_MATCHERS1_21_5),
     ]),
 );
 /// The bytes of one component as the same one of another version is written

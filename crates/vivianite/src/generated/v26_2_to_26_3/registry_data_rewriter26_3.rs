@@ -59,10 +59,8 @@ pub(crate) fn update_int_range(range: &mut Tag) -> Result<(), Error> {
 }
 
 pub(crate) fn to_int_provider(mut tag: Tag) -> Result<Tag, Error> {
-    if let Some(number_tag) = Some(&tag)
-        && java::is_number(number_tag)
-    {
-        return Ok(Tag::Int(java::round_f32(java::tag_to_float(number_tag))));
+    if let Some(number_tag) = Some(&tag).filter(|it| java::is_number(it)).cloned() {
+        return Ok(Tag::Int(java::round_f32(java::tag_to_float(&number_tag))));
     } else if let Tag::Compound(provider) = &mut tag {
         let type_ = provider.text("type");
         if java::is_key(type_.as_deref(), "binomial")? {

@@ -6,7 +6,7 @@
 
 use crate::data::Mapped;
 use crate::entity_data::{Data, EntityData, Kind};
-use crate::item::components::COMPOUND;
+use crate::item::components::{COMPOUND, WOLF1_21};
 use crate::item::shape::{Nbt, Shape};
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
 use crate::types::{AsType, Holder, HolderSet, Type};
@@ -19,9 +19,10 @@ pub(crate) mod prelude {
     pub(crate) use crate::chunk::{BlockEntity, Chunk, Palette, Section, ceil_log2};
     pub(crate) use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap, tables};
     pub(crate) use crate::entity_data::EntityData;
+    pub(crate) use crate::item::adventure::{ADVENTURE1_20_5, ADVENTURE1_21_5, AdventureModePredicate};
     pub(crate) use crate::item::components::*;
-    pub(crate) use crate::item::hashed::HashedItem;
-    pub(crate) use crate::item::{Component, Entries, Item};
+    pub(crate) use crate::item::hashed::{HASHED_ITEM, HashedItem};
+    pub(crate) use crate::item::{self, Component, Entries, Item};
     pub(crate) use crate::key::{KeyMappings, strip_minecraft_namespace};
     pub(crate) use crate::nbt::{Compound, List, Tag, TagKind, Text as NbtText};
     pub(crate) use crate::particle::{Argument, Particle};
@@ -521,6 +522,16 @@ pub(crate) fn strings(list: &List) -> impl Iterator<Item = &Text> {
     list.tags().iter().filter_map(Tag::as_text)
 }
 
+/// `list.getValue().removeIf(..)`
+pub(crate) fn remove_strings(list: &mut List, is_removed: impl Fn(&Text) -> Result<bool, Error>) -> Result<(), Error> {
+    let mut result = Ok(());
+    list.retain_mut(|tag| {
+        let is_removed = tag.as_text().map_or(Ok(false), &is_removed);
+        is_removed.map_err(|it| result = Err(it)) != Ok(true)
+    });
+    result
+}
+
 macro_rules! getters {
     ($($name:ident $or:ident $value:ty: $to:ident;)*) => {$(
         /// Also of a number of another kind, 0 if there is none
@@ -939,6 +950,20 @@ data_values! {
     f32: crate::types::Float, Kind::Fixed(4) => Kind::Fixed(4);
     bool: crate::types::Boolean, Kind::Boolean => Kind::Boolean;
     i64: crate::types::VarLong, Kind::VarLong => Kind::VarLong;
+    String: crate::types::STRING, Kind::String => Kind::String;
+}
+
+/// The variant of a wolf by its number, which is all that steps make of one
+impl DataValue for crate::types::Holder<()> {
+    fn of(_: &Data) -> Option<Self> {
+        None
+    }
+
+    fn into_data(self) -> Data {
+        let mut bytes = Vec::new();
+        let _ = self.write(&mut bytes, |_, ()| Ok(()));
+        Data::Bytes(Kind::Shape(&WOLF1_21), bytes)
+    }
 }
 
 /// Whether the value is `null`, which every type can be asked for
@@ -1255,6 +1280,15 @@ impl<T> Set<T> {
 }
 
 impl<T: Hash> Set<T> {
+    /// In the order in which they are given
+    pub(crate) fn of_line(all: impl Iterator<Item = T>) -> Result<Self, Error> {
+        let mut set = Self::in_line();
+        for it in all {
+            set.add(it)?;
+        }
+        Ok(set)
+    }
+
     pub(crate) fn add(&mut self, value: T) -> Result<bool, Error> {
         self.0.put(value, ()).map(|it| it.is_none())
     }

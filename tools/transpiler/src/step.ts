@@ -42,6 +42,7 @@ const HOOKS: Hook[] = [
   { getter: "getItemRewriter", method: "restoreBackupData", rust: "restore_item(&self, item: &mut Item, custom: &mut Compound)", given: [...items, changing("custom", COMPOUND)] },
   { getter: "getItemRewriter", method: "handleHashedItem", rust: "handle_hashed_item(&self, context: &mut Context<'_>, item: &mut HashedItem)", given: [user, changing("item", `${VIA}api.minecraft.item.HashedItem`)] },
   { getter: "getComponentRewriter", method: "handleShowItem", rust: `handle_show_item(&self, _: Rules, ${CONTEXT}, item: &mut Compound, mut components: Option<&mut Compound>)`, given: [user, changing("item", COMPOUND), { ...changing("components", COMPOUND), optional: true }] },
+  { getter: "getComponentRewriter", method: "handleWrittenBookContents", rust: `handle_book(&self, _: Rules, ${CONTEXT}, components: &mut Compound)`, given: [user, changing("components", COMPOUND)] },
   { getter: "getComponentRewriter", method: "processCompoundTag", rust: `handle_text(&self, _: Rules, ${CONTEXT}, text: &mut Compound)`, given: [user, changing("text", COMPOUND)] },
   { getter: "getComponentRewriter", method: "handleTranslate", rust: `handle_translate(&self, _: Rules, ${CONTEXT}, key: &mut NbtText)`, given: [user, { code: "", type: COMPOUND, mode: "symbol", symbol: "the text around a key" }, changing("key", `${NBT}StringTag`)] },
   { getter: "getComponentRewriter", method: "handleHoverEvent", rust: `handle_hover_event(&self, _: Rules, ${CONTEXT}, event: &mut Compound)`, given: [user, changing("event", COMPOUND)] },
@@ -64,6 +65,9 @@ const HOOKS: Hook[] = [
 /** Where the shared code asks a step in another way than Java, so that it has to be written by hand */
 const BY_HAND = [
   { getter: "getRecipeRewriter", method: "handleSlotDisplay", rust: "slot_display(&self, wrapper: &mut Wrapper<'_>, name: &str) -> Result<bool, Error>", given: "wrapper, name" },
+  { getter: "getRecipeRewriter", method: "handleSmithingTrimSlotDisplay", rust: "recipes(&self) -> rewriter::recipe::Format", given: "" },
+  { getter: "getItemRewriter", method: "storeOriginalHashedItemIfNeeded", rust: "stores_all_hashes(&self) -> bool", given: "" },
+  { getter: "getItemRewriter", method: "isFirstServerbound", rust: "is_first_serverbound(&self) -> bool", given: "" },
 ];
 
 /** Chunks have another shape here, so a step changes them by hand */
@@ -107,6 +111,25 @@ export interface StepFiles {
 const only = (method: Method | null | undefined): Node | null => {
   const all = method?.node.body?.all as Node[] | undefined;
   return all?.length === 1 && all[0]!.k === "return" ? (all[0]!.a as Node) : null;
+};
+
+/** Loops through names that stand there, written as what they do for each of them */
+const unrolled = (statements: Node[]): Node[] => {
+  const lists = new Map<string, Node[]>();
+  const replaced = (node: unknown, name: string, by: Node): unknown => {
+    if (Array.isArray(node)) return node.map((it) => replaced(it, name, by));
+    if (node === null || typeof node !== "object") return node;
+    const it = node as Node;
+    return it.k === "id" && it.n === name ? by : Object.fromEntries(Object.entries(it).map(([key, value]) => [key, replaced(value, name, by)]));
+  };
+  return statements.flatMap((it) => {
+    if (it.k === "var" && it.init?.k === "call" && it.init.n === "of" && (it.init.args as Node[]).every((one) => typeof one.c === "string")) {
+      lists.set(it.n!, it.init.args);
+      return [];
+    }
+    const names = it.k === "each" && it.in.k === "id" ? lists.get(it.in.n) : undefined;
+    return names ? names.flatMap((name) => replaced(it.body.k === "block" ? it.body.all : [it.body], it.var.n, name) as Node[]) : [it];
+  });
 };
 
 export class StepWriter {
@@ -360,7 +383,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     }
     const recipes = this.attempt(() => this.rewriter("getRecipeRewriter"));
     const format = recipes && [...world.program.family(recipes.type)].map((it) => RECIPES[it.simple]).find((it) => it);
-    if (format) parts.push(`fn recipes(&self) -> rewriter::recipe::Format {\nrewriter::recipe::Format::${format}\n}`);
+    const hasOwnFormat = [...world.known.byHand.keys()].some((it) => it.startsWith(`${step.name} `) && it.endsWith(".handleSmithingTrimSlotDisplay/1"));
+    if (format && !hasOwnFormat) parts.push(`fn recipes(&self) -> rewriter::recipe::Format {\nrewriter::recipe::Format::${format}\n}`);
     const texts = this.attempt(() => this.rewriter("getComponentRewriter"));
     if (!this.own("getComponentRewriter")) parts.push("fn has_texts(&self) -> bool {\nfalse\n}");
     if (texts && [...world.program.family(texts.type)].some((it) => it.name.startsWith("com.viaversion.viabackwards.api.rewriters.text."))) {
@@ -372,9 +396,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     }
     for (const it of BY_HAND) {
       const found = this.attempt(() => this.rewriter(it.getter));
-      const method = found && world.program.method(found.type, it.method, [WRAPPER]);
-      if (process.env.WHERE) console.error("own", method?.of.simple);
-      const own = method && stepOf(method.of.file) ? world.known.byHand.get(`${step.name} ${method.of.simple}.${it.method}/1`) : undefined;
+      const method = found && [...world.program.family(found.type)].flatMap((of) => of.methods).find((one) => one.name === it.method && one.node.body);
+      const own = method && stepOf(method.of.file) ? world.known.byHand.get(`${step.name} ${method.of.simple}.${it.method}/${method.sig.length}`) : undefined;
       if (own) world.usedByHand.set(own, method!.node.body);
       if (own) parts.push(`fn ${it.rust} {\n${own.path}::${own.name}(${it.given})\n}`);
     }
@@ -415,12 +438,13 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         if (lost && of.name !== step.protocol.name) this.problems.push(this.note(new Refused(lost, `what a ${of.simple} does when it is made`), of));
         continue;
       }
+      const statements = unrolled(it.node.body.all);
       const body = new Body(world, { of, step, dynamic: name, self: null, context: null, isRegistering: true, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
-      body.prepare(it.node.body, it.node.params).forEach((one, index) => {
+      body.prepare({ ...it.node.body, all: statements }, it.node.params).forEach((one, index) => {
         const type = it.sig[index]!;
         if (world.program.is(type, `${VIA}api.protocol.Protocol`)) body.parameter(one, { code: "RULES", type: step.protocol.name, mode: "symbol", symbol: "protocol" });
       });
-      for (const one of it.node.body.all as Node[]) {
+      for (const one of statements) {
         const call = one.k === "do" && one.a.k === "call" ? one.a : null;
         if (call && (call.n === "super" || call.n === "<init>" || call.n === "this")) {
           // The types of a version are in its table

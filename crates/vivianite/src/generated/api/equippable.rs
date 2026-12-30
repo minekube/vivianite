@@ -18,6 +18,11 @@ pub(crate) struct Equippable {
     pub(crate) shearing_sound: Option<Holder<SoundEvent>>,
 }
 
+pub(crate) const TYPE1_21_2: &Named<EquippableType1_21_2> = {
+    static IT: Named<EquippableType1_21_2> = Named::new("Equippable.TYPE1_21_2", EquippableType1_21_2);
+    &IT
+};
+
 pub(crate) const TYPE1_21_5: &Named<EquippableType1_21_5> = {
     static IT: Named<EquippableType1_21_5> = Named::new("Equippable.TYPE1_21_5", EquippableType1_21_5);
     &IT
@@ -27,6 +32,19 @@ pub(crate) const TYPE1_21_6: &Named<EquippableType1_21_6> = {
     static IT: Named<EquippableType1_21_6> = Named::new("Equippable.TYPE1_21_6", EquippableType1_21_6);
     &IT
 };
+
+pub(crate) fn new(
+    equipment_slot: i32,
+    sound_event: Holder<SoundEvent>,
+    model: Option<&str>,
+    camera_overlay: Option<&str>,
+    allowed_entities: Option<HolderSet>,
+    dispensable: bool,
+    swappable: bool,
+    damage_on_hurt: bool,
+) -> Result<Equippable, Error> {
+    Ok(new_2(equipment_slot, sound_event, model, camera_overlay, allowed_entities, dispensable, swappable, damage_on_hurt, true)?)
+}
 
 pub(crate) fn new_2(
     equipment_slot: i32,
@@ -52,6 +70,45 @@ pub(crate) fn new_2(
         can_be_sheared: false,
         shearing_sound: Some(Holder::Id(0)),
     })
+}
+
+pub(crate) struct EquippableType1_21_2;
+
+impl Type for EquippableType1_21_2 {
+    type Value = Equippable;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Equippable, Error> {
+        let equipment_slot = VAR_INT.read(input)?;
+        let sound_event = SOUND_EVENT.read(input)?;
+        let model = OPTIONAL_STRING.read(input)?;
+        let camera_overlay = OPTIONAL_STRING.read(input)?;
+        let allowed_entities = crate::generated::api::types::OPTIONAL_HOLDER_SET.read(input)?;
+        let dispensable = BOOLEAN.read(input)?;
+        let swappable = BOOLEAN.read(input)?;
+        let damage_on_hurt = BOOLEAN.read(input)?;
+        return Ok(new(
+            equipment_slot,
+            sound_event,
+            model.as_deref(),
+            camera_overlay.as_deref(),
+            allowed_entities,
+            dispensable,
+            swappable,
+            damage_on_hurt,
+        )?);
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Equippable) -> Result<(), Error> {
+        VAR_INT.write(output, &value.equipment_slot)?;
+        SOUND_EVENT.write(output, value.sound_event.as_ref().ok_or(NULL)?)?;
+        OPTIONAL_STRING.write(output, &value.model.as_deref().map(String::from))?;
+        OPTIONAL_STRING.write(output, &value.camera_overlay.as_deref().map(String::from))?;
+        crate::generated::api::types::OPTIONAL_HOLDER_SET.write(output, &value.allowed_entities.clone())?;
+        BOOLEAN.write(output, &value.dispensable)?;
+        BOOLEAN.write(output, &value.swappable)?;
+        BOOLEAN.write(output, &value.damage_on_hurt)?;
+        Ok(())
+    }
 }
 
 pub(crate) struct EquippableType1_21_5;

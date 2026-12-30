@@ -108,6 +108,16 @@ pub(crate) fn handle_show_item(rules: Rules, context: &mut Context<'_>, item: &m
     result
 }
 
+pub(crate) fn handle_book(rules: Rules, context: &mut Context<'_>, components: &mut Compound) -> Result<(), Error> {
+    if let Some(book) = nbt::find_compound(components, "written_book_content") {
+        for page in nbt::compounds(book, "pages").into_iter().flatten() {
+            process(rules, context, page.get_mut("raw"))?;
+            process(rules, context, page.get_mut("filtered"))?;
+        }
+    }
+    Ok(())
+}
+
 /// What all steps do with one. Its components aren't in it meanwhile.
 pub(crate) fn show_item(
     rules: Rules,
@@ -125,12 +135,7 @@ pub(crate) fn show_item(
     if let Some(lore) = nbt::find_list(components, "lore") {
         process_list(rules, context, lore)?;
     }
-    if let Some(book) = nbt::find_compound(components, "written_book_content") {
-        for page in nbt::compounds(book, "pages").into_iter().flatten() {
-            process(rules, context, page.get_mut("raw"))?;
-            process(rules, context, page.get_mut("filtered"))?;
-        }
-    }
+    rules.handle_book(rules, context, components)?;
     if changes(&data.attributes)
         && let Some(modifiers) = nbt::find_compounds(components, "attribute_modifiers")
     {

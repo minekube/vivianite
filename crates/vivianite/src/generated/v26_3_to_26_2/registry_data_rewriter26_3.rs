@@ -109,9 +109,7 @@ pub(crate) fn replace_with_always_true(term: &mut Compound) -> Result<(), Error>
 }
 
 pub(crate) fn to_number_provider(mut tag: Tag) -> Result<Option<Tag>, Error> {
-    if let Some(it) = Some(&tag)
-        && java::is_number(it)
-    {
+    if let Some(_) = Some(&tag).filter(|it| java::is_number(it)) {
         return Ok(Some(tag.clone()));
     }
     let Tag::Compound(provider) = &mut tag else {
@@ -158,10 +156,8 @@ pub(crate) fn to_number_provider(mut tag: Tag) -> Result<Option<Tag>, Error> {
 }
 
 pub(crate) fn to_int_range(mut tag: Tag) -> Result<Option<Tag>, Error> {
-    if let Some(number_tag) = Some(&tag)
-        && java::is_number(number_tag)
-    {
-        return Ok(Some((if let Tag::Int(_) = &tag { tag.clone() } else { Tag::Int(java::round_f32(java::tag_to_float(number_tag))) })));
+    if let Some(number_tag) = Some(&tag).filter(|it| java::is_number(it)).cloned() {
+        return Ok(Some((if let Tag::Int(_) = &tag { tag.clone() } else { Tag::Int(java::round_f32(java::tag_to_float(&number_tag))) })));
     }
     let Tag::Compound(range) = &mut tag else {
         return Ok(None);

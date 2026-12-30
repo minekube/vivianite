@@ -249,6 +249,7 @@ types! {
     SOUND_EVENT: Sound = Sound;
     OPTIONAL_SOUND_EVENT: Optional<Sound> = Optional(Sound);
     BIT_SET: BitSet = BitSet { bits: None };
+    ACKNOWLEDGED_BIT_SET: BitSet = BitSet { bits: Some(20) };
     PROFILE_ACTIONS_ENUM1_21_4: BitSet = BitSet { bits: Some(8) };
     PROFILE_KEY: KeyOfProfile = KeyOfProfile;
     KEY_SIGNATURE_BYTES: ByteArray = ByteArray::fixed(32);

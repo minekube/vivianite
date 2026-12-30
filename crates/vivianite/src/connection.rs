@@ -387,7 +387,8 @@ impl Context<'_> {
 
     /// Whether no other step that works with hashes is between this one and the client
     pub(crate) fn is_nearest_hashing(&self, rules: Rules) -> bool {
-        self.route().rules().find(|it| it.hashes_items()).is_some_and(|it| it.backup_name() == rules.backup_name())
+        rules.is_first_serverbound()
+            || self.route().rules().find(|it| it.hashes_items()).is_some_and(|it| it.backup_name() == rules.backup_name())
     }
 
     pub(crate) fn random_i64(&mut self) -> i64 {

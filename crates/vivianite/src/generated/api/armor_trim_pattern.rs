@@ -11,6 +11,12 @@ pub(crate) struct ArmorTrimPattern {
     pub(crate) decal: bool,
 }
 
+pub(crate) const TYPE1_20_5: &Named<HolderOf<ArmorTrimPatternType1_20_5>> = {
+    static IT: Named<HolderOf<ArmorTrimPatternType1_20_5>> =
+        Named::new("ArmorTrimPattern.TYPE1_20_5", HolderOf(ArmorTrimPatternType1_20_5));
+    &IT
+};
+
 pub(crate) const TYPE1_21_5: &Named<HolderOf<ArmorTrimPatternType1_21_5>> = {
     static IT: Named<HolderOf<ArmorTrimPatternType1_21_5>> =
         Named::new("ArmorTrimPattern.TYPE1_21_5", HolderOf(ArmorTrimPatternType1_21_5));
@@ -19,6 +25,28 @@ pub(crate) const TYPE1_21_5: &Named<HolderOf<ArmorTrimPatternType1_21_5>> = {
 
 pub(crate) fn new(asset_name: &str, description: Option<Tag>, decal: bool) -> Result<ArmorTrimPattern, Error> {
     Ok(ArmorTrimPattern { asset_name: String::from(asset_name), item_id: 0, description: description, decal: decal })
+}
+
+pub(crate) struct ArmorTrimPatternType1_20_5;
+
+impl Type for ArmorTrimPatternType1_20_5 {
+    type Value = ArmorTrimPattern;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<ArmorTrimPattern, Error> {
+        let asset_name = STRING.read(input)?;
+        let item_id = VAR_INT.read(input)?;
+        let description = TAG.read(input)?;
+        let decal = BOOLEAN.read(input)?;
+        return Ok(ArmorTrimPattern { asset_name: String::from(asset_name), item_id: item_id, description: description, decal: decal });
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &ArmorTrimPattern) -> Result<(), Error> {
+        STRING.write(output, &value.asset_name.to_string())?;
+        VAR_INT.write(output, &value.item_id)?;
+        TAG.write(output, &value.description.clone())?;
+        BOOLEAN.write(output, &value.decal)?;
+        Ok(())
+    }
 }
 
 pub(crate) struct ArmorTrimPatternType1_21_5;

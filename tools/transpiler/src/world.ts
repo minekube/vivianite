@@ -4,7 +4,7 @@ import { type Around, Body, refuse, Refused, type Value, type World } from "./bo
 import { isUsed, API } from "./api.ts";
 import { snake, stepModule, string, variable } from "./names.ts";
 import { type Class, erased, type Method, type Node, type Program, simple, typeArguments, walk } from "./tree.ts";
-import { entry, type RustType, Types } from "./types.ts";
+import { element, entry, type RustType, Types } from "./types.ts";
 import { prune } from "./prune.ts";
 import { Shared } from "./shared.ts";
 import { versionKey } from "./versions.ts";
@@ -331,7 +331,8 @@ export class Vivianite implements World {
   /** The parameter that a method gives back after it has changed it */
   private inPlace(method: Method): string | null {
     const type = method.node.t!;
-    if (this.types.of(type)?.kind !== "object" || !method.node.body) return null;
+    // An array goes in and out as a value
+    if (this.types.of(type)?.kind !== "object" || !method.node.body || type.endsWith("[]")) return null;
     const returned = [...walk(method.node.body)].filter((it) => it.k === "return");
     const names = new Set(returned.map((it) => (it.a?.k === "id" ? it.a.n : it.a?.k === "call" ? [...it.a.args].reverse().find((given: Node) => given.k === "id" && given.t === type)?.n : null)));
     const [name] = names;
@@ -425,7 +426,7 @@ export class Vivianite implements World {
     if (is(`${VIA}api.data.Mappings`) || is(`${VIA}api.data.FullMappings`)) return { how: "symbol", symbol: "mappings", rust: "Option<&'static Mapped>" };
     if (is(`${VIA}api.minecraft.data.StructuredDataKey`)) {
       const value = this.types.of(typeArguments(type)[0] ?? "");
-      const has = value && value.kind !== "symbol" && value.rust !== "Compound" && !/^[TVXY]$/.test(value.rust);
+      const has = value && !/<\?>$/.test(type) && value.kind !== "symbol" && value.rust !== "Compound" && !/^[TVXY]$/.test(value.rust);
       return { how: "symbol", symbol: "component", rust: has ? `(&'static Component, &'static Named<impl Type<Value = ${value.rust}>>)` : "&'static Component" };
     }
     if (is(`${VIA}api.minecraft.data.version.VersionedStructuredDataKeys`)) return { how: "keys" };
@@ -1241,8 +1242,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       }
       return { code: name, type: node.t!, mode: "symbol", symbol: "type", optional: type.optional, rust: `&'static Named<${type.type}>` };
     }
+    if (title === "Unit") return own("()");
     // Numbers, whose names are only for people
     if (title === "EnumTypes") return { code: "VAR_INT", type: "com.viaversion.viaversion.api.type.Type<java.lang.Integer>", mode: "symbol", symbol: "type", rust: "&'static Named<VarInt>" };
+    if (title === "StructuredDataKey" && /StructuredDataKeys/.test(simple(node.t ?? ""))) return { code: "", type: node.t!, mode: "symbol", symbol: "keys", rust: "Types1_20_5" };
     if (title === "StructuredDataKey") {
       return this.known.components.has(name) ? { code: name, type: node.t!, mode: "symbol", symbol: "component" } : refuse(node, `the component ${name}`);
     }
@@ -1414,6 +1417,12 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       const constant = (it: Node): string => it.c === undefined ? refuse(at, `the static ${simple(type)}`) : typeof it.c === "string" && inside === "java.lang.String" ? string(it.c) : /^(float|double)$/.test(inside) && !/[.E]/.test(String(it.c)) ? `${it.c}.0` : String(it.c);
       const rust = inside === "java.lang.String" ? "&'static str" : /^[a-z]+$/.test(inside) ? this.types.of(inside)!.rust : refuse(at, `the static ${simple(type)}`);
       made = { type: `[${rust}; ${init.values.length}]`, code: `[${(init.values as Node[]).map(constant).join(", ")}]` };
+    }
+    if (!made && simple(element(type)) === "StructuredDataKey" && init.k === "call" && init.n === "of") {
+      const inner = new Body(this, { of, step: null, dynamic: of.name, self: null, context: null, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
+      const all = (init.args as Node[]).flatMap((it) => (it.k === "array" ? (it.values as Node[]) : [it])).map((it) => inner.expression(it));
+      if (all.some((it) => it.symbol !== "component")) return refuse(at, "components that aren't named");
+      made = { type: `[&'static Component; ${all.length}]`, code: `[${all.map((it) => `&${it.code}`).join(", ")}]` };
     }
     const constants = made ? null : this.constants(init);
     if (constants) {
@@ -1664,6 +1673,8 @@ ${inner.code}.write(output, &it)
   }
 
   private componentType(_: Body, node: Node, name: string): Value {
+    const predicates = /^CAN_(PLACE_ON|BREAK)(1_2[01]_5)$/.exec(name);
+    if (predicates) return { code: `ADVENTURE${predicates[2]}`, type: `${TYPE}<${VIA}api.minecraft.item.data.AdventureModePredicate>`, mode: "symbol", symbol: "type", rust: "&'static Named<AdventureModeType>" };
     const of = this.program.classes.get(`${VIA}api.minecraft.data.StructuredDataKey`)!;
     const field = of.fields.get(name) ?? refuse(node, "the type of a component that a variable stands for");
     const type = field.init.args[1] as Node;

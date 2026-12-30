@@ -10,6 +10,11 @@ pub(crate) struct ArmorTrim1_20_5 {
     pub(crate) show_in_tooltip: bool,
 }
 
+pub(crate) const TYPE1_21_4: &Named<ArmorTrim1_20_5Type1_21_4> = {
+    static IT: Named<ArmorTrim1_20_5Type1_21_4> = Named::new("ArmorTrim1_20_5.TYPE1_21_4", ArmorTrim1_20_5Type1_21_4);
+    &IT
+};
+
 pub(crate) const TYPE1_21_5: &Named<ArmorTrim1_20_5Type1_21_5> = {
     static IT: Named<ArmorTrim1_20_5Type1_21_5> = Named::new("ArmorTrim1_20_5.TYPE1_21_5", ArmorTrim1_20_5Type1_21_5);
     &IT
@@ -20,6 +25,26 @@ pub(crate) fn new(
     pattern: Holder<crate::generated::api::armor_trim_pattern::ArmorTrimPattern>,
 ) -> Result<ArmorTrim1_20_5, Error> {
     Ok(ArmorTrim1_20_5 { material: material, pattern: pattern, show_in_tooltip: true })
+}
+
+pub(crate) struct ArmorTrim1_20_5Type1_21_4;
+
+impl Type for ArmorTrim1_20_5Type1_21_4 {
+    type Value = ArmorTrim1_20_5;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<ArmorTrim1_20_5, Error> {
+        let material = crate::generated::api::armor_trim_material1_20_5::TYPE1_21_4.read(input)?;
+        let pattern = crate::generated::api::armor_trim_pattern::TYPE1_20_5.read(input)?;
+        let show_in_tooltip = BOOLEAN.read(input)?;
+        return Ok(ArmorTrim1_20_5 { material: material, pattern: pattern, show_in_tooltip: show_in_tooltip });
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &ArmorTrim1_20_5) -> Result<(), Error> {
+        crate::generated::api::armor_trim_material1_20_5::TYPE1_21_4.write(output, &value.material)?;
+        crate::generated::api::armor_trim_pattern::TYPE1_20_5.write(output, &value.pattern)?;
+        BOOLEAN.write(output, &value.show_in_tooltip)?;
+        Ok(())
+    }
 }
 
 pub(crate) struct ArmorTrim1_20_5Type1_21_5;

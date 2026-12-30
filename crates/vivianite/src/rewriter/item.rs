@@ -365,6 +365,23 @@ fn hash_if_needed(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> R
     hash_item(rules, context, item, false).map(Some)
 }
 
+/// `originalHashedItemFromBackup`: what a step on the way to the client has written into its custom data
+pub(crate) fn original_of(rules: Rules, context: &Context<'_>, item: &mut Item) -> Result<Option<HashedItem>, Error> {
+    let amount = item.amount;
+    let Some(Tag::Compound(original)) = item.components.compound(&CUSTOM_DATA)?.and_then(|it| it.get(ORIGINAL_HASHES)) else {
+        return Ok(None);
+    };
+    let step = original.get("backup_tag").and_then(Tag::as_text).and_then(|it| context.hashing_step(&it.to_utf8()));
+    let mut found = step.and_then(|it| read_original(it, original, amount));
+    if let Some(it) = &mut found
+        && it.original_of == Some(rules.backup_name())
+    {
+        // The steps from here to the server handle it as any other
+        it.original_of = None;
+    }
+    Ok(found)
+}
+
 /// `backedUpOriginalHashes`
 fn read_original(step: Rules, original: &Compound, amount: i32) -> Option<HashedItem> {
     let &Tag::Int(id) = original.get("id")? else { return None };
@@ -392,7 +409,7 @@ fn read_original(step: Rules, original: &Compound, amount: i32) -> Option<Hashed
 
 /// `storeOriginalHashedItemIfNeeded`, after everything else has changed
 fn store_original(rules: Rules, context: &mut Context<'_>, item: &mut Item, original: HashedItem) -> Result<(), Error> {
-    if !original.has_components() {
+    if !original.has_components() && !rules.stores_all_hashes() {
         return Ok(());
     }
     if original.original_of.is_some() {
@@ -400,15 +417,17 @@ fn store_original(rules: Rules, context: &mut Context<'_>, item: &mut Item, orig
         context.connection.original_items.put(custom, original);
         return Ok(());
     }
-    let mut hashed = hash_item(rules, context, item, true)?;
-    if let Some(components) = &rules.data().data_components
-        && !components.ids.is_identity()
-        && let Some(back) = &components.back
-    {
-        hashed.update_ids(back);
-    }
-    if hashed.has_same_components(&original) {
-        return Ok(());
+    if !rules.stores_all_hashes() {
+        let mut hashed = hash_item(rules, context, item, true)?;
+        if let Some(components) = &rules.data().data_components
+            && !components.ids.is_identity()
+            && let Some(back) = &components.back
+        {
+            hashed.update_ids(back);
+        }
+        if hashed.has_same_components(&original) {
+            return Ok(());
+        }
     }
     // `storeOriginalHashedItemInTag`
     let mut tag = Compound::new();
