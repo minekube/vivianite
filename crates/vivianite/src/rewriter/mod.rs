@@ -16,6 +16,7 @@ pub(crate) mod registry;
 pub(crate) mod sound;
 pub(crate) mod statistics;
 pub(crate) mod tag;
+pub(crate) mod tagged_item;
 pub(crate) mod text;
 pub(crate) mod text_packets;
 

@@ -14,7 +14,7 @@ const FIREWORK_ROCKET: i32 = 1105;
 // Instead of: BlockItemPacketRewriter1_20_5.handleItemToClient/2 #530caa84
 pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
     if item.is_empty() {
-        *item = Item::default();
+        *item = Item::hole();
         return Ok(());
     }
     let ids = item::lookup(RULES, true);
@@ -40,7 +40,8 @@ pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, is_tracked: 
 
 // Instead of: BlockItemPacketRewriter1_20_5.handleItemToServer/2 #2da9dc02
 pub(crate) fn to_server(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
-    if item.is_nothing() {
+    if item.is_hole() {
+        *item = Item::default();
         return Ok(());
     }
     let stripped = check_stored_hash(context, item);

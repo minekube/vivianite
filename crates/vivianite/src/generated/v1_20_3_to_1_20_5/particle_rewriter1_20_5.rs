@@ -44,7 +44,7 @@ pub(crate) fn register_level_particles1_19_of_particle_rewriter(registry: &mut R
                 } else if rewriter::particle::is_of(RULES, id, &["item"]) {
                     let mut item = wrapper.read(&OPTIONAL_ITEM1_20_2)?;
                     wrapper.write(&TYPES_1_20_5.item, {
-                        let mut item = item.unwrap_or_default();
+                        let mut item = item.unwrap_or_else(Item::hole);
                         rewriter::item::to_client(RULES, context, &mut item, false)?;
                         item
                     });

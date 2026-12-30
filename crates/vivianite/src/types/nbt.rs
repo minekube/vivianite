@@ -47,18 +47,20 @@ impl Type for AnyTag {
 #[derive(Debug, Clone, Copy)]
 pub struct CompoundTag {
     pub is_trusted: bool,
+    /// As it was before 1.20.2: with a name that nobody looks at
+    pub has_name: bool,
 }
 
 impl Type for CompoundTag {
     type Value = Option<Compound>;
 
     fn read(&self, input: &mut Input<'_>) -> Result<Option<Compound>, Error> {
-        Ok(Compound::read_root(input, &mut limiter(self.is_trusted), false)?)
+        Ok(Compound::read_root(input, &mut limiter(self.is_trusted), self.has_name)?)
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Option<Compound>) -> Result<(), Error> {
         match value {
-            Some(tag) => tag.write_root(output, false)?,
+            Some(tag) => tag.write_root(output, self.has_name)?,
             None => output.push(0),
         }
         Ok(())
@@ -135,11 +137,11 @@ impl Type for CompoundTagHolder {
     type Value = Holder<Option<Compound>>;
 
     fn read(&self, input: &mut Input<'_>) -> Result<Self::Value, Error> {
-        Holder::read(input, |input| CompoundTag { is_trusted: true }.read(input))
+        Holder::read(input, |input| CompoundTag { is_trusted: true, has_name: false }.read(input))
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Self::Value) -> Result<(), Error> {
-        value.write(output, |output, it| CompoundTag { is_trusted: true }.write(output, it))
+        value.write(output, |output, it| CompoundTag { is_trusted: true, has_name: false }.write(output, it))
     }
 }
 

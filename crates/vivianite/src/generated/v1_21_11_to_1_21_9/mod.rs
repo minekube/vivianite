@@ -178,22 +178,22 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "NAUTILUS"),
-                name: Some(("vb.entity.nautilus", "Nautilus")),
+                name: Some(rewriter::entity_data::Name::Tag("vb.entity.nautilus", "Nautilus")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "ZOMBIE_NAUTILUS"),
-                name: Some(("vb.entity.zombie_nautilus", "Zombie Nautilus")),
+                name: Some(rewriter::entity_data::Name::Tag("vb.entity.zombie_nautilus", "Zombie Nautilus")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "CAMEL_HUSK"),
-                name: Some(("vb.entity.camel_husk", "Camel Husk")),
+                name: Some(rewriter::entity_data::Name::Tag("vb.entity.camel_husk", "Camel Husk")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "PARCHED"),
-                name: Some(("vb.entity.parched", "Parched")),
+                name: Some(rewriter::entity_data::Name::Tag("vb.entity.parched", "Parched")),
                 spawn: None,
             },
         ]

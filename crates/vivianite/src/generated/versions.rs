@@ -5,6 +5,7 @@
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys1_21_5.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys26_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys26_3.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_20_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_20_3.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_20_5.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_21.java
@@ -27,6 +28,8 @@ use std::sync::LazyLock;
 
 static READERS_1_20_3: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_20_3, PARTICLES_1_20_3));
 pub(crate) static TYPES_1_20_3: VersionTypes = VersionTypes::tagged(
+    ItemFormat::Tagged,
+    ItemFormat::Tagged,
     &READERS_1_20_3,
     &[
         Kind::Fixed(1),
@@ -36,6 +39,44 @@ pub(crate) static TYPES_1_20_3: VersionTypes = VersionTypes::tagged(
         Kind::String,
         Kind::Text,
         Kind::OptionalText,
+        Kind::Item,
+        Kind::Boolean,
+        Kind::Fixed(12),
+        Kind::Fixed(8),
+        Kind::Optional(8),
+        Kind::VarInt,
+        Kind::Optional(16),
+        Kind::BlockState,
+        Kind::OptionalBlockState,
+        Kind::Shape(&COMPOUND),
+        Kind::Particle,
+        Kind::VarInts(3),
+        Kind::OptionalVarInt,
+        Kind::VarInt,
+        Kind::VarInt,
+        Kind::VarInt,
+        Kind::OptionalGlobalPosition,
+        Kind::VarInt,
+        Kind::VarInt,
+        Kind::Fixed(12),
+        Kind::Fixed(16),
+    ],
+    CHUNK_1_20_2,
+);
+
+static READERS_1_20_2: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_20_2, PARTICLES_1_19));
+pub(crate) static TYPES_1_20_2: VersionTypes = VersionTypes::tagged(
+    ItemFormat::Tagged,
+    ItemFormat::NamedTagged,
+    &READERS_1_20_2,
+    &[
+        Kind::Fixed(1),
+        Kind::VarInt,
+        Kind::VarLong,
+        Kind::Fixed(4),
+        Kind::String,
+        Kind::Json,
+        Kind::OptionalJson,
         Kind::Item,
         Kind::Boolean,
         Kind::Fixed(12),

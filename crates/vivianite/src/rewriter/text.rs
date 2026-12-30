@@ -328,8 +328,13 @@ pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>, cont
     process(rules, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut())
 }
 
+/// `processText` of whoever changes the texts of a step, if anybody does
+pub(crate) fn process_text(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
+    if rules.has_texts() { process_json(rules, json) } else { Ok(()) }
+}
+
 /// `processText`. JSON can't be nested deeper than it was read.
-fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
+pub(super) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
     match json {
         Some(Json::Array(all)) => all.iter_mut().try_for_each(|it| process_json(rules, Some(it))),
         Some(Json::Object(object)) => process_json_object(rules, object),

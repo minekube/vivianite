@@ -177,7 +177,7 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_9, "COPPER_GOLEM"),
-                name: Some(("vb.entity.copper_golem", "Copper Golem")),
+                name: Some(rewriter::entity_data::Name::Tag("vb.entity.copper_golem", "Copper Golem")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_21_9, "MANNEQUIN"), name: None, spawn: None },

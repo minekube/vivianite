@@ -9,7 +9,7 @@ pub(crate) mod rewrite;
 pub(crate) mod shape;
 
 use crate::data::{Mapped, Names};
-use crate::types::{COMPOUND_TAG, Named, Type, VarInt};
+use crate::types::{CompoundTag, Named, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use shape::{Copying, Shape};
@@ -63,8 +63,10 @@ pub(crate) enum ItemFormat {
     /// A price, whose components can't be removed ones
     Cost,
     OptionalCost,
-    /// Before 1.20.5: a boolean, the id, the amount in one byte, and a tag instead of components. [`Item::default`] is the one that isn't there.
+    /// Before 1.20.5: a boolean, the id, the amount in one byte, and a tag instead of components. [`Item::hole`] is the one that isn't there.
     Tagged,
+    /// The same before 1.20.2, when tags had a name
+    NamedTagged,
 }
 
 /// The components of a version by their ids
@@ -101,6 +103,7 @@ pub(crate) struct Item {
     pub(crate) components: Entries,
     /// Until 1.20.3 everything else about it
     pub(crate) tag: Option<Compound>,
+    pub(crate) read_texts: Option<Box<crate::rewriter::tagged_item::ReadTexts>>,
 }
 
 /// The components of an item, in the order in which they came
@@ -404,12 +407,8 @@ impl Item {
         self.id == 0 || self.amount <= 0
     }
 
-    /// Whether Java has a null instead of it before 1.20.5
-    pub(crate) fn is_nothing(&self) -> bool {
-        self.id == 0 && self.amount == 0 && self.tag.is_none()
-    }
-
-    /// A null in a list of items since 1.20.5. It is empty for who asks, and nobody can write it.
+    /// A null: how an empty item is until 1.20.3, and what Java can have in a list of items since then, which nobody can write.
+    /// It is empty for who asks.
     pub(crate) fn hole() -> Self {
         Self { amount: i32::MIN, ..Self::default() }
     }
@@ -420,7 +419,7 @@ impl Item {
 
     /// As Java has it before 1.20.5
     pub(crate) fn or_nothing(self) -> Option<Self> {
-        (!self.is_nothing()).then_some(self)
+        (!self.is_hole()).then_some(self)
     }
 
     pub(crate) fn set_id(&mut self, id: i32) -> Result<(), Error> {
@@ -475,6 +474,7 @@ impl Item {
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemCostType1_20_5.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/LengthPrefixedStructuredDataType.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_20_2.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_13_2.java
 impl ItemFormat {
     fn is_optional(self) -> bool {
         matches!(self, ItemFormat::OptionalFull | ItemFormat::OptionalTemplate | ItemFormat::OptionalCost)
@@ -484,14 +484,23 @@ impl ItemFormat {
         matches!(self, ItemFormat::Full | ItemFormat::OptionalFull | ItemFormat::LengthPrefixed)
     }
 
+    /// How its tag is written, if it has one
+    pub(crate) fn tag(self) -> Option<CompoundTag> {
+        match self {
+            ItemFormat::Tagged => Some(CompoundTag { is_trusted: false, has_name: false }),
+            ItemFormat::NamedTagged => Some(CompoundTag { is_trusted: false, has_name: true }),
+            _ => None,
+        }
+    }
+
     /// `None` only for the optional ones
     pub(crate) fn read(self, input: &mut Input<'_>, components: &Components) -> Result<Option<Item>, Error> {
-        if self == ItemFormat::Tagged {
+        if let Some(tag) = self.tag() {
             if input.i8()? == 0 {
-                return Ok(Some(Item::default()));
+                return Ok(Some(Item::hole()));
             }
             let (id, amount) = (VarInt::get(input)?, input.i8()?.into());
-            return Ok(Some(Item { id, amount, tag: COMPOUND_TAG.read(input)?, ..Item::default() }));
+            return Ok(Some(Item { id, amount, tag: tag.read(input)?, ..Item::default() }));
         }
         if self.is_optional() && input.i8()? == 0 {
             return Ok(None);
@@ -522,17 +531,17 @@ impl ItemFormat {
             entries.put(Entry { kind: components.get(id)?, id, data: Data::Removed });
         }
         let is_template = matches!(self, ItemFormat::Template | ItemFormat::OptionalTemplate);
-        Ok(Some(Item { id, amount, is_template, components: entries, tag: None }))
+        Ok(Some(Item { id, amount, is_template, components: entries, tag: None, read_texts: None }))
     }
 
     pub(crate) fn write(self, output: &mut Vec<u8>, item: Option<&Item>, components: &Components) -> Result<(), Error> {
-        if self == ItemFormat::Tagged {
-            let item = item.filter(|it| !it.is_nothing());
+        if let Some(tag) = self.tag() {
+            let item = item.filter(|it| !it.is_hole());
             output.push(item.is_some().into());
             if let Some(item) = item {
                 VarInt::put(output, item.id);
                 output.push(item.amount as u8);
-                COMPOUND_TAG.write(output, &item.tag)?;
+                tag.write(output, &item.tag)?;
             }
             return Ok(());
         }
@@ -652,7 +661,7 @@ impl Type for OptionalItemType {
 
     fn read(&self, input: &mut Input<'_>) -> Result<Option<Item>, Error> {
         let item = self.0.read(input, self.1)?;
-        Ok(if self.0 == ItemFormat::Tagged { item.and_then(Item::or_nothing) } else { item })
+        Ok(if self.0.tag().is_some() { item.and_then(Item::or_nothing) } else { item })
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Option<Item>) -> Result<(), Error> {

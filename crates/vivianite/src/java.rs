@@ -23,6 +23,7 @@ pub(crate) mod prelude {
     pub(crate) use crate::item::components::*;
     pub(crate) use crate::item::hashed::{HASHED_ITEM, HashedItem};
     pub(crate) use crate::item::{self, Component, Entries, Item};
+    pub(crate) use crate::json::Json;
     pub(crate) use crate::key::{KeyMappings, strip_minecraft_namespace};
     pub(crate) use crate::nbt::{Compound, List, Tag, TagKind, Text as NbtText};
     pub(crate) use crate::particle::{Argument, Particle};
@@ -651,6 +652,11 @@ pub(crate) fn add(list: &mut List, tag: Tag) -> Result<(), Error> {
     list.push(tag).map_err(|_| NO_SUCH_TAG.into())
 }
 
+/// `keySet` for a loop that changes what stands under the names
+pub(crate) fn names(tag: &Compound) -> Vec<Text> {
+    tag.iter().map(|(name, _)| name.clone()).collect()
+}
+
 /// The compounds of a list that has nothing else
 pub(crate) fn compounds(list: &List) -> impl Iterator<Item = &Compound> {
     list.tags().iter().filter_map(Tag::as_compound)
@@ -658,6 +664,10 @@ pub(crate) fn compounds(list: &List) -> impl Iterator<Item = &Compound> {
 
 pub(crate) fn compounds_mut(list: &mut List) -> impl Iterator<Item = &mut Compound> {
     list.iter_mut().filter_map(Tag::as_compound_mut)
+}
+
+pub(crate) fn strings_mut(list: &mut List) -> impl Iterator<Item = &mut Text> {
+    list.iter_mut().filter_map(|it| if let Tag::String(it) = it { Some(it) } else { None })
 }
 
 pub(crate) fn strings(list: &List) -> impl Iterator<Item = &Text> {
@@ -1163,7 +1173,7 @@ impl DataValue for crate::types::Holder<()> {
 /// Whether the value is `null`, which every type can be asked for
 pub(crate) fn is_nothing(data: &Data) -> bool {
     match data {
-        Data::OptionalVarInt(0) | Data::Text(None) => true,
+        Data::OptionalVarInt(0) | Data::Text(None) | Data::Json(None) => true,
         Data::Bytes(Kind::Optional(_) | Kind::OptionalGlobalPosition | Kind::Shape(Shape::Nbt(_)), bytes) => bytes.first() == Some(&0),
         _ => false,
     }
@@ -1174,9 +1184,8 @@ pub(crate) fn data_compound(data: &Data) -> Result<Option<Compound>, Error> {
     use crate::types::Type;
     match data {
         it if is_nothing(it) => Ok(None),
-        Data::Bytes(Kind::Shape(Shape::Nbt(Nbt::Compound)), bytes) => {
-            crate::types::CompoundTag { is_trusted: true }.read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH))
-        }
+        Data::Bytes(Kind::Shape(Shape::Nbt(Nbt::Compound)), bytes) => crate::types::CompoundTag { is_trusted: true, has_name: false }
+            .read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH)),
         Data::Text(Some(Tag::Compound(it))) => Ok(Some(it.clone())),
         _ => Err(ErrorKind::Malformed("a value of another type").into()),
     }
@@ -1186,7 +1195,7 @@ pub(crate) fn data_compound(data: &Data) -> Result<Option<Compound>, Error> {
 pub(crate) fn set_compound(data: &mut EntityData, value: Option<Compound>) -> Result<(), Error> {
     use crate::types::Type;
     let mut bytes = Vec::new();
-    crate::types::CompoundTag { is_trusted: true }.write(&mut bytes, &value)?;
+    crate::types::CompoundTag { is_trusted: true, has_name: false }.write(&mut bytes, &value)?;
     data.value = Data::Bytes(Kind::Shape(&COMPOUND), bytes);
     Ok(())
 }
@@ -1231,6 +1240,23 @@ pub(crate) fn data_tag(data: &Data) -> Result<Option<Tag>, Error> {
         it if is_nothing(it) => Ok(None),
         Data::Text(it) => Ok(it.clone()),
         it => Ok(data_compound(it)?.map(Tag::Compound)),
+    }
+}
+
+/// `EntityData.value` for a `JsonElement`
+pub(crate) fn data_json(data: &Data) -> Result<Option<crate::json::Json>, Error> {
+    match data {
+        it if is_nothing(it) => Ok(None),
+        Data::Json(it) => Ok(it.clone()),
+        _ => Err(ErrorKind::Malformed("a value of another type").into()),
+    }
+}
+
+pub(crate) fn data_json_mut(data: &mut Data) -> Result<Option<&mut crate::json::Json>, Error> {
+    match data {
+        it if is_nothing(it) => Ok(None),
+        Data::Json(it) => Ok(it.as_mut()),
+        _ => Err(ErrorKind::Malformed("a value of another type").into()),
     }
 }
 

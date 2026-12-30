@@ -9,11 +9,11 @@ use crate::nbt::{Compound, Tag, TagKind};
 use crate::rewriter::item::lookup;
 use crate::{Context, Error};
 
-/// What an item is that is empty and one that isn't there: both are written the same
 // Instead of: BlockItemPacketRewriter1_20_5.handleItemToClient/2 #ee9c8985
 // Needs: BlockItemPacketRewriter1_20_5.toStructuredItem/3
 pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, _: bool) -> Result<(), Error> {
-    if item.is_nothing() {
+    if item.is_hole() {
+        *item = Item::default();
         return Ok(());
     }
     let mut new = rewriter::to_structured_item_2(context, item, false)?;
@@ -38,7 +38,7 @@ pub(crate) fn structured_to_client(context: &mut Context<'_>, item: &mut Item) -
 // Instead of: BlockItemPacketRewriter1_20_5.handleItemToServer/2 #a24426f0
 pub(crate) fn to_server(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     if item.is_empty() {
-        *item = Item::default();
+        *item = Item::hole();
         return Ok(());
     }
     item.id = Rewriting { rules: RULES, to_client: false }.id(Role::Item, item.id).unwrap_or(-1);

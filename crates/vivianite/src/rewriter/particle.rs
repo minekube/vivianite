@@ -4,6 +4,7 @@ use super::{Rules, item, sound};
 use crate::particle::{Argument, Particle, Reader};
 use crate::protocol::Registry;
 use crate::types::{BLOCK_POSITION1_14, BOOLEAN, DOUBLE, FLOAT, INT, OPTIONAL_SOUND_EVENT, STRING, VAR_INT};
+use crate::version_types::ITEM1_13_2;
 use crate::{Context, Error, PacketType, Wrapper};
 
 /// `ParticleRewriter.rewriteParticle` without what is particular about a step
@@ -65,6 +66,7 @@ pub(crate) fn put(rules: Rules, wrapper: &mut Wrapper<'_>, argument: &Argument) 
         Argument::Text(it) => wrapper.write(STRING, it.clone()),
         Argument::Position(it) => wrapper.write(BLOCK_POSITION1_14, *it),
         Argument::Item(it) => wrapper.write(&item::types(rules)?.1.item, it.clone()),
+        Argument::NamedItem(it) => wrapper.write(&ITEM1_13_2, it.clone()),
     }
     Ok(())
 }

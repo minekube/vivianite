@@ -37,13 +37,15 @@ pub(crate) struct VersionTypes {
 static NO_COMPONENTS: LazyComponents = LazyLock::new(Components::default);
 
 impl VersionTypes {
-    /// A version whose items have a tag, up to 1.20.3
+    /// A version whose items have a tag, up to 1.20.3. Those of particles can have the format of an older one.
     pub(crate) const fn tagged(
+        item: ItemFormat,
+        of_particles: ItemFormat,
         particles: &'static LazyReaders,
         entity_data: &'static [crate::entity_data::Kind],
         chunk: ChunkFormat,
     ) -> Self {
-        Self::of(ItemFormat::Tagged, ItemFormat::Tagged, &NO_COMPONENTS, &[], particles, entity_data, chunk)
+        Self::of(item, of_particles, &NO_COMPONENTS, &[], particles, entity_data, chunk)
     }
 
     pub(crate) const fn new(
@@ -88,6 +90,9 @@ impl VersionTypes {
         }
     }
 }
+
+/// What the argument of a particle can have in newer versions, too
+pub(crate) static ITEM1_13_2: Named<ItemType> = Named::new("ITEM1_13_2", ItemType(ItemFormat::NamedTagged, &NO_COMPONENTS));
 
 /// Where Java can tell that it isn't there
 pub(crate) static OPTIONAL_ITEM1_20_2: Named<OptionalItemType> =

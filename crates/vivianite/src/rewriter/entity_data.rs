@@ -5,8 +5,10 @@ use super::{Rules, item, text};
 use crate::data::EntityType;
 use crate::entity_data::{Data, EntityData, EntityDataType, Kind};
 use crate::java::{self, Event, Others};
+use crate::json::Json;
 use crate::nbt::{Compound, Tag};
 use crate::protocol::Registry;
+use crate::text::convert::plain_to_json;
 use crate::types::{DOUBLE, Named, VAR_INT};
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 
@@ -125,9 +127,44 @@ pub(crate) fn scale_baby(rules: Rules, event: &mut Event<'_, '_>, packet: Packet
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/storage/EntityReplacement.java
 pub(crate) struct Replacement {
     pub(crate) of: EntityType,
-    /// How its text is called in the resources of ViaBackwards, and its name
-    pub(crate) name: Option<(&'static str, &'static str)>,
+    pub(crate) name: Option<Name>,
     pub(crate) spawn: Option<Spawn>,
+}
+
+/// `EntityReplacement.ComponentType`, with its name
+#[derive(Clone, Copy)]
+pub(crate) enum Name {
+    /// How its text is called in the resources of ViaBackwards comes first
+    Tag(&'static str, &'static str),
+    Json(&'static str),
+    Plain(&'static str),
+}
+
+impl Name {
+    fn data(self) -> Data {
+        match self {
+            Name::Tag(key, fallback) => {
+                let mut name = Compound::new();
+                name.put("color", Tag::String("white".into()));
+                name.put("translate", Tag::String(key.into()));
+                name.put("fallback", Tag::String(fallback.into()));
+                name.put("italic", Tag::Byte(0));
+                Data::Text(Some(Tag::Compound(name)))
+            }
+            Name::Json(name) => Data::Json(Some(plain_to_json(name))),
+            Name::Plain(name) => java::DataValue::into_data(name.to_owned()),
+        }
+    }
+}
+
+/// `isEmptyDisplayName`
+fn is_empty_name(data: &Data) -> bool {
+    match data {
+        Data::Text(None) | Data::Json(None | Some(Json::Null)) => true,
+        Data::Json(Some(Json::Text(text))) => text.as_bytes().is_empty(),
+        Data::Bytes(Kind::String, bytes) => bytes.as_slice() == [0],
+        _ => false,
+    }
 }
 
 /// `EntityReplacement.EntityDataCreator`: what the entity has besides when it comes into the world
@@ -142,17 +179,11 @@ impl Replacement {
     /// The client shows the name of what the entity really is, if it has none itself
     fn apply(&self, rules: Rules, all: &mut Vec<EntityData>, is_first: bool) {
         // Later Java looks at the data instead of their value, which are never empty
-        let Some((key, fallback)) = self.name.filter(|_| is_first) else { return };
-        let mut name = Compound::new();
-        name.put("color", Tag::String("white".into()));
-        name.put("translate", Tag::String(key.into()));
-        name.put("fallback", Tag::String(fallback.into()));
-        name.put("italic", Tag::Byte(0));
-        let name = Data::Text(Some(Tag::Compound(name)));
+        let Some(name) = self.name.filter(|_| is_first) else { return };
         let (kind, visible) = rules.entity_name_types();
         match all.iter_mut().find(|it| it.index == NAME) {
-            None => all.push(EntityData { index: NAME, kind, is_new: true, value: name }),
-            Some(it) if matches!(it.value, Data::Text(None)) => it.value = name,
+            None => all.push(EntityData { index: NAME, kind, is_new: true, value: name.data() }),
+            Some(it) if is_empty_name(&it.value) => it.value = name.data(),
             Some(_) => return,
         }
         all.retain(|it| it.index != IS_NAME_VISIBLE);
@@ -223,6 +254,7 @@ pub(crate) fn change(rules: Rules, event: &mut Event<'_, '_>, types: &Changing) 
             particles.iter_mut().try_for_each(|it| rules.rewrite_particle(rules, context, it))
         }
         Data::Text(text) if kind == types.text || kind == types.optional_text => text::process(rules, context, text.as_mut()),
+        Data::Json(text) if kind == types.text || kind == types.optional_text => text::process_text(rules, text.as_mut()),
         // Nothing, which had a type that this version doesn't have
         _ if kind == types.particle || kind == types.particles => Err(java::NULL.into()),
         _ => Ok(()),

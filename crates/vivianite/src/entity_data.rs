@@ -2,9 +2,10 @@
 
 use crate::item::shape::{Copying, Nbt, Shape};
 use crate::item::{Item, ItemType};
+use crate::json::Json;
 use crate::nbt::Tag;
 use crate::particle::{Particle, ParticleType};
-use crate::types::{TRUSTED_OPTIONAL_TAG, TRUSTED_TAG, Text, Type, VarInt, VarLong};
+use crate::types::{COMPONENT, OPTIONAL_COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG, Text, Type, VarInt, VarLong};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 
@@ -31,6 +32,8 @@ pub(crate) enum Data {
     Particle(Particle),
     Particles(Vec<Particle>),
     Text(Option<Tag>),
+    /// A text before 1.20.3
+    Json(Option<Json>),
 }
 
 boxed!(Vec<EntityData>);
@@ -48,6 +51,8 @@ pub(crate) enum Kind {
     String,
     Text,
     OptionalText,
+    Json,
+    OptionalJson,
     Item,
     BlockState,
     OptionalBlockState,
@@ -78,6 +83,7 @@ impl Kind {
                 _ => false,
             },
             (Kind::Shape(shape), Data::Text(Some(Tag::Compound(_)))) => is_compound(shape),
+            (Kind::Json | Kind::OptionalJson, value) => matches!(value, Data::Json(_)),
             (Kind::Item, Data::Item(_)) | (Kind::Particle, Data::Particle(_)) | (Kind::Particles, Data::Particles(_)) => true,
             (Kind::Fixed(8) | Kind::Optional(8), Data::Bytes(Kind::Fixed(8) | Kind::Optional(8), _)) => true,
             (Kind::Fixed(one), Data::Bytes(Kind::Fixed(other), _)) | (Kind::Optional(one), Data::Bytes(Kind::Optional(other), _)) => {
@@ -126,6 +132,8 @@ impl EntityDataType {
             Kind::String => Text::MAX.write(&mut bytes, &Text::MAX.read(input)?)?,
             Kind::Text => return TRUSTED_TAG.read(input).map(Data::Text),
             Kind::OptionalText => return TRUSTED_OPTIONAL_TAG.read(input).map(Data::Text),
+            Kind::Json => return COMPONENT.read(input).map(|it| Data::Json(Some(it))),
+            Kind::OptionalJson => return OPTIONAL_COMPONENT.read(input).map(Data::Json),
             Kind::Item => return self.item.read(input).map(Data::Item),
             Kind::OptionalVarInt => return VarInt::get(input).map(Data::OptionalVarInt),
             Kind::BlockState => return VarInt::get(input).map(Data::BlockState),
@@ -224,6 +232,11 @@ impl Type for EntityDataType {
                 Data::Text(text) => match kind {
                     Some(Kind::OptionalText) => TRUSTED_OPTIONAL_TAG.write(output, text)?,
                     _ => TRUSTED_TAG.write(output, text)?,
+                },
+                Data::Json(text) => match (kind, text) {
+                    (Some(Kind::OptionalJson), text) => OPTIONAL_COMPONENT.write(output, text)?,
+                    (_, Some(text)) => COMPONENT.write(output, text)?,
+                    (_, None) => return Err(ErrorKind::Malformed("a text that isn't there").into()),
                 },
             }
         }

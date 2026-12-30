@@ -169,12 +169,12 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_20_5, "ARMADILLO"),
-                name: Some(("vb.entity.armadillo", "Armadillo")),
+                name: Some(rewriter::entity_data::Name::Tag("vb.entity.armadillo", "Armadillo")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_20_5, "BOGGED"),
-                name: Some(("vb.entity.bogged", "Bogged")),
+                name: Some(rewriter::entity_data::Name::Tag("vb.entity.bogged", "Bogged")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_20_5, "BREEZE_WIND_CHARGE"), name: None, spawn: None },

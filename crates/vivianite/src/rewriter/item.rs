@@ -3,7 +3,7 @@
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsStructuredItemRewriter.java
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsFullStructuredItemRewriter.java
 
-use super::{Rules, full_name};
+use super::{Rules, full_name, tagged_item};
 use crate::item::components::{
     CUSTOM_DATA, CUSTOM_MODEL_DATA1_20_5, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT, move_value,
 };
@@ -29,6 +29,12 @@ const NO_ITEMS: ErrorKind = ErrorKind::Malformed("an item without a version");
 
 pub(crate) fn types(rules: Rules) -> Result<(&'static VersionTypes, &'static VersionTypes), Error> {
     rules.version_types().ok_or_else(|| NO_ITEMS.into())
+}
+
+/// Whether items have a tag on both sides of the step
+fn has_tags(rules: Rules) -> Result<bool, Error> {
+    let (before, after) = types(rules)?;
+    Ok(before.item.0.tag().is_some() && after.item.0.tag().is_some())
 }
 
 pub(crate) fn lookup(rules: Rules, is_after: bool) -> Lookup {
@@ -109,6 +115,9 @@ pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item
 
 /// What all steps do, which one can do more around
 pub(crate) fn base_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
+    if has_tags(rules)? {
+        return tagged_item::to_client(rules, context, item);
+    }
     if item.is_empty() {
         return Ok(());
     }
@@ -143,6 +152,9 @@ pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item
 
 /// What all steps do, which one can do more around
 pub(crate) fn base_to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    if has_tags(rules)? {
+        return tagged_item::to_server(rules, context, item);
+    }
     if item.is_empty() {
         return Ok(());
     }
@@ -304,20 +316,26 @@ pub(crate) fn back_up_mapped(rules: Rules, context: &Context<'_>, item: &mut Ite
         item.components.set(&CUSTOM_MODEL_DATA1_20_5, number_data(model), ids);
     }
     if !item.components.has(&CUSTOM_NAME) {
-        let mut words = Vec::new();
-        for word in name.split('_') {
-            let mut letters = word.chars();
-            words.push(letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect::<String>());
-        }
         let mut text = Compound::new();
         text.put("color", Tag::String("white".into()));
         text.put("translate", Tag::String(format!("vb.item.{name}").into()));
-        text.put("fallback", Tag::String(format!("{} {}", rules.server_version(), words.join(" ")).into()));
+        text.put("fallback", Tag::String(mapped_name(rules, name).into()));
         text.put("italic", Tag::Byte(0));
         item.components.set(&CUSTOM_NAME, tag_data(&Tag::Compound(text))?, ids);
         custom_tag(item, ids)?.put(backup_name(rules, "added_custom_name"), Tag::Byte(1));
     }
     Ok(())
+}
+
+/// How an item is called that the client doesn't have: with the version that it is from
+pub(crate) fn mapped_name(rules: Rules, name: &str) -> String {
+    let mut text = rules.server_version().to_owned();
+    for word in name.split('_') {
+        let mut letters = word.chars();
+        text.push(' ');
+        text.extend(letters.next().into_iter().flat_map(char::to_uppercase).chain(letters));
+    }
+    text
 }
 
 /// `addCustomModelData`: resource packs can look for the name of the item

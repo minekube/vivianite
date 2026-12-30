@@ -1,10 +1,11 @@
 //! Particles, and what is known about them besides their type
 
 use crate::data::Names;
-use crate::item::{Item, ItemType};
+use crate::item::{Item, ItemFormat, ItemType};
 use crate::key::strip_minecraft_namespace;
 use crate::types::{BLOCK_POSITION1_14, BlockPosition, STRING, Type, VarInt};
 use crate::value::boxed;
+use crate::version_types::ITEM1_13_2;
 use crate::{Error, ErrorKind, Input};
 use std::sync::LazyLock;
 
@@ -25,6 +26,8 @@ pub(crate) enum Argument {
     Text(String),
     Position(BlockPosition),
     Item(Item),
+    /// With [`ItemFormat::NamedTagged`], which stays for all versions that it goes through
+    NamedItem(Item),
 }
 
 const NO_ARGUMENT: ErrorKind = ErrorKind::Malformed("the argument of a particle");
@@ -43,8 +46,12 @@ impl Argument {
         if let Argument::Float(it) = self { Ok(*it) } else { Err(NO_ARGUMENT.into()) }
     }
 
+    pub(crate) fn text(&self) -> Result<&str, Error> {
+        if let Argument::Text(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
+    }
+
     pub(crate) fn item_mut(&mut self) -> Result<&mut Item, Error> {
-        if let Argument::Item(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
+        if let Argument::Item(it) | Argument::NamedItem(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
     }
 }
 
@@ -190,7 +197,10 @@ impl Type for ParticleType {
         match reader {
             None => {}
             Some(BlockState) => particle.add(Argument::VarInt(VarInt::get(input)?)),
-            Some(Reader::Item) => particle.add(Argument::Item(input.nested(|it| self.item.read(it))?)),
+            Some(Reader::Item) => {
+                let item = input.nested(|it| self.item.read(it))?;
+                particle.add(if self.item.0 == ItemFormat::NamedTagged { Argument::NamedItem(item) } else { Argument::Item(item) });
+            }
             Some(Values(kinds)) => {
                 particle.arguments.reserve_exact(kinds.len());
                 for kind in kinds {
@@ -246,7 +256,12 @@ impl Type for ParticleType {
                 Argument::Double(it) => output.extend(it.to_be_bytes()),
                 Argument::Text(it) => STRING.write(output, it)?,
                 Argument::Position(it) => BLOCK_POSITION1_14.write(output, it)?,
+                // One without a name in its tag comes from a newer version, and stays so
+                Argument::Item(it) if self.item.0 == ItemFormat::NamedTagged => {
+                    ItemType(ItemFormat::Tagged, self.item.1).write(output, it)?
+                }
                 Argument::Item(it) => self.item.write(output, it)?,
+                Argument::NamedItem(it) => ITEM1_13_2.write(output, it)?,
             }
         }
         Ok(())

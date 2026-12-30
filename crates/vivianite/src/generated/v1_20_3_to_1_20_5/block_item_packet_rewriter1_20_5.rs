@@ -164,7 +164,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             let mut second_input = wrapper.read(&OPTIONAL_ITEM1_20_2)?;
             if second_input.is_some() {
                 second_input = Some({
-                    let mut item = second_input.take().unwrap_or_default();
+                    let mut item = second_input.take().unwrap_or_else(Item::hole);
                     rewriter::item::to_client(RULES, context, &mut item, false)?;
                     item
                 });
@@ -247,7 +247,7 @@ pub(crate) fn register_set_creative_mode_slot_of_item_rewriter(registry: &mut Re
 
 pub(crate) fn handle_non_empty_item_to_client(context: &mut Context<'_>, mut item: Option<Item>) -> Result<Item, Error> {
     item = Some({
-        let mut item = item.take().unwrap_or_default();
+        let mut item = item.take().unwrap_or_else(Item::hole);
         rewriter::item::to_client(RULES, context, &mut item, false)?;
         item
     });

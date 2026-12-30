@@ -141,7 +141,7 @@ pub(crate) fn register_container_click<T: Type>(registry: &mut Registry, rules: 
             wrapper.passthrough(VAR_INT)?; // Mode
             wrapper.clear_input();
             wrapper.write(VAR_INT, 0); // Slots that changed
-            wrapper.write(&before.item, Item::default());
+            wrapper.write(&before.item, if before.item.0.tag().is_some() { Item::hole() } else { Item::default() });
             return Ok(());
         }
         wrapper.passthrough(VAR_INT)?; // State

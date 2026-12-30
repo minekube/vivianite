@@ -41,7 +41,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             }
             wrapper.write(BYTE, slot);
             let item = {
-                let mut item = wrapper.read(&OPTIONAL_ITEM1_20_2)?.unwrap_or_default();
+                let mut item = wrapper.read(&OPTIONAL_ITEM1_20_2)?.unwrap_or_else(Item::hole);
                 rewriter::item::to_client(RULES, context, &mut item, false)?;
                 item
             };

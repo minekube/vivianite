@@ -113,7 +113,7 @@ pub(crate) fn recipe(
 }
 
 /// `handleIngredient`, each a list of items that can stand for it
-fn ingredients(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, count: i32) -> Result<(), Error> {
+pub(crate) fn ingredients(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, count: i32) -> Result<(), Error> {
     let (before, after) = types(rules)?;
     for _ in 0..count {
         let items: &mut Vec<Item> = wrapper.passthrough_and_map(&before.items, &after.items)?;

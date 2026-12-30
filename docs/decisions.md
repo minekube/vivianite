@@ -144,7 +144,14 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     constants become tables. Where a step goes through all of such a `HashMap`, a second table has the order that Java has.
 72. **A type of a data of an entity is one of the version before until its step has handled it** (`EntityData::is_new`). Java compares the types as objects. A step that looks at
     a data further behind sees the old one, so a comparison with a type of the new version says no, even if both have the same number.
-73. **A null in a list of items is a hole** (`Item::hole`), another thing than air: nobody can write it, but it can become `{id:"air"}` in a tag of 1.20.3.
+73. **A null in a list of items is a hole** (`Item::hole`), another thing than air: nobody can write it, but it can become `{id:"air"}` in a tag of 1.20.3. Until 1.20.3 each item
+    that isn't there is one, as a server can also say that there is one with the id 0.
 74. **Errors know their place in debug builds only** (`Error`, `track_caller`). In a release an error stays as small as it was.
 75. **A text that Java would cut inside of a surrogate pair is an error.** Java keeps half of the pair, which our texts can't have at runtime and which a client can't show.
 76. **Cookies of a server for a client before 1.20.5 have 1 MiB together.** Via keeps them for as long as the connection lasts, and has a limit for each but none for all.
+77. **Items with a tag remember the texts that the first step has read** (`ReadTexts`, `DataItemWithExtras` of ViaBackwards). Later steps look at the same ones and not at what the
+    steps between have made of them, so a change of a name can be lost. This is what Java does, and whoever ignores the item that it gives back keeps the old id.
+78. **An item in a particle keeps the format that it was read with** (`Argument::NamedItem`). Via still reads the ones in data of entities of 1.20.2 as if their tags had a name,
+    which no server sends, and gives them on like that. We do the same.
+79. **A place of a lodestone has at most 12 bits for its height**, as it has in a packet. Java keeps a larger number between two steps, as the item isn't written there. No world is
+    that high, and the oracle doesn't ask for it.
