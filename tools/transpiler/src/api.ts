@@ -273,6 +273,16 @@ const tagChange = (list: string, kinds: string[], more = "") => (body: Body, nod
   return body.world.configure(body, node, "tags", `${list} ${parts.length > 1 ? `(${code})` : code}`, () => "");
 };
 
+const identities = new Map<string, Node>();
+const identity = (type: string): Node => {
+  const known = identities.get(type);
+  if (known) return known;
+  const parameter: Node = { k: "var", l: 0, n: "it", t: type, s: "parameter" };
+  const made: Node = { k: "lambda", l: 0, n: "identity", params: [parameter], body: { k: "id", l: 0, n: "it", t: type, s: "parameter" } };
+  identities.set(type, made);
+  return made;
+};
+
 export const API: Record<string, Entry> = {
   "EntityRewriter.filter/0": filter(() => ({})),
   "EntityDataFilter.Builder.type/1": filter((body, node) => ({ type: body.copy(node.args[0]!) })),
@@ -407,27 +417,33 @@ export const API: Record<string, Entry> = {
     .flatMap((name): [string, Entry][] => ["VersionedTypesHolder", "Types1_20_5"].map((of) => [`${of}.${name}/0`, (body, node) => body.world.versionType(node, name, body.expression(node.of!))]))),
 
   // What a rewriter has from the class above it
-  "StructuredItemRewriter.handleItemDataComponentsToClient/3": "rewriter::item::data_to_client(RULES, $2m)?",
+  "StructuredItemRewriter.handleItemDataComponentsToClient/3": "rewriter::item::data_to_client(RULES, $context, $2m)?",
   "StructuredItemRewriter.handleItemDataComponentsToServer/3": "rewriter::item::data_to_server(RULES, $2m)?",
   // Our shared code has done this before it asks a step
   "StructuredItemRewriter.backupInconvertibleData/4": () => nothing(""),
   "BackwardsStructuredItemRewriter.backupInconvertibleData/4": () => nothing(""),
   "StructuredItemRewriter.restoreBackupData/3": () => nothing(""),
   "BackwardsStructuredItemRewriter.restoreBackupData/3": () => nothing(""),
-  "ComponentRewriterBase.handleShowItem/3": () => nothing(""),
+  "ComponentRewriterBase.processCompoundTag/2": "rewriter::text::process_compound(RULES, $context, $1m)?",
+  "NBTComponentRewriter.processCompoundTag/2": "rewriter::text::process_compound(RULES, $context, $1m)?",
+  "ComponentRewriterBase.handleTranslate/3": "rewriter::text::handle_translate(RULES, $2m)",
+  "NBTComponentRewriter.handleHoverEvent/2": "rewriter::text::handle_hover_event(RULES, $context, $1m)?",
+  "NBTComponentRewriter.handleClickEvent/2": "rewriter::text::handle_click_event(RULES, $context, $1m)?",
+  "ComponentRewriterBase.handleShowItem/3": (body, node) =>
+    nothing(`rewriter::text::show_item(RULES, ${context(body, node)}, ${body.argument(node.args[1]!, COMPOUND, false, true)}, ${body.argument(node.args[2]!, COMPOUND, true, true)})?`),
   "RegistryDataRewriter.handle/1": (body, node) => nothing(`rewriter::registry::handle_packet(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
   "RegistryDataRewriter.updateDialogBody/2": () => nothing(""),
   ...Object.fromEntries(["RegistryDataRewriter", "BackwardsRegistryRewriter"].flatMap((of): [string, Entry][] => [
     // `Vec` in and out, so that a step can go on with it
     [`${of}.handle/3`, "rewriter::registry::handle(RULES, $1, $2, $3o)?"],
     [`${of}.trackDimensionAndBiomes/3`, "rewriter::registry::track_dimensions($1, $2, $3)?"],
-    [`${of}.updateEnchantments/2`, "rewriter::registry::handle_enchantments(RULES, $2m)?"],
+    [`${of}.updateEnchantments/2`, "rewriter::registry::handle_enchantments(RULES, $context, $2m)?"],
     [`${of}.updateEnchantmentTerm/1`, "rewriter::registry::handle_term(RULES, $1m)?"],
     [`${of}.updateBlockStateProvider/1`, "rewriter::registry::handle_block_state_provider(RULES, $1m)?"],
     [`${of}.updateBlockState/1`, "rewriter::registry::handle_block_state(RULES, $1m)"],
     [`${of}.handleParticleData/1`, "rewriter::registry::handle_particle(RULES, $1m)?"],
   ])),
-  "ComponentRewriterBase.processTag/2": (body, node) => nothing(`rewriter::text::process(RULES, ${body.argument(node.args[1]!, `${NBT}Tag`, true, true)})?`),
+  "ComponentRewriterBase.processTag/2": (body, node) => nothing(`rewriter::text::process(RULES, ${context(body, node)}, ${body.argument(node.args[1]!, `${NBT}Tag`, true, true)})?`),
   "StructuredItemRewriter.saveTag/3": (body, node) => {
     const custom = node.args[0]!;
     if (custom.k !== "call" || custom.n !== "createCustomTag") return refuse(node, "saving a tag anywhere but in the data of an item");
@@ -440,7 +456,7 @@ export const API: Record<string, Entry> = {
   "ParticleRewriter.passthroughParticle/1": (body, node) => nothing(`rewriter::particle::passthrough(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
   "SoundRewriter.rewriteOptionalSoundEvent/1": (body, node) => own(`rewriter::sound::rewrite_optional(RULES, ${body.owned(body.expression(node.args[0]!), node.args[0]!)})`, node.args[0]!.t!, true),
   "ComponentRewriterBase.passthroughAndProcess/1": (body, node) =>
-    nothing(`rewriter::text::passthrough${isJson(body, body.expression(node.of!)) ? "_json" : ""}(RULES, ${body.expression(node.args[0]!).code})?`),
+    nothing(`rewriter::text::passthrough${isJson(body, body.expression(node.of!)) ? "_json" : ""}(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
   "ComponentRewriterBase.removeDataComponents/2": (body, node) => {
     const [tag, keys] = [node.args[0]!, node.args[1]!];
     if (keys.k !== "array") return refuse(node, "names of components that aren't written here");
@@ -449,7 +465,7 @@ export const API: Record<string, Entry> = {
   },
   "BlockRewriter1_21_5.handleBlockEntity/2": (body, node) => {
     const entity = body.expression(node.args[1]!, true).code;
-    return nothing(`if let Some(tag) = &mut ${entity}.tag {\nrewriter::block::handle_block_entity_1_21_5(RULES, ${entity}.of_type, tag)?\n}`);
+    return nothing(`if let Some(tag) = &mut ${entity}.tag {\nrewriter::block::handle_block_entity_1_21_5(RULES, ${context(body, node)}, ${entity}.of_type, tag)?\n}`);
   },
   "TagRewriter.handle/2": (body, node) => nothing(`rewriter::tag::handle(RULES, ${body.expression(node.args[0]!).code}, Some(${body.copy(node.args[1]!)}))?`),
 
@@ -581,7 +597,12 @@ export const API: Record<string, Entry> = {
   "EntityTracker.setInstaBuild/1": (body, node) => nothing(`${body.expression(node.of!).code}.world().insta_build = ${body.copy(node.args[0]!)}`),
   "EntityTracker.canInstaBuild/0": "$0.world().insta_build",
   "EntityTracker.entityType/1": "$0.entity($1) -> own?",
-  "EntityTracker.addEntity/2": "$0.add_entity($1, $2)?",
+  "EntityTracker.addEntity/2": (body, node) => {
+    const connection = body.expression(node.of!).code;
+    const [id, type] = [body.copy(node.args[0]!), body.copy(node.args[1]!)];
+    // Whoever wants the entity finds it by its id
+    return { code: "", type: node.t!, mode: "symbol", symbol: "tracked", made: { code: `{\n${connection}.add_entity(${id}, ${type})?;\n${id}\n}`, keep: (name) => `${connection}|${name}` } };
+  },
   "EntityTracker.removeEntity/1": "$0.remove_entity($1)",
   "EntityTracker.clearEntities/0": "$0.clear_entities()",
   "EntityTracker.entity/1": (body, node) => symbol("tracked", node.t!, `${body.expression(node.of!).code}|${body.copy(node.args[0]!)}`, true),
@@ -652,6 +673,7 @@ export const API: Record<string, Entry> = {
   "UUID.randomUUID/0": "java::random_uuid($context)",
 
   // Numbers
+  "Math.sqrt/1": "($1).sqrt()",
   "Math.floor/1": "($1).floor()",
   "Math.ceil/1": "($1).ceil()",
   "Math.max/2": (body, node) => own(`java::max(${body.copy(node.args[0]!, node.sig[0])}, ${body.copy(node.args[1]!, node.sig[1])})`, node.t!),
@@ -849,6 +871,7 @@ export const API: Record<string, Entry> = {
   },
 
   // Functions, buffers and constants
+  "Function.identity/0": (body, node) => ({ code: "", type: node.t!, mode: "symbol", symbol: "function", function: identity(typeArguments(node.t!)[0] ?? "java.lang.Object") }),
   "PacketHandler.handle/1": (body, node) => {
     const it = body.expression(node.args[0]!);
     const wrapper = it.mode === "mut" ? it.code : `&mut ${it.code}`;

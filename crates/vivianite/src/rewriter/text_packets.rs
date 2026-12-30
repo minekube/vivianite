@@ -8,13 +8,13 @@ use crate::types::{
     BIT_SET, BOOL_OPTIONAL_VAR_INT, BOOLEAN, BYTE, CHAT_TYPE, LONG, OPTIONAL_SIGNATURE_BYTES, PROFILE_ACTIONS_ENUM1_21_4, PROFILE_KEY,
     PROFILE_PROPERTY_ARRAY, SIGNATURE_BYTES, STRING, UUID, VAR_INT,
 };
-use crate::{Error, PacketType, Wrapper};
+use crate::{Context, Error, PacketType, Wrapper};
 
 /// Reads a packet and changes the texts in it
-type Read = fn(Rules, &mut Wrapper<'_>) -> Result<(), Error>;
+type Read = fn(Rules, &mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error>;
 
 fn register(registry: &mut Registry, rules: Rules, packet: PacketType, read: Read) {
-    registry.register(packet, move |wrapper, _| read(rules, wrapper));
+    registry.register(packet, move |wrapper, context| read(rules, wrapper, context));
 }
 
 macro_rules! packets {
@@ -28,42 +28,42 @@ macro_rules! packets {
 packets! {
     register_component: text;
     register_login_disconnect: passthrough_json;
-    register_tab_list: |rules, wrapper| {
-        text(rules, wrapper)?;
-        text(rules, wrapper)
+    register_tab_list: |rules, wrapper, context| {
+        text(rules, wrapper, context)?;
+        text(rules, wrapper, context)
     };
-    register_boss_event: |rules, wrapper| {
+    register_boss_event: |rules, wrapper, context| {
         wrapper.passthrough(UUID)?;
         if matches!(*wrapper.passthrough(VAR_INT)?, 0 | 3) {
-            text(rules, wrapper)?;
+            text(rules, wrapper, context)?;
         }
         Ok(())
     };
-    register_set_objective: |rules, wrapper| {
+    register_set_objective: |rules, wrapper, context| {
         wrapper.passthrough(STRING)?; // Name
         if matches!(*wrapper.passthrough(BYTE)?, 0 | 2) {
-            text(rules, wrapper)?;
+            text(rules, wrapper, context)?;
         }
         Ok(())
     };
-    register_set_score_1_20_3: |rules, wrapper| {
+    register_set_score_1_20_3: |rules, wrapper, context| {
         wrapper.passthrough(STRING)?; // Owner
         wrapper.passthrough(STRING)?; // Objective
         wrapper.passthrough(VAR_INT)?; // Score
-        optional_text(rules, wrapper)?;
+        optional_text(rules, wrapper, context)?;
         // A style or the text itself
         if *wrapper.passthrough(BOOLEAN)? && matches!(*wrapper.passthrough(VAR_INT)?, 1 | 2) {
-            text(rules, wrapper)?;
+            text(rules, wrapper, context)?;
         }
         Ok(())
     };
-    register_set_player_team_26_2: |rules, wrapper| {
+    register_set_player_team_26_2: |rules, wrapper, context| {
         wrapper.passthrough(STRING)?; // Name
         if !matches!(*wrapper.passthrough(BYTE)?, 0 | 2) {
             return Ok(());
         }
         for _ in 0..3 {
-            text(rules, wrapper)?; // The name that is shown, what stands before and after a player
+            text(rules, wrapper, context)?; // The name that is shown, what stands before and after a player
         }
         wrapper.passthrough(VAR_INT)?; // Who sees names
         wrapper.passthrough(VAR_INT)?; // Who collides
@@ -71,7 +71,7 @@ packets! {
         wrapper.passthrough(BYTE)?; // Flags
         Ok(())
     };
-    register_player_info_update_1_21_4: |rules, wrapper| {
+    register_player_info_update_1_21_4: |rules, wrapper, context| {
         let actions = wrapper.passthrough(PROFILE_ACTIONS_ENUM1_21_4)?.first().copied().unwrap_or_default();
         let has = |action: u32| actions >> action & 1 != 0;
         if !has(5) {
@@ -96,7 +96,7 @@ packets! {
             if has(4) {
                 wrapper.passthrough(VAR_INT)?; // Latency
             }
-            optional_text(rules, wrapper)?;
+            optional_text(rules, wrapper, context)?;
             if has(6) {
                 wrapper.passthrough(VAR_INT)?; // Place in the list
             }
@@ -106,18 +106,18 @@ packets! {
         }
         Ok(())
     };
-    register_player_combat_kill_1_20: |rules, wrapper| {
+    register_player_combat_kill_1_20: |rules, wrapper, context| {
         wrapper.passthrough(VAR_INT)?; // Player
-        text(rules, wrapper)
+        text(rules, wrapper, context)
     };
-    register_disguised_chat: |rules, wrapper| {
-        text(rules, wrapper)?;
+    register_disguised_chat: |rules, wrapper, context| {
+        text(rules, wrapper, context)?;
         wrapper.passthrough(CHAT_TYPE)?;
-        text(rules, wrapper)?; // Name
-        optional_text(rules, wrapper) // Name of the target
+        text(rules, wrapper, context)?; // Name
+        optional_text(rules, wrapper, context) // Name of the target
     };
     // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java
-    register_player_chat_26_3: |rules, wrapper| {
+    register_player_chat_26_3: |rules, wrapper, context| {
         wrapper.passthrough(VAR_INT)?; // Index of all
         wrapper.passthrough(UUID)?; // Sender
         wrapper.passthrough(VAR_INT)?; // Index
@@ -131,12 +131,12 @@ packets! {
                 wrapper.passthrough(SIGNATURE_BYTES)?;
             }
         }
-        optional_text(rules, wrapper)?; // The unsigned message
+        optional_text(rules, wrapper, context)?; // The unsigned message
         if *wrapper.passthrough(VAR_INT)? == 2 {
             wrapper.passthrough(BIT_SET)?; // Which characters are hidden
         }
         wrapper.passthrough(CHAT_TYPE)?;
-        text(rules, wrapper)?; // Name
-        optional_text(rules, wrapper) // Name of the target
+        text(rules, wrapper, context)?; // Name
+        optional_text(rules, wrapper, context) // Name of the target
     };
 }

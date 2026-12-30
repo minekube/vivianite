@@ -95,7 +95,7 @@ pub(in crate::by_hand) fn downgrade(rules: Rules, item: &mut Item, ids: Lookup) 
 }
 
 // Instead of: BlockItemPacketRewriter26_4.handleItemDataComponentsToClient/3 #b2ee2957
-pub(crate) fn to_client(_: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     let rules = RULES;
     let ids = items::lookup(rules, true);
     upgrade(rules, item, ids)?;
@@ -114,7 +114,7 @@ pub(crate) fn to_client(_: &mut Context<'_>, item: &mut Item) -> Result<(), Erro
             nested.iter_mut().flatten().try_for_each(|it| limit_damage(rules, it))?;
         }
     }
-    items::data_to_client(rules, item)
+    items::data_to_client(rules, context, item)
 }
 
 /// `handleInvalidDamage`: 26.4 doesn't accept items in items that are broken

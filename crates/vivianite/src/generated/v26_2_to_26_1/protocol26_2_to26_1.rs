@@ -43,11 +43,11 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(STRING)?;
         let action = *wrapper.passthrough(BYTE)?;
         if ((action as i32) == 0 || (action as i32) == 2) {
-            rewriter::text::passthrough(RULES, wrapper)?;
+            rewriter::text::passthrough(RULES, wrapper, context)?;
             let mut prefix = wrapper.read(TAG)?;
             let mut suffix = wrapper.read(TAG)?;
-            rewriter::text::process(RULES, prefix.as_mut())?;
-            rewriter::text::process(RULES, suffix.as_mut())?;
+            rewriter::text::process(RULES, context, prefix.as_mut())?;
+            rewriter::text::process(RULES, context, suffix.as_mut())?;
             let nametag_visibility = wrapper.read(VAR_INT)?;
             let collision_rule = wrapper.read(VAR_INT)?;
             let color = wrapper.read(BOOL_OPTIONAL_VAR_INT)?;

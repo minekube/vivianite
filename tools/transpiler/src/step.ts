@@ -32,17 +32,23 @@ const items = [changing("item", ITEM), { code: "item.components", type: COMPONEN
 
 const registryName: Value = { code: "name", type: "java.lang.String", mode: "ref" };
 
+const CONTEXT = "context: &mut Context<'_>";
+
 const HOOKS: Hook[] = [
   { getter: "getItemRewriter", method: "handleItemDataComponentsToClient", rust: "item_to_client(&self, _: Rules, context: &mut Context<'_>, item: &mut Item)", given: [user, ...items] },
   { getter: "getItemRewriter", method: "handleItemDataComponentsToServer", rust: "item_to_server(&self, _: Rules, context: &mut Context<'_>, item: &mut Item)", given: [user, ...items] },
   { getter: "getItemRewriter", method: "backupInconvertibleData", rust: "back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound)", given: [user, ...items, changing("backup", COMPOUND)] },
   { getter: "getItemRewriter", method: "restoreBackupData", rust: "restore_item(&self, item: &mut Item, custom: &mut Compound)", given: [...items, changing("custom", COMPOUND)] },
   { getter: "getItemRewriter", method: "handleHashedItem", rust: "handle_hashed_item(&self, context: &mut Context<'_>, item: &mut HashedItem)", given: [user, changing("item", `${VIA}api.minecraft.item.HashedItem`)] },
-  { getter: "getComponentRewriter", method: "handleShowItem", rust: "handle_show_item(&self, item: &mut Compound, components: &mut Compound)", given: [user, changing("item", COMPOUND), changing("components", COMPOUND)] },
+  { getter: "getComponentRewriter", method: "handleShowItem", rust: `handle_show_item(&self, _: Rules, ${CONTEXT}, item: &mut Compound, mut components: Option<&mut Compound>)`, given: [user, changing("item", COMPOUND), { ...changing("components", COMPOUND), optional: true }] },
+  { getter: "getComponentRewriter", method: "processCompoundTag", rust: `handle_text(&self, _: Rules, ${CONTEXT}, text: &mut Compound)`, given: [user, changing("text", COMPOUND)] },
+  { getter: "getComponentRewriter", method: "handleTranslate", rust: `handle_translate(&self, _: Rules, ${CONTEXT}, key: &mut NbtText)`, given: [user, { code: "", type: COMPOUND, mode: "symbol", symbol: "the text around a key" }, changing("key", `${NBT}StringTag`)] },
+  { getter: "getComponentRewriter", method: "handleHoverEvent", rust: `handle_hover_event(&self, _: Rules, ${CONTEXT}, event: &mut Compound)`, given: [user, changing("event", COMPOUND)] },
+  { getter: "getComponentRewriter", method: "handleClickEvent", rust: `handle_click_event(&self, _: Rules, ${CONTEXT}, event: &mut Compound)`, given: [user, changing("event", COMPOUND)] },
   { getter: "getParticleRewriter", method: "rewriteParticle", rust: "rewrite_particle(&self, _: Rules, context: &mut Context<'_>, particle: &mut Particle)", given: [user, changing("particle", `${VIA}api.minecraft.Particle`)] },
   { getter: "getBlockRewriter", method: "handleBlockEntity", rust: "handle_block_entity(&self, context: &mut Context<'_>, entity: &mut BlockEntity)", given: [user, changing("entity", `${VIA}api.minecraft.blockentity.BlockEntity`)] },
   { getter: "getTagRewriter", method: "handle", rust: "handle_tags(&self, _: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, of: rewriter::tag::RegistryType)", given: [changing("wrapper", WRAPPER), { code: "of", type: `${VIA}api.minecraft.RegistryType`, mode: "place" }] },
-  { getter: "getRegistryDataRewriter", method: "updateDialogBody", rust: "handle_dialog_body(&self, tag: &mut Compound)", given: [user, changing("tag", COMPOUND)] },
+  { getter: "getRegistryDataRewriter", method: "updateDialogBody", rust: "handle_dialog_body(&self, context: &mut Context<'_>, tag: &mut Compound)", given: [user, changing("tag", COMPOUND)] },
   { getter: "getRegistryDataRewriter", method: "handle", rust: "handle_registry(&self, _: Rules, context: &mut Context<'_>, name: &str, mut entries: Vec<RegistryEntry>)", given: [user, registryName, { code: "entries", type: ENTRIES, mode: "place" }], gives: "Vec<RegistryEntry>" },
   { getter: "getRegistryDataRewriter", method: "trackDimensionAndBiomes", rust: "track_dimensions(&self, context: &mut Context<'_>, name: &str, entries: &[RegistryEntry])", given: [user, registryName, { code: "entries", type: ENTRIES, mode: "ref" }] },
   { getter: "getRegistryDataRewriter", method: "updateEnchantments", rust: "enchantments(&self, _: Rules, context: &mut Context<'_>, entries: &mut Vec<RegistryEntry>)", given: [user, changing("entries", ENTRIES)] },
@@ -177,7 +183,7 @@ serverbound_to: &[${server}],
     const sets = this.attempt(() => this.packetSets());
     if (!sets) return "";
     const body = new Body(this.world, { ...this.body.around, isRegistering: true, context: null });
-    const lines = this.world.shared.write(this.step.protocol, body, {
+    const lines = this.attempt(() => this.world.shared.write(this.step.protocol, body, {
       rewriter: (getter) => this.rewriter(getter),
       packet: (name, state, direction) => {
         const module = (direction === "Clientbound" ? sets[0]! : sets[2]!).find((it) => {
@@ -188,7 +194,7 @@ serverbound_to: &[${server}],
       },
       note: (error, of) => this.note(error, of),
       hasData: this.world.hasData(this.step),
-    });
+    })) ?? [];
     return lines.length === 0 ? "" : `let result = (|| -> Result<(), Error> {\n${lines.join("\n")}\nOk(())\n})();\nif let Err(error) = result {\nregistry.refuse(&error.to_string());\n}\n`;
   }
 
@@ -197,7 +203,7 @@ serverbound_to: &[${server}],
     if (!rewriter) return null;
     const known = this.world.program.classes.get(erased(rewriter.type));
     if (!known) return null;
-    const found = [...this.world.program.family(known.name)].flatMap((one) => one.methods).find((one) => one.name === it.method && one.sig.length === it.given.length && one.node.body);
+    const found = [...this.world.program.family(known.name)].flatMap((one) => one.methods).find((one) => one.name === it.method && one.sig.length === it.given.length && one.sig.every((type, index) => !/\.JsonObject$/.test(type) && it.given[index]) && one.node.body);
     // What all have is what the trait does anyway
     if (!found || (!stepOf(found.of.file) && found.of.simple !== "BlockRewriter1_21_5")) return null;
     const args = it.given.map((value): Node => ({ k: "given", l: found.node.l, t: value.type, value }));
@@ -210,7 +216,7 @@ serverbound_to: &[${server}],
       return `fn ${it.rust} -> Result<(), Error> {\n${code}${/\}$/.test(code) ? "" : ";"}\nOk(())\n}`;
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
-      return `fn ${it.rust.replaceAll("mut entries", "_").replace(/\b(context|item|backup|custom|components|particle|entity|wrapper|of|tag|name|entries|term|provider|state): /g, "_: ")} -> Result<${it.gives ?? "()"}, Error> {\nErr(ErrorKind::NotPorted(${string(this.note(error, found.of))}).into())\n}`;
+      return `fn ${it.rust.replace(/(mut )?\b\w+: /g, "_: ")} -> Result<${it.gives ?? "()"}, Error> {\nErr(ErrorKind::NotPorted(${string(this.note(error, found.of))}).into())\n}`;
     }
   }
 

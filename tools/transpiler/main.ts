@@ -29,7 +29,7 @@ const USAGE = `bun run transpile <command>
   generate          writes all steps
   check             whether they are what the Java gives
   stats [steps]     how much of the steps is translated, and what the next shapes would bring. A pattern or nothing for all of them.
-  refused <steps>   each refused place`;
+  refused <steps>   each refused place, or with \`shapes\` behind it what they have in common`;
 
 const attempt = <A>(message: string, action: () => Promise<A>) =>
   Effect.tryPromise({ try: action, catch: (error) => new TranspilerError({ message: `${message}: ${error instanceof Error ? error.message : String(error)}` }) });
@@ -269,19 +269,28 @@ const stats = (pattern: string | undefined) => Effect.gen(function* () {
   }
 });
 
-const refused = (pattern: string | undefined) => Effect.gen(function* () {
+const refused = (pattern: string | undefined, isByShape: boolean) => Effect.gen(function* () {
   const { world } = yield* load;
   const { steps } = yield* translate(world, chosen(world, pattern));
+  if (isByShape) {
+    const shapes = Map.groupBy(steps.flatMap((it) => it.refusals), (it) => it.shape);
+    const rows = [...shapes].map(([shape, all]) => ({ shape, all, places: new Set(all.map((it) => `${it.file}:${it.line}`)) }));
+    for (const { shape, all, places } of rows.sort((a, b) => b.all.length - a.all.length)) {
+      yield* Console.log(`${String(all.length).padStart(4)} ${String(all.reduce((sum, it) => sum + it.statements, 0)).padStart(5)}  ${shape}  ${[...places].slice(0, 4).join(" ")}${places.size > 4 ? ` +${places.size - 4}` : ""}`);
+    }
+    for (const { name, refusals, statements } of steps) yield* Console.log(`${name}: ${statements} statements translated, ${refusals.length} places refused`);
+    return;
+  }
   for (const { name, refusals, statements } of steps) {
     yield* Console.log(`${name}: ${statements} statements translated`);
     for (const it of refusals) yield* Console.log(`  ${it.file}:${it.line} ${it.shape} (${it.statements})`);
   }
 });
 
-const [command, argument] = process.argv.slice(2);
+const [command, argument, more] = process.argv.slice(2);
 const main: Effect.Effect<void, TranspilerError> =
   command === "read" ? Effect.asVoid(run(["sh", "tools/transpiler/read.sh"])) : command === "generate" ? generate : command === "check" ? check :
-  command === "stats" ? stats(argument) : command === "refused" && argument ? refused(argument) : Effect.fail(new TranspilerError({ message: USAGE }));
+  command === "stats" ? stats(argument) : command === "refused" && argument ? refused(argument, more === "shapes") : Effect.fail(new TranspilerError({ message: USAGE }));
 
 process.exitCode = await Effect.runPromise(main.pipe(
   Effect.as(0),

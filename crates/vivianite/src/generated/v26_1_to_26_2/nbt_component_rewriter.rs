@@ -18,13 +18,13 @@ pub(crate) fn register_set_player_team1_21_5_of_component_rewriter_base(
         wrapper.passthrough(STRING)?;
         let action = *wrapper.passthrough(BYTE)?;
         if ((action as i32) == 0 || (action as i32) == 2) {
-            rewriter::text::passthrough(RULES, wrapper)?;
+            rewriter::text::passthrough(RULES, wrapper, context)?;
             wrapper.passthrough(BYTE)?;
             wrapper.passthrough(VAR_INT)?;
             wrapper.passthrough(VAR_INT)?;
             wrapper.passthrough(VAR_INT)?;
-            rewriter::text::passthrough(RULES, wrapper)?;
-            rewriter::text::passthrough(RULES, wrapper)?;
+            rewriter::text::passthrough(RULES, wrapper, context)?;
+            rewriter::text::passthrough(RULES, wrapper, context)?;
         }
         Ok(())
     });
@@ -47,14 +47,14 @@ pub(crate) fn register_player_chat_with_long_array_primitive(registry: &mut Regi
                 wrapper.passthrough(SIGNATURE_BYTES)?;
             }
         }
-        rewriter::text::process(RULES, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
+        rewriter::text::process(RULES, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
         let filter_mask_type = *wrapper.passthrough(VAR_INT)?;
         if filter_mask_type == 2 {
             wrapper.passthrough(LONG_ARRAY_PRIMITIVE)?;
         }
         wrapper.passthrough(crate::generated::api::chat_type::TYPE)?;
-        rewriter::text::process(RULES, wrapper.passthrough(TRUSTED_TAG)?.as_mut().as_deref_mut())?;
-        rewriter::text::process(RULES, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
+        rewriter::text::process(RULES, context, wrapper.passthrough(TRUSTED_TAG)?.as_mut().as_deref_mut())?;
+        rewriter::text::process(RULES, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
         Ok(())
     });
     Ok(())

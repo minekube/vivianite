@@ -136,7 +136,7 @@ pub(crate) fn change(rules: Rules, event: &mut Event<'_, '_>, types: &Changing) 
         Data::Particles(particles) if kind == types.particles => {
             particles.iter_mut().try_for_each(|it| rules.rewrite_particle(rules, context, it))
         }
-        Data::Text(text) if kind == types.text || kind == types.optional_text => text::process(rules, text.as_mut()),
+        Data::Text(text) if kind == types.text || kind == types.optional_text => text::process(rules, context, text.as_mut()),
         _ if [types.item, types.block_state, types.optional_block_state, types.particle, types.particles].contains(&kind) => {
             Err(ErrorKind::Malformed("a value of another type").into())
         }

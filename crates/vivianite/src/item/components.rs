@@ -8,7 +8,7 @@ use super::shape::Shape::{
     Array, Bool, Choice, Double, Either, Float, Hashed, Holder, HolderSet, Id, If, Int, LateKey, Levels, List, Nothing, NumberMap,
     Optional, Position, Record, Rewritten, Set, Text, TextMap, UnsignedByte, Uuid, VarInt, Words,
 };
-use super::shape::{Enum, Field, Nbt, Otherwise, Registry, Rewrite, Shape, When, always, inlined, not, present, unhashed};
+use super::shape::{Copying, Enum, Field, Nbt, Otherwise, Registry, Rewrite, Shape, When, always, inlined, not, present, unhashed};
 use super::{Component, Content, ItemFormat, Items, ShapeType};
 use crate::rewriter::{full_name, text};
 use crate::{Error, ErrorKind};
@@ -791,7 +791,7 @@ static PAINTING1_21_2: Shape = Holder {
 const WITHOUT_TAG: ErrorKind = ErrorKind::Malformed("a component without its data");
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/DebugStickState.java
-fn debug_stick(mut states: Option<Compound>, rewriting: &Rewriting) -> Result<Option<Compound>, Error> {
+fn debug_stick(mut states: Option<Compound>, rewriting: &Rewriting, _: &Copying<'_, '_>) -> Result<Option<Compound>, Error> {
     if let (Some(changed), Some(blocks)) = (&rewriting.data().changed_blocks, &rewriting.data().blocks) {
         let is_gone = |name: &str| blocks.id(name).is_none_or(|it| changed.contains(it));
         states.as_mut().ok_or(WITHOUT_TAG)?.retain(|name, _| !is_gone(&name.to_utf8()));
@@ -801,13 +801,13 @@ fn debug_stick(mut states: Option<Compound>, rewriting: &Rewriting) -> Result<Op
 
 /// To the client this is changed as if it was a text that shows an item
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/LockCode.java
-fn lock(tag: Option<Compound>, rewriting: &Rewriting) -> Result<Option<Compound>, Error> {
+fn lock(tag: Option<Compound>, rewriting: &Rewriting, copying: &Copying<'_, '_>) -> Result<Option<Compound>, Error> {
     if !rewriting.to_client {
         return Ok(tag);
     }
     let mut tag = tag.ok_or(WITHOUT_TAG)?;
     tag.put("id", Tag::String("air".into()));
-    text::handle_show_item(rewriting.rules, &mut tag)?;
+    text::handle_show_item(rewriting.rules, &mut *copying.connection()?, &mut tag)?;
     tag.remove("id");
     let Some(place) = tag.get_mut("items") else { return Ok(Some(tag)) };
     let items = rewriting.data().items.as_ref().ok_or(WITHOUT_TAG)?;

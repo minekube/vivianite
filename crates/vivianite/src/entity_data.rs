@@ -124,7 +124,9 @@ impl EntityDataType {
                     }
                 }
             }
-            Kind::Shape(shape) => shape.copy(input, &mut bytes, &Copying { components: self.item.1, rewriting: None, texts: None })?,
+            Kind::Shape(shape) => {
+                shape.copy(input, &mut bytes, &Copying { components: self.item.1, rewriting: None, texts: None, context: None })?
+            }
         }
         Ok(Data::Bytes(bytes))
     }

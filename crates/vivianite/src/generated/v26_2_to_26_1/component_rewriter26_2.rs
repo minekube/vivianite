@@ -5,7 +5,12 @@
 use super::RULES;
 use crate::java::prelude::*;
 
-pub(crate) fn handle_show_item(item_tag: &Compound, mut components_tag: Option<&mut Compound>) -> Result<(), Error> {
+pub(crate) fn handle_show_item(
+    context: &mut Context<'_>,
+    item_tag: &mut Compound,
+    mut components_tag: Option<&mut Compound>,
+) -> Result<(), Error> {
+    rewriter::text::show_item(RULES, context, &mut *item_tag, components_tag.as_deref_mut())?;
     let Some(components_tag) = components_tag.as_deref_mut() else {
         return Ok(());
     };
@@ -37,14 +42,14 @@ pub(crate) fn register_player_chat_of_nbt_component_rewriter_with_long_array_pri
                 wrapper.passthrough(SIGNATURE_BYTES)?;
             }
         }
-        rewriter::text::process(RULES, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
+        rewriter::text::process(RULES, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
         let filter_mask_type = *wrapper.passthrough(VAR_INT)?;
         if filter_mask_type == 2 {
             wrapper.passthrough(LONG_ARRAY_PRIMITIVE)?;
         }
         wrapper.passthrough(crate::generated::api::chat_type::TYPE)?;
-        rewriter::text::process(RULES, wrapper.passthrough(TRUSTED_TAG)?.as_mut().as_deref_mut())?;
-        rewriter::text::process(RULES, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
+        rewriter::text::process(RULES, context, wrapper.passthrough(TRUSTED_TAG)?.as_mut().as_deref_mut())?;
+        rewriter::text::process(RULES, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
         Ok(())
     });
     Ok(())

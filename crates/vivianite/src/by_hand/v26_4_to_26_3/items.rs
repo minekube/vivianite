@@ -44,8 +44,8 @@ pub(crate) fn restore(item: &mut Item, custom: &mut Compound) -> Result<(), Erro
 }
 
 // Instead of: BlockItemPacketRewriter26_4.handleItemDataComponentsToClient/3 #1c7291ca
-pub(crate) fn to_client(_: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
-    items::data_to_client(RULES, item)?;
+pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    items::data_to_client(RULES, context, item)?;
     downgrade(RULES, item, items::lookup(RULES, true))
 }
 

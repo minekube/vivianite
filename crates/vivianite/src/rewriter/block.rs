@@ -144,26 +144,26 @@ pub(crate) fn handle_block_entities(rules: Rules, context: &mut Context<'_>, chu
 
 /// The texts on signs, and the items that somebody can see in a block
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/block/BlockRewriter1_21_5.java
-pub(crate) fn handle_block_entity_1_21_5(rules: Rules, of_type: i32, tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn handle_block_entity_1_21_5(rules: Rules, context: &mut Context<'_>, of_type: i32, tag: &mut Compound) -> Result<(), Error> {
     match rules.data().block_entities.as_ref().and_then(|it| it.mapped_name(of_type)) {
         Some("sign" | "hanging_sign") => {
             for side in ["front_text", "back_text"] {
                 let Some(side) = nbt::compound(tag, side) else { continue };
                 for messages in ["messages", "filtered_messages"] {
-                    text::process(rules, side.get_mut(messages).filter(|it| it.as_list().is_some()))?;
+                    text::process(rules, context, side.get_mut(messages).filter(|it| it.as_list().is_some()))?;
                 }
             }
             Ok(())
         }
-        Some("shelf" | "campfire") => nbt::compounds(tag, "Items").into_iter().flatten().try_for_each(|it| show_item(rules, it)),
+        Some("shelf" | "campfire") => nbt::compounds(tag, "Items").into_iter().flatten().try_for_each(|it| show_item(rules, context, it)),
         Some("vault") => {
             let item = nbt::compound(tag, "shared_data").and_then(|it| nbt::compound(it, "display_item"));
-            item.map_or(Ok(()), |it| show_item(rules, it))
+            item.map_or(Ok(()), |it| show_item(rules, context, it))
         }
         _ => Ok(()),
     }
 }
 
-fn show_item(rules: Rules, item: &mut Compound) -> Result<(), Error> {
-    if item.get("id").is_some_and(|it| it.as_text().is_some()) { text::handle_show_item(rules, item) } else { Ok(()) }
+fn show_item(rules: Rules, context: &mut Context<'_>, item: &mut Compound) -> Result<(), Error> {
+    if item.get("id").is_some_and(|it| it.as_text().is_some()) { text::handle_show_item(rules, context, item) } else { Ok(()) }
 }

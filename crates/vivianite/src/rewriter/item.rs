@@ -13,6 +13,7 @@ use crate::nbt::{Compound, Tag};
 use crate::types::{Text, Type, VarInt};
 use crate::version_types::VersionTypes;
 use crate::{Context, Error, ErrorKind, Input, ProtocolVersion};
+use std::cell::RefCell;
 
 /// Whether the custom data are ours alone
 const MARKER: &str = "VV|custom_data";
@@ -155,7 +156,8 @@ fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, to_client: 
             }
             (Data::Bytes(bytes), Content::Value(shape)) if entry.kind.is_rewritable => {
                 let mut new = Vec::with_capacity(bytes.len());
-                let copying = Copying { components, rewriting: Some(&rewriting), texts: None };
+                let live = RefCell::new(&mut *context);
+                let copying = Copying { components, rewriting: Some(&rewriting), texts: None, context: Some(&live) };
                 shape.copy(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH), &mut new, &copying)?;
                 *bytes = new;
             }
@@ -166,16 +168,16 @@ fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, to_client: 
 }
 
 /// `handleItemDataComponentsToClient`
-pub(crate) fn data_to_client(rules: Rules, item: &mut Item) -> Result<(), Error> {
+pub(crate) fn data_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     for (kind, name) in [(&ITEM_NAME, "item_name"), (&CUSTOM_NAME, "custom_name")] {
-        if let Some(before) = change_texts(rules, item, kind)?
+        if let Some(before) = change_texts(rules, context, item, kind)?
             && let Some(before) = read_tag(&before)?
         {
             save(rules, item, name, before)?;
         }
     }
-    change_texts(rules, item, &LORE)?;
-    change_texts(rules, item, &WRITTEN_BOOK_CONTENT)?;
+    change_texts(rules, context, item, &LORE)?;
+    change_texts(rules, context, item, &WRITTEN_BOOK_CONTENT)?;
     move_keys(rules, item, true)
 }
 
@@ -185,11 +187,12 @@ pub(crate) fn data_to_server(rules: Rules, item: &mut Item) -> Result<(), Error>
 }
 
 /// Gives back what the component was if it has changed
-fn change_texts(rules: Rules, item: &mut Item, kind: &'static Component) -> Result<Option<Vec<u8>>, Error> {
+fn change_texts(rules: Rules, context: &mut Context<'_>, item: &mut Item, kind: &'static Component) -> Result<Option<Vec<u8>>, Error> {
     let components: &Components = types(rules)?.0.components;
     let (Some(Data::Bytes(bytes)), Content::Value(shape)) = (item.components.get_mut(kind), &kind.content) else { return Ok(None) };
     let mut new = Vec::with_capacity(bytes.len());
-    let copying = Copying { components, rewriting: None, texts: Some(rules) };
+    let live = RefCell::new(context);
+    let copying = Copying { components, rewriting: None, texts: Some(rules), context: Some(&live) };
     shape.copy(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH), &mut new, &copying)?;
     Ok((*bytes != new).then(|| std::mem::replace(bytes, new)))
 }

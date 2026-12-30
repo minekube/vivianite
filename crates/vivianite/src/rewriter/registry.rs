@@ -48,7 +48,7 @@ pub(crate) fn handle(
         rules.enchantments(rules, context, &mut entries)?;
     }
     for tag in entries.iter_mut().filter_map(|it| it.tag.as_mut()) {
-        handle_entry(rules, name, tag)?;
+        handle_entry(rules, context, name, tag)?;
     }
     for (key, tag) in entries.iter_mut().filter_map(|it| it.tag.as_mut().map(|tag| (&it.key, tag))) {
         rules.handle_registry_entry(name, key, tag)?;
@@ -77,24 +77,24 @@ fn as_compound(tag: &mut Tag) -> Result<&mut Compound, Error> {
     tag.as_compound_mut().ok_or_else(|| MISSING.into())
 }
 
-fn handle_entry(rules: Rules, name: &str, tag: &mut Tag) -> Result<(), Error> {
+fn handle_entry(rules: Rules, context: &mut Context<'_>, name: &str, tag: &mut Tag) -> Result<(), Error> {
     match name {
         "trim_material" => {
-            handle_texts(rules, tag, &["description"])?;
+            handle_texts(rules, context, tag, &["description"])?;
             if changes(&rules.data().items) {
                 text::rename(as_compound(tag)?.get_mut("ingredient"), &rules.data().items);
             }
             Ok(())
         }
         "jukebox_song" => {
-            handle_texts(rules, tag, &["description"])?;
+            handle_texts(rules, context, tag, &["description"])?;
             if rules.is_backwards() {
                 handle_sound(rules, Some(as_compound(tag)?), "sound_event");
             }
             Ok(())
         }
-        "trim_pattern" | "instrument" => handle_texts(rules, tag, &["description"]),
-        "painting_variant" => handle_texts(rules, tag, &["title", "author"]),
+        "trim_pattern" | "instrument" => handle_texts(rules, context, tag, &["description"]),
+        "painting_variant" => handle_texts(rules, context, tag, &["title", "author"]),
         "worldgen/biome" => handle_biome(rules, as_compound(tag)?),
         "worldgen/block_state_provider" => rules.block_state_provider(rules, as_compound(tag)?).map(|_| ()),
         "dimension_type" => match compound(as_compound(tag)?, "attributes") {
@@ -102,14 +102,14 @@ fn handle_entry(rules: Rules, name: &str, tag: &mut Tag) -> Result<(), Error> {
             None => Ok(()),
         },
         "timeline" => handle_timeline(rules, as_compound(tag)?),
-        "dialog" if rules.data().items.is_some() => update_dialog(rules, as_compound(tag)?),
+        "dialog" if rules.data().items.is_some() => update_dialog(rules, context, as_compound(tag)?),
         _ => Ok(()),
     }
 }
 
-fn handle_texts(rules: Rules, tag: &mut Tag, names: &[&str]) -> Result<(), Error> {
+fn handle_texts(rules: Rules, context: &mut Context<'_>, tag: &mut Tag, names: &[&str]) -> Result<(), Error> {
     let Some(tag) = tag.as_compound_mut() else { return Ok(()) };
-    names.iter().try_for_each(|it| text::process(rules, tag.get_mut(it)))
+    names.iter().try_for_each(|it| text::process(rules, context, tag.get_mut(it)))
 }
 
 fn dimensions(entries: &[RegistryEntry]) -> Result<Vec<Dimension>, Error> {
@@ -183,13 +183,13 @@ fn handle_type(tag: Option<&mut Tag>, registry: &Option<Mapped>) {
 // Enchantments
 
 /// `updateEnchantments`
-pub(crate) fn handle_enchantments(rules: Rules, entries: &mut [RegistryEntry]) -> Result<(), Error> {
-    entries.iter_mut().filter_map(|it| it.tag.as_mut()).try_for_each(|it| handle_enchantment(rules, as_compound(it)?))
+pub(crate) fn handle_enchantments(rules: Rules, context: &mut Context<'_>, entries: &mut [RegistryEntry]) -> Result<(), Error> {
+    entries.iter_mut().filter_map(|it| it.tag.as_mut()).try_for_each(|it| handle_enchantment(rules, context, as_compound(it)?))
 }
 
-fn handle_enchantment(rules: Rules, tag: &mut Compound) -> Result<(), Error> {
+fn handle_enchantment(rules: Rules, context: &mut Context<'_>, tag: &mut Compound) -> Result<(), Error> {
     let data = rules.data();
-    text::process(rules, tag.get_mut("description"))?;
+    text::process(rules, context, tag.get_mut("description"))?;
     if changes(&data.items) {
         for name in ["supported_items", "primary_items"] {
             for item in list_of(tag, name, TagKind::String).into_iter().flat_map(List::iter_mut) {
@@ -473,14 +473,14 @@ fn handle_sound_tag(rules: Rules, sound: &mut Tag, is_id: bool) {
 // Dialogs
 
 /// `updateDialog`
-pub(crate) fn update_dialog(rules: Rules, dialog: &mut Compound) -> Result<(), Error> {
-    text::process(rules, dialog.get_mut("title"))?;
-    text::process(rules, dialog.get_mut("external_title"))?;
+pub(crate) fn update_dialog(rules: Rules, context: &mut Context<'_>, dialog: &mut Compound) -> Result<(), Error> {
+    text::process(rules, context, dialog.get_mut("title"))?;
+    text::process(rules, context, dialog.get_mut("external_title"))?;
     for input in compounds(dialog, "inputs").into_iter().flatten() {
-        text::process(rules, input.get_mut("label"))?;
+        text::process(rules, context, input.get_mut("label"))?;
         if is_key(nbt::text(input, "type").as_deref(), "single_option")? {
             for option in compounds(input, "options").into_iter().flatten() {
-                text::process(rules, option.get_mut("display"))?;
+                text::process(rules, context, option.get_mut("display"))?;
             }
         }
     }
@@ -492,47 +492,47 @@ pub(crate) fn update_dialog(rules: Rules, dialog: &mut Compound) -> Result<(), E
         _ => &[],
     };
     for action in actions {
-        compound(dialog, action).map_or(Ok(()), |it| handle_dialog_action(rules, it))?;
+        compound(dialog, action).map_or(Ok(()), |it| handle_dialog_action(rules, context, it))?;
     }
     match strip_minecraft_namespace(&of) {
         "dialog_list" => {
             if list_of(dialog, "dialogs", TagKind::Compound).is_some() {
-                compounds(dialog, "dialogs").into_iter().flatten().try_for_each(|it| update_dialog(rules, it))?;
+                compounds(dialog, "dialogs").into_iter().flatten().try_for_each(|it| update_dialog(rules, context, it))?;
             } else if let Some(dialog) = compound(dialog, "dialogs") {
-                update_dialog(rules, dialog)?;
+                update_dialog(rules, context, dialog)?;
             }
         }
-        "multi_action" => compounds(dialog, "actions").into_iter().flatten().try_for_each(|it| handle_dialog_action(rules, it))?,
+        "multi_action" => compounds(dialog, "actions").into_iter().flatten().try_for_each(|it| handle_dialog_action(rules, context, it))?,
         _ => {}
     }
     if list_of(dialog, "body", TagKind::Compound).is_some() {
-        compounds(dialog, "body").into_iter().flatten().try_for_each(|it| handle_dialog_body(rules, it))
+        compounds(dialog, "body").into_iter().flatten().try_for_each(|it| handle_dialog_body(rules, context, it))
     } else {
-        compound(dialog, "body").map_or(Ok(()), |it| handle_dialog_body(rules, it))
+        compound(dialog, "body").map_or(Ok(()), |it| handle_dialog_body(rules, context, it))
     }
 }
 
-fn handle_dialog_action(rules: Rules, action: &mut Compound) -> Result<(), Error> {
-    text::process(rules, action.get_mut("label"))?;
-    text::process(rules, action.get_mut("tooltip"))
+fn handle_dialog_action(rules: Rules, context: &mut Context<'_>, action: &mut Compound) -> Result<(), Error> {
+    text::process(rules, context, action.get_mut("label"))?;
+    text::process(rules, context, action.get_mut("tooltip"))
 }
 
-fn handle_dialog_body(rules: Rules, body: &mut Compound) -> Result<(), Error> {
+fn handle_dialog_body(rules: Rules, context: &mut Context<'_>, body: &mut Compound) -> Result<(), Error> {
     let of = nbt::text(body, "type");
     if is_key(of.as_deref(), "plain_message")? {
-        text::process(rules, body.get_mut("contents"))?;
+        text::process(rules, context, body.get_mut("contents"))?;
     } else if is_key(of.as_deref(), "item")? {
-        text::process(rules, body.get_mut("description"))?;
+        text::process(rules, context, body.get_mut("description"))?;
         if let Some(description) = compound(body, "description") {
-            text::process(rules, description.get_mut("contents"))?;
+            text::process(rules, context, description.get_mut("contents"))?;
         }
         match body.get_mut("item") {
             Some(item @ Tag::String(_)) => {
                 text::rename(Some(item), &rules.data().items);
             }
-            Some(Tag::Compound(item)) => text::handle_show_item(rules, item)?,
+            Some(Tag::Compound(item)) => text::handle_show_item(rules, context, item)?,
             _ => return Err(MISSING.into()),
         }
     }
-    rules.handle_dialog_body(body)
+    rules.handle_dialog_body(context, body)
 }

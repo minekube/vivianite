@@ -301,7 +301,7 @@ impl Connection {
 pub struct Context<'a> {
     pub(crate) connection: &'a mut Connection,
     /// The index of its step in the route
-    step: usize,
+    pub(crate) step: usize,
 }
 
 impl Context<'_> {

@@ -11,13 +11,13 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(STRING)?;
         let action = *wrapper.passthrough(BYTE)?;
         if ((action as i32) == 0 || (action as i32) == 2) {
-            rewriter::text::passthrough(RULES, wrapper)?;
+            rewriter::text::passthrough(RULES, wrapper, context)?;
             let flags = wrapper.read(BYTE)?;
             let nametag_visibility = wrapper.read(VAR_INT)?;
             let collision_rule = wrapper.read(VAR_INT)?;
             let color = wrapper.read(VAR_INT)?;
-            rewriter::text::passthrough(RULES, wrapper)?;
-            rewriter::text::passthrough(RULES, wrapper)?;
+            rewriter::text::passthrough(RULES, wrapper, context)?;
+            rewriter::text::passthrough(RULES, wrapper, context)?;
             wrapper.write(VAR_INT, nametag_visibility);
             wrapper.write(VAR_INT, collision_rule);
             wrapper.write(BOOL_OPTIONAL_VAR_INT, (if color < 16 { Some(color) } else { None }));

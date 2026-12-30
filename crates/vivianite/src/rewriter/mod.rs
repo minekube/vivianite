@@ -23,7 +23,7 @@ use crate::item::Item;
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
 use crate::java::Event;
-use crate::nbt::{Compound, Tag};
+use crate::nbt::{Compound, Tag, Text};
 use crate::particle::Particle;
 use crate::types::RegistryEntry;
 use crate::version_types::VersionTypes;
@@ -97,8 +97,8 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// `updateEnchantments`
-    fn enchantments(&self, rules: Rules, _: &mut Context<'_>, entries: &mut Vec<RegistryEntry>) -> Result<(), Error> {
-        registry::handle_enchantments(rules, entries)
+    fn enchantments(&self, rules: Rules, context: &mut Context<'_>, entries: &mut Vec<RegistryEntry>) -> Result<(), Error> {
+        registry::handle_enchantments(rules, context, entries)
     }
 
     /// `updateEnchantmentTerm`
@@ -132,7 +132,7 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// Changes what is written in a dialog, after its texts
-    fn handle_dialog_body(&self, _: &mut Compound) -> Result<(), Error> {
+    fn handle_dialog_body(&self, _: &mut Context<'_>, _: &mut Compound) -> Result<(), Error> {
         Ok(())
     }
 
@@ -141,9 +141,36 @@ pub(crate) trait Rewriters: Send + Sync {
         None
     }
 
-    /// Changes an item in a text, after what is the same for all steps. The id is the new one, and the components aren't in the item meanwhile.
-    fn handle_show_item(&self, _item: &mut Compound, _components: &mut Compound) -> Result<(), Error> {
+    /// `processCompoundTag`: changes a text that is a tag
+    fn handle_text(&self, rules: Rules, context: &mut Context<'_>, text: &mut Compound) -> Result<(), Error> {
+        text::process_compound(rules, context, text)
+    }
+
+    /// `handleTranslate`: gives a text of the client another key
+    fn handle_translate(&self, rules: Rules, _: &mut Context<'_>, key: &mut Text) -> Result<(), Error> {
+        text::handle_translate(rules, key);
         Ok(())
+    }
+
+    /// `handleClickEvent`
+    fn handle_click_event(&self, rules: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
+        text::handle_click_event(rules, context, event)
+    }
+
+    /// `handleHoverEvent`
+    fn handle_hover_event(&self, rules: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
+        text::handle_hover_event(rules, context, event)
+    }
+
+    /// `handleShowItem`: changes an item in a text. Its components aren't in it meanwhile.
+    fn handle_show_item(
+        &self,
+        rules: Rules,
+        context: &mut Context<'_>,
+        item: &mut Compound,
+        components: Option<&mut Compound>,
+    ) -> Result<(), Error> {
+        text::show_item(rules, context, item, components)
     }
 
     /// How values are written before and after the step
@@ -182,8 +209,8 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// `handleItemDataComponentsToClient`
-    fn item_to_client(&self, rules: Rules, _: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
-        item::data_to_client(rules, item)
+    fn item_to_client(&self, rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+        item::data_to_client(rules, context, item)
     }
 
     /// `handleItemDataComponentsToServer`

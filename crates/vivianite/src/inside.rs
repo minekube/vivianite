@@ -6,13 +6,17 @@ use crate::item::rewrite::Rewriting;
 use crate::item::shape::Copying;
 use crate::item::{Component, Components, Content, Data};
 use crate::rewriter::Rules;
-use crate::{Direction, Error, ErrorKind, Input, ProtocolVersion, Route};
+use crate::{Connection, Context, Direction, Error, ErrorKind, Input, ProtocolVersion, Route};
+use std::cell::RefCell;
+use std::sync::Arc;
 
 /// The components of one version, next to a step
 pub struct ComponentTester {
     components: &'static Components,
     rules: Rules,
     is_after: bool,
+    /// Texts in components are changed with a connection
+    route: Arc<Route>,
 }
 
 impl ComponentTester {
@@ -21,7 +25,7 @@ impl ComponentTester {
         let route = Route::new(client, server).ok()?;
         let rules = route.at(Direction::Serverbound, route.base())?.1.registry.rules?;
         let (before, after) = rules.version_types()?;
-        Some(Self { components: if is_after { after } else { before }.components, rules, is_after })
+        Some(Self { components: if is_after { after } else { before }.components, rules, is_after, route: Arc::new(route) })
     }
 
     pub fn names(&self) -> impl Iterator<Item = Option<&'static str>> {
@@ -44,8 +48,12 @@ impl ComponentTester {
 
     fn copy(&self, id: i32, input: &mut Input<'_>, rewriting: Option<&Rewriting>) -> Result<Vec<u8>, Error> {
         let mut output = Vec::new();
+        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0));
+        let mut context = Context { connection: &mut connection, step: self.route.base() };
+        let context = RefCell::new(&mut context);
+        let copying = Copying { components: self.components, rewriting, texts: None, context: Some(&context) };
         input.nested(|input| match &self.component(id)?.content {
-            Content::Value(shape) => shape.copy(input, &mut output, &Copying { components: self.components, rewriting, texts: None }),
+            Content::Value(shape) => shape.copy(input, &mut output, &copying),
             Content::Items(_) if rewriting.is_some() => Err(ErrorKind::NotPorted("items in components").into()),
             Content::Items(items) => items.write(&mut output, &items.read(input, self.components)?, self.components),
         })?;

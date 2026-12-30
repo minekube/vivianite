@@ -140,6 +140,7 @@ export class Vivianite implements World {
   private readonly ofEntities = new Set<string>();
   /** The class that has the only object of this one in a field */
   private readonly holders = new Map<string, { of: Class; field: Node }[]>();
+  readonly declared = new WeakMap<Node, Node>();
   private readonly changing = new Map<string, boolean>();
   private readonly registers = new Map<string, boolean>();
 
@@ -263,6 +264,8 @@ export class Vivianite implements World {
   }
 
   mutates(method: Method, parameter: number): boolean {
+    // The last one can stand for any number of values
+    if (parameter >= method.sig.length) return method.sig.length > 0 && this.mutates(method, method.sig.length - 1);
     return this.settled(`${method.id}#${parameter}`, () => {
       const rust = this.types.of(method.sig[parameter]!);
       if (rust?.kind !== "object" || !method.node.body) return rust?.kind === "object";
@@ -538,6 +541,10 @@ export class Vivianite implements World {
     }
     const call = `${written.module}::${written.name}(${given.join(", ")})?`;
     const code = first.length > 0 ? `{\n${first.join("\n")}\n${call}\n}` : call;
+    if (simple(node.t!) === "TrackedEntity") {
+      const context = connection ?? body.around.context ?? refuse(node, "a connection while a step is registered");
+      return { code: "", type: node.t!, mode: "symbol", symbol: "tracked", optional: this.optionalResult(method), made: { code, keep: (name) => `${context}|${name}` } };
+    }
     return { code, type: inPlace ? "void" : node.t!, mode: "own", optional: !inPlace && this.optionalResult(method) };
   }
 
@@ -675,7 +682,8 @@ export class Vivianite implements World {
     parameters.push(...others);
     const isNothing = node.t === "void" || inPlace !== null;
     const optional = !isNothing && this.optionalResult(method);
-    const type = isNothing ? null : (this.types.of(node.t!) ?? refuse(node, `the type ${simple(node.t!)}`));
+    // An entity is found by its id
+    const type = isNothing ? null : simple(node.t!) === "TrackedEntity" ? { kind: "copy" as const, rust: "i32" } : (this.types.of(node.t!) ?? refuse(node, `the type ${simple(node.t!)}`));
     if (type?.kind === "symbol") return refuse(node, `${simple(node.t!)} as a result`);
     const around: Around = { of: method.of, step, dynamic: selfClass.name, self, context, isRegistering, target: { label: null, used: false, type: node.t!, optional, inPlace } };
     const body = new Body(this, around);
@@ -1083,8 +1091,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       return { code: `(&tables::${step.table})`, type: field.init?.o || type, mode: "symbol", symbol: "data" };
     }
     if (this.program.is(type, REWRITER) || isRewriterName(type)) {
-      if (field.init?.k !== "new") return refuse(node, `the rewriter ${title}.${name}`);
-      return { code: "RULES", type: field.init.body?.n ?? erased(field.init.t!), mode: "symbol", symbol: "rewriter" };
+      return { code: "RULES", type: (field.init && this.made(field.init)) ?? refuse(node, `the rewriter ${title}.${name}`), mode: "symbol", symbol: "rewriter" };
     }
     if (field.static && this.program.is(type, TYPE)) return this.typeField(of, field, node);
     if (!field.static && !field.init && this.life(of) === "one" && this.program.is(type, TYPE)) return this.constructed(body, node, of, name);
@@ -1127,25 +1134,35 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     return { code: `${receiver.code}.${variable(name)}`, type, mode: "place", optional };
   }
 
+  /** The class of the object that `new` makes, or a static method that does nothing else */
+  private made(node: Node): string | null {
+    if (node.k === "new") return node.body?.n ?? erased(node.o || node.t!);
+    if (node.k !== "call" || !node.static) return null;
+    const all = this.program.method(node.o!, node.n!, node.sig!)?.node.body?.all as Node[] | undefined;
+    return all?.length === 1 && all[0]!.k === "return" ? this.made(all[0]!.a) : null;
+  }
+
   /** What a rewriter of a step was given or has made when it was made itself */
   private constructed(body: Body, at: Node, owner: Class, name: string): Value {
     const step = body.around.step ?? refuse(at, `${owner.simple}.${name} of an unknown step`);
     const refused = () => refuse(at, `${owner.simple}.${name}, which gets its value later`);
-    const field = [...step.protocol.fields.values()].find((it) => it.init && erased(it.init.k === "new" ? (it.init.body?.n ?? it.init.o ?? it.init.t) : it.init.t) === body.around.dynamic);
+    const field = [...step.protocol.fields.values()].find((it) => it.init && this.made(it.init) === body.around.dynamic);
     let node = (field?.init as Node | undefined) ?? refused();
     const inside = (of: Class) => new Body(this, { of, step, dynamic: body.around.dynamic, self: null, context: null, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
     let from = inside(step.protocol);
     from.prepare(node, []);
     const enter = (method: Method, args: Node[]): Body => {
       const next = inside(method.of);
-      next.prepare(method.node.body, method.node.params).forEach((it, index) => {
+      // Only what is asked for has to be known
+      const attempt = (action: () => void) => {
         try {
-          next.parameter(it, from.expression(args[index]!));
+          action();
         } catch (error) {
-          // Only what is asked for has to be known
           if (!(error instanceof Refused)) throw error;
         }
-      });
+      };
+      next.prepare(method.node.body, method.node.params).forEach((it, index) => attempt(() => next.parameter(it, from.expression(args[index]!))));
+      for (const it of method.node.body.all as Node[]) if (it.k === "var") attempt(() => next.statements([it]));
       return next;
     };
     // A method that makes it

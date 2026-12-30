@@ -8,8 +8,12 @@ use super::{Components, Content, ItemFormat};
 use crate::key::Key;
 use crate::rewriter::{Rules, text};
 use crate::types::{Text, Type, VarInt};
-use crate::{Error, ErrorKind, Input};
+use crate::{Context, Error, ErrorKind, Input};
+use std::cell::{RefCell, RefMut};
 use vivianite_nbt::{Compound, Limiter, Tag};
+
+/// What a step does with a component that is a tag
+type ChangeCompound = fn(Option<Compound>, &Rewriting, &Copying<'_, '_>) -> Result<Option<Compound>, Error>;
 
 pub(crate) enum Shape {
     /// Nothing at all. A map without entries when it is hashed.
@@ -237,21 +241,30 @@ pub(crate) enum Rewrite {
     /// The first field is a set of blocks. With ids in it Java forgets the last field.
     BlockPredicate,
     /// The function gets nothing for an end tag
-    Compound(fn(Option<Compound>, &Rewriting) -> Result<Option<Compound>, Error>),
+    Compound(ChangeCompound),
 }
 
 /// What is known when values are copied
-pub(crate) struct Copying<'a> {
+pub(crate) struct Copying<'a, 'b> {
     pub(crate) components: &'a Components,
     /// Nothing changes without it
     pub(crate) rewriting: Option<&'a Rewriting>,
     /// Changes the texts too
     pub(crate) texts: Option<Rules>,
+    /// The connection, which texts need
+    pub(crate) context: Option<&'a RefCell<&'a mut Context<'b>>>,
+}
+
+impl<'b> Copying<'_, 'b> {
+    pub(crate) fn connection(&self) -> Result<RefMut<'_, Context<'b>>, Error> {
+        let context = self.context.and_then(|it| it.try_borrow_mut().ok());
+        Ok(RefMut::map(context.ok_or(ErrorKind::Malformed("a text without a connection"))?, |it| &mut **it))
+    }
 }
 
 impl Shape {
     /// Reads a value and writes it as Java would, with new ids if they are wanted
-    pub(crate) fn copy(&self, input: &mut Input<'_>, output: &mut Vec<u8>, copying: &Copying<'_>) -> Result<(), Error> {
+    pub(crate) fn copy(&self, input: &mut Input<'_>, output: &mut Vec<u8>, copying: &Copying<'_, '_>) -> Result<(), Error> {
         match self {
             Shape::Nothing => {}
             Shape::Bool | Shape::Words { .. } => output.push((input.i8()? != 0).into()),
@@ -272,7 +285,7 @@ impl Shape {
                 if let Some(rules) = copying.texts
                     && matches!(kind, Nbt::Text | Nbt::TrustedText)
                 {
-                    text::process(rules, tag.as_mut())?;
+                    text::process(rules, &mut *copying.connection()?, tag.as_mut())?;
                 }
                 write_tag(output, tag.as_ref())?;
             }
@@ -406,7 +419,7 @@ pub(crate) fn fields<'a>(shape: &Shape, bytes: &'a [u8], components: &Components
     let mut all = Vec::with_capacity(fields.len());
     for field in *fields {
         let start = input.clone();
-        field.shape.copy(&mut input, &mut Vec::new(), &Copying { components, rewriting: None, texts: None })?;
+        field.shape.copy(&mut input, &mut Vec::new(), &Copying { components, rewriting: None, texts: None, context: None })?;
         all.push((field.name, start.rest().get(..start.remaining() - input.remaining()).unwrap_or_default()));
     }
     Ok(all)
@@ -488,7 +501,7 @@ impl Rewrite {
         shape: &'static Shape,
         input: &mut Input<'_>,
         output: &mut Vec<u8>,
-        copying: &Copying<'_>,
+        copying: &Copying<'_, '_>,
         rewriting: &Rewriting,
     ) -> Result<(), Error> {
         match self {
@@ -599,7 +612,7 @@ impl Rewrite {
                     output.extend_from_slice(&[0, 0]);
                 }
             }
-            Rewrite::Compound(change) => match change(Compound::read_root(input, &mut Limiter::default(), false)?, rewriting)? {
+            Rewrite::Compound(change) => match change(Compound::read_root(input, &mut Limiter::default(), false)?, rewriting, copying)? {
                 Some(tag) => tag.write_root(output, false)?,
                 None => output.push(0),
             },

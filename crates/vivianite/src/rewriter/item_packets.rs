@@ -61,7 +61,7 @@ pub(crate) fn register_set_slot_1_21_2(registry: &mut Registry, rules: Rules, pa
 }
 
 pub(crate) fn register_open_screen(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, _| {
+    registry.register(packet, move |wrapper, context| {
         wrapper.passthrough(VAR_INT)?; // Container
         let kind = wrapper.read(VAR_INT)?;
         let kind = rules.data().menus.as_ref().map_or(Some(kind), |it| it.ids.get(kind));
@@ -70,7 +70,7 @@ pub(crate) fn register_open_screen(registry: &mut Registry, rules: Rules, packet
             return Ok(());
         };
         wrapper.write(VAR_INT, kind);
-        text::passthrough(rules, wrapper)
+        text::passthrough(rules, wrapper, context)
     });
 }
 
@@ -203,8 +203,8 @@ pub(crate) fn register_advancements(registry: &mut Registry, rules: Rules, packe
 
 /// `passthroughAdvancementDisplayData`
 fn advancement_display(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    text::passthrough(rules, wrapper)?; // Title
-    text::passthrough(rules, wrapper)?; // Description
+    text::passthrough(rules, wrapper, context)?; // Title
+    text::passthrough(rules, wrapper, context)?; // Description
     template(rules, wrapper, context)?; // Icon
     wrapper.passthrough(VAR_INT)?; // Frame
     if *wrapper.passthrough(INT)? & 1 != 0 {
@@ -214,14 +214,14 @@ fn advancement_display(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Co
 }
 
 pub(crate) fn register_show_dialog(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, _| match wrapper.passthrough(TRUSTED_COMPOUND_TAG_HOLDER)? {
+    registry.register(packet, move |wrapper, context| match wrapper.passthrough(TRUSTED_COMPOUND_TAG_HOLDER)? {
         Holder::Id(_) => Ok(()),
-        Holder::Direct(dialog) => registry::update_dialog(rules, dialog.as_mut().ok_or(MISSING)?),
+        Holder::Direct(dialog) => registry::update_dialog(rules, context, dialog.as_mut().ok_or(MISSING)?),
     });
 }
 
 pub(crate) fn register_show_dialog_direct(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, _| {
-        registry::update_dialog(rules, wrapper.passthrough(TRUSTED_COMPOUND_TAG)?.as_mut().ok_or(MISSING)?)
+    registry.register(packet, move |wrapper, context| {
+        registry::update_dialog(rules, context, wrapper.passthrough(TRUSTED_COMPOUND_TAG)?.as_mut().ok_or(MISSING)?)
     });
 }

@@ -14,7 +14,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             (if menu_type == 8 { container_id } else { -1 }),
         )?;
         wrapper.write(VAR_INT, java::new_id((&tables::V26_4_TO_26_3).menus.as_ref(), menu_type)?);
-        rewriter::text::passthrough(RULES, wrapper)?;
+        rewriter::text::passthrough(RULES, wrapper, context)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_26_4::CONTAINER_SET_DATA, |wrapper, context| {

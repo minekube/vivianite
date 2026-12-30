@@ -179,7 +179,7 @@ impl Rewriters for Own {
     }
 
     fn item_to_client(&self, _: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
-        crate::generated::v26_1_to_26_2::block_item_packet_rewriter26_2::handle_item_data_components_to_client(item)?;
+        crate::generated::v26_1_to_26_2::block_item_packet_rewriter26_2::handle_item_data_components_to_client(context, item)?;
         Ok(())
     }
 
@@ -190,7 +190,7 @@ impl Rewriters for Own {
 
     fn handle_block_entity(&self, context: &mut Context<'_>, entity: &mut BlockEntity) -> Result<(), Error> {
         if let Some(tag) = &mut entity.tag {
-            rewriter::block::handle_block_entity_1_21_5(RULES, entity.of_type, tag)?
+            rewriter::block::handle_block_entity_1_21_5(RULES, context, entity.of_type, tag)?
         }
         Ok(())
     }

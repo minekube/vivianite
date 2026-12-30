@@ -54,6 +54,8 @@ export interface Value {
   rust?: string;
   /** The lambda or the name of a method that a symbol `function` is */
   function?: Node;
+  /** What makes something that a symbol only stands for: a variable has to keep it, and a statement does nothing but that */
+  made?: { code: string; keep: (name: string) => string };
 }
 
 export interface Variable {
@@ -126,6 +128,8 @@ export interface World {
   hasVersion(name: string): boolean;
   life(of: Class): string;
   mutates(method: Method, parameter: number): boolean;
+  /** Which variable a name stands for, for a function that is written somewhere else than where its names are declared */
+  readonly declared: WeakMap<Node, Node>;
   changesReceiver(method: Method): boolean;
 }
 
@@ -135,13 +139,26 @@ const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|
 /** Which of what they are given the entries of `API` change that are functions */
 const CHANGED: Record<string, number[]> = {
   "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1],
-  "TagUtil.getNamespacedCompoundTag/2": [0], "ComponentRewriterBase.processTag/2": [1], "TagUtil.getNamespacedCompoundTagList/2": [0],
+  "TagUtil.getNamespacedCompoundTag/2": [0], "ComponentRewriterBase.processTag/2": [1], "ComponentRewriterBase.handleShowItem/3": [1, 2], "TagUtil.getNamespacedCompoundTagList/2": [0],
 };
 
 /** The method that a function of Java has */
 export const APPLIES = /^(\w*(Function|Operator)\.apply\w*|\w*Predicate\.test|\w*Consumer\.accept|\w*Supplier\.get\w*)\/\d$/;
 
 const COMPARES: Record<string, string> = { "==": "!=", "!=": "==", "<": ">=", ">=": "<", ">": "<=", "<=": ">" };
+
+/** Whether two expressions are written in the same way */
+const isSame = (a: Node, b: Node): boolean => a.k === b.k && a.n === b.n && a.c === b.c && a.op === b.op && parts(a).length === parts(b).length && parts(a).every((it, index) => isSame(it, parts(b)[index]!));
+
+/** The assignment of `(it = something) != null` */
+const isKept = (node: Node): Node | null => {
+  const it = node.k === "bin" && node.op === "!=" && node.b.k === "lit" && node.b.c === undefined ? (node.a as Node) : null;
+  return it?.k === "assign" && !it.op && it.a.k === "id" ? it : null;
+};
+
+/** A number, a text or a tag of one: nobody can see whether it is the same object */
+const isConstant = (node: Node): boolean => (node.k === "lit" && node.c !== undefined) || node.c !== undefined ||
+  (node.k === "new" && /^(Byte|Short|Int|Long|Float|Double)Tag$/.test(simple(node.o ?? "")) && (node.args as Node[]).every(isConstant)) || (node.k === "cast" && isConstant(node.a));
 
 export class Body {
   private readonly variables = new Map<Node, Variable>();
@@ -200,6 +217,7 @@ export class Body {
         if (found) {
           found.uses.push(node);
           this.variables.set(node, found);
+          this.world.declared.set(node, found.node);
           node.loops = [...loops];
           node.lambdas = lambdas;
           this.ways.set(node, ways);
@@ -223,6 +241,8 @@ export class Body {
       }
       if (node.k === "var") declare(node);
       if (node.k === "call") this.calls.push(node);
+      const kept = isKept(node);
+      if (kept) this.kept.add(kept);
       for (const all of [node.all as Node[] | undefined]) all?.forEach((it, index) => it.k === "do" && this.places.set(it.a, [all, index]));
       if (node.k === "assign" || (node.k === "un" && /[+-]{2}/.test(node.op))) {
         if (node.a.k === "id") this.variables.get(node.a)?.assigned.push(node);
@@ -578,7 +598,11 @@ export class Body {
       case "is": return { code: `(if ${this.within(() => this.condition(node))} { true } else { false })`, type: "boolean", mode: "own" };
       case "choose": return this.choose(node);
       case "given": return node.value as Value;
-      case "assign": return refuse(node, "an assignment as a value");
+      case "assign": {
+        if (node.op || this.kind(node.a.t!, node) !== "copy") return refuse(node, "an assignment as a value");
+        const code = this.assignment(node);
+        return { code: `{ ${code} ${this.copy(node.a)} }`, type: node.a.t!, mode: "own" };
+      }
       case "lambda": case "ref": return { code: "", type: node.t ?? "", mode: "symbol", symbol: "function", function: node };
       default: return refuse(node, `the expression ${node.k}`);
     }
@@ -605,7 +629,12 @@ export class Body {
   private name(node: Node, change: boolean): Value {
     if (node.c !== undefined) return this.constant(node.c, node.t!);
     const of = this.variables.get(node);
-    if (of) return this.lookup(of) ?? refuse(node, `the variable ${of.name} from outside`);
+    const known = of && this.lookup(of);
+    if (known) return known;
+    // A function knows the variables that are around it. Those that are always the same can be made there again.
+    const outer = this.world.declared.get(node);
+    if (outer?.k === "var" && outer.init && isConstant(outer.init) && !of?.assigned.length) return this.expression(outer.init);
+    if (of) return refuse(node, `the variable ${of.name} from outside`);
     if (node.n === "this") return this.self(node);
     if (node.s === "field" || node.s === "enum_constant") return this.fieldOf(node, node.static ? null : this.self(node), change);
     return refuse(node, `the name ${node.n}`);
@@ -821,6 +850,40 @@ export class Body {
       : { code: `java::at(${this.shared(list, node)}, ${index})?`, type, mode: "ref" };
   }
 
+  /**
+   * The assignments that fill a new array from its beginning to its end. An array in Java begins with nothing in each place. Here it grows
+   * instead, which is the same if each round of the loop that follows gives a value to the next place.
+   */
+  private filling(node: Node, of: Variable): Node[] | null {
+    const all = this.blocks.at(-1)?.all as Node[] | undefined;
+    const at = all?.indexOf(node) ?? -1;
+    if (at < 0) return null;
+    const isOf = (it: Node | undefined) => it?.k === "id" && this.variables.get(it) === of;
+    const loop = all!.slice(at + 1).find((it) => [...walk(it)].some(isOf));
+    if (!loop || !["for", "each"].includes(loop.k)) return null;
+    if ([...walk(loop.body)].some((it) => it.k === "continue" || (it.k === "break" && it.n) || it.k === "return")) return null;
+    const statements = (loop.body.k === "block" ? loop.body.all : [loop.body]) as Node[];
+    if (statements.some((it) => it.k === "break")) return null;
+    const uses = [...walk(loop.body)].filter(isOf);
+    const fills = statements.filter((it) => it.k === "do" && it.a.k === "assign" && !it.a.op && it.a.a.k === "at" && isOf(it.a.a.a)).map((it) => it.a as Node);
+    if (fills.length !== 1 || uses.length !== 1) return null;
+    const index = fills[0]!.a.i as Node;
+    const size = node.init.sizes[0] as Node;
+    if (loop.k === "for") {
+      const [first] = loop.init as Node[];
+      const counter = first && this.variables.get(first);
+      const isWhole = loop.init.length === 1 && first?.init?.c === 0 && index.k === "id" && this.variables.get(index) === counter && counter?.assigned.length === 1 &&
+        loop.while?.k === "bin" && loop.while.op === "<" && loop.while.a.k === "id" && this.variables.get(loop.while.a) === counter && isSame(loop.while.b, size);
+      return isWhole ? fills : null;
+    }
+    // `array[index++] = it`, or an index that is counted at the end
+    const counter = index.k === "un" ? this.variables.get(index.a) : undefined;
+    const declared = counter?.node;
+    return index.k === "un" && index.op.startsWith("x") && counter?.assigned.length === 1 && declared?.init?.c === 0 ? fills : null;
+  }
+
+  private readonly filled = new Set<Node>();
+
   private array(node: Node): Value {
     const type = node.t!;
     const inside = element(type);
@@ -846,6 +909,8 @@ export class Body {
     const checked = this.nullCheck(node);
     if (checked && node.op === "!=") return this.binding(checked, node);
     if (node.k === "is") return this.pattern(node);
+    const kept = isKept(node);
+    if (kept) return this.keeping(kept);
     const code = this.truth(node);
     return / \|\| /.test(code) ? `(${code})` : code;
   }
@@ -862,6 +927,17 @@ export class Body {
     if (value.path) return of!;
     // Whoever gives it another value needs the old name
     return of!.assigned.some((assigned) => this.order.get(assigned)! > this.order.get(node)! || this.sharesLoop(assigned, node)) ? null : of!;
+  }
+
+  /** `(it = something) != null` */
+  private keeping(node: Node): string {
+    const of = this.variables.get(node.a)!;
+    const value = this.expression(node.b, of.mutated);
+    if (!value.optional || value.mode === "symbol") return refuse(node, "an assignment as a value");
+    const isCopy = this.kind(value.type, node) === "copy";
+    const name = of.rust;
+    this.bind(of, { code: name, type: value.type, mode: isCopy ? "place" : value.mode === "own" ? "place" : value.mode, of });
+    return `let Some(${isCopy || value.mode !== "own" || !of.mutated ? "" : "mut "}${name}) = ${isCopy && value.mode !== "own" ? `${value.code}.copied()` : value.code}`;
   }
 
   private sharesLoop(a: Node, b: Node): boolean {
@@ -947,7 +1023,7 @@ export class Body {
   private hasBinding(node: Node): boolean {
     if (node.k === "un" && node.op === "!") return this.hasBinding(node.a);
     if (node.k === "bin" && (node.op === "&&" || node.op === "||")) return this.hasBinding(node.a) || this.hasBinding(node.b);
-    return node.k === "is" || this.nullCheck(node) !== null;
+    return node.k === "is" || this.nullCheck(node) !== null || isKept(node) !== null;
   }
 
   /** A condition where no variable gets another name */
@@ -1173,6 +1249,7 @@ export class Body {
     }
     const value = this.expression(node);
     if (value.code === "") return "";
+    if (value.made) return `${value.made.code};`;
     if (value.mode === "symbol") return refuse(node, `${value.symbol} as a statement`);
     const code = /^\*[^*].*\?$/s.test(value.code) ? value.code.slice(1) : value.code;
     return /^[\w]+$/.test(code) ? "" : `${node.t === "void" || value.type === "void" || code.endsWith("?") ? "" : "let _ = "}${code};`;
@@ -1182,6 +1259,10 @@ export class Body {
     if (this.skipped.has(node)) return "";
     const { a, op } = node as Node & { a: Node; op?: string };
     let b = node.b as Node;
+    if (this.filled.has(node)) {
+      const type = element(a.a.t!);
+      return `${this.expression(a.a, true).code}.push(${this.owned(this.expression(b), b, type)});`;
+    }
     if (a.k === "at") return this.elementAssignment(node, a, op, b);
     const place = this.expression(a, true);
     if (place.mode === "symbol") return this.world.field(this, { ...a, assigned: node }, a.o!, a.n!, null).code;
@@ -1212,6 +1293,8 @@ export class Body {
     const name = of.rust;
     const isNullLater = of.assigned.some((it) => it.b?.k === "lit" && it.b.c === undefined);
     if (!node.init) {
+      // It has a value only where a condition gives it one
+      if (of.assigned.length === 1 && this.kept.has(of.assigned[0]!)) return "";
       const rust = this.types(type, node).rust;
       this.bind(of, { code: name, type, mode: "place", of, optional: isNullLater });
       return `let ${of.assigned.length > 1 || of.mutated ? "mut " : ""}${name}: ${isNullLater ? `Option<${rust}>` : rust};`;
@@ -1221,6 +1304,14 @@ export class Body {
       this.bind(of, { code: "", type, mode: "symbol", symbol: "function", function: node.init, of });
       return "";
     }
+    if (node.init.k === "array" && !node.init.values && node.init.sizes.length === 1 && !isNumber(element(node.init.t!))) {
+      const fills = this.filling(node, of);
+      if (fills && of.assigned.length === 0) {
+        fills.forEach((it) => this.filled.add(it));
+        this.bind(of, { code: name, type, mode: "place", of });
+        return `let mut ${name}: ${this.types(type, node).rust} = Vec::new();`;
+      }
+    }
     const alias = this.alias(node, of);
     if (alias) {
       this.bind(of, alias);
@@ -1229,6 +1320,11 @@ export class Body {
     const value = this.expression(node.init, of.mutated);
     if (value.mode === "symbol") {
       if (of.assigned.length > 0) return refuse(node, `a variable for ${value.symbol} that changes`);
+      if (value.made) {
+        const { made, ...rest } = value;
+        this.bind(of, { ...rest, code: made.keep(name), of });
+        return of.uses.length > 0 ? `let ${name} = ${made.code};` : `${made.code};`;
+      }
       this.bind(of, { ...value, type: value.symbol === "entity data types" ? type : value.type, of });
       return "";
     }
@@ -1304,6 +1400,7 @@ export class Body {
   /** Statements that `alias` has made a part of the ones that follow them */
   readonly pending = new Map<Node, Node>();
   private readonly skipped = new Set<Node>();
+  private readonly kept = new Set<Node>();
   private readonly calls: Node[] = [];
   private readonly places = new Map<Node, [Node[], number]>();
 
@@ -1386,6 +1483,10 @@ export class Body {
       return it === target.inPlace ? "return Ok(());" : refuse(node, "another object than the one that was given");
     }
     const value = this.expression(node.a);
+    if (value.symbol === "tracked" || (value.type === "null" && simple(target.type) === "TrackedEntity")) {
+      const id = value.type === "null" ? "None" : value.optional && !value.made ? refuse(node, "an entity that can be missing") : value.made ? value.made.code : value.code.split("|")[1]!;
+      return `return Ok(${target.optional && id !== "None" && !(value.made && value.optional) ? `Some(${id})` : id});`;
+    }
     if (target.type === "void") return `${value.code};\nreturn Ok(());`;
     return `return Ok(${target.optional ? this.optionalOwned(value, node.a, target.type) : this.owned(value, node.a, target.type)});`;
   }

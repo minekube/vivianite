@@ -8,56 +8,67 @@ use super::nbt::{self, MISSING};
 use super::{Rules, changes, full_name, registry};
 use crate::data::Mapped;
 use crate::json::{Json, Object};
-use crate::nbt::{Compound, List, Tag, TagKind};
+use crate::nbt::{Compound, List, Tag, TagKind, Text};
 use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
-use crate::{Error, Wrapper};
+use crate::{Context, Error, Wrapper};
 
 /// `processTag`. A tag can't be nested deeper than it was read.
-pub(crate) fn process(rules: Rules, tag: Option<&mut Tag>) -> Result<(), Error> {
+pub(crate) fn process(rules: Rules, context: &mut Context<'_>, tag: Option<&mut Tag>) -> Result<(), Error> {
     match tag {
-        Some(Tag::List(list)) => process_list(rules, list),
-        Some(Tag::Compound(tag)) => process_compound(rules, tag),
+        Some(Tag::List(list)) => process_list(rules, context, list),
+        Some(Tag::Compound(tag)) => rules.handle_text(rules, context, tag),
         _ => Ok(()),
     }
 }
 
-fn process_list(rules: Rules, list: &mut List) -> Result<(), Error> {
-    list.iter_mut().try_for_each(|it| process(rules, Some(it)))
+fn process_list(rules: Rules, context: &mut Context<'_>, list: &mut List) -> Result<(), Error> {
+    list.iter_mut().try_for_each(|it| process(rules, context, Some(it)))
 }
 
-fn process_compound(rules: Rules, tag: &mut Compound) -> Result<(), Error> {
+/// `processCompoundTag`
+pub(crate) fn process_compound(rules: Rules, context: &mut Context<'_>, tag: &mut Compound) -> Result<(), Error> {
     if let Some(Tag::String(translate)) = tag.get_mut("translate") {
-        if let Some(new) = rules.translations().and_then(|it| it.get(&translate.to_utf8())) {
-            *translate = new.into();
-        }
+        rules.handle_translate(rules, context, translate)?;
         if let Some(Tag::List(with)) = tag.get_mut("with") {
-            process_list(rules, with)?;
+            process_list(rules, context, with)?;
         }
     }
     if let Some(Tag::List(extra)) = tag.get_mut("extra") {
-        process_list(rules, extra)?;
+        process_list(rules, context, extra)?;
     }
     if let Some(event) = nbt::compound(tag, "hover_event") {
-        handle_hover_event(rules, event)?;
+        rules.handle_hover_event(rules, context, event)?;
     }
-    if let Some(event) = nbt::compound(tag, "click_event")
-        && nbt::text(event, "action").as_deref() == Some("show_dialog")
-        && let Some(dialog) = nbt::compound(event, "dialog")
-    {
-        registry::update_dialog(rules, dialog)?;
+    if let Some(event) = nbt::compound(tag, "click_event") {
+        rules.handle_click_event(rules, context, event)?;
     }
     Ok(())
 }
 
-fn handle_hover_event(rules: Rules, event: &mut Compound) -> Result<(), Error> {
+pub(crate) fn handle_translate(rules: Rules, key: &mut Text) {
+    if let Some(new) = rules.translations().and_then(|it| it.get(&key.to_utf8())) {
+        *key = new.into();
+    }
+}
+
+pub(crate) fn handle_click_event(rules: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
+    if nbt::text(event, "action").as_deref() == Some("show_dialog")
+        && let Some(dialog) = nbt::compound(event, "dialog")
+    {
+        registry::update_dialog(rules, context, dialog)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn handle_hover_event(rules: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
     match nbt::text(event, "action").as_deref() {
-        Some("show_text") => process(rules, event.get_mut("value")),
+        Some("show_text") => process(rules, context, event.get_mut("value")),
         Some("show_entity") => {
-            process(rules, event.get_mut("name"))?;
+            process(rules, context, event.get_mut("name"))?;
             rename(event.get_mut("id"), &rules.data().entities);
             Ok(())
         }
-        Some("show_item") => handle_show_item(rules, event),
+        Some("show_item") => handle_show_item(rules, context, event),
         _ => Ok(()),
     }
 }
@@ -73,21 +84,37 @@ pub(super) fn rename(tag: Option<&mut Tag>, registry: &Option<Mapped>) -> bool {
 }
 
 /// An item as a tag
-pub(crate) fn handle_show_item(rules: Rules, item: &mut Compound) -> Result<(), Error> {
+pub(crate) fn handle_show_item(rules: Rules, context: &mut Context<'_>, item: &mut Compound) -> Result<(), Error> {
+    let mut components = nbt::compound(item, "components").map(std::mem::take);
+    let result = rules.handle_show_item(rules, context, item, components.as_mut());
+    // It stays in the place that it had
+    if let (Some(components), Some(place)) = (components, nbt::compound(item, "components")) {
+        *place = components;
+    }
+    result
+}
+
+/// What all steps do with one. Its components aren't in it meanwhile.
+pub(crate) fn show_item(
+    rules: Rules,
+    context: &mut Context<'_>,
+    item: &mut Compound,
+    components: Option<&mut Compound>,
+) -> Result<(), Error> {
     let data = rules.data();
     let id = item.get_mut("id").filter(|it| it.as_text().is_some()).ok_or(MISSING)?;
     rename(Some(id), &data.items);
-    let Some(components) = nbt::compound(item, "components") else { return Ok(()) };
+    let Some(components) = components else { return Ok(()) };
 
-    process(rules, nbt::find(components, "item_name"))?;
-    process(rules, nbt::find(components, "custom_name"))?;
+    process(rules, context, nbt::find(components, "item_name"))?;
+    process(rules, context, nbt::find(components, "custom_name"))?;
     if let Some(lore) = nbt::find_list(components, "lore") {
-        process_list(rules, lore)?;
+        process_list(rules, context, lore)?;
     }
     if let Some(book) = nbt::find_compound(components, "written_book_content") {
         for page in nbt::compounds(book, "pages").into_iter().flatten() {
-            process(rules, page.get_mut("raw"))?;
-            process(rules, page.get_mut("filtered"))?;
+            process(rules, context, page.get_mut("raw"))?;
+            process(rules, context, page.get_mut("filtered"))?;
         }
     }
     if changes(&data.attributes)
@@ -97,29 +124,24 @@ pub(crate) fn handle_show_item(rules: Rules, item: &mut Compound) -> Result<(), 
     }
     if let Some(container) = nbt::find_compounds(components, "container") {
         for slot in container.iter_mut().filter_map(Tag::as_compound_mut) {
-            handle_show_item(rules, nbt::compound(slot, "item").ok_or(MISSING)?)?;
+            handle_show_item(rules, context, nbt::compound(slot, "item").ok_or(MISSING)?)?;
         }
     }
     for key in ["bundle_contents", "charged_projectiles"] {
         for item in nbt::find_compounds(components, key).into_iter().flat_map(List::iter_mut).filter_map(Tag::as_compound_mut) {
-            handle_show_item(rules, item)?;
+            handle_show_item(rules, context, item)?;
         }
     }
     for key in ["use_remainder", "sulfur_cube_content"] {
         if let Some(item) = nbt::find_compound(components, key) {
-            handle_show_item(rules, item)?;
+            handle_show_item(rules, context, item)?;
         }
     }
     handle_identifiers(rules, components);
     for key in REMOVED {
         remove_component(components, key);
     }
-    let mut components = std::mem::take(components);
-    let result = rules.handle_show_item(item, &mut components);
-    if let Some(place) = nbt::compound(item, "components") {
-        *place = components;
-    }
-    result
+    Ok(())
 }
 
 /// They have a lot that would have to be changed
@@ -169,13 +191,13 @@ fn handle_identifiers(rules: Rules, components: &mut Compound) {
 }
 
 /// `passthroughAndProcess`
-pub(crate) fn passthrough(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
-    process(rules, wrapper.passthrough(TRUSTED_TAG)?.as_mut())
+pub(crate) fn passthrough(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    process(rules, context, wrapper.passthrough(TRUSTED_TAG)?.as_mut())
 }
 
 /// `passthroughAndProcessOptional`
-pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
-    process(rules, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut())
+pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    process(rules, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut())
 }
 
 /// `processText`. JSON can't be nested deeper than it was read.
@@ -238,7 +260,7 @@ fn rename_json(event: &mut Object, registry: &Option<Mapped>) {
 }
 
 /// In a login texts are JSON in every version
-pub(crate) fn passthrough_json(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+pub(crate) fn passthrough_json(rules: Rules, wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     process_json(rules, Some(wrapper.passthrough(COMPONENT)?));
     Ok(())
 }

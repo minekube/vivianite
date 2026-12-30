@@ -340,7 +340,7 @@ impl Field {
             return Ok(());
         }
         let Some(name) = self.name else {
-            let copying = shape::Copying { components: hashing.components, rewriting: None, texts: None };
+            let copying = shape::Copying { components: hashing.components, rewriting: None, texts: None, context: None };
             return self.shape.copy(input, &mut Vec::new(), &copying);
         };
         let start = input.clone();

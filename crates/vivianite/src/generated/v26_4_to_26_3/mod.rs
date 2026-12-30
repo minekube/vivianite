@@ -183,8 +183,14 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn handle_show_item(&self, item: &mut Compound, components: &mut Compound) -> Result<(), Error> {
-        crate::generated::v26_4_to_26_3::component_rewriter26_4::handle_show_item(&*item, Some(components))?;
+    fn handle_show_item(
+        &self,
+        _: Rules,
+        context: &mut Context<'_>,
+        item: &mut Compound,
+        mut components: Option<&mut Compound>,
+    ) -> Result<(), Error> {
+        crate::generated::v26_4_to_26_3::component_rewriter26_4::handle_show_item(context, item, components.as_deref_mut())?;
         Ok(())
     }
 
@@ -195,7 +201,7 @@ impl Rewriters for Own {
 
     fn handle_block_entity(&self, context: &mut Context<'_>, entity: &mut BlockEntity) -> Result<(), Error> {
         if let Some(tag) = &mut entity.tag {
-            rewriter::block::handle_block_entity_1_21_5(RULES, entity.of_type, tag)?
+            rewriter::block::handle_block_entity_1_21_5(RULES, context, entity.of_type, tag)?
         }
         Ok(())
     }

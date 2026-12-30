@@ -320,7 +320,7 @@ impl Item {
                     Content::Items(items) => Data::Items(items.read(input, components)?),
                     Content::Value(shape) => {
                         let mut bytes = Vec::new();
-                        shape.copy(input, &mut bytes, &Copying { components, rewriting: None, texts: None })?;
+                        shape.copy(input, &mut bytes, &Copying { components, rewriting: None, texts: None, context: None })?;
                         Data::Bytes(bytes)
                     }
                 })
@@ -494,7 +494,8 @@ impl Type for ShapeType {
 
     fn read(&self, input: &mut Input<'_>) -> Result<Vec<u8>, Error> {
         let mut bytes = Vec::new();
-        input.nested(|input| self.0.copy(input, &mut bytes, &Copying { components: self.1, rewriting: None, texts: None }))?;
+        input
+            .nested(|input| self.0.copy(input, &mut bytes, &Copying { components: self.1, rewriting: None, texts: None, context: None }))?;
         Ok(bytes)
     }
 
