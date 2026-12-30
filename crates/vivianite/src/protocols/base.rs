@@ -1,5 +1,6 @@
 //! What happens in every connection, whatever its versions are: handshake, status and login, which hardly ever change
 
+use crate::java;
 use crate::json::{Json, Object};
 use crate::packets::{clientbound_login, clientbound_status, serverbound_handshake, serverbound_login, serverbound_status};
 use crate::protocol::{PacketSets, Protocol, Registry};
@@ -156,20 +157,10 @@ fn set_state(context: &mut Context<'_>, state: State) {
     context.connection.server_state = state;
 }
 
-/// `UUID.fromString`, which also takes parts that are too short or too long, and 32 digits without dashes
+/// Also 32 digits without dashes
 fn parse_uuid(text: &str) -> Result<u128, Error> {
-    let malformed = || Error::from(ErrorKind::Malformed("a UUID"));
     if text.len() == 32 && text.is_ascii() {
-        return u128::from_str_radix(text, 16).map_err(|_| malformed());
+        return u128::from_str_radix(text, 16).map_err(|_| ErrorKind::Malformed("a UUID").into());
     }
-    let parts = text.split('-').collect::<Vec<_>>();
-    if text.len() > 36 || parts.len() != 5 {
-        return Err(malformed());
-    }
-    let mut uuid = 0;
-    for (part, digits) in parts.into_iter().zip([8, 4, 4, 4, 12]) {
-        let value = i64::from_str_radix(part, 16).map_err(|_| malformed())?;
-        uuid = uuid << (digits * 4) | (value as u128 & ((1 << (digits * 4)) - 1));
-    }
-    Ok(uuid)
+    java::parse_uuid(text)
 }

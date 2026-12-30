@@ -30,6 +30,7 @@ mod rewriter;
 mod route;
 mod shared;
 mod state;
+mod text;
 pub mod types;
 mod value;
 mod version;

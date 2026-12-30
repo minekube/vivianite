@@ -25,6 +25,19 @@ pub enum Json {
 pub struct Object(Vec<(Text, Json)>);
 
 impl Object {
+    /// The names have to be different ones
+    pub(crate) fn of(entries: Vec<(Text, Json)>) -> Self {
+        Self(entries)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&Text, &Json)> {
+        self.0.iter().map(|(name, value)| (name, value))
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Json> {
+        self.0.iter().find(|it| it.0 == *name).map(|it| &it.1)
+    }
+
     /// The last value of a name counts, at the place of the first one
     fn new(mut entries: Vec<(Text, Json)>) -> Self {
         let mut order = (0..entries.len()).collect::<Vec<_>>();
@@ -69,6 +82,15 @@ impl Object {
 impl Json {
     /// `JsonParser.parseString`, which doesn't look at what comes after a null
     pub fn parse(text: &str) -> Result<Self, Error> {
+        Self::parse_bytes(text.as_bytes())
+    }
+
+    /// As [Json::parse], and halves of surrogate pairs stay
+    pub fn parse_text(text: &Text) -> Result<Self, Error> {
+        Self::parse_bytes(text.as_bytes())
+    }
+
+    fn parse_bytes(text: &[u8]) -> Result<Self, Error> {
         match Self::parse_first(text)? {
             None | Some((Self::Null, _)) => Ok(Self::Null),
             Some((json, true)) => Ok(json),
@@ -78,7 +100,7 @@ impl Json {
 
     /// `Gson.fromJson`, `None` if there is nothing
     pub fn parse_all(text: &str) -> Result<Option<Self>, Error> {
-        match Self::parse_first(text)? {
+        match Self::parse_first(text.as_bytes())? {
             None => Ok(None),
             Some((json, true)) => Ok(Some(json)),
             Some((_, false)) => Err(malformed()),
@@ -86,7 +108,7 @@ impl Json {
     }
 
     /// And whether it is all. In front of it there can be comments, after it only spaces.
-    fn parse_first(text: &str) -> Result<Option<(Self, bool)>, Error> {
+    fn parse_first(text: &[u8]) -> Result<Option<(Self, bool)>, Error> {
         let mut parser = Parser { text, position: 0 };
         parser.skip("\u{FEFF}");
         let Some(mut first) = parser.next()? else { return Ok(None) };
@@ -128,79 +150,116 @@ impl Json {
 
     /// `JsonElement.toString`
     pub fn write(&self, output: &mut String) {
-        self.write_as(output, false);
+        output.push_str(&self.to_text().to_utf8());
+    }
+
+    /// As [Json::write], and halves of surrogate pairs stay
+    pub fn to_text(&self) -> Text {
+        self.text_as(Style { is_for_html: false, has_nulls: true })
+    }
+
+    /// `Gson.toJson` with `disableHtmlEscaping`, which leaves out nulls in objects
+    pub(crate) fn to_text_without_nulls(&self) -> Text {
+        self.text_as(Style { is_for_html: false, has_nulls: false })
+    }
+
+    /// `Gson.toJson`
+    pub(crate) fn to_html(&self) -> Text {
+        self.text_as(Style { is_for_html: true, has_nulls: false })
+    }
+
+    fn text_as(&self, style: Style) -> Text {
+        let mut output = Vec::new();
+        self.write_as(&mut output, style);
+        Text::from_bytes(output)
     }
 
     /// `Gson.toJson`, which writes some signs so that they mean nothing in HTML, and leaves out nulls in objects
     pub fn write_for_html(&self, output: &mut String) {
-        self.write_as(output, true);
+        output.push_str(&self.to_html().to_utf8());
     }
 
-    fn write_as(&self, output: &mut String, is_for_html: bool) {
+    fn write_as(&self, output: &mut Vec<u8>, style: Style) {
         match self {
-            Self::Null => output.push_str("null"),
-            Self::Bool(_) | Self::Number(_) => output.push_str(&self.as_text().unwrap_or_default()),
-            Self::Text(it) => write_text(output, it, is_for_html),
+            Self::Null => output.extend_from_slice(b"null"),
+            Self::Bool(_) | Self::Number(_) => output.extend_from_slice(self.as_text().unwrap_or_default().as_bytes()),
+            Self::Text(it) => write_text(output, it, style.is_for_html),
             Self::Array(all) => {
-                output.push('[');
+                output.push(b'[');
                 for (index, value) in all.iter().enumerate() {
                     if index > 0 {
-                        output.push(',');
+                        output.push(b',');
                     }
-                    value.write_as(output, is_for_html);
+                    value.write_as(output, style);
                 }
-                output.push(']');
+                output.push(b']');
             }
             Self::Object(all) => {
-                output.push('{');
-                let shown = all.0.iter().filter(|it| !is_for_html || it.1 != Self::Null);
+                output.push(b'{');
+                let shown = all.0.iter().filter(|it| style.has_nulls || !matches!(it.1, Self::Null));
                 for (index, (name, value)) in shown.enumerate() {
                     if index > 0 {
-                        output.push(',');
+                        output.push(b',');
                     }
-                    write_text(output, name, is_for_html);
-                    output.push(':');
-                    value.write_as(output, is_for_html);
+                    write_text(output, name, style.is_for_html);
+                    output.push(b':');
+                    value.write_as(output, style);
                 }
-                output.push('}');
+                output.push(b'}');
             }
         }
     }
 }
 
-/// `BigDecimal.longValue` of a number: the last 64 bits of what stands before the point. Gson takes no exponent of 10,000 or more.
-fn low_bits(number: &str) -> Option<i64> {
+#[derive(Clone, Copy)]
+struct Style {
+    is_for_html: bool,
+    has_nulls: bool,
+}
+
+/// The digits of a number, and how many zeros come after them, or if it is negative how many digits are behind the point.
+/// Gson takes no exponent of 10,000 or more.
+pub(crate) fn scaled(number: &str) -> Option<(impl Iterator<Item = u8> + Clone, i64)> {
     const MAX_SCALE: i64 = 10_000;
     let (digits, exponent) = number.split_once(['e', 'E']).unwrap_or((number, "0"));
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
     let shift = exponent.parse::<i64>().ok()?.checked_sub(fraction.len() as i64)?;
-    if shift.abs() >= MAX_SCALE {
-        return None;
-    }
-    let digits = whole.bytes().chain(fraction.bytes()).filter(u8::is_ascii_digit);
+    (shift.abs() < MAX_SCALE).then(|| (whole.bytes().chain(fraction.bytes()).filter(u8::is_ascii_digit), shift))
+}
+
+/// `BigDecimal.longValue` of a number: the last 64 bits of what stands before the point
+fn low_bits(number: &str) -> Option<i64> {
+    let (digits, shift) = scaled(number)?;
     let count = digits.clone().count().saturating_sub(shift.min(0).unsigned_abs() as usize);
     let zeros = std::iter::repeat_n(b'0', shift.max(0) as usize);
     let value = digits.take(count).chain(zeros).fold(0_i64, |value, digit| value.wrapping_mul(10).wrapping_add(i64::from(digit - b'0')));
     Some(if number.starts_with('-') { value.wrapping_neg() } else { value })
 }
 
-fn write_text(output: &mut String, text: &Text, is_for_html: bool) {
-    output.push('"');
-    for char in text.to_utf8().chars() {
-        match char {
-            '"' => output.push_str("\\\""),
-            '\\' => output.push_str("\\\\"),
-            '\t' => output.push_str("\\t"),
-            '\u{8}' => output.push_str("\\b"),
-            '\n' => output.push_str("\\n"),
-            '\r' => output.push_str("\\r"),
-            '\u{C}' => output.push_str("\\f"),
-            '<' | '>' | '&' | '=' | '\'' if is_for_html => output.push_str(&format!("\\u{:04x}", u32::from(char))),
-            '\0'..='\u{1F}' | '\u{2028}' | '\u{2029}' => output.push_str(&format!("\\u{:04x}", u32::from(char))),
-            _ => output.push(char),
+fn write_text(output: &mut Vec<u8>, text: &Text, is_for_html: bool) {
+    output.push(b'"');
+    let mut rest = text.as_bytes();
+    while let [byte, after @ ..] = rest {
+        rest = after;
+        match byte {
+            b'"' => output.extend_from_slice(b"\\\""),
+            b'\\' => output.extend_from_slice(b"\\\\"),
+            b'\t' => output.extend_from_slice(b"\\t"),
+            0x8 => output.extend_from_slice(b"\\b"),
+            b'\n' => output.extend_from_slice(b"\\n"),
+            b'\r' => output.extend_from_slice(b"\\r"),
+            0xC => output.extend_from_slice(b"\\f"),
+            b'<' | b'>' | b'&' | b'=' | b'\'' if is_for_html => output.extend_from_slice(format!("\\u{byte:04x}").as_bytes()),
+            0..=0x1F => output.extend_from_slice(format!("\\u{byte:04x}").as_bytes()),
+            // U+2028 and U+2029 are ends of lines in JavaScript
+            0xE2 if let [0x80, last @ (0xA8 | 0xA9), after @ ..] = after => {
+                output.extend_from_slice(if *last == 0xA8 { b"\\u2028" } else { b"\\u2029" });
+                rest = after;
+            }
+            _ => output.push(*byte),
         }
     }
-    output.push('"');
+    output.push(b'"');
 }
 
 fn malformed() -> Error {
@@ -208,13 +267,13 @@ fn malformed() -> Error {
 }
 
 struct Parser<'a> {
-    text: &'a str,
+    text: &'a [u8],
     position: usize,
 }
 
 impl<'a> Parser<'a> {
     fn rest(&self) -> &'a [u8] {
-        self.text.as_bytes().get(self.position..).unwrap_or_default()
+        self.text.get(self.position..).unwrap_or_default()
     }
 
     fn skip(&mut self, what: &str) -> bool {
@@ -263,16 +322,17 @@ impl<'a> Parser<'a> {
             b'"' | b'\'' => Json::Text(self.quoted(first)?),
             _ => {
                 let word = self.word()?;
-                if word.eq_ignore_ascii_case("null") {
+                if word.eq_ignore_ascii_case(b"null") {
                     Json::Null
-                } else if word.eq_ignore_ascii_case("true") {
+                } else if word.eq_ignore_ascii_case(b"true") {
                     Json::Bool(true)
-                } else if word.eq_ignore_ascii_case("false") {
+                } else if word.eq_ignore_ascii_case(b"false") {
                     Json::Bool(false)
-                } else if word.len() <= MAX_NUMBER && is_number(word.as_bytes()) {
-                    Json::Number(word.into())
+                } else if let Some(number) = std::str::from_utf8(word).ok().filter(|it| it.len() <= MAX_NUMBER && is_number(it.as_bytes()))
+                {
+                    Json::Number(number.into())
                 } else {
-                    Json::Text(word.into())
+                    Json::Text(Text::from_bytes(word.into()))
                 }
             }
         })
@@ -309,7 +369,7 @@ impl<'a> Parser<'a> {
         loop {
             let name = match first {
                 b'"' | b'\'' => self.quoted(first)?,
-                _ => self.word()?.into(),
+                _ => Text::from_bytes(self.word()?.into()),
             };
             match self.expect_next()? {
                 b':' => {}
@@ -329,7 +389,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Without quotes, and its first byte is already taken. It has at least one character.
-    fn word(&mut self) -> Result<&'a str, Error> {
+    fn word(&mut self) -> Result<&'a [u8], Error> {
         self.position -= 1;
         let rest = self.rest();
         let length = rest.iter().position(|it| b"/\\;#={}[]:, \t\x0C\r\n".contains(it)).unwrap_or(rest.len());
@@ -347,12 +407,12 @@ impl<'a> Parser<'a> {
             self.position += length;
             if self.take() == Some(quote) {
                 return Ok(match units {
-                    None => part.into(),
-                    Some(units) => Text::from_utf16(units.into_iter().chain(part.encode_utf16())),
+                    None => Text::from_bytes(part.into()),
+                    Some(units) => Text::from_utf16(units.into_iter().chain(Text::from_bytes(part.into()).units())),
                 });
             }
             let units = units.get_or_insert_default();
-            units.extend(part.encode_utf16());
+            units.extend(Text::from_bytes(part.into()).units());
             units.push(self.escaped()?);
         }
     }

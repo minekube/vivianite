@@ -1,0 +1,179 @@
+//! Texts as Via changes them between versions that write them differently: MCStructs, the library that it uses.
+//!
+//! All versions read into the same [Component] and write from it. Since 1.20.3 a text is described by a codec, for JSON and NBT, before
+//! it was JSON only.
+
+mod codec;
+mod component;
+mod data;
+mod snbt;
+mod uri;
+
+use crate::json::Json;
+use crate::nbt::{Compound, Tag, Text};
+use crate::{Error, ErrorKind};
+pub use component::Component;
+use snbt::Dialect;
+
+/// Why a text can't be read or written, as far as Java makes a difference
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fault {
+    /// `Result.error`: something else can be tried
+    Refused,
+    /// `SNbtDeserializeException` and `SNbtSerializeException`
+    Snbt,
+    /// Any other exception
+    Thrown,
+    /// More than we want to do, or where the stack of Java overflows. Nothing else is tried then.
+    Limit,
+}
+
+pub(crate) type Part<T> = Result<T, Fault>;
+
+impl From<Fault> for Error {
+    fn from(fault: Fault) -> Self {
+        match fault {
+            Fault::Limit => ErrorKind::Limit("a text").into(),
+            _ => ErrorKind::Malformed("a text").into(),
+        }
+    }
+}
+
+/// How many texts can be in each other. NBT and JSON have hardly room for more, and it has to fit into a stack of 2 MiB.
+const MAX_DEPTH: usize = 256;
+
+/// How a version writes texts
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[allow(non_camel_case_types)]
+pub enum SerializerVersion {
+    V1_6,
+    V1_7,
+    V1_8,
+    V1_9,
+    V1_12,
+    V1_13,
+    V1_14,
+    V1_15,
+    V1_16,
+    V1_17,
+    V1_18,
+    V1_19_4,
+    V1_20_3,
+    V1_20_5,
+    V1_21_4,
+    V1_21_6,
+}
+
+/// By the names in Java
+impl std::str::FromStr for SerializerVersion {
+    type Err = Error;
+
+    fn from_str(name: &str) -> Result<Self, Error> {
+        use SerializerVersion::*;
+        let all = [V1_6, V1_7, V1_8, V1_9, V1_12, V1_13, V1_14, V1_15, V1_16, V1_17, V1_18, V1_19_4, V1_20_3, V1_20_5, V1_21_4, V1_21_6];
+        all.into_iter().find(|it| format!("{it:?}") == name).ok_or_else(|| ErrorKind::Malformed("a version").into())
+    }
+}
+
+impl SerializerVersion {
+    fn has_codec(self) -> Result<(), Error> {
+        if self >= Self::V1_20_3 { Ok(()) } else { Err(ErrorKind::NotPorted("texts as NBT before 1.20.3").into()) }
+    }
+
+    fn snbt(self) -> Result<Dialect, Error> {
+        Ok(match self {
+            Self::V1_7 => Dialect::V1_7,
+            Self::V1_8 | Self::V1_9 => Dialect::V1_8,
+            Self::V1_12 | Self::V1_13 => Dialect::V1_12,
+            Self::V1_6 | Self::V1_21_6 => return Err(ErrorKind::Malformed("SNBT").into()),
+            _ => Dialect::V1_14,
+        })
+    }
+
+    /// `toString`
+    pub fn to_text(self, component: &Component) -> Result<Text, Error> {
+        Ok(self.to_json(component)?.to_text_without_nulls())
+    }
+
+    /// `toJson`
+    pub fn to_json(self, component: &Component) -> Result<Json, Error> {
+        self.has_codec()?;
+        Ok(codec::write(component, self)?)
+    }
+
+    /// `toTag` of a component
+    pub fn to_tag(self, component: &Component) -> Result<Tag, Error> {
+        self.has_codec()?;
+        Ok(codec::write(component, self)?)
+    }
+
+    /// `toComponent` of a string with JSON. Old versions make nothing of `null`.
+    pub fn read_text(self, json: &Text) -> Result<Option<Component>, Error> {
+        self.has_codec()?;
+        Ok(Some(codec::read(&Json::parse_text(json)?, self)?))
+    }
+
+    /// `toComponent` of JSON, which makes nothing of a null
+    pub fn read_json(self, json: &Json) -> Result<Option<Component>, Error> {
+        self.has_codec()?;
+        if *json == Json::Null { Ok(None) } else { Ok(Some(codec::read(json, self)?)) }
+    }
+
+    /// `toComponent` of a tag
+    pub fn read_tag(self, tag: &Tag) -> Result<Component, Error> {
+        self.has_codec()?;
+        Ok(codec::read(tag, self)?)
+    }
+
+    /// `toTag` of a string with SNBT, which only in 1.7 can be something else than a compound
+    pub fn read_snbt(self, snbt: &Text) -> Result<Tag, Error> {
+        Ok(self.snbt()?.read(snbt)?)
+    }
+
+    /// `toSNBT`
+    pub fn to_snbt(self, tag: &Tag) -> Result<Text, Error> {
+        Ok(self.snbt()?.write(tag)?)
+    }
+}
+
+fn compound(tag: Tag) -> Part<Compound> {
+    if let Tag::Compound(it) = tag { Ok(it) } else { Err(Fault::Thrown) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use SerializerVersion::*;
+
+    fn in_small_stack(run: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new().stack_size(2 << 20).spawn(run).unwrap().join().unwrap();
+    }
+
+    /// Reads, writes and drops texts in texts, as many as there can be
+    #[test]
+    fn hostile_depth() {
+        fn nest(around: impl Fn(Tag) -> Tag, version: SerializerVersion) {
+            let mut tag = Tag::String("a".into());
+            for depth in 1..=MAX_DEPTH + 1 {
+                if depth == MAX_DEPTH {
+                    let text = version.read_tag(&tag).unwrap();
+                    version.to_tag(&text).unwrap();
+                    version.to_text(&text).unwrap();
+                }
+                tag = around(tag);
+            }
+            assert_eq!(version.read_tag(&tag), Err(Fault::Limit.into()));
+        }
+        fn map(entries: impl IntoIterator<Item = (&'static str, Tag)>) -> Tag {
+            Tag::Compound(entries.into_iter().collect())
+        }
+        in_small_stack(|| {
+            nest(|tag| Tag::List(crate::nbt::List::from_tags(vec![tag])), V1_21_4);
+            nest(|tag| map([("selector", Tag::String("a".into())), ("separator", tag)]), V1_21_4);
+            let hover = |tag, contents| map([("action", Tag::String("show_text".into())), (contents, tag)]);
+            nest(move |tag| map([("text", Tag::String("a".into())), ("hoverEvent", hover(tag, "contents"))]), V1_21_4);
+            nest(move |tag| map([("text", Tag::String("a".into())), ("hoverEvent", hover(tag, "value"))]), V1_20_3);
+            nest(move |tag| map([("text", Tag::String("a".into())), ("hover_event", hover(tag, "value"))]), V1_21_6);
+        });
+    }
+}

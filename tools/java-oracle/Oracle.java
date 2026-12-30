@@ -69,6 +69,7 @@ public final class Oracle {
         Mappings.write(answers.resolve("mappings.txt"), manager);
         nbt(answers.resolve("nbt.txt"), Math.max(effort, 10)); // These cost nothing
         types(answers.resolve("types.txt"), effort);
+        Texts.write(answers.resolve("texts.txt"), effort);
         Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
     }
 

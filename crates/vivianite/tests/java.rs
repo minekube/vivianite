@@ -4,10 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use vivianite::inside::{Json, SerializerVersion};
+use vivianite::nbt::{Limiter, Reader, Tag, Text};
 use vivianite::packets::SETS;
 use vivianite::{
-    Connection, Direction, ErrorKind, Input, KeyRequest, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State, Verdict, data,
-    find_path, inside, types,
+    Connection, Direction, Error, ErrorKind, Input, KeyRequest, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State, Verdict,
+    data, find_path, inside, types,
 };
 
 fn folder() -> PathBuf {
@@ -440,3 +442,89 @@ const CHANGED_BY_STEPS: &[&str] = &[
     "ViaVersion 1.12 1.13 blocks",
     "ViaVersion 1.12 1.13 items",
 ];
+
+/// A text that begins with `=`, with `%` and two digits for what isn't plain
+fn text_of(column: &str) -> Text {
+    let mut parts = column.strip_prefix('=').unwrap().split('%');
+    let mut text = parts.next().unwrap().as_bytes().to_vec();
+    for part in parts {
+        text.extend(bytes(&part[..2]));
+        text.extend_from_slice(&part.as_bytes()[2..]);
+    }
+    Text::from_bytes(text)
+}
+
+fn tag_of(column: &str) -> Tag {
+    Tag::read(&mut Reader::new(&bytes(column)), &mut Limiter::default()).unwrap().unwrap()
+}
+
+enum Made {
+    Nothing,
+    Text(Text),
+    Tag(Tag),
+}
+
+fn is_same(made: &Result<Made, Error>, expected: &str) -> bool {
+    match made {
+        Err(_) => expected == "error",
+        Ok(Made::Nothing) => expected == "null",
+        Ok(Made::Text(it)) => expected.starts_with('=') && *it == text_of(expected),
+        Ok(Made::Tag(it)) => {
+            let mut output = Vec::new();
+            match it.write(&mut output) {
+                Ok(()) => hex(&output) == expected,
+                Err(_) => expected == "error",
+            }
+        }
+    }
+}
+
+fn shown(made: &Result<Made, Error>) -> String {
+    match made {
+        Err(error) => format!("error: {error}"),
+        Ok(Made::Nothing) => "null".into(),
+        Ok(Made::Text(it)) => it.to_string(),
+        Ok(Made::Tag(it)) => format!("{it:?}"),
+    }
+}
+
+/// `None` if there is no text
+fn read_text(operation: &str, version: SerializerVersion, input: &str) -> Result<Option<inside::Text>, Error> {
+    match operation {
+        "text" => version.read_text(&text_of(input)),
+        "json" => version.read_json(&Json::parse_text(&text_of(input))?),
+        "tag" => version.read_tag(&tag_of(input)).map(Some),
+        _ => panic!("{operation}"),
+    }
+}
+
+#[test]
+fn texts() {
+    let (mut counts, mut wrong) = (BTreeMap::<String, [usize; 2]>::new(), Vec::new());
+    for line in answers("texts.txt") {
+        let version: SerializerVersion = line[1].parse().unwrap();
+        let mut compare = |what: String, made: &Result<Made, Error>, expected: &str| {
+            counts.entry(what.clone()).or_default()[usize::from(expected == "error")] += 1;
+            if !is_same(made, expected) {
+                let input = if line[2].starts_with('=') { text_of(&line[2]).to_string() } else { format!("{:?}", tag_of(&line[2])) };
+                let expected = if expected.starts_with('=') { text_of(expected).to_string() } else { expected.into() };
+                let expected = if expected.starts_with("0a") { format!("{:?}", tag_of(&expected)) } else { expected };
+                wrong.push(format!("{what} of {version:?}\n  {input}\n  is {}\n  not {expected}", shown(made)));
+            }
+        };
+        let read = read_text(&line[0], version, &line[2]);
+        if line.len() == 4 {
+            compare(line[0].clone(), &read.map(|it| it.map_or(Made::Nothing, |_| Made::Text("a text".into()))), &line[3]);
+            continue;
+        }
+        let to: SerializerVersion = line[3].parse().unwrap();
+        let component = read.map(Option::unwrap);
+        let written = |write: &dyn Fn(&inside::Text) -> Result<Made, Error>| component.as_ref().map_err(Clone::clone).and_then(write);
+        compare(format!("{} to {to:?} as JSON", line[0]), &written(&|it| to.to_text(it).map(Made::Text)), &line[4]);
+        compare(format!("{} to {to:?} as NBT", line[0]), &written(&|it| to.to_tag(it).map(Made::Tag)), &line[5]);
+    }
+    for (what, [right, errors]) in counts {
+        println!("{what}: {right} and {errors} errors");
+    }
+    assert!(wrong.is_empty(), "{} are wrong\n{}", wrong.len(), wrong.iter().take(12).cloned().collect::<Vec<_>>().join("\n"));
+}

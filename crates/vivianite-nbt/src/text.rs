@@ -16,6 +16,14 @@ impl Text {
         builder.finish()
     }
 
+    /// From bytes as [Text::as_bytes] gives them, also of several texts one after another
+    pub fn from_bytes(bytes: Vec<u8>) -> Self {
+        match String::from_utf8(bytes) {
+            Ok(text) => text.into(),
+            Err(error) => Self::from_utf16(Self(error.into_bytes().into()).units()),
+        }
+    }
+
     /// `None` if it has half of a surrogate pair
     pub fn as_str(&self) -> Option<&str> {
         std::str::from_utf8(&self.0).ok()

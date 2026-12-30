@@ -490,7 +490,6 @@ impl Compound {
     fn read(input: &mut Reader<'_>, limiter: &mut Limiter, level: u32) -> Result<Self, Error> {
         limiter.check_level(level)?;
         let mut compound = Self::new();
-        // Otherwise a compound with 200,000 names would need 20 billion comparisons
         let mut places = HashMap::new();
         loop {
             limiter.count_bytes(1)?;
@@ -501,19 +500,24 @@ impl Compound {
             let name = Text::read_modified(input)?;
             limiter.count_bytes(2 * name.utf16_len() as i64)?;
             let tag = Tag::read_payload(id, input, limiter, level + 1)?;
-            let count = compound.entries.len();
-            if count < Self::MANY {
-                compound.put(name, tag);
-                continue;
-            }
-            if places.is_empty() {
-                places.extend(compound.entries.iter().enumerate().map(|(place, (name, _))| (name.clone(), place)));
-            }
-            let place = *places.entry(name.clone()).or_insert(count);
-            match compound.entries.get_mut(place) {
-                Some((_, old)) => *old = tag,
-                None => compound.entries.push((name, tag)),
-            }
+            compound.put_with(&mut places, name, tag);
+        }
+    }
+
+    /// As [Compound::put], for one entry after another. Otherwise a compound with 200,000 names would need 20 billion comparisons.
+    fn put_with(&mut self, places: &mut HashMap<Text, usize>, name: Text, tag: Tag) {
+        let count = self.entries.len();
+        if count < Self::MANY {
+            self.put(name, tag);
+            return;
+        }
+        if places.is_empty() {
+            places.extend(self.entries.iter().enumerate().map(|(place, (name, _))| (name.clone(), place)));
+        }
+        let place = *places.entry(name.clone()).or_insert(count);
+        match self.entries.get_mut(place) {
+            Some((_, old)) => *old = tag,
+            None => self.entries.push((name, tag)),
         }
     }
 
@@ -545,8 +549,9 @@ impl PartialEq for Compound {
 impl<N: Into<Text>> FromIterator<(N, Tag)> for Compound {
     fn from_iter<T: IntoIterator<Item = (N, Tag)>>(entries: T) -> Self {
         let mut compound = Self::new();
+        let mut places = HashMap::new();
         for (name, tag) in entries {
-            compound.put(name, tag);
+            compound.put_with(&mut places, name.into(), tag);
         }
         compound
     }

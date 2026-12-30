@@ -2,7 +2,7 @@
 
 pub(crate) mod components;
 pub(crate) mod hash;
-mod hash_map;
+pub(crate) mod hash_map;
 pub(crate) mod hashed;
 pub(crate) mod rewrite;
 pub(crate) mod shape;
