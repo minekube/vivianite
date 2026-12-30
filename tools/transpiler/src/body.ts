@@ -113,6 +113,7 @@ export interface Around {
 export interface World {
   readonly program: Program;
   readonly types: Types;
+  readonly keptTypes: Map<Step, { ids: string[]; of: string }>;
   /** The Rust function of a method, which is translated too. `null` if it has no source. */
   call(body: Body, node: Node, method: Method, receiver: Value | null): Value;
   construct(body: Body, node: Node): Value;
@@ -121,7 +122,7 @@ export interface World {
   /** What a type of a version is, like that of its items */
   versionType(node: Node, name: string, receiver: Value): Value;
   /** What handles a packet, as a function or a closure */
-  handler(body: Body, node: Node, packet: string): string;
+  handler(body: Body, node: Node, packet: Node | string): string;
   /** Notes a statement that has no translation, and gives its place and why */
   refused(body: Body, node: Node, error: Refused): string;
   /** What a class does with the arguments of commands, as a constant */

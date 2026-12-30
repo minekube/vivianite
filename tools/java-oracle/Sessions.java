@@ -1,4 +1,7 @@
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.Protocol1_21_6To1_21_5;
+import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ChestDialogStorage;
+import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ClickEvents;
 import com.viaversion.viaversion.api.minecraft.RegistryEntry;
 import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
@@ -29,7 +32,8 @@ import java.util.stream.Stream;
 /**
  * Whole connections with made up packets between two versions.
  *
- * {@code session <client> <server>}, then for each packet {@code >to-client <packet>} or {@code >to-server <packet>} and what came
+ * {@code session <client> <server>}, then for each packet {@code >to-client <packet>} or {@code >to-server <packet>}, or
+ * {@code >tick <number of ticks>}, and what came
  * of it, see Session. A session ends with its first error.
  */
 final class Sessions {
@@ -68,6 +72,8 @@ final class Sessions {
     /** Ids of the server, and those that a step mentions */
     private final List<Integer> entityTypes = new ArrayList<>();
     private final List<Integer> often = new ArrayList<>();
+    /** For clients that see dialogs as chests */
+    private final Dialogs dialogs;
     /** Id of an entity of the server -> where a step looks at its data */
     private final Map<Integer, List<Integer>> places = new TreeMap<>();
     /** What came of the last packet that was written down, if it wasn't cancelled */
@@ -87,6 +93,7 @@ final class Sessions {
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         tags.addTranslations(dictionaries.getFirst().words());
         this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags);
+        this.dialogs = manager.getProtocolPath(client, server).getFirst().protocol() instanceof Protocol1_21_6To1_21_5 ? new Dialogs(random, tags) : null;
         this.meant = new Meant(random, dictionaries, tags, serverProtocol());
         final var data = manager.getProtocolPath(client, server).getLast().protocol().getMappingData();
         if (data == null || data.getEntityMappings() == null) return;
@@ -178,6 +185,7 @@ final class Sessions {
         for (int i = random.nextInt(5); i > 0; i--) {
             if (!meantRegistry(played)) return;
         }
+        if (dialogs != null && !aboutDialogs(played, State.CONFIGURATION)) return;
         if (!all(played, targets, State.CONFIGURATION)) return;
         if (session(played).getProtocolInfo().getServerState() == State.CONFIGURATION) {
             if (!finishConfiguration(played, Direction.CLIENTBOUND)) return;
@@ -190,7 +198,7 @@ final class Sessions {
         if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null, meant.always("LOGIN"))) return;
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
-        if (!inventory(played) || !entities(played) || !chunks(played)) return;
+        if (!inventory(played) || !dialogs(played) || !entities(played) || !chunks(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -375,6 +383,128 @@ final class Sessions {
         return true;
     }
 
+    /** The dialogs that a server names, their tags, and the links, which are in some of them */
+    private boolean aboutDialogs(final List<Packet> played, final State state) {
+        final var types = serverProtocol().getPacketTypesProvider();
+        final boolean isPlaying = state == State.PLAY;
+        for (int i = 0; i < TRIES && !isPlaying; i++) {
+            final byte[] packet = registry(types.unmappedClientboundType(state, "REGISTRY_DATA"), random.nextBoolean() ? "dialog" : "minecraft:dialog", dialogs.registry());
+            if (!isWorth(played, Direction.CLIENTBOUND, packet)) continue;
+            if (!record(played, new Packet(Direction.CLIENTBOUND, packet))) return false;
+            break;
+        }
+        for (final String name : isPlaying ? List.of("SERVER_LINKS") : List.of("UPDATE_TAGS", "SERVER_LINKS", "SHOW_DIALOG", "SHOW_DIALOG")) {
+            if (!isPlaying && random.nextInt(3) == 0) continue;
+            for (int i = 0; i < TRIES; i++) {
+                final ByteBuf packet = packet(types.unmappedClientboundType(state, name));
+                switch (name) {
+                    case "UPDATE_TAGS" -> dialogs.tags(packet);
+                    case "SERVER_LINKS" -> dialogs.links(packet);
+                    default -> dialogs.show(packet, isPlaying);
+                }
+                final byte[] bytes = ByteBufUtil.getBytes(packet);
+                if (!isWorth(played, Direction.CLIENTBOUND, bytes)) continue;
+                if (!record(played, new Packet(Direction.CLIENTBOUND, bytes))) return false;
+                valid.merge(state + " " + name, 1, Integer::sum);
+                break;
+            }
+        }
+        return true;
+    }
+
+    /** The client sees dialogs as chests and anvils, and clicks on what is in them */
+    private boolean dialogs(final List<Packet> played) {
+        if (dialogs == null) return true;
+        if (random.nextInt(30) == 0) {
+            // More than there are ids of containers for them
+            final var show = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "SHOW_DIALOG"));
+            Types.VAR_INT.writePrimitive(show, 0);
+            final var dialog = new CompoundTag();
+            dialog.putString("type", "notice");
+            Types.TRUSTED_COMPOUND_TAG.write(show, dialog);
+            for (int i = 0; i < 65; i++) {
+                if (session(played).getProtocolInfo().getServerState() != State.PLAY) return true;
+                if (!record(played, new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(show)))) return false;
+            }
+        }
+        for (int i = random.nextInt(8, 30); i > 0; i--) {
+            final var info = session(played).getProtocolInfo();
+            if (info.getServerState() != State.PLAY || info.getClientState() != State.PLAY) return true;
+            final Packet packet = aboutDialog();
+            // What is wrong with a dialog is seen after packets that were sent already, so more errors than elsewhere are welcome
+            if (!isWorth(played, packet.direction, packet.bytes, random.nextInt(12) == 0)) continue;
+            if (!record(played, packet)) return false;
+        }
+        return true;
+    }
+
+    private Packet aboutDialog() {
+        final var storage = last.get(ChestDialogStorage.class);
+        final var toClient = serverProtocol().getPacketTypesProvider();
+        final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final boolean isWaiting = storage != null && storage.phase() == ChestDialogStorage.Phase.WAITING_FOR_RESPONSE;
+        if (isWaiting && random.nextInt(3) > 0) return new Packet(null, new byte[]{(byte) (random.nextInt(6) == 0 ? 125 : random.nextInt(1, 40))});
+        final int action = random.nextInt(20);
+        if (storage == null ? action < 10 : action == 0) {
+            final var show = packet(toClient.unmappedClientboundType(State.PLAY, "SHOW_DIALOG"));
+            dialogs.show(show, true);
+            return new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(show));
+        }
+        if (action == 1) return new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(packet(toClient.unmappedClientboundType(State.PLAY, "CLEAR_DIALOG"))));
+        if (action == 2) return new Packet(null, new byte[]{1});
+        if (action == 3) {
+            final var links = packet(toClient.unmappedClientboundType(State.PLAY, "SERVER_LINKS"));
+            dialogs.links(links);
+            return new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(links));
+        }
+        final var commands = commands();
+        if (action == 4 || storage == null && commands.isEmpty()) {
+            final var chat = packet(toClient.unmappedClientboundType(State.PLAY, "SYSTEM_CHAT"));
+            dialogs.chat(chat);
+            return new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(chat));
+        }
+        if (action == 5 || storage == null) {
+            final boolean isSigned = random.nextInt(8) == 0;
+            final var command = packet(toServer.unmappedServerboundType(State.PLAY, isSigned ? "CHAT_COMMAND_SIGNED" : "CHAT_COMMAND"));
+            Types.STRING.write(command, commands.isEmpty() || random.nextInt(8) == 0 ? "vv_a" : commands.get(random.nextInt(commands.size())));
+            if (isSigned) command.writeZero(8 + 8 + 1 + 1 + 3 + 1); // Time, salt, no signatures, nothing seen
+            return new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(command));
+        }
+        final boolean isAnvil = storage.phase() == ChestDialogStorage.Phase.ANVIL_VIEW;
+        if (isAnvil ? action < 14 : action == 6) {
+            final var rename = packet(toServer.unmappedServerboundType(State.PLAY, "RENAME_ITEM"));
+            Types.STRING.write(rename, dialogs.entered());
+            return new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(rename));
+        }
+        if (action == 7 || isAnvil && action < 18) {
+            final var close = packet(toServer.unmappedServerboundType(State.PLAY, "CONTAINER_CLOSE"));
+            Types.VAR_INT.writePrimitive(close, storage.containerId());
+            return new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(close));
+        }
+        final var click = packet(toServer.unmappedServerboundType(State.PLAY, "CONTAINER_CLICK"));
+        Types.VAR_INT.writePrimitive(click, random.nextInt(30) == 0 ? 3 : storage.containerId());
+        Types.VAR_INT.writePrimitive(click, 0);
+        final int[] special = {storage.confirmationYesIndex(), storage.confirmationNoIndex(), storage.actionIndex(), 26, random.nextInt(-1, 28)};
+        final int widgets = Math.min(storage.dialog().widgets().size(), 27);
+        click.writeShort(widgets > 0 && random.nextInt(3) > 0 ? random.nextInt(widgets) : special[random.nextInt(special.length)]);
+        click.writeByte(random.nextInt(12) == 0 ? 2 : random.nextInt(4) == 0 ? 1 : 0);
+        Types.VAR_INT.writePrimitive(click, random.nextInt(20) == 0 ? 1 : 0);
+        Types.VAR_INT.writePrimitive(click, 0);
+        Types.HASHED_ITEM.write(click, HashedStructuredItem.empty());
+        return new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(click));
+    }
+
+    /** What Via has made up for clicks on texts */
+    private List<String> commands() {
+        try {
+            final var field = ClickEvents.class.getDeclaredField("clickEvents");
+            field.setAccessible(true);
+            return List.copyOf(((Map<String, CompoundTag>) field.get(last.get(ClickEvents.class))).keySet());
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Errors end a session, so most of them are left out */
     private boolean isWorth(final List<Packet> played, final Direction direction, final byte[] packet) {
         return isWorth(played, direction, packet, mayFail());
@@ -519,7 +649,7 @@ final class Sessions {
 
     /** Writes the packet down with what Via makes of it, after everything that was played before */
     private boolean record(final List<Packet> played, final Packet packet) {
-        out.line(packet.direction == Direction.CLIENTBOUND ? ">to-client" : ">to-server", packet.bytes);
+        out.line(packet.direction == null ? ">tick" : packet.direction == Direction.CLIENTBOUND ? ">to-client" : ">to-server", packet.bytes);
         final Session session = session(played);
         boolean error = false;
         passed = null;

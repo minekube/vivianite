@@ -260,13 +260,13 @@ impl Rewriters for Own {
 
     fn handle_entity_data(&self, event: &mut Event<'_, '_>) -> Result<(), Error> {
         filter_1(event)?;
-        if !event.is_cancelled && event.data.kind == 24 {
+        if !event.is_cancelled && event.data.kind == 24 && event.keeps_type {
             filter_2(event)?;
         }
         if !event.is_cancelled {
             filter_3(event)?;
         }
-        if !event.is_cancelled && event.data.kind == 24 {
+        if !event.is_cancelled && event.data.kind == 24 && !event.keeps_type {
             filter_4(event)?;
         }
         if !event.is_cancelled && event.data.kind == 22 {

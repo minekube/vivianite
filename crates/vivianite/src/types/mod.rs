@@ -15,7 +15,7 @@ pub use array::{Array, ByteArray, IntArray, LongArray, RemainingBytes, VarIntArr
 pub(crate) use chat::CHAT_TYPE;
 pub use chat::{BitSet, KeyOfProfile, ProfileKey};
 pub use holder_set::{HolderSet, Holders};
-pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, OptionalTag, RegistryEntry};
+pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, LengthPrefixedTag, OptionalTag, RegistryEntry};
 pub use number::{
     Boolean, Byte, Double, Float, Int, Long, OptionalVarInt, Short, UnsignedByte, UnsignedInt, UnsignedShort, VarInt, VarLong,
 };
@@ -241,6 +241,7 @@ types! {
     TRUSTED_TAG: AnyTag = AnyTag { is_trusted: true };
     OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: false });
     TRUSTED_OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: true });
+    CUSTOM_CLICK_ACTION_TAG: LengthPrefixedTag = LengthPrefixedTag { max_length: 65536 };
     TRUSTED_COMPOUND_TAG_HOLDER: CompoundTagHolder = CompoundTagHolder;
     HOLDER_SET: Holders = Holders;
     REGISTRY_ENTRY: Entry = Entry;

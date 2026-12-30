@@ -388,6 +388,8 @@ impl Shape {
                 }
             }
             Shape::Components => {
+                // Only predicates have them, and Java doesn't look into those when it changes an item
+                let copying = &Copying { rewriting: None, texts: None, ..*copying };
                 let length = copy_length(input, output, usize::MAX)?;
                 for _ in 0..length {
                     let id = VarInt::get(input)?;

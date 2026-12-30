@@ -170,7 +170,7 @@ fn components() {
             names.insert((line[1].clone(), line[2].clone(), is_after, id), line[5].clone());
             let data = bytes(&line[6]);
             check("values", show(tester.again(id, &mut Input::new(&data, 512))), &line[7]);
-            if line[7] != "error" {
+            if line[7] != "error" && line[8] != "?" {
                 // Air with an amount has a hash of its own, but is written as nothing
                 let hash = tester.hash(id, &if line[7] == "00" { data } else { bytes(&line[7]) }, &sent);
                 check("hashes", hash.map_or("error".into(), |it| it.map_or("-".into(), |it| (it as i32).to_string())), &line[8]);
@@ -245,6 +245,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
         let result = match line[0].as_str() {
             ">to-client" => connection.clientbound(&mut packet, &mut output),
             ">to-server" => connection.serverbound(&mut packet, &mut output),
+            ">tick" => (0..packet[0]).try_for_each(|_| connection.tick(&mut output)).map(|()| Verdict::Cancel),
             _ => panic!("{place}"),
         };
         let mut expected = Vec::new();

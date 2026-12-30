@@ -250,7 +250,8 @@ serverbound_to: &[${server}],
     const args = it.given.map((value): Node => ({ k: "given", l: found.node.l, t: value.type, value }));
     const call: Node = { k: "call", l: found.node.l, n: found.name, sig: found.sig, args, o: known.name, t: found.node.t!, of: { k: "given", l: found.node.l, t: rewriter.type, value: rewriter } };
     try {
-      const { code } = this.body.expression(call);
+      // A function by hand gets what it gives back
+      const code = this.body.expression(call).code.replace(/^(crate::by_hand::.*)&entries\b/, it.gives ? "$1entries" : "$&");
       const hasContext = it.rust.includes("context:");
       if (!hasContext && /\bcontext\b/.test(code)) refuse(found.node, "a connection that the shared code doesn't give");
       if (it.gives) return `fn ${it.rust} -> Result<${it.gives}, Error> {\n${code.endsWith("?") ? code.slice(0, -1) : `Ok(${code})`}\n}`;

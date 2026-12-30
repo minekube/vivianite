@@ -886,6 +886,9 @@ pub(crate) struct Event<'a, 'b> {
     /// What the client is told in addition
     pub(crate) extra: &'a mut Vec<EntityData>,
     pub(crate) is_cancelled: bool,
+    /// Whether the type is still one of the version before, although the others have been changed. Java compares the types themselves,
+    /// so the number alone doesn't say which one it is.
+    pub(crate) keeps_type: bool,
 }
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/entitydata/EntityDataFilter.java

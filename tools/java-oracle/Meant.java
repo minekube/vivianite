@@ -102,8 +102,14 @@ final class Meant {
                 case "SET_TIME" -> time(made);
                 case "UPDATE_TAGS" -> fluids(made);
                 case "SOUND", "SOUND_ENTITY" -> {
-                    number(made, 0);
-                    Types.STRING.write(made, tags.soundName());
+                    if (random.nextInt(3) == 0) {
+                        number(made, random.nextInt(1, 1900));
+                    } else {
+                        number(made, 0);
+                        Types.STRING.write(made, tags.soundName());
+                        made.writeBoolean(false);
+                    }
+                    number(made, any(10, random.nextInt(11), random.nextInt(11))); // The last one is new in 1.21.6
                 }
                 case "LEVEL_EVENT" -> {
                     final var events = dictionaries.getFirst().numbers().stream().filter(it -> it >= 1000 && it < 4000).toList();

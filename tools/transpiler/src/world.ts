@@ -834,6 +834,8 @@ export class Vivianite implements World {
   }
 
   readonly usedByHand = new Map<ByHand, Node>();
+  /** The types of data of entities that a step leaves as they are, and the version that they are of */
+  readonly keptTypes = new Map<Step, { ids: string[]; of: string }>();
   /** The methods that are translated right now, the innermost last */
   private readonly current: string[] = [];
 
@@ -1000,8 +1002,12 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
   }
 
   /** What `register` of the registry wants: a function or a closure */
-  handler(body: Body, node: Node, packet: string): string {
-    const own = this.known.byHand.get(`${body.around.step?.name} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
+  handler(body: Body, node: Node, of: Node | string): string {
+    const known = (packet: string) => this.known.byHand.get(`${body.around.step?.name} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
+    // The same name can be in two states
+    const isConfiguration = typeof of !== "string" && /Configuration/.test(simple(String(of.o ?? of.t ?? "")));
+    const packet = typeof of === "string" ? of : of.n ?? "";
+    const own = (isConfiguration ? known(`CONFIGURATION/${packet}`) : undefined) ?? known(packet);
     if (own) {
       this.usedByHand.set(own, node);
       return `${own.path}::${own.name}`;
@@ -1634,7 +1640,7 @@ ${inner.code}.write(output, &it)
 
   /** The type of a value that has another one in each version */
   versionType(node: Node, name: string, receiver: Value): Value {
-    if (name === "entityDataTypes") return { code: "", type: /^[A-Z]$/.test(node.t!) ? (typeArguments(receiver.type)[1] ?? node.t!) : node.t!, mode: "symbol", symbol: "entity data types" };
+    if (name === "entityDataTypes") return { code: receiver.code, type: /^[A-Z]$/.test(node.t!) ? (typeArguments(receiver.type)[1] ?? node.t!) : node.t!, mode: "symbol", symbol: "entity data types" };
     const types: Record<string, string> = { particle: "particle", particles: "particles", item: "item", itemArray: "items", entityDataList: "entity_data", optionalItem: "optional_item",
       itemTemplate: "template", itemTemplateArray: "templates", itemCost: "cost", optionalItemCost: "optional_cost", lengthPrefixedItem: "length_prefixed" };
     if (name === "structuredDataKeys") return { code: "", type: node.t!, mode: "symbol", symbol: "keys", rust: simple(receiver.type) };

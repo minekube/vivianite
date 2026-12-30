@@ -154,16 +154,16 @@ const register = (kind: string): Entry => (body, node) => {
     if (kind !== "register" || node.args.length !== 3) return refuse(node, `${kind} with a state`);
     const packet = node.args[1]!;
     if (!body.program.is(packet.t!, "com.viaversion.viaversion.api.protocol.packet.PacketType")) return refuse(node, "a packet that is only a number");
-    return nothing(`registry.register_same(${body.copy(packet)}, ${body.world.handler(body, node.args[2]!, packet.n ?? "")})`);
+    return nothing(`registry.register_same(${body.copy(packet)}, ${body.world.handler(body, node.args[2]!, packet)})`);
   }
   const [from, second, third] = node.args as [Node, Node, Node | undefined];
   const packet = body.copy(from);
   if (kind === "cancel") return nothing(`registry.cancel(${packet})`);
-  const name = from.n ?? "";
   const isPacket = (it: Node) => body.program.is(it.t!, "com.viaversion.viaversion.api.protocol.packet.PacketType");
   const none = "|_, _| Ok(())";
   const isNone = (it: Node | undefined): it is undefined => !it || (it.k === "lit" && it.c === undefined);
-  const handler = (it: Node | undefined) => (isNone(it) ? none : body.world.handler(body, it, name));
+  const handler = (it: Node | undefined) => (isNone(it) ? none : body.world.handler(body, it, from));
+  if (kind === "register" && isNone(second) && !isNone(third)) return nothing(`registry.register_nothing(${packet}, ${body.world.handler(body, third, from)})`);
   if (!isPacket(second)) return nothing(`registry.${TO[kind]}(${packet}, ${handler(second)})`);
   if (kind === "register" && isNone(third)) return nothing(`registry.rename(${packet}, ${body.copy(second)})`);
   return kind === "register" ? nothing(`registry.register_to(${packet}, ${body.copy(second)}, ${handler(third)})`) : refuse(node, `${kind} with another packet`);
@@ -189,7 +189,7 @@ const mappedId = (name: string): Entry => (body, node) => {
 
 // What a step does with the data of entities
 
-interface Filter { type?: string; exact?: boolean; index?: string; kind?: string }
+interface Filter { type?: string; exact?: boolean; index?: string; kind?: string; isKept?: boolean }
 
 const EVENT = "event: &mut Event<'_, '_>";
 
@@ -204,6 +204,7 @@ const filtered = (write: (body: Body, node: Call, name: string) => string, also:
   const it = { ...JSON.parse(before.code), ...also(body, node) } as Filter;
   const conditions = [
     ...(it.type ? [`event.is${it.exact ? "_exactly" : "_a"}(${it.type})`] : []), ...(it.index ? [`event.data.index == ${it.index}`] : []), ...(it.kind ? [`event.data.kind == ${it.kind}`] : []),
+    ...(it.isKept === undefined ? [] : [`${it.isKept ? "" : "!"}event.keeps_type`]),
   ];
   return body.world.configure(body, node, "filter", conditions.join(" && "), (name) => write(body, node, name));
 };
@@ -346,11 +347,16 @@ const dataHandler = (body: Body, lambda: Node, name: string): string => body.sep
 const COMPOUND = `com.viaversion.nbt.tag.CompoundTag`;
 
 /** `dataTypeMapper()`, which collects ids of types before it does something */
-interface TypeMapper { added: string[]; removed: string[]; skipped: string[] }
+interface TypeMapper extends Record<TypeList, string[]> { of?: string }
+type TypeList = "added" | "removed" | "skipped";
 
-const typeMapper = (key: keyof TypeMapper): Entry => (body, node) => {
+/** The version of a type of data like `entityDataTypes.wolfVariantType` */
+const versionOf = (body: Body, type: Node): string => (type.k === "sel" ? body.expression(type.of ?? type.a).code : "");
+
+const typeMapper = (key: TypeList): Entry => (body, node) => {
   const before = JSON.parse(body.expression(node.of!).code) as TypeMapper;
-  return symbol("type mapper", node.t!, JSON.stringify({ ...before, [key]: [...before[key], body.copy(node.args[0]!)] }));
+  const of = key === "added" ? before.of : versionOf(body, node.args[0]!);
+  return symbol("type mapper", node.t!, JSON.stringify({ ...before, [key]: [...before[key], body.copy(node.args[0]!)], of }));
 };
 
 /** The rewriter of texts of a step reads and writes them as JSON or as tags */
@@ -394,9 +400,24 @@ export const API: Record<string, Entry> = {
   "EntityDataFilter.Builder.type/1": filter((body, node) => ({ type: body.copy(node.args[0]!) })),
   "EntityDataFilter.Builder.exactType/1": filter((body, node) => ({ type: body.copy(node.args[0]!), exact: true })),
   "EntityDataFilter.Builder.index/1": filter((body, node) => ({ index: body.copy(node.args[0]!) })),
-  "EntityDataFilter.Builder.dataType/1": filter((body, node) => ({ kind: body.copy(node.args[0]!) })),
+  "EntityDataFilter.Builder.dataType/1": filter((body, node) => {
+    const kind = body.copy(node.args[0]!);
+    const kept = body.world.keptTypes.get(body.around.step!);
+    if (!kept?.ids.includes(kind)) return { kind };
+    // The same number is another type in the other version
+    const of = versionOf(body, node.args[0]!) || refuse(node, "a type of data of an unknown version");
+    return { kind, isKept: of === kept.of };
+  }),
   "EntityDataFilter.Builder.handler/1": filtered((body, node, name) => dataHandler(body, node.args[0]!, name)),
   "EntityDataFilter.Builder.cancel/1": filtered((_, __, name) => `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.cancel();\nOk(())\n}`, (body, node) => ({ index: body.copy(node.args[0]!) })),
+  "new EntityScaleHelper/2": (body, node) => symbol("scale helper", node.t!, body.copy(node.args[1]!)),
+  "EntityScaleHelper.addBabyScale/3": (body, node) => {
+    const helper = body.expression(node.of!);
+    if (helper.symbol !== "scale helper") return refuse(node, "a helper that isn't made here");
+    const [type, scale, index] = [body.copy(node.args[0]!), body.copy(node.args[1]!, "float"), body.copy(node.args[2]!, "int")];
+    return body.world.configure(body, node, "filter", `event.is_a(${type}) && event.data.index == ${index}`, (name) =>
+      `fn ${name}(${EVENT}) -> Result<(), Error> {\nrewriter::entity_data::scale_baby(RULES, event, ${helper.code}, ${scale})\n}`);
+  },
   "EntityDataFilter.Builder.toIndex/1": simpleFilter((it) => `event.data.index = ${it};`),
   "EntityDataFilter.Builder.addIndex/1": simpleFilter((it) => `event.add_index(${it});`),
   "EntityDataFilter.Builder.removeIndex/1": simpleFilter((it) => `event.remove_index(${it});`),
@@ -422,7 +443,8 @@ export const API: Record<string, Entry> = {
   "EntityDataFilter.DataTypeMapper.removed/1": typeMapper("removed"),
   "EntityDataFilter.DataTypeMapper.skip/1": typeMapper("skipped"),
   "EntityDataFilter.DataTypeMapper.register/0": (body, node) => {
-    const { added, removed, skipped } = JSON.parse(body.expression(node.of!).code) as TypeMapper;
+    const { added, removed, skipped, of } = JSON.parse(body.expression(node.of!).code) as TypeMapper;
+    if (of !== undefined && body.around.step) body.world.keptTypes.set(body.around.step, { ids: [...removed, ...skipped], of });
     // Java sorts them, too: it begins with the highest removed one and with the lowest added one
     const sorted = (it: string[]) => it.map((one) => (/^\d+$/.test(one) ? Number(one) : refuse(node, `the type ${one}, which isn't a number`))).sort((a, b) => a - b);
     const lists = [sorted(added), sorted(removed).reverse(), sorted(skipped)].map((it) => `&[${it.join(", ")}]`).join(", ");

@@ -226,6 +226,14 @@ impl Registry {
         self.add(packet, MappedTo::Nothing, vec![Arc::new(cancel)]);
     }
 
+    /// Registers a packet that becomes nothing: its handler cancels it
+    pub(crate) fn register_nothing<F>(&mut self, packet: PacketType, handler: F)
+    where
+        F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
+    {
+        self.add(packet, MappedTo::Nothing, vec![Arc::new(handler)]);
+    }
+
     /// Adds a handler that runs after those that are there, even if they have cancelled the packet
     pub(crate) fn append<F>(&mut self, packet: PacketType, handler: F)
     where
