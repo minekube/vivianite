@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use vivianite::inside::{Json, SerializerVersion};
-use vivianite::nbt::{Limiter, Reader, Tag, Text};
+use vivianite::nbt::{Limiter, List, Reader, Tag, Text};
 use vivianite::packets::SETS;
 use vivianite::{
     Connection, Direction, Error, ErrorKind, Input, KeyRequest, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State, Verdict,
@@ -499,10 +499,91 @@ fn read_text(operation: &str, version: SerializerVersion, input: &str) -> Result
     }
 }
 
+/// In Texts.java too
+fn translation(key: &Text) -> Option<Text> {
+    let text = match key.as_str()? {
+        "a" => "%s and %2$s",
+        "text" => "%1$s%1$s",
+        "b c" => "§c%s",
+        "%s" => "",
+        "%s %s" => "%s%%%s",
+        "true" => "%d",
+        _ => return None,
+    };
+    Some(text.into())
+}
+
+/// What is done with texts besides reading and writing them
+fn convert_text(line: &[String]) -> Result<Made, Error> {
+    use vivianite::inside::convert::*;
+    if line[0] == "long" {
+        return long_text(&line[1], &line[3]);
+    }
+    let (from, to): (SerializerVersion, SerializerVersion) = (line[1].parse().unwrap(), line[2].parse().unwrap());
+    let text = || text_of(&line[3]);
+    let tag = || tag_of(&line[3]);
+    let json = || Json::parse_text(&text());
+    let shown = |json: Json| Made::Text(json.to_text());
+    Ok(match line[0].as_str() {
+        "snbt" => Made::Tag(from.read_snbt(&text())?),
+        "tosnbt" => Made::Text(from.to_snbt(&tag())?),
+        "convert" => shown(convert_json(&json()?, from, to)?),
+        "converttext" => shown(convert_json_text(&text(), from, to)?),
+        "convertorempty" => shown(convert_json_or_empty(&text(), from, to)?),
+        "stringtotag" => Made::Tag(json_text_to_tag(&text(), from, to)?),
+        "tagtojson" => shown(tag_to_json(&tag())?),
+        "jsontotag" => json_to_tag(&json()?)?.map_or(Made::Nothing, Made::Tag),
+        "tagtostring" => Made::Text(tag_to_json_text(&tag())?),
+        "legacytojson" => shown(legacy_to_json(&text())?),
+        "legacytostring" => Made::Text(legacy_to_json_text(&text(), false)?),
+        "legacytoitem" => Made::Text(legacy_to_json_text(&text(), true)?),
+        "stringtolegacy" => Made::Text(json_text_to_legacy(&text())?),
+        "jsontolegacy" => Made::Text(json_to_legacy(&json()?)?),
+        "translated" => Made::Text(from.read_json(&json()?)?.ok_or_else(broken)?.to_legacy(&translation)?),
+        "olditem" => Made::Tag(Tag::Compound(read_old_item(&json()?, from)?)),
+        "showitem" => Made::Tag(Tag::Compound(read_shown_item(&tag(), from)?)),
+        "plain" => Made::Text(from.read_json(&json()?)?.ok_or_else(broken)?.to_plain()?),
+        "split" => {
+            let lines = from.read_tag(&tag())?.split("a")?;
+            let lines = lines.iter().map(|it| Ok(Tag::Compound([(Text::from(""), from.to_tag(it)?)].into_iter().collect())));
+            Made::Tag(Tag::List(List::from_tags(lines.collect::<Result<_, Error>>()?)))
+        }
+        other => panic!("{other}"),
+    })
+}
+
+/// How long it is afterwards
+fn long_text(operation: &str, input: &str) -> Result<Made, Error> {
+    let (unit, count) = input.rsplit_once('*').unwrap();
+    let text = Text::from_bytes(text_of(unit).as_bytes().repeat(count.parse().unwrap()));
+    let list = |text: Text| Tag::Compound([(Text::from("a"), Tag::List(List::from_tags(vec![Tag::String(text)])))].into_iter().collect());
+    let json = || {
+        let json = [br#"{"color":"red","text":""#, text.as_bytes(), br#""}"#].concat();
+        Json::parse_text(&Text::from_bytes(json)).unwrap()
+    };
+    let made = match operation {
+        "trim" => {
+            let trimmed = vivianite::inside::convert::trim_strings(list(text));
+            trimmed.as_compound().unwrap().get("a").unwrap().as_list().unwrap().tags()[0].as_text().unwrap().clone()
+        }
+        "plain" => SerializerVersion::V1_12.read_json(&json())?.ok_or_else(broken)?.to_plain()?,
+        _ => vivianite::inside::convert::json_to_legacy(&json())?,
+    };
+    Ok(Made::Text(made.utf16_len().to_string().into()))
+}
+
+fn broken() -> Error {
+    ErrorKind::Malformed("nothing").into()
+}
+
 #[test]
 fn texts() {
-    let (mut counts, mut wrong) = (BTreeMap::<String, [usize; 2]>::new(), Vec::new());
+    let (mut counts, mut wrong, mut others) = (BTreeMap::<String, [usize; 2]>::new(), Vec::new(), Vec::new());
     for line in answers("texts.txt") {
+        if line.len() == 5 {
+            others.push(line);
+            continue;
+        }
         let version: SerializerVersion = line[1].parse().unwrap();
         let mut compare = |what: String, made: &Result<Made, Error>, expected: &str| {
             counts.entry(what.clone()).or_default()[usize::from(expected == "error")] += 1;
@@ -523,6 +604,24 @@ fn texts() {
         let written = |write: &dyn Fn(&inside::Text) -> Result<Made, Error>| component.as_ref().map_err(Clone::clone).and_then(write);
         compare(format!("{} to {to:?} as JSON", line[0]), &written(&|it| to.to_text(it).map(Made::Text)), &line[4]);
         compare(format!("{} to {to:?} as NBT", line[0]), &written(&|it| to.to_tag(it).map(Made::Tag)), &line[5]);
+    }
+    for line in others {
+        let made = convert_text(&line);
+        let expected = &line[4];
+        counts.entry(line[0].clone()).or_default()[usize::from(expected == "error")] += 1;
+        if !is_same(&made, expected) {
+            let show = |it: &str| {
+                if it.starts_with('=') {
+                    text_of(it).to_string()
+                } else if it.starts_with(['0', '1']) {
+                    format!("{:?}", tag_of(it))
+                } else {
+                    it.into()
+                }
+            };
+            let input = if line[0] == "long" { line[3].clone() } else { show(&line[3]) };
+            wrong.push(format!("{} {} {}\n  {input}\n  is {}\n  not {}", line[0], line[1], line[2], shown(&made), show(expected)));
+        }
     }
     for (what, [right, errors]) in counts {
         println!("{what}: {right} and {errors} errors");

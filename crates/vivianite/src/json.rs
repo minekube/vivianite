@@ -107,9 +107,17 @@ impl Json {
         }
     }
 
+    /// With a `JsonReader` that isn't lenient. It doesn't look at what comes after the value, and nothing is a null.
+    pub(crate) fn parse_strictly(text: &Text) -> Result<Self, Error> {
+        let mut parser = Parser { text: text.as_bytes(), position: 0, is_strict: true };
+        parser.skip("\u{FEFF}");
+        let Some(first) = parser.next()? else { return Ok(Self::Null) };
+        parser.value(first, 0)
+    }
+
     /// And whether it is all. In front of it there can be comments, after it only spaces.
-    fn parse_first(text: &[u8]) -> Result<Option<(Self, bool)>, Error> {
-        let mut parser = Parser { text, position: 0 };
+    pub(crate) fn parse_first(text: &[u8]) -> Result<Option<(Self, bool)>, Error> {
+        let mut parser = Parser { text, position: 0, is_strict: false };
         parser.skip("\u{FEFF}");
         let Some(mut first) = parser.next()? else { return Ok(None) };
         parser.position -= 1;
@@ -269,6 +277,8 @@ fn malformed() -> Error {
 struct Parser<'a> {
     text: &'a [u8],
     position: usize,
+    /// Whether only JSON is taken, but for the case of `null`, `true` and `false` and for what is allowed in quotes
+    is_strict: bool,
 }
 
 impl<'a> Parser<'a> {
@@ -284,6 +294,11 @@ impl<'a> Parser<'a> {
         is_there
     }
 
+    /// `checkLenient`
+    fn check_lenient(&self) -> Result<(), Error> {
+        if self.is_strict { Err(malformed()) } else { Ok(()) }
+    }
+
     fn take(&mut self) -> Option<u8> {
         let byte = *self.rest().first()?;
         self.position += 1;
@@ -296,6 +311,7 @@ impl<'a> Parser<'a> {
             let rest = self.rest();
             match rest {
                 [b' ' | b'\t' | b'\r' | b'\n', ..] => self.position += 1,
+                [b'/' | b'#', ..] if self.is_strict => return Err(malformed()),
                 [b'/', b'*', comment @ ..] => {
                     self.position += 4 + comment.windows(2).position(|it| it == b"*/").ok_or_else(malformed)?;
                 }
@@ -316,6 +332,9 @@ impl<'a> Parser<'a> {
         if matches!(first, b'[' | b'{') && depth >= MAX_DEPTH {
             return Err(ErrorKind::Limit("the depth of JSON").into());
         }
+        if first == b'\'' {
+            self.check_lenient()?;
+        }
         Ok(match first {
             b'[' => Json::Array(self.array(depth + 1)?),
             b'{' => Json::Object(self.object(depth + 1)?),
@@ -332,6 +351,7 @@ impl<'a> Parser<'a> {
                 {
                     Json::Number(number.into())
                 } else {
+                    self.check_lenient()?;
                     Json::Text(Text::from_bytes(word.into()))
                 }
             }
@@ -347,6 +367,7 @@ impl<'a> Parser<'a> {
         }
         loop {
             if matches!(first, b']' | b',' | b';') {
+                self.check_lenient()?;
                 self.position -= 1;
                 values.push(Json::Null);
             } else {
@@ -354,6 +375,7 @@ impl<'a> Parser<'a> {
             }
             match self.expect_next()? {
                 b']' => return Ok(values),
+                b';' if self.is_strict => return Err(malformed()),
                 b',' | b';' => first = self.expect_next()?,
                 _ => return Err(malformed()),
             }
@@ -367,13 +389,16 @@ impl<'a> Parser<'a> {
             return Ok(Object::default());
         }
         loop {
+            if first != b'"' {
+                self.check_lenient()?;
+            }
             let name = match first {
                 b'"' | b'\'' => self.quoted(first)?,
                 _ => Text::from_bytes(self.word()?.into()),
             };
             match self.expect_next()? {
                 b':' => {}
-                b'=' => {
+                b'=' if !self.is_strict => {
                     self.skip(">");
                 }
                 _ => return Err(malformed()),
@@ -382,6 +407,7 @@ impl<'a> Parser<'a> {
             entries.push((name, self.value(value, depth)?));
             match self.expect_next()? {
                 b'}' => return Ok(Object::new(entries)),
+                b';' if self.is_strict => return Err(malformed()),
                 b',' | b';' => first = self.expect_next()?,
                 _ => return Err(malformed()),
             }
@@ -395,6 +421,9 @@ impl<'a> Parser<'a> {
         let length = rest.iter().position(|it| b"/\\;#={}[]:, \t\x0C\r\n".contains(it)).unwrap_or(rest.len());
         let word = self.text.get(self.position..self.position + length).filter(|it| !it.is_empty()).ok_or_else(malformed)?;
         self.position += length;
+        if matches!(self.rest(), [b'/' | b'\\' | b';' | b'#' | b'=', ..]) {
+            self.check_lenient()?;
+        }
         Ok(word)
     }
 

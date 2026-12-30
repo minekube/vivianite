@@ -1,13 +1,22 @@
 //! Whether `java.net.URI` takes a text, which 1.21.5 and later ask for a link
 
+use crate::nbt::Text;
+use std::borrow::Cow;
+
+/// Java looks at units: half of a surrogate pair is a letter like others that aren't in ASCII
+fn letters(text: &Text) -> Cow<'_, str> {
+    text.as_str().map_or_else(|| char::decode_utf16(text.units()).map(|it| it.unwrap_or('é')).collect(), Cow::Borrowed)
+}
+
 /// `new URI(text)` works
-pub(super) fn is_valid(text: &str) -> bool {
-    parse(text).is_some()
+pub(super) fn is_valid(text: &Text) -> bool {
+    parse(&letters(text)).is_some()
 }
 
 /// It works, and it is a link that a server can send
-pub(super) fn is_web(text: &str) -> bool {
-    let scheme = parse(text).flatten();
+pub(super) fn is_web(text: &Text) -> bool {
+    let text = letters(text);
+    let scheme = parse(&text).flatten();
     scheme.is_some_and(|it| it.eq_ignore_ascii_case("http") || it.eq_ignore_ascii_case("https"))
 }
 
@@ -48,7 +57,6 @@ fn has_only(text: &str, others: &str) -> bool {
             continue;
         }
         let is_plain = first.is_ascii_alphanumeric() || "-_.!~*'()".contains(first);
-        // Java looks at units: the halves of a pair are neither spaces nor control characters
         let is_other = first > '\u{80}' && !first.is_control() && !is_space(first);
         if !is_plain && !others.contains(first) && !is_other {
             return false;
@@ -130,10 +138,10 @@ mod tests {
         for text in
             ["http://a", "HTTPS://a.b:80/c?d#e", "http:a", "http://[::1%lo]:1", "http://u@[1:2:3:4:5:6:1.2.3.4]/", "http:///a", "http:/"]
         {
-            assert!(is_web(text), "{text}");
+            assert!(is_web(&text.into()), "{text}");
         }
         for text in ["ftp://a", "/a", ""] {
-            assert!(is_valid(text) && !is_web(text), "{text}");
+            assert!(is_valid(&text.into()) && !is_web(&text.into()), "{text}");
         }
         for text in [
             "http://",
@@ -146,7 +154,7 @@ mod tests {
             ":a",
             "http://[1:2:3:4:5:6:1.2.3.256]",
         ] {
-            assert!(!is_valid(text), "{text}");
+            assert!(!is_valid(&text.into()), "{text}");
         }
     }
 }

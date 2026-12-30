@@ -3,6 +3,7 @@
 
 use super::component::*;
 use super::{Fault, Part};
+use crate::Error;
 use crate::nbt::Text;
 
 /// All parts of a split text together take this many bytes. Each of them has the events of what it was in.
@@ -30,12 +31,13 @@ impl Style {
     }
 
     fn take_size(&self, left: &mut usize) -> Part<()> {
-        let texts = [self.click.as_ref().map(|it| &it.value), self.insertion.as_ref()];
+        let texts = [self.click.as_ref().map(|it| &it.value), self.insertion.as_deref()];
         take(left, texts.into_iter().flatten().map(|it| it.as_bytes().len()).sum())?;
         take(left, self.font.as_ref().map_or(0, |it| it.as_str().len()))?;
         match self.hover.as_deref() {
             None => Ok(()),
-            Some(Hover::Text(it) | Hover::LegacyEntity(it)) => it.take_size(left),
+            Some(Hover::Text(it)) => it.as_ref().map_or(Ok(()), |it| it.take_size(left)),
+            Some(Hover::LegacyEntity(it)) => it.take_size(left),
             Some(Hover::Achievement(it) | Hover::LegacyItem(it)) => take(left, it.as_bytes().len()),
             Some(Hover::Item(it)) => {
                 let tags = it.tag.iter().flat_map(|it| it.iter());
@@ -100,7 +102,7 @@ impl Component {
     }
 
     /// `TextUtils.split` without the resolving of translations. There is at least one part.
-    pub(crate) fn split(self, at: &str) -> Part<Vec<Self>> {
+    pub fn split(self, at: &str) -> Result<Vec<Self>, Error> {
         /// `addCurrent`: a line of all its parts, without the empty ones
         fn end(line: &mut Vec<Component>, lines: &mut Vec<Component>, left: &mut usize) -> Part<()> {
             line.iter().try_for_each(|it| it.take_size(left))?;

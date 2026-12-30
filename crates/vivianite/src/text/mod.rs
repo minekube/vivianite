@@ -6,7 +6,11 @@
 mod change;
 mod codec;
 mod component;
+pub mod convert;
 mod data;
+mod json;
+mod legacy;
+mod old_snbt;
 mod snbt;
 mod uri;
 
@@ -24,6 +28,8 @@ pub(crate) enum Fault {
     Refused,
     /// `SNbtDeserializeException` and `SNbtSerializeException`
     Snbt,
+    /// `JsonSyntaxException`, and what Gson makes one of
+    Syntax,
     /// Any other exception
     Thrown,
     /// More than we want to do, or where the stack of Java overflows. Nothing else is tried then.
@@ -79,7 +85,7 @@ impl std::str::FromStr for SerializerVersion {
 
 impl SerializerVersion {
     fn has_codec(self) -> Result<(), Error> {
-        if self >= Self::V1_20_3 { Ok(()) } else { Err(ErrorKind::NotPorted("texts as NBT before 1.20.3").into()) }
+        if self >= Self::V1_20_3 { Ok(()) } else { Err(ErrorKind::Malformed("a text as NBT before 1.20.3").into()) }
     }
 
     fn snbt(self) -> Result<Dialect, Error> {
@@ -94,13 +100,13 @@ impl SerializerVersion {
 
     /// `toString`
     pub fn to_text(self, component: &Component) -> Result<Text, Error> {
-        Ok(self.to_json(component)?.to_text_without_nulls())
+        let json = self.to_json(component)?;
+        Ok(if self < Self::V1_14 { json.to_html() } else { json.to_text_without_nulls() })
     }
 
     /// `toJson`
     pub fn to_json(self, component: &Component) -> Result<Json, Error> {
-        self.has_codec()?;
-        Ok(codec::write(component, self)?)
+        Ok(if self >= Self::V1_20_3 { codec::write(component, self)? } else { json::write(component, self)? })
     }
 
     /// `toTag` of a component
@@ -111,13 +117,25 @@ impl SerializerVersion {
 
     /// `toComponent` of a string with JSON. Old versions make nothing of `null`.
     pub fn read_text(self, json: &Text) -> Result<Option<Component>, Error> {
-        self.has_codec()?;
+        if self < Self::V1_20_3 {
+            return Ok(json::read_text(json, self)?);
+        }
         Ok(Some(codec::read(&Json::parse_text(json)?, self)?))
+    }
+
+    /// `jsonSerializer.deserialize` of a string, which takes a bit more than JSON in every version
+    fn read_text_leniently(self, json: &Text) -> Result<Option<Component>, Error> {
+        if self < Self::V1_20_3 {
+            return Ok(json::read_text_leniently(json, self)?);
+        }
+        Ok(read_leniently(json, |it| codec::read(it, self).map(Some))?)
     }
 
     /// `toComponent` of JSON, which makes nothing of a null
     pub fn read_json(self, json: &Json) -> Result<Option<Component>, Error> {
-        self.has_codec()?;
+        if self < Self::V1_20_3 {
+            return Ok(json::read(json, self)?);
+        }
         if *json == Json::Null { Ok(None) } else { Ok(Some(codec::read(json, self)?)) }
     }
 
@@ -136,6 +154,13 @@ impl SerializerVersion {
     pub fn to_snbt(self, tag: &Tag) -> Result<Text, Error> {
         Ok(self.snbt()?.write(tag)?)
     }
+}
+
+/// `Gson.fromJson` of a string. It only looks at what comes after the JSON if there is a text in it.
+fn read_leniently(json: &Text, read: impl FnOnce(&Json) -> Part<Option<Component>>) -> Part<Option<Component>> {
+    let Some((json, is_all)) = Json::parse_first(json.as_bytes()).map_err(|_| Fault::Syntax)? else { return Ok(None) };
+    let component = if json == Json::Null { None } else { read(&json)? };
+    if component.is_some() && !is_all { Err(Fault::Syntax) } else { Ok(component) }
 }
 
 fn compound(tag: Tag) -> Part<Compound> {
