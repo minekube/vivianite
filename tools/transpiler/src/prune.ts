@@ -10,6 +10,8 @@ export const leaves = (node: Node | undefined): boolean => {
   return ["return", "throw", "break", "continue"].includes(node.k);
 };
 
+const isLog = (it: Node) => it.k === "do" && it.a.k === "call" && /^(Protocol)?Logger$/.test(simple(it.a.o ?? "")) && /^(log|info|warning|severe|fine)$/.test(it.a.n!);
+
 type Setting = (node: Node) => string | number | boolean | null;
 
 const isConstant = (node: Node): node is Node & { c: boolean } => typeof node.c === "boolean";
@@ -25,6 +27,7 @@ export const prune = (root: Node, setting: Setting) => {
       const of = simple(node.o ?? "");
       if (of === "UserConnection" && node.n === "isClientSide") return literal(node, true);
       if (of === "UserConnection" && node.n === "isServerSide") return literal(node, false);
+      if (/^ViaManager/.test(of) && node.n === "isDebug") return literal(node, false);
       const it = setting(node);
       return it === null ? node : literal(node, it);
     }
@@ -72,7 +75,7 @@ export const prune = (root: Node, setting: Setting) => {
     const out: Node[] = [];
     for (const it of all) {
       const flat = chosen(it);
-      if (!flat || flat.k === "nothing") continue;
+      if (!flat || flat.k === "nothing" || isLog(flat)) continue;
       out.push(...(flat !== it && flat.k === "block" ? statements(flat.all) : [flat]));
       if (out.length > 1 && isChangeOf(out.at(-1)!, out.at(-2)!)) out.push(...out.splice(-2).reverse());
       if (out.length > 2 && isOfFirst(out.at(-3)!, out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());

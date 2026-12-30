@@ -36,15 +36,18 @@ const KINDS: Record<string, string> = {
   "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "OptionalVarInt",
   "Types.OPTIONAL_GLOBAL_POSITION": "OptionalGlobalPosition", "Types.VECTOR3F": "Fixed(12)", "Types.QUATERNION": "Fixed(16)",
   "Types.RESOLVABLE_PROFILE": "Shape(&RESOLVABLE_PROFILE)", "PaintingVariant.TYPE1_21_2": "Painting",
-  "PaintingVariant.TYPE1_21": "Painting1_21", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
-  "item": "Item", "particle": "Particle", "particles": "Particles",
+  "PaintingVariant.TYPE1_21": "Painting1_21", "Types.ITEM1_20_2": "Item", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
+  "item": "Item", "particle": "Particle", ".particleType": "Particle", "particles": "Particles",
 };
 /** Numbers that a step changes, which only their names say */
 const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalBlockStateType: "OptionalBlockState" };
 
+/** Versions whose items have a tag. Their types stand in classes of their own, which the protocol to the version fills. */
+const TAGGED = ["1_20_3"];
+
 const number = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */
-const CHUNKS = [["26_4", "CHUNK_26_4"], ["26_1", "CHUNK_26_1"], ["1_21_5", "CHUNK_1_21_5"], ["1_20_5", "CHUNK_1_20_2"]] as const;
+const CHUNKS = [["26_4", "CHUNK_26_4"], ["26_1", "CHUNK_26_1"], ["1_21_5", "CHUNK_1_21_5"], ["1_20_2", "CHUNK_1_20_2"]] as const;
 
 const name = (node: Node) => (node.k === "call" ? node.n! : `${simple(node.o ?? "")}.${node.n}`);
 
@@ -55,6 +58,7 @@ export class Versions {
 
   constructor(private readonly program: Program, private readonly components: Set<string>) {
     const all = program.classes.get(`${API}type.types.version.VersionedTypes`)!;
+    for (const version of TAGGED) this.known.set(version, this.tagged(version));
     for (const [title, field] of all.fields) {
       const version = title.slice(1);
       try {
@@ -66,9 +70,21 @@ export class Versions {
     }
   }
 
+  private tagged(version: string): string {
+    const of = this.program.classes.get(`${API}type.types.version.Types${version}`)!;
+    const at = of.fields.get("PARTICLE")!;
+    const fills = [...this.program.classes.values()].filter((it) => /^Protocol\d\w*$/.test(it.simple)).flatMap((it) => it.methods).flatMap((it) => (it.node.body ? [...walk(it.node.body)] : []))
+      .filter((it) => it.k === "call" && simple(it.o ?? "").endsWith("Fillers") && [...walk(it)].some((one) => simple(one.o ?? "") === of.simple && one.n === "PARTICLE"));
+    const since = /^fill(.*)$/.exec(fills[0]?.n ?? "")?.[1] ?? refuse(at, "the particles of a version");
+    const entities = [...of.fields.values()].map((it) => simple(it.t ?? "")).find((it) => it.startsWith("EntityDataTypes")) ?? refuse(at, "the data of entities of a version");
+    const chunk = CHUNKS.find(([since]) => number(version) >= number(since))?.[1] ?? refuse(at, `the chunks of ${version}`);
+    return `static READERS_${version}: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_${version}, PARTICLES_${since}));
+pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(&READERS_${version}, &[${this.data(`${API}minecraft.entitydata.types.${entities}`, at).map((it) => `Kind::${it}`).join(", ")}], ${chunk});`;
+  }
+
   /** Whose content is said completely */
   files(): string[] {
-    return [...this.program.classes.values()].filter((it) => !it.outer && /^(VersionedTypes|StructuredDataKeys\d\w*|EntityDataTypes(1_2[01]|26)\w*)$/.test(it.simple) && !/1_20_[23]$/.test(it.simple)).map((it) => it.file).sort();
+    return [...this.program.classes.values()].filter((it) => !it.outer && /^(VersionedTypes|StructuredDataKeys\d\w*|EntityDataTypes(1_2[01]|26)\w*)$/.test(it.simple) && !/1_20_2$/.test(it.simple)).map((it) => it.file).sort();
   }
 
   code(): string {

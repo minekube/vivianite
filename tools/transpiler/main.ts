@@ -25,7 +25,7 @@ const WORK = join(ROOT, "target/transpiler/generated");
 const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v26_4_1to26_4", "v26_4to26_3",
   "v1_21_5to1_21_6", "v1_21_6to1_21_7", "v1_21_7to1_21_6", "v1_21_7to1_21_9",
   "v1_21_9to1_21_11", "v1_21_11to1_21_9", "v1_21_11to26_1", "v26_1to1_21_11",
-  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2", "v1_21to1_21_2", "v1_21_2to1_21", "v1_20_5to1_21", "v1_21to1_20_5"];
+  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2", "v1_21to1_21_2", "v1_21_2to1_21", "v1_20_5to1_21", "v1_21to1_20_5", "v1_20_3to1_20_5", "v1_20_5to1_20_3"];
 
 const USAGE = `bun run transpile <command>
   read              reads the Java again, after the pins have moved
@@ -76,9 +76,10 @@ const readByHand = Effect.gen(function* () {
         if (line.includes("Instead of:")) yield* new TranspilerError({ message: `${file}:${index + 1} says nothing that can be read` });
         continue;
       }
-      const name = /^pub\(crate\) fn (\w+)/.exec(lines.slice(index).find((one) => one.startsWith("pub(crate) fn ")) ?? "")?.[1];
+      const head = lines.slice(index).find((one) => one.startsWith("pub(crate) fn ")) ?? "";
+      const name = /^pub\(crate\) fn (\w+)/.exec(head)?.[1];
       if (!name) return yield* new TranspilerError({ message: `${file}:${index + 1} is about no function` });
-      all.set(`${step} ${it[1]}${it[2] ? `#${it[2]}` : ""}`, { path: ["crate::by_hand", ...path].join("::"), name, content: it[3]! });
+      all.set(`${step} ${it[1]}${it[2] ? `#${it[2]}` : ""}`, { path: ["crate::by_hand", ...path].join("::"), name, content: it[3]!, isPart: head.includes("-> Result<&'a mut Compound, Error>") });
     }
   }
   return { all, partly, needs, code };
@@ -97,6 +98,7 @@ const load = Effect.gen(function* () {
     types: new Map(matches(yield* read("crates/vivianite/src/types/mod.rs"), /^    ([A-Z][A-Z_\d]*): ([^=]+) = (.*);$/gm).map((it) =>
       [it[1]!, { optional: /^(Optional|CompoundTag$|AnyTag|OptionalTag|OptionalVarInt)/.test(it[2]!), type: it[2]!, value: it[3]! }] as const).concat([["HASHED_ITEM", { optional: false, type: "HashedItemType", value: "HashedItemType" }]])),
     components: new Set(matches(yield* read("crates/vivianite/src/item/components.rs"), /^    ([A-Z][A-Z_\d]*) "/gm).map((it) => it[1]!)),
+    componentNames: new Map(matches(yield* read("crates/vivianite/src/item/components.rs"), /^    ([A-Z][A-Z_\d]*) "([^"]+)"/gm).map((it) => [it[1]!, it[2]!] as const)),
     tables: new Set(matches(yield* read("crates/vivianite/src/data/tables.rs"), /^pub static (\w+):/gm).map((it) => it[1]!)),
     versions: new Set(),
     byHand,
@@ -122,6 +124,15 @@ interface Generated {
 
 const REFERENCE = /crate::generated::(\w+)::(\w+)::(\w+)/g;
 
+/** What is by hand often calls a module by a shorter name */
+const withFullNames = (code: string): string => {
+  const names = [...code.matchAll(/^use (crate::generated::\w+::(\w+))(?: as (\w+)|::\{([^}]*)\})?;$/gm)].flatMap(([, path, module, alias, inside]) => [
+    ...(inside === undefined || /\bself\b/.test(inside) ? [[alias ?? module!, path!] as const] : []),
+    ...(inside ?? "").split(",").map((it) => it.trim()).filter((it) => it && it !== "self").map((it) => [it, `${path}::${it}`] as const),
+  ]);
+  return names.reduce((sum, [name, path]) => `${sum}\n${[...code.matchAll(new RegExp(`(?<![\\w:])${name}(::\\w+)?`, "g"))].map((it) => `${path}${it[1] ?? ""}`).join("\n")}`, code);
+};
+
 const translate = (world: Vivianite, steps: string[]) => Effect.gen(function* () {
   const written = steps.map((name) => {
     const step = world.steps.get(name)!;
@@ -146,16 +157,18 @@ const translate = (world: Vivianite, steps: string[]) => Effect.gen(function* ()
 
   // Only what a step reaches
   const reached = new Map<string, Item>();
-  const open = [...written.map((it) => it.root), ...world.known.codeByHand.map((it) => [...it.matchAll(REFERENCE)].filter((one) => items.has(one[0]) || written.some((own) => own.step.name === one[1])).map((one) => one[0]).join("\n"))];
+  const open = [...written.map((it) => it.root), ...world.known.codeByHand.map((it) => [...withFullNames(it).matchAll(REFERENCE)].filter((one) => items.has(one[0]) || written.some((own) => own.step.name === one[1])).map((one) => one[0]).join("\n"))];
+  const missing = new Set<string>();
   for (const code of open) {
     for (const it of code.matchAll(REFERENCE)) {
       const item = items.get(it[0]);
-      if (!item) return yield* new TranspilerError({ message: `Nothing is called ${it[0]}` });
-      if (reached.has(it[0])) continue;
+      if (!item) missing.add(`Nothing is called ${it[0]}, only ${[...items.keys()].filter((one) => one.startsWith(`crate::generated::${it[1]}::`) && one.endsWith(`::${it[3]}`)).join(", ") || [...world.written.values()].filter((one) => one.module === `crate::generated::${it[1]}::${it[2]}` && one.name.startsWith(it[3]!)).map((one) => one.name).join(", ") || "what is elsewhere"}`);
+      if (!item || reached.has(it[0])) continue;
       reached.set(it[0], item);
       open.push(item.code);
     }
   }
+  if (missing.size > 0) return yield* new TranspilerError({ message: [...missing].join("\n") });
   const modules = Map.groupBy(reached.values(), (it) => it.module);
   const files = new Map<string, string>();
   const folders = new Map<string, string[]>();
@@ -186,7 +199,7 @@ const translate = (world: Vivianite, steps: string[]) => Effect.gen(function* ()
   files.set("mod.rs", `${HEADER}
 //! Nothing that can panic is allowed here either. Only what is a matter of taste isn't asked for.
 #![allow(unused_imports, unused_mut, unused_variables, unused_parens, unused_braces, unreachable_code, unused_assignments, dead_code)]
-#![allow(clippy::style, clippy::complexity, clippy::pedantic, clippy::vec_init_then_push)]
+#![allow(clippy::style, clippy::complexity, clippy::pedantic, clippy::perf, clippy::manual_unwrap_or_default, clippy::vec_init_then_push)]
 
 ${[...all, "versions"].map((it) => `pub(crate) mod ${it};`).join("\n")}
 

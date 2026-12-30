@@ -22,9 +22,15 @@ const nothing = (code: string): Value => own(code, "void");
 
 export const isOwnPacket = (it: Value) => it.mode === "mut";
 
-const packet = (body: Body, node: Node): Value => {
-  const it = node.of ? body.expression(node.of) : refuse(node, "a packet that isn't named");
+const packet = (body: Body, node: Node): Value => givenPacket(body, node.of ?? refuse(node, "a packet that isn't named"));
+const givenPacket = (body: Body, node: Node): Value => {
+  const it = body.expression(node);
   return it.symbol !== undefined ? refuse(node, "a packet") : it;
+};
+
+const asGiven = (body: Body, node: Node): string => {
+  const it = givenPacket(body, node);
+  return it.mode === "mut" ? it.code : `&mut ${it.code}`;
 };
 
 /** Whether something is done with a packet or a connection, so that nothing else can have it at that time */
@@ -81,7 +87,11 @@ const tagKind = (type: string) => /(\w+)Tag$/.exec(simple(type))?.[1] ?? null;
 
 const putNumber = (kind: string): Entry => (body, node) => {
   const value = body.owned(body.expression(node.args[1]!), node.args[1]!, node.sig[1]!);
-  return nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.put(${body.text(body.expression(node.args[0]!), node.args[0]!)}, Tag::${kind}(${value}))`);
+  const tag = paren(body.present(body.expression(node.of!, true), node, true).code);
+  const name = body.text(body.expression(node.args[0]!), node.args[0]!);
+  // What is read out of the tag itself is read first
+  const root = /^\W*(\w+)/.exec(tag)![1]!;
+  return nothing(isUsed(value, root) && /[.(]/.test(value) ? `{\nlet given = ${value};\n${tag}.put(${name}, Tag::${kind}(given));\n}` : `${tag}.put(${name}, Tag::${kind}(${value}))`);
 };
 
 const classLiteral = (body: Body, node: Node): string => /^class (.*)$/.exec(body.expression(node).symbol ?? "")?.[1] ?? refuse(node, "a class that isn't named");
@@ -102,6 +112,12 @@ const part_ = (body: Body, node: Call) => {
 };
 
 /** `ParticleData`, by the type that it is written with */
+/** A particle gets something that perhaps was taken out of it */
+const withArgument = (body: Body, node: Call, value: string, code: (value: string) => string): Value => {
+  const particle = paren(body.present(body.expression(node.of!, true), node, true).code);
+  return nothing(isUsed(value, particle) ? `{\nlet given = ${value};\n${particle}.${code("given")}\n}` : `${particle}.${code(value)}`);
+};
+
 const argument = (body: Body, node: Node, value: Node): string => {
   const type = ofType(body, node);
   const kinds: Record<string, string> = { VAR_INT: "VarInt", INT: "Int", FLOAT: "Float", DOUBLE: "Double", STRING: "Text", BLOCK_POSITION1_14: "Position" };
@@ -117,21 +133,23 @@ const component = (body: Body, node: Node): Value => {
 };
 const componentValue = (it: Value) => typeArguments(it.type)[0]!;
 
-const getComponent: Entry = (body, node, change) => {
+export const getComponent: Entry = (body, node, change) => {
   const key = component(body, node.args[0]!);
   const type = componentValue(key);
   const items = paren(body.present(body.expression(node.of!, true), node, true).code);
   if (simple(type) === "CompoundTag" || (simple(type) === "Tag" && simple(node.t!) === "CompoundTag")) return { code: `${items}.compound(&${key.code})?`, type: `${NBT}CompoundTag`, mode: "mut", optional: true };
+  if (type.endsWith("item.Item[]")) return own(`${items}.items(&${key.code})`, type, true);
   if (change && body.kind(type, node) === "object" && !type.endsWith("[]")) return refuse(node, `a change inside of a ${simple(type)} of a component`);
   const field = body.world.field(body, node, "component", key.code, key);
   return own(`${items}.value(&${key.code}, ${field.code})?${field.optional ? ".flatten()" : ""}`, type, true);
 };
 
-const setComponent: Entry = (body, node) => {
+export const setComponent: Entry = (body, node) => {
   const key = component(body, node.args[0]!);
   const type = componentValue(key);
   const value = body.expression(node.args[1]!);
   const items = paren(body.present(body.expression(node.of!, true), node, true).code);
+  if (type.endsWith("item.Item[]")) return nothing(`${items}.put_items(&${key.code}, ${body.owned(value, node.args[1]!, type)})`);
   if (simple(type) === "CompoundTag") return nothing(`${items}.put_compound(&${key.code}, ${body.owned(value, node.args[1]!, type)})`);
   const field = body.world.field(body, node, "component", key.code, key);
   return nothing(`${items}.put_value(&${key.code}, ${field.code}, &${field.optional ? body.optionalOwned(value, node.args[1]!, type) : paren(body.owned(value, node.args[1]!, type))})?`);
@@ -150,6 +168,16 @@ const TO: Record<string, string> = { register: "register", append: "append", rep
 /** `registerClientbound` and its like */
 const register = (kind: string): Entry => (body, node) => {
   if (simple(node.args[0]!.t ?? "") === "State") {
+    // `packet.getId(), -1`: the client gets nothing
+    if (kind === "register" && node.args.length === 4) {
+      const [, from, to, action] = node.args as [Node, Node, Node, Node];
+      if (from.k !== "call" || from.n !== "getId" || to.c !== -1) return refuse(node, "packets that are only numbers");
+      return nothing(`registry.register_nothing(${body.copy(from.of!)}, ${body.world.handler(body, action, from.of!)})`);
+    }
+    if (kind === "cancel" && node.args.length === 2) {
+      const from = node.args[1]!;
+      return from.k === "call" && from.n === "getId" ? nothing(`registry.cancel_number(${body.copy(from.of!)})`) : refuse(node, "packets that are only numbers");
+    }
     // With a state the packet stays what it is, whatever the step does with the others
     if (kind !== "register" || node.args.length !== 3) return refuse(node, `${kind} with a state`);
     const packet = node.args[1]!;
@@ -170,11 +198,16 @@ const register = (kind: string): Entry => (body, node) => {
 };
 
 /** How a version writes its things, `null` for steps between versions that have no such class */
+/** `new Types1_20_3()`: a class of ViaBackwards that gives what the one with the same name in the API has */
+const VERSION = /^Types(1_\d+(?:_\d+)?)$/;
+
 const versionTypes = (name: string): Entry => (body, node) => {
   const protocol = body.expression(node.of ?? { k: "id", n: "this", l: node.l });
   const method = body.world.dispatch(node, protocol.type);
   const [only] = (method?.node.body?.all ?? []) as Node[];
   if (only?.k === "return" && only.a.k === "lit") return { code: "None", type: "null", mode: "own", optional: true };
+  const made = only?.k === "return" && only.a.k === "new" ? VERSION.exec(simple(only.a.o ?? only.a.t!))?.[1] : null;
+  if (made && body.world.hasVersion(`TYPES_${made}`)) return symbol("version", (only!.a.o ?? only!.a.t!) as string, `TYPES_${made}`);
   if (only?.k !== "return" || only.a.k !== "sel") return refuse(node, name);
   const it = body.world.field(body, only.a, only.a.o!, only.a.n!, null);
   return body.world.hasVersion(it.code) ? it : refuse(node, `the types of ${only.a.n}`);
@@ -224,7 +257,13 @@ const buffer = (type: string, writes: boolean): Entry => (body, node) => {
 };
 
 /** A tag and a number can be missing there, all other values always are what their type says */
-const dataValue: Entry = (body, node) => {
+const dataValue: Entry = (body, node, change) => {
+  const inside = { Particle: "particle", Item: "item" }[simple(node.t!)] ?? (/^((java\.util\.List<.*\.Particle>)|.*\.Particle\[\])$/.test(node.t!) ? "particles" : null);
+  if (inside) {
+    // Java gives the object itself, so whoever changes it changes the data
+    const of = paren(body.expression(node.of!, change).code);
+    return { code: `java::data_${inside}${change ? "_mut" : ""}(${change ? "&mut " : "&"}${of}.value)?`, type: node.t!, mode: change ? "mut" : "ref" };
+  }
   if (/^(int|java\.lang\.Integer)$/.test(node.t!)) return own(`java::data_number(&${paren(body.expression(node.of!).code)}.value)?`, node.t!, true);
   const value = `&${paren(body.expression(node.of!).code)}.value`;
   if (simple(node.t!) === "CompoundTag") return own(`java::data_compound(${value})?`, node.t!, true);
@@ -233,6 +272,10 @@ const dataValue: Entry = (body, node) => {
   const known = body.world.types.of(node.t!);
   return own(`java::data${isText(node.t) ? "::<String>" : known?.kind === "copy" ? `::<${known.rust}>` : ""}(${value})?`, node.t!);
 };
+
+/** A field of a value whose type is written by hand */
+const fieldOf = (body: Body, node: Call, name: string, change: boolean, optional: boolean): Value =>
+  ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.${name}`, type: node.t!, mode: "place", optional });
 
 const constants = (body: Body, node: Node): string => {
   const it = body.expression(node);
@@ -286,6 +329,13 @@ const changedItem = (direction: "client" | "server"): Entry => (body, node) => {
   const code = (context: string, item: string) => `rewriter::item::${how}_${direction}(RULES, ${context}, ${item}${direction === "client" ? ", false" : ""})?`;
   const it = body.expression(node.args[1]!, true);
   const change = context(body, node);
+  const step = body.around.step ?? refuse(node, "an item of an unknown step");
+  const isNull = body.world.hasNullItems(step, direction);
+  if (it.optional || isNull || node.args[1]!.isReplaced) {
+    const item = node.args[1]!.isReplaced && it.mode === "place" ? (it.optional ? `${it.code}.take()` : `std::mem::take(&mut ${it.code})`) : body.optionalOwned(it, node.args[1]!, node.t!).replace(/^Some\((.*)\)$/s, "$1");
+    const given = it.optional ? `${paren(item)}.unwrap_or_default()` : item;
+    return own(`{\nlet mut item = ${given};\n${code(change, "&mut item")};\n${isNull ? "item.or_nothing()" : "item"}\n}`, node.t!, isNull);
+  }
   if (it.mode !== "own" && isStatement(node)) return nothing(code(change, body.changeable(it, node.args[1]!)));
   if (it.mode !== "own") return own(`{\n${code(change, body.changeable(it, node.args[1]!))};\n${body.owned(body.expression(node.args[1]!), node.args[1]!)}\n}`, node.t!);
   return own(`{\nlet mut item = ${body.owned(it, node.args[1]!)};\n${code(change, "&mut item")};\nitem\n}`, node.t!);
@@ -380,7 +430,7 @@ const entryValue: Entry = (body, node, change) => {
   const it = body.expression(node.of!);
   if (it.symbol === "entry") return tagEntryValue(body, node, change);
   const type = typeArguments(it.type)[1]!;
-  return change ? refuse(node, "a change of a value in a map") : { code: `${it.code}_value${isText(type) ? ".as_str()" : ""}`, type, mode: "ref" };
+  return change ? refuse(node, "a change of a value in a map") : { code: `${it.code}_value${isText(type) && !it.static ? ".as_str()" : ""}`, type, mode: "ref" };
 };
 const tagEntryValue = (body: Body, node: Call, change: boolean): Value => ({ code: `${body.expression(node.of!).code}_value`, type: `${NBT}Tag`, mode: change ? "mut" : "ref" });
 
@@ -453,6 +503,12 @@ export const API: Record<string, Entry> = {
     return { kind, isKept: of === kept.of };
   }),
   "EntityDataFilter.Builder.handler/1": filtered((body, node, name) => dataHandler(body, node.args[0]!, name)),
+  "EntityDataFilter.Builder.mapDataType/1": filtered((body, node, name) => {
+    const given: Value = { code: "event.data.kind", type: "int", mode: "own" };
+    return `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.data.kind = (|| -> Result<i32, Error> ${body.function(node.args[0]!, [given], "int")})()?;\nOk(())\n}`;
+  }),
+  // A type that isn't there is a mistake of whoever has sent it
+  "AbstractEntityDataTypes.byId/1": (body, node) => own(`rewriter::entity_data::known_kind(RULES, ${body.copy(node.args[0]!)})?`, node.t!),
   "EntityDataFilter.Builder.cancel/1": filtered((_, __, name) => `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.cancel();\nOk(())\n}`, (body, node) => ({ index: body.copy(node.args[0]!) })),
   "new EntityScaleHelper/2": (body, node) => symbol("scale helper", node.t!, body.copy(node.args[1]!)),
   "EntityScaleHelper.addBabyScale/3": (body, node) => {
@@ -503,9 +559,11 @@ export const API: Record<string, Entry> = {
   "EntityDataHandlerEvent.data/0": (body, node) => ({ code: `${body.expression(node.of!).code}.data`, type: node.t!, mode: "place" }),
   "EntityDataHandlerEvent.user/0": (body, node) => symbol("user", node.t!, `${body.expression(node.of!).code}.context`),
   "EntityDataHandlerEvent.trackedEntity/0": (body, node) => symbol("tracked", node.t!, `${body.expression(node.of!).code}.context|${body.expression(node.of!).code}.entity`, true),
+  "EntityDataHandlerEvent.dataAtIndex/1": "$0.others.at($1, $0.extra)? -> mut?",
+  "EntityDataType.typeId/0": (body, node) => own(body.copy(node.of!), "int"),
   "EntityDataHandlerEvent.createExtraData/1": "$0.extra.push($1o)",
   "EntityData.setId/1": (body, node) => nothing(`${body.expression(node.of!, true).code}.index = ${body.copy(node.args[0]!)}`),
-  "EntityData.dataType/0": "$0.kind",
+  "EntityData.dataType/0": (body, node) => (body.startsAs(node.of!, "dataAtIndex") ? own(`java::new_kind(${body.shared(body.present(body.expression(node.of!), node, false), node)})`, node.t!) : body.template("$0.kind", node, false)),
   "EntityData.setDataType/1": (body, node) => nothing(`${body.expression(node.of!, true).code}.kind = ${body.copy(node.args[0]!)}`),
   "EntityData.setValue/1": (body, node) => {
     const [to, given] = [body.expression(node.of!, true).code, node.args[0]!];
@@ -516,7 +574,7 @@ export const API: Record<string, Entry> = {
   },
   "new EntityData/3": (body, node) => {
     const value = node.args[2]!;
-    if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String))$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
+    if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String)|com\.viaversion\.viaversion\.api\.minecraft\.Particle)$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
     if (/^optional|State/.test(node.args[1]!.n ?? "")) return refuse(node, "data of an entity that can be nothing");
     return own(`java::entity_data(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!)}, ${body.owned(body.expression(value), value)})`, node.t!);
   },
@@ -595,7 +653,7 @@ export const API: Record<string, Entry> = {
   },
   "new RegistryEntry/2": (body, node) => own(`RegistryEntry { key: ${paren(body.text(body.expression(node.args[0]!), node.args[0]!))}.into(), tag: ${body.optionalOwned(body.expression(node.args[1]!), node.args[1]!, `${NBT}Tag`)} }`, node.t!),
   ...Object.fromEntries(["Protocol", "AbstractProtocol"].flatMap((of) => ["register", "append", "replace", "cancel"].flatMap((kind) =>
-    ["Clientbound", "Serverbound"].flatMap((to) => [1, 2, 3].map((count): [string, Entry] => [`${of}.${kind}${to}/${count}`, register(kind)]))))),
+    ["Clientbound", "Serverbound"].flatMap((to) => [1, 2, 3, 4].map((count): [string, Entry] => [`${of}.${kind}${to}/${count}`, register(kind)]))))),
   "AbstractProtocol.registerPackets/0": (body, node) => {
     const parts = ["getEntityRewriter", "getItemRewriter"].flatMap((it) => {
       const getter: Node = { k: "call", l: node.l, n: it, sig: [], args: [], o: node.o!, t: "com.viaversion.viaversion.api.rewriter.Rewriter" };
@@ -609,6 +667,8 @@ export const API: Record<string, Entry> = {
     return nothing(parts.filter((it) => it !== "").join(";\n"));
   },
   "EntityRewriter.trackWorldDataByKey1_20_5/3": "rewriter::entity::track_world($context, RULES, $2, $3s)?",
+  "EntityRewriter.trackWorldDataByKey/3": "rewriter::entity::track_world_named($context, RULES, $2s, $3s)?",
+  "EntityRewriter.cacheDimensionData/2": "rewriter::entity::cache_dimensions($context, $2m)?",
   "EntityRewriter.trackPlayer/2": "rewriter::entity::track_player($context, RULES, $2)?",
   "EntityRewriter.fallingBlockType/0": (_, node) => ({ code: 'RULES.entity_type_named("falling_block")', type: node.t!, mode: "own", optional: true }),
   "EntityRewriter.newEntityId/1": "RULES.new_entity($1)",
@@ -650,6 +710,7 @@ export const API: Record<string, Entry> = {
   "NBTComponentRewriter.processCompoundTag/2": "rewriter::text::process_compound(RULES, $context, $2m)?",
   "ComponentRewriterBase.handleTranslate/3": "rewriter::text::handle_translate(RULES, $3m)",
   "NBTComponentRewriter.handleHoverEvent/2": "rewriter::text::handle_hover_event(RULES, $context, $2m)?",
+  "JsonNBTComponentRewriter.handleHoverEvent/2": "rewriter::text::handle_hover_event(RULES, $context, $2m)?",
   "NBTComponentRewriter.handleClickEvent/2": "rewriter::text::handle_click_event(RULES, $context, $2m)?",
   "ComponentRewriterBase.handleShowItem/3": (body, node) =>
     nothing(`rewriter::text::show_item(RULES, ${context(body, node)}, ${body.argument(node.args[1]!, COMPOUND, false, true)}, ${body.argument(node.args[2]!, COMPOUND, true, true)})?`),
@@ -734,12 +795,19 @@ export const API: Record<string, Entry> = {
     [`${of}.identifier/1`, "java::name_of($0, $1)? -> own?"],
     [`${of}.mappedIdentifier/1`, (body, node) => own(`java::${node.sig[0] === "int" ? "mapped_name_of" : "new_name_of"}(${body.expression(node.of!).code}, ${node.sig[0] === "int" ? body.copy(node.args[0]!) : body.text(body.expression(node.args[0]!), node.args[0]!)})?`, node.t!, true)],
   ])),
+  "MappingDataBase.getOldItemId/1": (body, node) => {
+    const it = body.expression(node.of!);
+    // `BackwardsMappingData` has its own
+    if (body.around.step?.isBackwards || !it.code.includes("tables::")) return refuse(node, "an old item of an unknown step");
+    return own(`java::old_item_id(${it.code}.items.as_ref(), ${body.copy(node.args[0]!)})?`, "int");
+  },
   "KeyMappings.idToKey/1": (body, node) => {
     const it = body.expression(node.of!);
     if (it.symbol === "names") return { code: `java::name_at(${it.code}, ${body.copy(node.args[0]!)})`, type: node.t!, mode: "ref", optional: true };
     return { code: `${paren(body.present(it, node, false).code)}.id_to_key(${body.copy(node.args[0]!)})`, type: node.t!, mode: "ref", optional: true };
   },
-  "KeyMappings.size/0": "$0.0.len() as i32",
+  "KeyMappings.size/0": "$0.len() as i32",
+  "new KeyMappings/1": (body, node) => (node.sig![0] === "java.lang.String[]" ? own(`KeyMappings::sent(${body.owned(body.expression(node.args[0]!), node.args[0]!)})`, node.t!) : refuse(node, "names of another kind")),
   "Mappings.getNewId/1": "java::new_id($0, $1)?",
 
   // Packets
@@ -860,13 +928,18 @@ export const API: Record<string, Entry> = {
   "UserConnection.disconnect/1": (body, node) => nothing(`${context(body, node)}.disconnect(${body.text(body.expression(node.args[0]!), node.args[0]!)})`),
 
   // Entities
-  "EntityTracker.clientEntityId/0": "$0.world().client_entity.unwrap_or(-1)",
+  "EntityTracker.clientEntityId/0": "$0.world().client_entity.ok_or(NULL)?",
   "EntityTracker.hasClientEntityId/0": "$0.world().client_entity.is_some()",
   "EntityTracker.currentWorld/0": "$0.world().name.as_deref() -> ref?",
   "EntityTracker.currentWorldSectionHeight/0": "$0.world().sections",
   "EntityTracker.currentMinY/0": "$0.world().min_y",
   "EntityTracker.currentDimensionId/0": "$0.world().dimension",
   "EntityTracker.biomesSent/0": "$0.world().biomes",
+  "EntityTracker.setBiomesSent/1": "*$0.world().biomes = $1",
+  "EntityTracker.dimensionData/1": (body, node) => (isText(node.sig[0]) ? own(`rewriter::entity::dimension(${body.expression(node.of!).code}, ${body.text(body.expression(node.args[0]!), node.args[0]!)})`, node.t!, true) : refuse(node, "a dimension by its id")),
+  "EntityTracker.setDimensions/1": (body, node) => nothing(`rewriter::entity::set_dimensions(${body.expression(node.of!).code}, ${body.owned(body.expression(node.args[0]!), node.args[0]!)})?`),
+  "DimensionData.id/0": "$0.id",
+  "new DimensionDataImpl/2": "rewriter::entity::dimension_of($1, $2r)?",
   "EntityTracker.setInstaBuild/1": (body, node) => nothing(`${body.expression(node.of!).code}.world().insta_build = ${body.copy(node.args[0]!)}`),
   "EntityTracker.canInstaBuild/0": "$0.world().insta_build",
   "EntityTracker.entityType/1": "$0.entity($1) -> own?",
@@ -935,6 +1008,12 @@ export const API: Record<string, Entry> = {
   "String.substring/1": "java::substring($0s, $1, None)?",
   "String.substring/2": "java::substring($0s, $1, Some($2))?",
   "String.indexOf/1": (body, node) => own(`java::index_of(${body.text(body.expression(node.of!), node.of!)}, ${part_(body, node)})`, "int"),
+  "String.indexOf/2": (body, node) => own(`java::index_from(${body.text(body.expression(node.of!), node.of!)}, ${part_(body, node)}, ${body.copy(node.args[1]!)})`, "int"),
+  "String.split/1": (body, node) => {
+    const by = node.args[0]!.c;
+    if (typeof by !== "string" || by.length !== 1 || ".$|()[{^?*+\\".includes(by)) return refuse(node, "a split by an expression");
+    return own(`java::split(${body.text(body.expression(node.of!), node.of!)}, ${JSON.stringify(by)})`, node.t!);
+  },
   "String.lastIndexOf/1": (body, node) => own(`java::last_index_of(${body.text(body.expression(node.of!), node.of!)}, ${part_(body, node)})`, "int"),
   "String.replace/2": (body, node) => {
     if (node.sig[0] === "char") {
@@ -948,6 +1027,7 @@ export const API: Record<string, Entry> = {
   "String.concat/1": "format!(\"{}{}\", $0s, $1)",
   "String.charAt/1": "java::char_at($0s, $1)?",
   "new StringBuilder/0": "String::new()",
+  "new StringBuilder/1": (body, node) => (isText(node.sig![0]!) ? own(body.owned(body.expression(node.args[0]!), node.args[0]!, "java.lang.String"), node.t!) : refuse(node, "a text of a size")),
   "StringBuilder.append/1": (body, node) => {
     const parts: Call[] = [];
     let to: Node = node;
@@ -959,13 +1039,34 @@ export const API: Record<string, Entry> = {
       if (type === "char") return `${target}.push(${typeof given.c === "number" ? `'${String.fromCharCode(given.c)}'` : `java::character(${body.copy(given, "char")})`})`;
       if (type === "java.lang.String") return `${target}.push_str(${body.text(body.expression(given), given)})`;
       if (type === "int" || type === "long") return `${target}.push_str(&${body.copy(given, type)}.to_string())`;
+      if (type === "java.lang.Object" && simple(given.t!) === "CompoundTag") return `${target}.push_str(&crate::text::tag_text(${body.shared(body.expression(given), given)})?.to_utf8())`;
       return refuse(given, `a ${simple(type)} at the end of a text`);
     }).join(";\n"));
   },
   "StringBuilder.toString/0": "$0.clone()",
   "String.trim/0": "java::trim($0s)",
+  "Character.isDigit/1": "java::is_digit($1) -> own",
   "Integer.parseInt/1": "java::parse_int($1s?)?",
+  "System.getProperty/2": (_, node) => own(typeof node.args[1]!.c === "string" ? JSON.stringify(node.args[1]!.c) : refuse(node, "a setting of the program"), node.t!),
+  "Set.toArray/1": (body, node) => ({ code: `${paren(body.present(body.expression(node.of!), node, false).code)}.in_order()?.cloned().collect::<Vec<_>>()`, type: node.t!, mode: "own" }),
+  // The value of a tag with any kind of number
+  "Number.floatValue/0": (body, node, change) => {
+    const get = node.of as Node;
+    if (get.k !== "call" || get.n !== "getValue" || simple(get.o ?? "") !== "NumberTag") return refuse(node, "a number of any kind");
+    return body.expression({ ...get, n: "asFloat", t: "float" } as Node, change);
+  },
+  "Objects.equals/2": (body, node) => {
+    if (!node.args.every((it) => isText(it.t!))) return refuse(node, "whether two objects are equal");
+    const [a, b] = node.args.map((it) => {
+      const value = body.expression(it);
+      if (!value.optional) return `Some(${body.text(value, it)})`;
+      return value.mode === "ref" ? value.code : `${paren(value.code)}.as_deref()`;
+    });
+    return own(`${a} == ${b}`, "boolean");
+  },
   "Integer.toString/1": "$1.to_string()",
+  "String.valueOf/1": (body, node) => (node.sig![0] === "int" ? own(`${body.copy(node.args[0]!)}.to_string()`, node.t!) : refuse(node, `the text of a ${node.sig![0]}`)),
+  "Arrays.fill/2": (body, node) => nothing(`${paren(body.changeable(body.expression(node.args[0]!, true), node.args[0]!))}.fill(${body.owned(body.expression(node.args[1]!), node.args[1]!, element(node.args[0]!.t!))})`),
   "Float.intBitsToFloat/1": "f32::from_bits($1 as u32)",
   "Float.floatToIntBits/1": "java::float_bits($1)",
   "Key.of/1": "java::Key::of($1)?",
@@ -1030,7 +1131,7 @@ export const API: Record<string, Entry> = {
     const it = body.expression(given);
     const path: Value | null = kind && method[kind] ? { code: `${holder}.${method[kind]}(${name}).ok_or(NULL)?`, type: given.t!, mode: "mut", path: true } : null;
     const isMoved = !pending && path && body.isSteadyKey(key) && it.mode === "place" && it.of && body.isMoved(given, path);
-    const value = isMoved ? body.convert(it.code, it.type, `${NBT}Tag`, given) : body.owned(it, given, `${NBT}Tag`);
+    const value = isMoved ? body.convert(it.optional ? `${it.code}.ok_or(NULL)?` : it.code, it.type, `${NBT}Tag`, given) : body.owned(it, given, `${NBT}Tag`);
     // The value can be a copy of what the tag has
     const root = /^\w+(\.\w+(?![\w(]))*/.exec(holder.replace(/^[(&*\s]*(mut )?/, ""))?.[0];
     if (root && (body.isPartOf(given, root) || new RegExp(`(^|[^\\w.])${root.replaceAll(".", "\\.")}\\b`).test(value))) return nothing(`{\nlet given = ${value};\n${holder}.put(${name}, given);\n}`);
@@ -1061,7 +1162,10 @@ export const API: Record<string, Entry> = {
   "StringTag.copy/0": "$0.clone()",
   "CompoundTag.getCompoundTag/1": "$0.compound~($1) -> ~?",
   "CompoundTag.getString/1": "$0.text($1) -> own?",
-  "CompoundTag.getString/2": "$0.text_or($1, $2)",
+  "CompoundTag.getString/2": (body, node, change) =>
+    node.args[1]!.k === "lit" && node.args[1]!.c === undefined
+      ? body.expression({ ...node, args: [node.args[0]!], sig: [node.sig![0]!] } as Node, change)
+      : body.template("$0.text_or($1, $2)", node, change),
   "CompoundTag.getStringTag/1": "$0.text_tag~($1) -> ~?",
   "CompoundTag.getNumberTag/1": "$0.number_tag($1) -> ref?",
   "CompoundTag.getIntTag/1": "$0.int_tag($1) -> own?",
@@ -1083,7 +1187,10 @@ export const API: Record<string, Entry> = {
   ])),
   "CompoundTag.getBoolean/1": "$0.boolean($1)",
   "CompoundTag.getBoolean/2": "$0.boolean_or($1, $2)",
-  "NumberTag.asBoolean/0": "java::tag_to_byte($0r) != 0",
+  "NumberTag.asBoolean/0": (body, node) => {
+    const it = body.expression(node.of!);
+    return own(body.kind(it.type, node) === "copy" ? `${body.copy(node.of!)} != 0` : `java::tag_to_byte(${body.shared(it, node)}) != 0`, "boolean");
+  },
   "StringTag.getValue/0": (body, node) => {
     const it = body.present(body.expression(node.of!), node, false);
     // It has to outlast what the tag has now
@@ -1127,15 +1234,33 @@ export const API: Record<string, Entry> = {
 
   // Particles
   "new Particle/1": "Particle::new($1)",
+  // `enchantments::hide_unknown` is for the only one that asks for it
+  "StructuredEnchantmentRewriter.setRewriteIds/1": (_, node) => (node.args[0]!.c === false ? nothing("") : refuse(node, "enchantments with new ids")),
   "Particle.id/0": "$0.id",
   "Particle.setId/1": "*$0.id = $1",
-  "Particle.add/2": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.add(${argument(body, node.args[0]!, node.args[1]!)})`),
-  "Particle.add/3": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.insert(${body.copy(node.args[0]!)}, ${argument(body, node.args[1]!, node.args[2]!)})?`),
+  "Particle.add/2": (body, node) => withArgument(body, node, argument(body, node.args[0]!, node.args[1]!), (it) => `add(${it})`),
+  "Particle.add/3": (body, node) => withArgument(body, node, argument(body, node.args[1]!, node.args[2]!), (it) => `insert(${body.copy(node.args[0]!)}, ${it})?`),
   "Particle.set/3": (body, node) => nothing(`*${paren(body.present(body.expression(node.of!, true), node, true).code)}.argument(${body.copy(node.args[0]!)})? = ${argument(body, node.args[1]!, node.args[2]!)}`),
   "Particle.removeArgument/1": "*$0.remove($1)? -> own",
   "Particle.getArgument/1": "*$0.argument($1)? -> mut",
   "Particle.getArguments/0": (body, node, change) => ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.arguments`, type: node.t!, mode: "place" }),
   "Particle.copy/0": "$0.clone()",
+  "ParticleMappings.isBlockParticle/1": "rewriter::particle::is_of(RULES, $1, &rewriter::particle::BLOCKS)",
+  "ParticleMappings.isItemParticle/1": `rewriter::particle::is_of(RULES, $1, &["item"])`,
+  "RecipeRewriter.handleRecipeType/2": (body, node) => {
+    const kind = simple(erased(node.of!.t!));
+    if (!["RecipeRewriter1_20_3", "RecipeRewriter1_20_5"].includes(kind)) return refuse(node, `the recipes of ${kind}`);
+    return nothing(`rewriter::recipes::recipe(RULES, ${asGiven(body, node.args[0]!)}, context, ${body.text(body.expression(node.args[1]!), node.args[1]!)}, ${kind === "RecipeRewriter1_20_5"})?`);
+  },
+  // Its owner says what happens, as the platform does in Java
+  "TransferProvider.connectToServer/3": "context.transfer($2, $3)",
+  "Particle.ParticleData.write/1": (body, node) => (body.program.is(node.args[0]!.t!, `${VIA}api.protocol.packet.PacketWrapper`) ? nothing(`rewriter::particle::put(RULES, ${asGiven(body, node.args[0]!)}, ${body.shared(body.expression(node.of!), node.of!)})?`) : refuse(node, "an argument of a particle in a buffer")),
+  "Particle.ParticleData.setValue/1": (body, node) => {
+    const type = unboxed(node.args[0]!.t!);
+    if (/Item$/.test(simple(type))) return nothing(`*${paren(body.changeable(body.expression(node.of!, true), node.of!))}.item_mut()? = ${body.owned(body.expression(node.args[0]!), node.args[0]!)}`);
+    if (type !== "int") return refuse(node, `the argument of a particle as a ${simple(type)}`);
+    return nothing(`*${paren(body.changeable(body.expression(node.of!, true), node.of!))}.${type}_mut()? = ${body.copy(node.args[0]!)}`);
+  },
   "Particle.ParticleData.getValue/0": (body, node) => {
     const type = unboxed(node.t!);
     const data = paren(body.present(body.expression(node.of!, true), node, true).code);
@@ -1153,6 +1278,7 @@ export const API: Record<string, Entry> = {
   "StructuredEnchantmentRewriter.handleToServer/1": "rewriter::enchantments::to_server(RULES, $1m)?",
   "UUID.toString/0": "java::uuid($0)",
   "UUIDUtil.parseUUID/1": "java::uuid_of($1s) -> own?",
+  "UUID.fromString/1": (body, node) => own(`java::uuid_of(${body.text(body.expression(node.args[0]!), node.args[0]!)}).ok_or(NULL)?`, node.t!),
   "UUIDUtil.toIntArray/1": "java::uuid_to_ints($1)",
   "UUIDUtil.fromIntArray/1": "java::uuid_of_ints(&$1)?",
   "UUID.nameUUIDFromBytes/1": (body, node) => {
@@ -1167,20 +1293,29 @@ export const API: Record<string, Entry> = {
   "new Object2ObjectArrayMap/0": "java::Map::in_line()",
   "IntCollection.removeIf/1": removeIf,
   "Collection.removeIf/1": removeIf,
+  "Collections.addAll/2": (body, node) => {
+    const type = element(node.args[0]!.t!);
+    return nothing(`for it in ${body.shared(body.expression(node.args[1]!), node.args[1]!)} {\n${paren(body.changeable(body.expression(node.args[0]!, true), node.args[0]!))}.${isSet(node.args[0]!.t!) ? "add" : "push"}(${body.kind(type, node) === "copy" ? "*it" : "it.clone()"})${isSet(node.args[0]!.t!) ? "?" : ""};\n}`);
+  },
   // Only what is known before it runs
+  "new StructuredItem/3": (body, node) => {
+    const container = node.args[2]!;
+    if (container.k !== "new" || container.args.length > 0) return refuse(node, "an item of components");
+    return own(`Item::new(${body.copy(node.args[0]!)}, ${body.copy(node.args[1]!, "int")})`, node.t!);
+  },
+  "Stream.anyMatch/1": (body, node) => {
+    const of = node.of as Node;
+    if (of.k !== "call" || of.n !== "stream" || simple(of.o ?? "") !== "Arrays" || of.args.length !== 1) return refuse(node, "a stream of this kind");
+    const list = body.expression(of.args[0]!);
+    const type = element(of.args[0]!.t!);
+    return own(`java::any(${paren(list.code)}.iter(), |value| ${body.function(node.args[0]!, [{ code: "value", type, mode: "ref" }], "boolean")})?`, "boolean");
+  },
   "Stream.toList/0": (body, node) => body.stream(node),
   "Stream.toArray/1": (body, node) => {
     const values = known(body, node.of!);
     if (!values) {
-      // `Arrays.stream(all).map(change).toArray(...)`
-      const [map, stream] = [node.of!, node.of!.of];
-      const isOne = map.k === "call" && map.n === "map" && stream?.k === "call" && stream.n === "stream" && simple(stream.o ?? "") === "Arrays" && (stream.args as Node[]).length === 1;
-      if (!isOne) return refuse(node, "Stream.toArray of something that isn't known here");
-      const all = (stream!.args as Node[])[0]!;
-      const list = body.present(body.expression(all), all, false);
-      const [from, to] = [list.type, node.t!].map((it) => it.replace(/\[\]$/, "")) as [string, string];
-      const inner = body.function((map.args as Node[])[0]!, [{ code: "one", type: from, mode: "ref" }], to);
-      return own(`${paren(list.code)}.iter().map(|one| ${inner}).collect::<Result<Vec<${body.types(to, node).rust}>, Error>>()?`, node.t!);
+      const all = body.collected(node.of!, element(node.t!));
+      return { ...all, type: node.t! };
     }
     return { code: `&[${values.map((it) => JSON.stringify(it)).join(", ")}]`, type: node.t!, mode: "ref", static: true };
   },
@@ -1240,12 +1375,16 @@ export const API: Record<string, Entry> = {
   "ItemBase.amount/0": "$0.amount",
   "ItemBase.setIdentifier/1": "*$0.set_id($1)?",
   "ItemBase.setAmount/1": (body, node) => nothing(`${paren(body.changeable(body.expression(node.of!, true), node))}.amount = ${body.copy(node.args[0]!)}`),
+  // Before 1.20.5
+  "Item.tag/0": (body, node, change) => ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.tag`, type: node.t!, mode: "place", optional: true }),
+  "Item.setTag/1": (body, node) => nothing(`${paren(body.changeable(body.expression(node.of!, true), node.of!)).replace(/^\(&mut \*?(.*)\)$/, "$1")}.tag = ${body.optionalOwned(body.expression(node.args[0]!), node.args[0]!, node.sig[0]!)}`),
   "Item.copy/0": "$0.clone()",
   "Item.dataContainer/0": (body, node, change) => {
     const it = body.present(body.expression(node.of!, change), node, change);
     return { code: `${paren(it.code)}.components`, type: node.t!, mode: "place" };
   },
   "StructuredItem.empty/0": "Item::default()",
+  "new DataItem/3": "Item { id: $1, amount: i32::from($2), tag: $3o?, ..Item::default() }",
   "new StructuredItem/2": "Item::new($1, $2)",
   "new URI/1": "java::Uri::parse($1)?",
   "URI.getScheme/0": (body, node) => ({ code: `${paren(body.expression(node.of!).code)}.scheme.as_deref()`, type: "java.lang.String", mode: "ref", optional: true }),
@@ -1261,6 +1400,19 @@ export const API: Record<string, Entry> = {
     if (field.optional) return refuse(node, "a component whose value can be nothing");
     return own(`${paren(body.present(body.expression(node.of!), node, false).code)}.valued(&${key.code}, ${field.code})?`, node.t!, true);
   },
+  "new BlockPredicate/3": (body, node) => {
+    const [blocks, matchers, tag] = (node.args as Node[]).map((it) => body.optionalOwned(body.expression(it), it, it.t === "null" ? "null" : it.t!));
+    return own(`BlockPredicate::new(${blocks}, ${matchers}, ${tag})?`, node.t!);
+  },
+  "BlockPredicate.holderSet/0": "$0.blocks()? -> own?",
+  "BlockPredicate.propertyMatchers/0": "$0.matchers()? -> own?",
+  "BlockPredicate.tag/0": "$0.tag()? -> own?",
+  "new StatePropertyMatcher/2": (body, node) => own(`item::adventure::StatePropertyMatcher { name: ${body.owned(body.expression(node.args[0]!), node.args[0]!)}, matcher: ${body.owned(body.expression(node.args[1]!), node.args[1]!)} }`, node.t!),
+  "StatePropertyMatcher.name/0": (body, node, change) => fieldOf(body, node, "name", change, false),
+  "StatePropertyMatcher.matcher/0": (body, node, change) => fieldOf(body, node, "matcher", change, false),
+  "new RangedMatcher/2": (body, node) => own(`item::adventure::RangedMatcher { min_value: ${body.optionalOwned(body.expression(node.args[0]!), node.args[0]!, "java.lang.String")}, max_value: ${body.optionalOwned(body.expression(node.args[1]!), node.args[1]!, "java.lang.String")} }`, node.t!),
+  "RangedMatcher.minValue/0": (body, node, change) => fieldOf(body, node, "min_value", change, true),
+  "RangedMatcher.maxValue/0": (body, node, change) => fieldOf(body, node, "max_value", change, true),
   "AdventureModePredicate.showInTooltip/0": "$0.show_in_tooltip",
   "AdventureModePredicate.predicates/0": (body, node) => ({ code: `${paren(body.expression(node.of!).code)}.predicates`, type: node.t!, mode: "place" }),
   "new AdventureModePredicate/2": (body, node) => own(`AdventureModePredicate { predicates: ${body.owned(body.expression(node.args[0]!), node.args[0]!)}, show_in_tooltip: ${body.copy(node.args[1]!, "boolean")} }`, node.t!),
@@ -1351,7 +1503,7 @@ None => drop(${items}.remove(&${key.code})),
     const it = body.expression(node.of!);
     if (it.symbol === "entry") return own(`${it.code}_key.to_utf8()`, "java.lang.String");
     const type = typeArguments(it.type)[0]!;
-    return { code: `${it.code}_key${isText(type) ? ".as_str()" : ""}`, type, mode: "ref" };
+    return { code: `${it.code}_key${isText(type) && !it.static ? ".as_str()" : ""}`, type, mode: "ref" };
   },
   "Map.Entry.getValue/0": entryValue,
   "Int2IntMap.Entry.getIntKey/0": (body, node) => own(`*${body.expression(node.of!).code}_key`, "int"),
@@ -1362,6 +1514,7 @@ None => drop(${items}.remove(&${key.code})),
   "Preconditions.checkArgument/3": "java::check($1)?",
   "Preconditions.checkNotNull/1": (body, node, change) => body.present(body.expression(node.args[0]!, change), node, change),
   "Preconditions.checkNotNull/2": (body, node, change) => body.present(body.expression(node.args[0]!, change), node, change),
+  "Preconditions.checkNotNull/3": (body, node, change) => body.present(body.expression(node.args[0]!, change), node, change),
   "new BitSet/1": "Vec::<u8>::new()",
   "new BitSet/0": "Vec::<u8>::new()",
   "BitSet.set/1": (body, node) => nothing(`java::set_bit(${body.changeable(body.expression(node.of!, true), node.of!)}, ${body.copy(node.args[0]!, "int")})?`),
@@ -1375,6 +1528,10 @@ None => drop(${items}.remove(&${key.code})),
   "BlockChangeRecord.getSectionX/0": "(i32::from($0.position) >> 8 & 15)",
   "BlockChangeRecord.getSectionY/0": "(i32::from($0.position) & 15)",
   "BlockChangeRecord.getSectionZ/0": "(i32::from($0.position) >> 4 & 15)",
+  "Filterable.raw/0": (body, node, change) => fieldOf(body, node, "raw", change, simple(node.of!.t!) === "FilterableComponent"),
+  "Filterable.filtered/0": (body, node, change) => fieldOf(body, node, "filtered", change, true),
+  "new FilterableString/2": (body, node) => own(`filterable::FilterableString { raw: ${body.owned(body.expression(node.args[0]!), node.args[0]!)}, filtered: ${body.optionalOwned(body.expression(node.args[1]!), node.args[1]!, "java.lang.String")} }`, node.t!),
+  "new FilterableComponent/2": (body, node) => own(`filterable::FilterableComponent { raw: ${body.optionalOwned(body.expression(node.args[0]!), node.args[0]!, `${NBT}Tag`)}, filtered: ${body.optionalOwned(body.expression(node.args[1]!), node.args[1]!, `${NBT}Tag`)} }`, node.t!),
   "HolderSet.hasTagKey/0": "matches!($0, HolderSet::Tag(_))",
   "HolderSet.hasIds/0": "matches!($0, HolderSet::Ids(_))",
   "HolderSet.tagKey/0": "java::tag_key($0r)?",
@@ -1448,6 +1605,13 @@ None => drop(${items}.remove(&${key.code})),
     if (!body.expression(node.args[0]!).optional) return body.template("$0.to_text($1r)?.to_utf8().into_owned()", node, false);
     return own(`java::text_of(${paren(body.present(body.expression(node.of!), node, false).code)}, ${body.argument(node.args[0]!, node.sig![0]!, true, false)})?`, node.t!);
   },
+  "ComponentUtil.tagToJsonString/1": (body, node) => {
+    const tag = body.expression(node.args[0]!);
+    // Java gives null for null, and nobody can write that
+    const given = simple(tag.type) === "Tag" ? body.shared(tag, node.args[0]!) : `&${body.owned(tag, node.args[0]!, `${NBT}Tag`)}`;
+    return own(`crate::text::convert::tag_to_json_text(${given})?.to_utf8().into_owned()`, node.t!);
+  },
+  "ComponentUtil.jsonStringToTag/3": (body, node) => own(`crate::text::convert::json_text_to_tag(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}), ${body.copy(node.args[1]!)}, ${body.copy(node.args[2]!)})?`, node.t!),
   "SerializerVersion.toSNBT/1": "$0.to_snbt($1r)?.to_utf8().into_owned()",
   "ProtocolVersion.betweenInclusive/2": "$0 >= $1 && $0 <= $2",
   "ProtocolVersion.olderThan/1": "$0 < $1",
