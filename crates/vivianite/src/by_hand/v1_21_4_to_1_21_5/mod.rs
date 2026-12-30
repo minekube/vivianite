@@ -1,6 +1,6 @@
 //! Chunks with their maps of heights in a list, recipes, predicates of blocks, and items of which the client only sends hashes
 
-mod items;
+pub(crate) mod items;
 
 use crate::chunk::{Chunk, ChunkBiomesType, Heightmap, ceil_log2};
 use crate::generated::v1_21_4_to_1_21_5::RULES;
@@ -51,7 +51,7 @@ pub(crate) fn update_predicate(of: &AdventureModePredicate) -> Result<AdventureM
     Ok(AdventureModePredicate { predicates: of.predicates.iter().map(|it| it.without_components()).collect(), show_in_tooltip: true })
 }
 
-// Instead of: Protocol1_21_4To1_21_5.At77.handleSmithingTrimSlotDisplay/1 #0
+// Instead of: Protocol1_21_4To1_21_5.At76.handleSmithingTrimSlotDisplay/1 #5b993a64
 pub(crate) fn recipes() -> Format {
     Format::V1_21_4To1_21_5
 }

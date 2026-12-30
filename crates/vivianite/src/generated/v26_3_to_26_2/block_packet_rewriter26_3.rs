@@ -12,8 +12,8 @@ pub(crate) fn handle_block_entity(context: &mut Context<'_>, block_entity: &mut 
     let Some(tag) = tag.as_deref_mut() else {
         return Ok(());
     };
-    let decorations = tag.compound("sherds");
-    let Some(decorations) = decorations else {
+    let decorations = tag.compound_mut("sherds").map(std::mem::take);
+    let Some(decorations) = &decorations else {
         return Ok(());
     };
     let mut sherds = List::of(TagKind::String);

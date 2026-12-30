@@ -7,7 +7,7 @@ mod codec;
 mod component;
 mod data;
 mod snbt;
-mod uri;
+pub(crate) mod uri;
 
 use crate::json::Json;
 use crate::nbt::{Compound, Tag, Text};

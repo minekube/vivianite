@@ -276,6 +276,9 @@ export class Body {
       }
       if (node.k === "var") declare(node);
       if (node.k === "call") this.calls.push(node);
+      if (node.k === "is") this.tested.add(node.a);
+      const looked = this.lookedUp(node);
+      if (looked) this.lookups.set(looked.tag, looked);
       const kept = isKept(node);
       if (kept) this.kept.add(kept);
       for (const all of [node.all as Node[] | undefined]) all?.forEach((it, index) => it.k === "do" && this.places.set(it.a, [all, index]));
@@ -302,6 +305,19 @@ export class Body {
       node = node.k === "call" || node.k === "sel" ? node.of : node.k === "cast" || node.k === "at" || node.k === "is" ? node.a : undefined;
     }
     return null;
+  }
+
+  /** Whether there is something in it that was taken from the variable with this name in Rust, which it still belongs to */
+  isPartOf(node: Node, name: string): boolean {
+    const seen = new Set<Variable>();
+    const isPart = (it: Variable): boolean => {
+      if (seen.has(it)) return false;
+      seen.add(it);
+      const value = this.lookup(it);
+      if (value?.mode === "place" && !value.path) return false;
+      return (this.sources.get(it) ?? []).some((one) => one.rust === name || isPart(one));
+    };
+    return [...walk(node)].some((it) => it.k === "id" && this.variables.has(it) && isPart(this.variables.get(it)!));
   }
 
   /** All variables that a value can be a part of */
@@ -344,7 +360,7 @@ export class Body {
     const derive = (node: Node, source: Node | undefined) => {
       const it = this.variables.get(node);
       // What is taken out of something isn't in it anymore
-      if (source?.k === "call" && /^remove(Unchecked)?$/.test(source.n!) && this.program.is(erased(source.of?.t ?? ""), "com.viaversion.nbt.tag.CompoundTag")) return;
+      if (source?.k === "call" && /^remove(Unchecked)?$/.test(source.n!) && this.program.is(erased(source.of?.t ?? ""), "com.viaversion.nbt.tag.CompoundTag")) return void (it && this.removed.add(it));
       if (it) from.set(it, [...(from.get(it) ?? []), ...this.roots(source)]);
     };
     for (const it of this.variables.values()) if (simple(it.node.t ?? "") === "PacketWrapper") it.mutated = true;
@@ -708,6 +724,8 @@ export class Body {
   }
 
   expression(node: Node, change = false): Value {
+    const size = this.sizes.get(node);
+    if (size) return this.expression(size);
     switch (node.k) {
       case "lit": return this.literal(node);
       case "id": return this.name(node, change);
@@ -1034,8 +1052,11 @@ export class Body {
     if (loop.k === "for") {
       const [first] = loop.init as Node[];
       const counter = first && this.variables.get(first);
+      // Its own length is what it was made with, as nothing comes between
+      const isOwnLength = loop.while?.k === "bin" && loop.while.b.k === "sel" && loop.while.b.n === "length" && isOf(loop.while.b.of) && all![at + 1] === loop;
       const isWhole = loop.init.length === 1 && first?.init?.c === 0 && index.k === "id" && this.variables.get(index) === counter && counter?.assigned.length === 1 &&
-        loop.while?.k === "bin" && loop.while.op === "<" && loop.while.a.k === "id" && this.variables.get(loop.while.a) === counter && isSame(loop.while.b, size);
+        loop.while?.k === "bin" && loop.while.op === "<" && loop.while.a.k === "id" && this.variables.get(loop.while.a) === counter && (isOwnLength || isSame(loop.while.b, size));
+      if (isWhole && isOwnLength) this.sizes.set(loop.while.b, size);
       return isWhole ? fills : null;
     }
     // `array[index++] = it`, or an index that is counted at the end
@@ -1045,6 +1066,9 @@ export class Body {
   }
 
   private readonly filled = new Set<Node>();
+
+  /** What is asked for instead of the length of an array that grows */
+  private readonly sizes = new Map<Node, Node>();
 
   private array(node: Node): Value {
     const type = node.t!;
@@ -1652,6 +1676,13 @@ export class Body {
         return `let mut ${name}: ${this.types(type, node).rust} = Vec::new();`;
       }
     }
+    if (this.isTaken(node, of)) {
+      const value = this.expression(node.init, true);
+      if (value.mode === "mut" && value.optional) {
+        this.bind(of, { code: name, type, mode: "place", of, optional: true });
+        return `let ${of.mutated ? "mut " : ""}${name} = ${value.code}.map(std::mem::take);`;
+      }
+    }
     const alias = this.alias(node, of);
     if (alias) {
       this.bind(of, alias);
@@ -1705,6 +1736,71 @@ export class Body {
   }
 
   /**
+   * Whether what a variable gets out of a tag is never seen there again, so that it can be taken out: either something else always comes to
+   * its place, or all of the tag is taken apart. Its name keeps its place, as the order of a tag can be seen.
+   */
+  private isTaken(node: Node, of: Variable): boolean {
+    const parts = this.lookedUp(node.init);
+    const tag = parts && this.variables.get(parts.tag);
+    if (!tag || of.assigned.length > 0 || !this.isSteadyKey(parts.key) || tag.assigned.length > 0) return false;
+    const last = of.uses.at(-1);
+    if (!last || tag.lambdas !== of.lambdas) return false;
+    // Who gets both looks at the part itself
+    const isGivenBoth = (it: Node) => this.calls.some((call) => call.args.includes(it) && (call.args as Node[]).some((one) => one.k === "id" && this.variables.get(one) === of));
+    const isParted = (it: Node, index: number) => {
+      const other = this.lookups.get(it);
+      if (!other && isGivenBoth(it)) return true;
+      return !!other && other.key.c !== undefined && tag.uses.every((one, at) => at === index || this.lookups.get(one)?.key.c !== other.key.c) && it.loops.length === tag.loops.length;
+    };
+    const isRemoved = (it: Variable) => this.removed.has(it) && it.assigned.length === 0;
+    const isOwn = isRemoved(tag) || (this.sources.get(tag) ?? [tag]).every((it) => isRemoved(it) && it.uses.every((one) => this.tested.has(one)));
+    if (isOwn && tag.uses.every(isParted) && of.mutated) return true;
+    const statements = this.blocks.at(-1)?.all as Node[] | undefined;
+    const at = statements?.indexOf(node) ?? -1;
+    return at >= 0 && this.isReplaced(statements!.slice(at + 1), of, tag, parts.key) === true;
+  }
+
+  /** The tag and the name in `tag.getCompoundTag("name")` and the like */
+  private lookedUp(node: Node | undefined): { tag: Node; key: Node } | null {
+    if (node?.k !== "call") return null;
+    const of = simple(node.o ?? "");
+    const isUtil = of === "TagUtil" && /^getNamespaced(CompoundTag|CompoundTagList|ListTag|Tag)$/.test(node.n!);
+    const isGet = of === "CompoundTag" && /^get((Compound|List|IntArray|ByteArray|LongArray|String)Tag)?$/.test(node.n!);
+    const [tag, key] = isUtil ? node.args : isGet ? [node.of, node.args[0]] : [];
+    return tag?.k === "id" && key ? { tag, key } : null;
+  }
+
+  /** What `instanceof` looks at */
+  private readonly tested = new Set<Node>();
+
+  /** What was removed from a tag, so that nobody else has it */
+  private readonly removed = new Set<Variable>();
+
+  private readonly lookups = new Map<Node, { tag: Node; key: Node }>();
+
+  /** `true` if the statements put something else at the place of the variable or remove it, before anybody looks at the tag. `null` if they do nothing with it. */
+  private isReplaced(statements: Node[], of: Variable, tag: Variable, key: Node): boolean | null {
+    const isOf = (it: Node | undefined, variable: Variable) => it?.k === "id" && this.variables.get(it) === variable;
+    const isSame = (it: Node | undefined) => !!it && (it.c !== undefined ? it.c === key.c : it.k === "id" && this.variables.get(it) === this.variables.get(key));
+    const asks = (it: Node, op: string) => it.k === "bin" && it.op === op && isNull(it.b) && isOf(it.a, of);
+    const replaces = (it: Node) =>
+      it.k === "call" && ((/^(put\w*|remove)$/.test(it.n!) && isOf(it.of, tag) && isSame(it.args[0])) || (/^remove(Namespaced|DataComponents)$/.test(it.n!) && isOf(it.args[0], tag) && it.args.slice(1).some(isSame)));
+    for (const it of statements) {
+      if (it.k === "if" && !it.else && asks(it.if, "==") && leaves(it.then)) continue;
+      const all = [...walk(it)];
+      if (it.k === "if" && !it.else && asks(it.if, "!=") && it.then.k === "block") {
+        const inside = this.isReplaced(it.then.all, of, tag, key);
+        // Without it there is nothing to take
+        if (inside !== null) return inside && statements.slice(statements.indexOf(it) + 1).every((one) => ![...walk(one)].some((use) => isOf(use, of)));
+      }
+      const own = all.filter((one) => isOf(one, tag));
+      if (it.k === "do" && all.filter(replaces).length === 1 && own.length === 1) return true;
+      if (own.length > 0 || all.some((one) => ["return", "continue", "break"].includes(one.k))) return false;
+    }
+    return null;
+  }
+
+  /**
    * `it = tag.getCompoundTag("name")`, while the tag itself is used and changed too: there is no place for two references in Rust, so the name
    * stands for the way to it. `null` if an own name will do or something could come into its place.
    */
@@ -1737,6 +1833,7 @@ export class Body {
     }
     for (const it of this.calls) {
       if (this.order.get(it)! < from || this.order.get(it)! > to || this.pending.has(it) || !/^(put|remove|removeUnchecked|clear|rename)/.test(it.n!)) continue;
+      if (/^remove(Namespaced|DataComponents)$/.test(it.n!) && it.args[0]?.k === "id" && this.root(it.args[0]) === source && it.args.slice(1).some((one: Node) => isSame(one) || one.c === undefined)) return null;
       if (it.of && this.root(it.of) === source && it.of.k === from_.k && (it.args.length === 0 || isSame(it.args[0]) || it.args[0].c === undefined)) return null;
     }
     const holder = this.expression(from_, true);

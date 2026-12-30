@@ -2,6 +2,7 @@
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_21_5to1_21_4/Protocol1_21_5To1_21_4.java
 
 pub(crate) mod block_item_packet_rewriter1_21_5;
+pub(crate) mod block_packet_rewriter1_21_5;
 pub(crate) mod component_rewriter1_21_5;
 pub(crate) mod entity_packet_rewriter1_21_5;
 pub(crate) mod horse_data_storage;
@@ -222,12 +223,20 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn handle_show_item(&self, _: Rules, _: &mut Context<'_>, _: &mut Compound, _: Option<&mut Compound>) -> Result<(), Error> {
-        Err(ErrorKind::NotPorted("SerializerVersion.java:72 TextComponent as a parameter").into())
+    fn handle_show_item(
+        &self,
+        _: Rules,
+        context: &mut Context<'_>,
+        item: &mut Compound,
+        mut components: Option<&mut Compound>,
+    ) -> Result<(), Error> {
+        crate::generated::v1_21_5_to_1_21_4::component_rewriter1_21_5::handle_show_item(context, item, components.as_deref_mut())?;
+        Ok(())
     }
 
-    fn handle_book(&self, _: Rules, _: &mut Context<'_>, _: &mut Compound) -> Result<(), Error> {
-        Err(ErrorKind::NotPorted("SerializerVersion.java:72 TextComponent as a parameter").into())
+    fn handle_book(&self, _: Rules, context: &mut Context<'_>, components: &mut Compound) -> Result<(), Error> {
+        crate::generated::v1_21_5_to_1_21_4::component_rewriter1_21_5::handle_written_book_contents(context, components)?;
+        Ok(())
     }
 
     fn handle_text(&self, _: Rules, context: &mut Context<'_>, text: &mut Compound) -> Result<(), Error> {
@@ -235,8 +244,9 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn handle_hover_event(&self, _: Rules, _: &mut Context<'_>, _: &mut Compound) -> Result<(), Error> {
-        Err(ErrorKind::NotPorted("SerializerVersion.java:72 TextComponent as a parameter").into())
+    fn handle_hover_event(&self, _: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
+        crate::generated::v1_21_5_to_1_21_4::component_rewriter1_21_5::handle_hover_event(context, event)?;
+        Ok(())
     }
 
     fn rewrite_particle(&self, _: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
@@ -244,8 +254,9 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn handle_block_entity(&self, _: &mut Context<'_>, _: &mut BlockEntity) -> Result<(), Error> {
-        Err(ErrorKind::NotPorted("SerializerVersion.java:72 TextComponent as a parameter").into())
+    fn handle_block_entity(&self, context: &mut Context<'_>, entity: &mut BlockEntity) -> Result<(), Error> {
+        crate::generated::v1_21_5_to_1_21_4::block_packet_rewriter1_21_5::handle_block_entity(context, entity)?;
+        Ok(())
     }
 
     fn handle_registry(

@@ -12,7 +12,7 @@ pub(super) fn is_web(text: &str) -> bool {
 }
 
 /// The scheme, if there is one
-fn parse(text: &str) -> Option<Option<&str>> {
+pub(crate) fn parse(text: &str) -> Option<Option<&str>> {
     let before = text.find([':', '/', '?', '#']).filter(|at| text.as_bytes().get(*at) == Some(&b':'));
     let Some(end) = before else {
         return is_hierarchical(text).then_some(None);

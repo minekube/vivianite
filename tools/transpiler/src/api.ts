@@ -9,7 +9,7 @@ import type { Body, Value } from "./body.ts";
 import { isStatement, refuse } from "./body.ts";
 import { paren, snake, string } from "./names.ts";
 import { erased, type Node, simple, typeArguments } from "./tree.ts";
-import { element, entry, isList, isSet, isText, unboxed } from "./types.ts";
+import { element, entry, isList, isNumber, isSet, isText, unboxed } from "./types.ts";
 
 export type Call = Node & { args: Node[]; sig: string[] };
 type Entry = string | ((body: Body, node: Call, change: boolean) => Value);
@@ -227,7 +227,7 @@ const dataValue: Entry = (body, node) => {
   if (simple(node.t!) === "Tag") return own(`java::data_tag(${value})?`, node.t!, true);
   if (simple(node.t!) === "ResolvableProfile") return own(`java::data_as(${value}, &crate::item::components::RESOLVABLE_PROFILE, ${body.world.field(body, node, `${VIA}api.type.Types`, "RESOLVABLE_PROFILE", null).code})?`, node.t!, true);
   const known = body.world.types.of(node.t!);
-  return own(`java::data${known?.kind === "copy" ? `::<${known.rust}>` : ""}(${value})?`, node.t!);
+  return own(`java::data${isText(node.t) ? "::<String>" : known?.kind === "copy" ? `::<${known.rust}>` : ""}(${value})?`, node.t!);
 };
 
 const constants = (body: Body, node: Node): string => {
@@ -316,11 +316,19 @@ const forEachPair: Entry = (body, node) => {
   return nothing(`for (key, value) in ${filled(body, node, false)}.entries()? {\n(|| -> Result<(), Error> ${body.function(node.args[0]!, [key!, value!], "void")})()?;\n}`);
 };
 
+/** `keys.stream().map(StructuredDataKey::identifier).toList()` */
+const namesOf = (body: Body, node: Node): string | null => {
+  const [map, stream] = [node.of as Node | undefined, node.of?.of as Node | undefined];
+  if (node.k !== "call" || node.n !== "toList" || map?.n !== "map" || stream?.n !== "stream") return null;
+  const key = map.args[0] as Node;
+  return key.k === "ref" && key.n === "identifier" && simple(key.o ?? "") === "StructuredDataKey" ? `${paren(body.expression(stream.of!).code)}.iter().map(|it| it.name)` : null;
+};
+
 const setEntries = (of: string): [string, Entry][] => Object.entries({
   "add/1": (body, node) => own(`${filled(body, node, true)}.add(${body.owned(body.expression(node.args[0]!), node.args[0]!, element(node.of!.t!))})?`, "boolean"),
   "remove/1": (body, node) => own(`${filled(body, node, true)}.remove(${keyOf(body, node.args[0]!, element(node.of!.t!))})`, "boolean"),
   "contains/1": contains,
-  "containsAll/1": (body, node) => own(`${body.expression(node.args[0]!).code}.iter().all(|it| ${paren(body.present(body.expression(node.of!), node, false).code)}.contains(it))`, "boolean"),
+  "containsAll/1": (body, node) => own(`${namesOf(body, node.args[0]!) ?? `${body.expression(node.args[0]!).code}.iter()`}.all(|it| ${paren(body.present(body.expression(node.of!), node, false).code)}.contains(it))`, "boolean"),
   "size/0": "$0.len() as i32",
   "isEmpty/0": "$0.is_empty()",
   "clear/0": "*$0.clear()",
@@ -360,7 +368,7 @@ const typeMapper = (key: TypeList): Entry => (body, node) => {
 };
 
 /** The rewriter of texts of a step reads and writes them as JSON or as tags */
-const isJson = (body: Body, it: Value) => !body.world.readsTags(it.type);
+const isJson = (body: Body, it: Value) => !body.world.readsTags(it.symbol === "this" ? (body.around.dynamic ?? it.type) : it.type);
 
 /** What a step says about tags while it registers its packets or after its data are there */
 const tagChange = (list: string, kinds: string[], more = "") => (body: Body, node: Call, _: boolean): Value => {
@@ -690,6 +698,8 @@ export const API: Record<string, Entry> = {
       const value = mapped.optional ? `Some(${to}.read(${type.code})?)` : `${to}.read(${type.code})?.ok_or(NULL)?`;
       return own(`{\nlet value = ${value};\njava::write_same(${to}, ${mapped.code}, value)\n}`, inside(type), mapped.optional);
     }
+    const [read, written] = [unboxed(inside(type)), unboxed(inside(mapped))];
+    if (isNumber(read) && isNumber(written) && read !== written) return nothing(`{\nlet value = ${to}.read(${type.code})?;\n${to}.write(${mapped.code}, ${body.number("value", read, written)});\n}`);
     return part(body, node, type, `${to}.passthrough_and_map(${type.code}, ${mapped.code})?`);
   },
   "PacketWrapper.get/2": (body, node, change) => {
@@ -914,7 +924,7 @@ export const API: Record<string, Entry> = {
 
   // Tags
   "new CompoundTag/0": "Compound::new()",
-  "new ListTag/1": (body, node) => own(`List::of(TagKind::${tagKind(classLiteral(body, node.args[0]!)) ?? refuse(node, "a list of any tags")})`, node.t!),
+  "new ListTag/1": (body, node) => node.args[0]!.k === "call" && node.args[0]!.n === "of" ? own(`List::from_tags(vec![${(node.args[0]!.args as Node[]).map((it) => body.owned(body.expression(it), it, `${NBT}Tag`)).join(", ")}])`, node.t!) : own(`List::of(TagKind::${tagKind(classLiteral(body, node.args[0]!)) ?? refuse(node, "a list of any tags")})`, node.t!),
   "new ListTag/0": "List::empty()",
   "new StringTag/1": "NbtText::from($1)",
   ...Object.fromEntries(["Byte", "Short", "Int", "Long", "Float", "Double"].map((it) => [`new ${it}Tag/1`, "$1"])),
@@ -934,8 +944,8 @@ export const API: Record<string, Entry> = {
     const isMoved = !pending && path && body.isSteadyKey(key) && it.mode === "place" && it.of && body.isMoved(given, path);
     const value = isMoved ? body.convert(it.code, it.type, `${NBT}Tag`, given) : body.owned(it, given, `${NBT}Tag`);
     // The value can be a copy of what the tag has
-    const root = /^[\w.]+/.exec(holder.replace(/^[(&*\s]*(mut )?/, ""))?.[0];
-    if (root && new RegExp(`(^|[^\\w.])${root.replaceAll(".", "\\.")}\\b`).test(value)) return nothing(`{\nlet given = ${value};\n${holder}.put(${name}, given);\n}`);
+    const root = /^\w+(\.\w+(?![\w(]))*/.exec(holder.replace(/^[(&*\s]*(mut )?/, ""))?.[0];
+    if (root && (body.isPartOf(given, root) || new RegExp(`(^|[^\\w.])${root.replaceAll(".", "\\.")}\\b`).test(value))) return nothing(`{\nlet given = ${value};\n${holder}.put(${name}, given);\n}`);
     return nothing(`${holder}.put(${name}, ${value})`);
   },
   "CompoundTag.putString/2": (body, node) => {
@@ -1082,6 +1092,7 @@ export const API: Record<string, Entry> = {
   "new LinkedHashMap/0": "java::Map::in_line()",
   "new LinkedHashSet/0": "java::Set::in_line()",
   "new HashSet/0": "java::Set::default()",
+  "Set.of/0": "java::Set::default()",
   "new IntOpenHashSet/0": "java::Set::in_line()",
   "new IntLinkedOpenHashSet/1": (body, node) => (node.sig[0] === "int" ? own("java::Set::in_line()", node.t!) : own(`java::Set::of_line(${body.expression(node.args[0]!).code}.iter().copied())?`, node.t!)),
   // The order of the library depends on what was removed, so it is the one in which they came, decision 16
@@ -1295,6 +1306,16 @@ None => drop(${items}.remove(&${key.code})),
   "new SoundEvent/2": "SoundEvent { identifier: $1o, fixed_range: $2o? }",
   "RegistryEntry.key/0": "$0.key -> place",
   "RegistryEntry.tag/0": (body, node, change) => ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.tag`, type: node.t!, mode: "place", optional: true }),
+  "SerializerVersion.toComponent/1": (body, node) => {
+    const [of, given, from] = [paren(body.present(body.expression(node.of!), node, false).code), node.args[0]!, node.sig![0]!];
+    if (simple(from) === "Tag") return own(`${of}.read_tag(${body.shared(body.present(body.expression(given), given, false), given)})?`, node.t!);
+    if (!isText(from)) return refuse(given, "a text from JSON");
+    return { code: `${of}.read_text(&NbtText::from(${body.text(body.expression(given), given)}))?`, type: node.t!, mode: "own", optional: true };
+  },
+  "TextComponent.asUnformattedString/0": "$0.plain_text(None)?.to_utf8().into_owned()",
+  "SerializerVersion.toTag/1": (body, node) => own(isText(node.sig![0]!) ? body.template("$0.read_snbt(&NbtText::from($1s))?", node, false).code : body.template("$0.to_tag($1r)?", node, false).code, node.t!),
+  "SerializerVersion.toString/1": "$0.to_text($1r)?.to_utf8().into_owned()",
+  "SerializerVersion.toSNBT/1": "$0.to_snbt($1r)?.to_utf8().into_owned()",
   "ProtocolVersion.betweenInclusive/2": "$0 >= $1 && $0 <= $2",
   "ProtocolVersion.olderThan/1": "$0 < $1",
   "ProtocolVersion.olderThanOrEqualTo/1": "$0 <= $1",
@@ -1306,6 +1327,7 @@ None => drop(${items}.remove(&${key.code})),
 /** Constants of classes that aren't translated */
 export const CONSTANTS: Record<string, (name: string, body: Body, node: Node) => Value | null> = {
   ProtocolVersion: (name, _, node) => (/^v\d/.test(name) ? own(`ProtocolVersion::${name.toUpperCase()}`, node.t!) : null),
+  SerializerVersion: (name, _, node) => (/^V\d/.test(name) ? own(`SerializerVersion::${name}`, node.t!) : null),
   ByteTag: (name, _, node) => (name === "ZERO" ? own("0", node.t!) : null),
   RegistryType: (name, _, node) => own(`rewriter::tag::RegistryType::${name.toLowerCase().replace(/(?:^|_)(.)/g, (_, it: string) => it.toUpperCase())}`, node.t!),
   State: (name, _, node) => own(`State::${name[0]}${name.slice(1).toLowerCase()}`, node.t!),

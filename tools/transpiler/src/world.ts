@@ -856,6 +856,8 @@ export class Vivianite implements World {
   /** The value of a setting if it is the same for everybody */
   private setting(node: Node): string | number | boolean | null {
     if (node.n === OUR_SETTING || !/^(ViaVersion|ViaBackwards|ViaRewind)Config$/.test(simple(node.o ?? "")) || node.args.length > 0) return null;
+    // We keep no log
+    if (node.n === "logTextComponentConversionErrors") return false;
     const above = this.program.classes.get(erased(node.o!));
     for (const it of above ? this.program.below(above.name) : []) {
       const field = it.methods.find((one) => one.name === node.n)?.node.body?.all?.[0]?.a?.n as string | undefined;

@@ -90,8 +90,8 @@ pub(crate) fn restore_backup_data(item: &mut Item, custom_data: &mut Compound) -
             },
         )?;
     }
-    let mut equippable_tag = backup_tag.compound_mut("equippable");
-    if let Some(equippable_tag) = equippable_tag.as_deref_mut() {
+    let mut equippable_tag = backup_tag.compound_mut("equippable").map(std::mem::take);
+    if let Some(equippable_tag) = &mut equippable_tag {
         item.components.replace_value(
             (&EQUIPPABLE1_21_5, crate::generated::api::equippable::TYPE1_21_5),
             (&EQUIPPABLE1_21_6, crate::generated::api::equippable::TYPE1_21_6),

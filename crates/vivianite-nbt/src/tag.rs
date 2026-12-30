@@ -56,6 +56,13 @@ pub enum Tag {
     LongArray(Box<[i64]>),
 }
 
+/// What stays in the place of a tag that was taken out
+impl Default for Tag {
+    fn default() -> Self {
+        Self::Byte(0)
+    }
+}
+
 // Ported from: ViaNBT/src/main/java/com/viaversion/nbt/tag/Tag.java
 // Ported from: ViaNBT/src/main/java/com/viaversion/nbt/tag/ByteTag.java
 // Ported from: ViaNBT/src/main/java/com/viaversion/nbt/tag/ShortTag.java

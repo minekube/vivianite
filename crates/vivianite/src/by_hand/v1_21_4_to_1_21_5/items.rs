@@ -2,11 +2,10 @@
 //!
 //! What the client gets of components is kept by its hash, and the items are put together from that again.
 
-use crate::generated::v1_21_4_to_1_21_5::{RULES, block_item_packet_rewriter1_21_5};
+use crate::generated::v1_21_4_to_1_21_5::RULES;
 use crate::item::hash::{self, Hashing};
 use crate::item::hashed::{HASHED_ITEM, HashedItem};
 use crate::item::{Components, Data, Entry, Item};
-use crate::rewriter::Rewriters;
 use crate::rewriter::item::{remove_foreign_backup, rewrite, to_server, types, update_ids};
 use crate::types::{BYTE, SHORT, VAR_INT};
 use crate::version_types::TYPES_1_21_5;
@@ -88,7 +87,7 @@ pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, is_tracked: 
     remove_foreign_backup(RULES, item)?;
     item.set_id(RULES.new_item(item.id).unwrap_or(-1))?;
     update_ids(RULES, item, true);
-    block_item_packet_rewriter1_21_5::backup_hidden_attribute_modifiers(item)?;
+    crate::generated::v1_21_4_to_1_21_5::block_item_packet_rewriter1_21_5::backup_hidden_attribute_modifiers(item)?;
     rewrite(RULES, context, item, true)?;
     RULES.item_to_client(RULES, context, item)?;
     if is_tracked { track(context, item) } else { Ok(()) }

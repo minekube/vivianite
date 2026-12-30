@@ -30,6 +30,7 @@ pub(crate) mod prelude {
     pub(crate) use crate::rewriter::{Rewriters, Rules};
     pub(crate) use crate::types::*;
     pub(crate) use crate::version_types::*;
+    pub(crate) use crate::text::{self, SerializerVersion};
     pub(crate) use crate::{Context, Error, ErrorKind, Input, Options, Output, PacketType, ProtocolVersion, State, Wrapper};
     pub(crate) use crate::{java, math, packets, rewriter};
 }

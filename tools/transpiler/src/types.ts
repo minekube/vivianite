@@ -78,6 +78,8 @@ const KNOWN: Record<string, RustType> = {
   [`${MINECRAFT}GameProfile.Property`]: { kind: "value", rust: "ProfileProperty" },
   [`${API}protocol.version.ProtocolVersion`]: { kind: "copy", rust: "ProtocolVersion" },
   [`${MINECRAFT}RegistryType`]: { kind: "copy", rust: "rewriter::tag::RegistryType" },
+  "com.viaversion.viaversion.util.SerializerVersion": { kind: "copy", rust: "SerializerVersion" },
+  "com.viaversion.viaversion.libs.mcstructs.text.TextComponent": { kind: "object", rust: "text::Component" },
   "com.viaversion.viaversion.util.KeyMappings": { kind: "value", rust: "KeyMappings" },
   [`${API}protocol.packet.State`]: { kind: "copy", rust: "State" },
   [`${API}protocol.packet.PacketType`]: { kind: "copy", rust: "PacketType" },

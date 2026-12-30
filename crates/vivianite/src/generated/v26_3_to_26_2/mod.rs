@@ -320,8 +320,8 @@ fn registry_entry_3(key: &str, tag: &mut Compound) -> Result<(), Error> {
 }
 
 fn registry_entry_4(key: &str, tag: &mut Compound) -> Result<(), Error> {
-    let mut tracks = tag.compound_mut("tracks");
-    if let Some(tracks) = tracks.as_deref_mut() {
+    let mut tracks = tag.compound_mut("tracks").map(std::mem::take);
+    if let Some(tracks) = &mut tracks {
         java::remove_if(&mut *tracks, |value| {
             Ok((if let Tag::Compound(track_tag) = value
                 && java::is_key(track_tag.text("modifier").as_deref(), "append")?
