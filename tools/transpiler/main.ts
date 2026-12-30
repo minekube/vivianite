@@ -22,7 +22,9 @@ const TARGET = join(SOURCE, "generated");
 const WORK = join(ROOT, "target/transpiler/generated");
 
 /** The steps that there is Rust for, by their packages in Java */
-const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v26_4_1to26_4", "v26_4to26_3"];
+const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v26_4_1to26_4", "v26_4to26_3",
+  "v1_21_5to1_21_6", "v1_21_6to1_21_7", "v1_21_7to1_21_6", "v1_21_7to1_21_9",
+  "v1_21_9to1_21_11", "v1_21_11to1_21_9", "v1_21_11to26_1", "v26_1to1_21_11"];
 
 const USAGE = `bun run transpile <command>
   read              reads the Java again, after the pins have moved
@@ -62,7 +64,7 @@ const readByHand = Effect.gen(function* () {
     const lines = (yield* read(`crates/vivianite/src/by_hand/${file}`)).split("\n");
     for (const [index, line] of lines.entries()) {
       partly.add(/^\/\/ Partly from: (.*)$/.exec(line)?.[1] ?? "");
-      const it = /^\/\/ Instead of: ([\w.]+\/\d+)(?: (\w+))? #(\w+)$/.exec(line);
+      const it = /^\/\/ Instead of: ([\w.]+\/\d+)(?: ([\w/]+))? #(\w+)$/.exec(line);
       if (!it) {
         if (line.includes("Instead of:")) yield* new TranspilerError({ message: `${file}:${index + 1} says nothing that can be read` });
         continue;

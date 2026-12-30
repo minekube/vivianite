@@ -5,7 +5,9 @@
 #![allow(clippy::borrowed_box)] // A tag that is changed keeps its box
 
 use crate::data::Mapped;
-use crate::entity_data::{Data, EntityData};
+use crate::entity_data::{Data, EntityData, Kind};
+use crate::item::components::COMPOUND;
+use crate::item::shape::{Nbt, Shape};
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
 use crate::types::{AsType, Holder, HolderSet, Type};
 use crate::{Context, Error, ErrorKind, Wrapper};
@@ -232,6 +234,23 @@ pub(crate) fn equals_ignore_case(a: &str, b: &str) -> bool {
 /// `Integer.parseInt`
 pub(crate) fn parse_int(text: &str) -> Result<i32, Error> {
     text.parse().map_err(|_| ErrorKind::Malformed("text that is no number").into())
+}
+
+/// `Key`, an identifier that is valid, as somebody wrote it
+#[derive(Debug, Clone)]
+pub(crate) struct Key(String);
+
+crate::value::boxed!(Key);
+
+impl Key {
+    pub(crate) fn of(identifier: &str) -> Result<Self, Error> {
+        crate::key::Key::parse(identifier)?;
+        Ok(Self(identifier.into()))
+    }
+
+    pub(crate) fn original(&self) -> &str {
+        &self.0
+    }
 }
 
 /// `Key.stripNamespace`
@@ -500,6 +519,7 @@ pub(crate) trait Tags {
     }
 
     fn int_tag(&self, name: &str) -> Option<i32>;
+    fn float_tag(&self, name: &str) -> Option<f32>;
 
     getters! {
         byte byte_or i8: tag_to_byte;
@@ -579,6 +599,10 @@ impl Tags for Compound {
     fn int_tag(&self, name: &str) -> Option<i32> {
         int_tag(self.get(name)?).ok()
     }
+
+    fn float_tag(&self, name: &str) -> Option<f32> {
+        float_tag(self.get(name)?).ok()
+    }
 }
 
 // The data of a step
@@ -647,6 +671,80 @@ impl<L, R> Either<L, R> {
     }
 }
 
+impl<L: Send + 'static, R: Send + 'static> crate::value::Stored for Either<L, R> {
+    fn into_value(self) -> crate::Value {
+        crate::Value::Boxed(Box::new(self))
+    }
+
+    fn from_value(value: crate::Value) -> Option<Self> {
+        if let crate::Value::Boxed(it) = value { it.downcast().ok().map(|it| *it) } else { None }
+    }
+
+    fn as_ref(value: &crate::Value) -> Option<&Self> {
+        if let crate::Value::Boxed(it) = value { it.downcast_ref() } else { None }
+    }
+
+    fn as_mut(value: &mut crate::Value) -> Option<&mut Self> {
+        if let crate::Value::Boxed(it) = value { it.downcast_mut() } else { None }
+    }
+}
+
+/// How the change of an attribute is shown, with a text of its own if it has one
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/AttributeModifiers1_21.java
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Display {
+    pub(crate) id: i32,
+    pub(crate) text: Option<Tag>,
+}
+
+impl Display {
+    pub(crate) const DEFAULT: Self = Self { id: 0, text: None };
+
+    pub(crate) fn write(&self, output: &mut Vec<u8>) -> Result<(), Error> {
+        crate::types::VAR_INT.write(output, &self.id)?;
+        if self.text.is_some() { crate::types::TAG.write(output, &self.text) } else { Ok(()) }
+    }
+}
+
+/// `ListTag.remove(index)`
+pub(crate) fn remove_at(list: &mut List, index: i32) -> Result<Tag, Error> {
+    let index = usize::try_from(index).map_err(|_| ErrorKind::Malformed("a place in a list"))?;
+    list.remove(index).ok_or_else(|| ErrorKind::Malformed("a place in a list").into())
+}
+
+/// One of two types, after a boolean that is true for the first
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/EitherType.java
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct EitherOf<L, R>(pub(crate) L, pub(crate) R);
+
+impl<L: Type, R: Type> Type for EitherOf<L, R> {
+    type Value = Either<L::Value, R::Value>;
+
+    fn read(&self, input: &mut crate::Input<'_>) -> Result<Self::Value, Error> {
+        Ok(if input.i8()? != 0 { Either::Left(self.0.read(input)?) } else { Either::Right(self.1.read(input)?) })
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Self::Value) -> Result<(), Error> {
+        output.push(matches!(value, Either::Left(_)).into());
+        match value {
+            Either::Left(it) => self.0.write(output, it),
+            Either::Right(it) => self.1.write(output, it),
+        }
+    }
+}
+
+/// `String.valueOf(tag.getValue())` of what is a text or a whole number
+pub(crate) fn value_text(tag: &Tag) -> Result<String, Error> {
+    Ok(match tag {
+        Tag::String(it) => it.to_utf8().into_owned(),
+        Tag::Byte(it) => it.to_string(),
+        Tag::Short(it) => it.to_string(),
+        Tag::Int(it) => it.to_string(),
+        Tag::Long(it) => it.to_string(),
+        _ => return Err(ErrorKind::NotPorted("the text of a value").into()),
+    })
+}
+
 // The data of entities
 
 /// One of the data of an entity while a step changes it
@@ -701,10 +799,10 @@ pub(crate) trait DataValue: Sized {
 }
 
 macro_rules! data_values {
-    ($($value:ty: $type:expr;)*) => {$(impl DataValue for $value {
+    ($($value:ty: $type:expr, $kind:pat => $made:expr;)*) => {$(impl DataValue for $value {
         fn of(data: &Data) -> Option<Self> {
             use crate::types::Type;
-            let Data::Bytes(bytes) = data else { return None };
+            let Data::Bytes($kind, bytes) = data else { return None };
             $type.read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH)).ok()
         }
 
@@ -713,17 +811,48 @@ macro_rules! data_values {
             let mut bytes = Vec::new();
             // Numbers always have a place
             let _ = $type.write(&mut bytes, &self);
-            Data::Bytes(bytes)
+            Data::Bytes($made, bytes)
         }
     })*};
 }
 
 data_values! {
-    i8: crate::types::Byte;
-    i32: crate::types::VarInt;
-    f32: crate::types::Float;
-    bool: crate::types::Boolean;
-    i64: crate::types::VarLong;
+    i8: crate::types::Byte, Kind::Fixed(1) => Kind::Fixed(1);
+    i32: crate::types::VarInt, Kind::VarInt => Kind::VarInt;
+    f32: crate::types::Float, Kind::Fixed(4) => Kind::Fixed(4);
+    bool: crate::types::Boolean, Kind::Boolean => Kind::Boolean;
+    i64: crate::types::VarLong, Kind::VarLong => Kind::VarLong;
+}
+
+/// Whether the value is `null`, which every type can be asked for
+fn is_nothing(data: &Data) -> bool {
+    match data {
+        Data::OptionalVarInt(0) | Data::Text(None) => true,
+        Data::Bytes(Kind::Optional(_) | Kind::OptionalGlobalPosition | Kind::Shape(Shape::Nbt(_)), bytes) => bytes.first() == Some(&0),
+        _ => false,
+    }
+}
+
+/// `EntityData.value` for a `CompoundTag`
+pub(crate) fn data_compound(data: &Data) -> Result<Option<Compound>, Error> {
+    use crate::types::Type;
+    match data {
+        it if is_nothing(it) => Ok(None),
+        Data::Bytes(Kind::Shape(Shape::Nbt(Nbt::Compound)), bytes) => {
+            crate::types::CompoundTag { is_trusted: true }.read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH))
+        }
+        Data::Text(Some(Tag::Compound(it))) => Ok(Some(it.clone())),
+        _ => Err(ErrorKind::Malformed("a value of another type").into()),
+    }
+}
+
+/// `EntityData.setValue` with such a tag
+pub(crate) fn set_compound(data: &mut EntityData, value: Option<Compound>) -> Result<(), Error> {
+    use crate::types::Type;
+    let mut bytes = Vec::new();
+    crate::types::CompoundTag { is_trusted: true }.write(&mut bytes, &value)?;
+    data.value = Data::Bytes(Kind::Shape(&COMPOUND), bytes);
+    Ok(())
 }
 
 /// `EntityData.value`
@@ -731,7 +860,267 @@ pub(crate) fn data<T: DataValue>(data: &Data) -> Result<T, Error> {
     T::of(data).ok_or_else(|| ErrorKind::Malformed("a value of another type").into())
 }
 
+/// `EntityData.value` for an `Integer`, which can be nothing
+pub(crate) fn data_number(data: &Data) -> Result<Option<i32>, Error> {
+    match data {
+        it if is_nothing(it) => Ok(None),
+        Data::OptionalVarInt(it) => Ok(Some(it.wrapping_sub(1))),
+        Data::BlockState(it) | Data::OptionalBlockState(it) => Ok(Some(*it)),
+        it => self::data(it).map(Some),
+    }
+}
+
+/// `EntityData.setValue` with such a number, which is written as what the data are
+pub(crate) fn set_number(data: &mut EntityData, value: Option<i32>) -> Result<(), Error> {
+    match &mut data.value {
+        Data::OptionalVarInt(_) => set_optional_number(data, value),
+        Data::BlockState(it) | Data::OptionalBlockState(it) => *it = value.ok_or(NULL)?,
+        it => *it = value.ok_or(NULL)?.into_data(),
+    }
+    Ok(())
+}
+
+/// The same for an `optionalVarIntType`, whatever there was before
+pub(crate) fn set_optional_number(data: &mut EntityData, value: Option<i32>) {
+    data.value = Data::OptionalVarInt(value.map_or(0, |it| it.wrapping_add(1)));
+}
+
+/// What all types of entities that can be nothing write for it
+pub(crate) fn set_nothing(data: &mut EntityData) {
+    data.value = Data::Bytes(Kind::Optional(0), vec![0]);
+}
+
 pub(crate) fn set_data<T: DataValue>(data: &mut EntityData, value: T) -> Result<(), Error> {
     data.value = value.into_data();
     Ok(())
+}
+
+/// The new name of something, or the old one if it has none
+pub(crate) fn new_name_of_entity(rules: crate::rewriter::Rules, name: &str) -> Result<String, Error> {
+    let entities = &rules.data().entities;
+    let new = if crate::rewriter::changes(entities) { new_name_of_any(entities.as_ref(), name)? } else { None };
+    Ok(new.unwrap_or_else(|| name.to_owned()))
+}
+
+fn new_name_of_any(mappings: Mappings, name: &str) -> Result<Option<String>, Error> {
+    if mappings.is_none() { Ok(None) } else { new_name_of(mappings, name) }
+}
+
+/// `loadNBTFromFile`
+pub(crate) fn file(bytes: &[u8]) -> Result<Option<Compound>, Error> {
+    Ok(Compound::read_root(&mut crate::nbt::Reader::new(bytes), &mut crate::nbt::Limiter::new(i32::MAX), true)?)
+}
+
+/// `KeyMappings.keyToId` of a registry whose names are lines
+pub(crate) fn place_of(lines: &str, name: &str) -> i32 {
+    let name = crate::key::strip_minecraft_namespace(name);
+    // The last one of two with the same name counts
+    let place = lines.lines().enumerate().filter(|it| it.1 == name).last();
+    place.and_then(|it| i32::try_from(it.0).ok()).unwrap_or(-1)
+}
+
+/// `KeyMappings.idToKey` of such a registry
+pub(crate) fn name_at(lines: &str, id: i32) -> Option<&str> {
+    lines.lines().nth(usize::try_from(id).ok()?)
+}
+
+pub(crate) fn put_all(tag: &mut Compound, other: &Compound) {
+    for (key, value) in other.iter() {
+        tag.put(key.clone(), value.clone());
+    }
+}
+
+/// How much a server or a client can make a step remember
+const MAX_REMEMBERED: usize = 1 << 16;
+
+const TOO_MUCH: ErrorKind = ErrorKind::Limit("what a step remembers");
+
+/// In which order Java goes through the things in a map or a set
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Order {
+    /// By their place in the table of a `HashMap`, and those that share one as they came
+    Hash,
+    /// As they came
+    Came,
+    /// Of another library. Nobody asks for it.
+    Unknown,
+}
+
+/// What can be a key
+pub(crate) trait Hash: Ord {
+    /// `hashCode`
+    fn hash(&self) -> u32;
+}
+
+impl Hash for String {
+    fn hash(&self) -> u32 {
+        self.encode_utf16().fold(0, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()))
+    }
+}
+
+impl Hash for i32 {
+    fn hash(&self) -> u32 {
+        self.cast_unsigned()
+    }
+}
+
+/// A map that has a limit
+#[derive(Debug, Clone)]
+pub(crate) struct Map<K, V> {
+    /// With the order in which they came
+    all: std::collections::BTreeMap<K, (u64, V)>,
+    next: u64,
+    /// So many it once had, which says how large the table in Java is
+    most: usize,
+    order: Order,
+}
+
+impl<K, V> Default for Map<K, V> {
+    fn default() -> Self {
+        Self::with(Order::Hash)
+    }
+}
+
+impl<K, V> Map<K, V> {
+    fn with(order: Order) -> Self {
+        Self { all: std::collections::BTreeMap::new(), next: 0, most: 0, order }
+    }
+
+    pub(crate) fn in_line() -> Self {
+        Self::with(Order::Came)
+    }
+
+    pub(crate) fn without_order() -> Self {
+        Self::with(Order::Unknown)
+    }
+}
+
+impl<K: Hash, V> Map<K, V> {
+    pub(crate) fn put(&mut self, key: K, value: V) -> Result<Option<V>, Error> {
+        if let Some(known) = self.all.get_mut(&key) {
+            return Ok(Some(std::mem::replace(&mut known.1, value)));
+        }
+        if self.all.len() >= MAX_REMEMBERED {
+            return Err(TOO_MUCH.into());
+        }
+        self.all.insert(key, (self.next, value));
+        self.next += 1;
+        self.most = self.most.max(self.all.len());
+        Ok(None)
+    }
+
+    pub(crate) fn get<Q: Ord + ?Sized>(&self, key: &Q) -> Option<&V>
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        self.all.get(key).map(|it| &it.1)
+    }
+
+    pub(crate) fn get_mut<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        self.all.get_mut(key).map(|it| &mut it.1)
+    }
+
+    pub(crate) fn remove<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<V>
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        self.all.remove(key).map(|it| it.1)
+    }
+
+    pub(crate) fn contains<Q: Ord + ?Sized>(&self, key: &Q) -> bool
+    where
+        K: std::borrow::Borrow<Q>,
+    {
+        self.all.contains_key(key)
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.all.len()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.all.is_empty()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.all.clear();
+    }
+
+    /// `entrySet`, in the order of Java
+    pub(crate) fn entries(&self) -> Result<impl Iterator<Item = (&K, &V)>, Error> {
+        let mut size = 16_usize;
+        while self.most > size / 4 * 3 {
+            size *= 2;
+        }
+        let place = |key: &K| {
+            let hash = key.hash();
+            (hash ^ hash >> 16) as usize & (size - 1)
+        };
+        let mut all: Vec<_> = match self.order {
+            Order::Hash => self.all.iter().map(|(key, (came, value))| (place(key), *came, key, value)).collect(),
+            Order::Came => self.all.iter().map(|(key, (came, value))| (0, *came, key, value)).collect(),
+            Order::Unknown => return Err(ErrorKind::NotPorted("the order of a map of another library").into()),
+        };
+        all.sort_unstable_by_key(|it| (it.0, it.1));
+        Ok(all.into_iter().map(|it| (it.2, it.3)))
+    }
+}
+
+/// A set that has a limit
+#[derive(Debug, Clone)]
+pub(crate) struct Set<T>(Map<T, ()>);
+
+impl<T> Default for Set<T> {
+    fn default() -> Self {
+        Self(Map::default())
+    }
+}
+
+impl<T> Set<T> {
+    pub(crate) fn in_line() -> Self {
+        Self(Map::in_line())
+    }
+
+    pub(crate) fn without_order() -> Self {
+        Self(Map::without_order())
+    }
+}
+
+impl<T: Hash> Set<T> {
+    pub(crate) fn add(&mut self, value: T) -> Result<bool, Error> {
+        self.0.put(value, ()).map(|it| it.is_none())
+    }
+
+    pub(crate) fn remove<Q: Ord + ?Sized>(&mut self, value: &Q) -> bool
+    where
+        T: std::borrow::Borrow<Q>,
+    {
+        self.0.remove(value).is_some()
+    }
+
+    pub(crate) fn contains<Q: Ord + ?Sized>(&self, value: &Q) -> bool
+    where
+        T: std::borrow::Borrow<Q>,
+    {
+        self.0.contains(value)
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    pub(crate) fn in_order(&self) -> Result<impl Iterator<Item = &T>, Error> {
+        Ok(self.0.entries()?.map(|it| it.0))
+    }
 }

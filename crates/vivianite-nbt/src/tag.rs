@@ -311,6 +311,10 @@ impl List {
         }
     }
 
+    pub fn remove(&mut self, index: usize) -> Option<Tag> {
+        (index < self.tags.len()).then(|| self.tags.remove(index))
+    }
+
     /// Removes all tags for which this is false. The kind of a tag has to stay.
     pub fn retain_mut(&mut self, keep: impl FnMut(&mut Tag) -> bool) {
         self.tags.retain_mut(keep);

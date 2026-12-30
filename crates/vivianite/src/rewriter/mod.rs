@@ -40,6 +40,11 @@ pub(crate) trait Rewriters: Send + Sync {
     /// Whether the step belongs to ViaBackwards or ViaRewind
     fn is_backwards(&self) -> bool;
 
+    /// Whether the step has a rewriter of texts
+    fn has_texts(&self) -> bool {
+        true
+    }
+
     /// The types that `typeFromId` of the step gives
     fn entity_types(&self) -> &'static EntityTypes {
         const { &EntityTypes::NONE }
@@ -71,7 +76,7 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// Entries that the client expects in registries and the server doesn't have
-    fn added_entries(&self) -> &'static [(&'static str, NewEntries)] {
+    fn added_entries(&self) -> &'static [(&'static str, &'static [NewEntries])] {
         &[]
     }
 
@@ -126,6 +131,12 @@ pub(crate) trait Rewriters: Send + Sync {
         Ok(registry::handle_block_state(rules, state))
     }
 
+    /// `RegistryDataRewriter.updateType`
+    fn registry_type(&self, tag: &mut Compound, key: &str, registry: Option<&'static Mapped>) -> Result<(), Error> {
+        registry::update_type(tag, key, registry);
+        Ok(())
+    }
+
     /// `handleParticleData` of the registries
     fn registry_particle(&self, rules: Rules, particle: &mut Compound) -> Result<(), Error> {
         registry::handle_particle(rules, particle)
@@ -171,6 +182,11 @@ pub(crate) trait Rewriters: Send + Sync {
         components: Option<&mut Compound>,
     ) -> Result<(), Error> {
         text::show_item(rules, context, item, components)
+    }
+
+    /// `handleTag` of the rewriter of recipes: the tag that a slot shows
+    fn recipe_tag(&self, rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+        recipe::tag(rules, wrapper)
     }
 
     /// How values are written before and after the step
@@ -291,7 +307,7 @@ impl dyn Rewriters {
     }
 
     /// `typeFromId(String)`
-    fn entity_type_named(&self, name: &str) -> Option<EntityType> {
+    pub(crate) fn entity_type_named(&self, name: &str) -> Option<EntityType> {
         let entities = self.data().entities.as_ref()?;
         let id = if self.is_backwards() { entities.id(name) } else { entities.mapped_id(name) };
         self.entity_types().by_id(id?)

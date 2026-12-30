@@ -40,6 +40,9 @@ final class Sessions {
     /** Packets in which one of many kinds of things can stand */
     private static final Map<String, Integer> TIMES = Map.of("COMMANDS", 12, "UPDATE_RECIPES", 4, "RECIPE_BOOK_ADD", 4, "PLACE_GHOST_RECIPE", 3,
         "LEVEL_PARTICLES", 3, "EXPLODE", 3, "SET_ENTITY_DATA", 3);
+    /** So many data are made for a place that a step looks at, with any type, as nobody can ask a step which one it wants */
+    private static final int MEANT_DATA = 5;
+    private static final java.util.Set<Object> USUAL = java.util.Set.of(Types.BYTE, Types.VAR_INT, Types.OPTIONAL_VAR_INT, Types.BOOLEAN, Types.COMPOUND_TAG, Types.FLOAT);
     /** Longer packets are random data with a large length in front, which says nothing more than a short one */
     private static final int MAX_BYTES = 3000;
 
@@ -58,6 +61,8 @@ final class Sessions {
     private final Items items;
     /** Ids of the server, more of those that a step mentions */
     private final List<Integer> entityTypes = new ArrayList<>();
+    /** Id of an entity of the server -> where a step looks at its data */
+    private final Map<Integer, List<Integer>> places = new TreeMap<>();
     /** What came of the last packet that was written down, if it wasn't cancelled */
     private byte[] passed;
     /** Kind of packet -> how often it came through */
@@ -81,6 +86,27 @@ final class Sessions {
             if (name == null) continue;
             entityTypes.add(id);
             for (final String often : OFTEN) if (name.endsWith(often)) Collections.addAll(entityTypes, id, id, id, id, id, id, id, id);
+        }
+        findPlaces();
+    }
+
+    @SuppressWarnings("unchecked")
+    private void findPlaces() throws Exception {
+        final var rewriter = serverProtocol().getEntityRewriter();
+        if (!(rewriter instanceof com.viaversion.viaversion.rewriter.EntityRewriter<?, ?>)) return;
+        final var field = com.viaversion.viaversion.rewriter.EntityRewriter.class.getDeclaredField("entityDataFilters");
+        field.setAccessible(true);
+        final var mappings = serverProtocol().getMappingData().getEntityMappings();
+        for (final int id : new java.util.TreeSet<>(entityTypes)) {
+            // Entities have the types of the newer version
+            final var type = rewriter.typeFromId(client.newerThan(server) ? mappings.getNewId(id) : id);
+            if (type == null) continue;
+            for (final var filter : (List<com.viaversion.viaversion.rewriter.entitydata.EntityDataFilter>) field.get(rewriter)) {
+                if (filter.index() < 0 || filter.type() == null) continue;
+                if (filter.filterFamily() ? !type.isOrHasParent(filter.type()) : type != filter.type()) continue;
+                final var known = places.computeIfAbsent(id, it -> new ArrayList<>());
+                if (!known.contains(filter.index())) known.add(filter.index());
+            }
         }
     }
 
@@ -351,15 +377,34 @@ final class Sessions {
             final ByteBuf spawn = Unpooled.buffer();
             Types.VAR_INT.writePrimitive(spawn, entity);
             Types.UUID.write(spawn, new java.util.UUID(1, entity));
-            Types.VAR_INT.writePrimitive(spawn, entityTypes.get(random.nextInt(entityTypes.size())));
+            final boolean isMeant = !places.isEmpty() && random.nextInt(3) > 0;
+            final var from = isMeant ? List.copyOf(places.keySet()) : entityTypes;
+            final int type = from.get(random.nextInt(from.size()));
+            Types.VAR_INT.writePrimitive(spawn, type);
             if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "ADD_ENTITY").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
             for (int i = 0; i < 2; i++) {
                 final ByteBuf data = Unpooled.buffer();
                 Types.VAR_INT.writePrimitive(data, entity);
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
             }
+            if (!isMeant) continue;
+            for (int i = 0; i < MEANT_DATA; i++) {
+                final ByteBuf data = Unpooled.buffer();
+                Types.VAR_INT.writePrimitive(data, entity);
+                final var indices = places.get(type);
+                data.writeByte(indices.get(random.nextInt(indices.size())));
+                Types.VAR_INT.writePrimitive(data, dataType());
+                if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
+            }
         }
         return true;
+    }
+
+    /** The id of a type of data, more often one of those that steps change */
+    private int dataType() {
+        final var all = ((com.viaversion.viaversion.api.type.types.version.VersionedTypesHolder) ((com.viaversion.viaversion.api.protocol.AbstractProtocol<?, ?, ?, ?>) serverProtocol()).types()).entityDataTypes().values();
+        final var usual = Stream.of(all).filter(it -> USUAL.contains(it.type())).toList();
+        return (random.nextInt(4) == 0 ? all[random.nextInt(all.length)] : usual.get(random.nextInt(usual.size()))).typeId();
     }
 
     /** Chunks of the world that the client is in, and new biomes for them */

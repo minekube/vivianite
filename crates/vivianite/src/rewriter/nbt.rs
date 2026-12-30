@@ -78,5 +78,5 @@ pub(crate) fn text(tag: &Compound, name: &str) -> Option<String> {
 pub(crate) fn is_key(identifier: Option<&str>, key: &str) -> Result<bool, Error> {
     let Some(identifier) = identifier else { return Ok(false) };
     let identifier = Key::parse(identifier)?;
-    Ok(identifier.namespace == "minecraft" && identifier.path == key)
+    Ok(identifier == Key::parse(key)?)
 }

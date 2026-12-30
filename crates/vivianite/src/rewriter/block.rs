@@ -145,6 +145,9 @@ pub(crate) fn handle_block_entities(rules: Rules, context: &mut Context<'_>, chu
 /// The texts on signs, and the items that somebody can see in a block
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/block/BlockRewriter1_21_5.java
 pub(crate) fn handle_block_entity_1_21_5(rules: Rules, context: &mut Context<'_>, of_type: i32, tag: &mut Compound) -> Result<(), Error> {
+    if !rules.has_texts() {
+        return Ok(());
+    }
     match rules.data().block_entities.as_ref().and_then(|it| it.mapped_name(of_type)) {
         Some("sign" | "hanging_sign") => {
             for side in ["front_text", "back_text"] {

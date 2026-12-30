@@ -48,13 +48,25 @@ const ONE_WAY = new Set(["blockstates", "statistics", "menus", "enchantments", "
 const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "fluids", enchantment: "enchantments" } as const;
 
 /** Registries that a step sends as a whole */
-const REGISTRY_FILES = ["block-sound-set-registry-26.4", "dispense-behavior-registry-26.4"];
+const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "dispense-behavior-registry-26.4", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
 
 const NONE = 0xffff;
 const u16 = (values: Iterable<number>) => {
   const all = [...values];
   if (all.some((it) => !Number.isInteger(it) || it < 0 || it > NONE)) throw new Error("a number doesn't fit into 16 bits");
   return new Uint8Array(Uint16Array.from(all).buffer);
+};
+const varInts = (bytes: Int8Array | Uint8Array) => {
+  const all: number[] = [];
+  let [value, shift] = [0, 0];
+  for (const byte of bytes) {
+    value |= (byte & 127) << shift;
+    shift += 7;
+    if (byte & 128) continue;
+    all.push(value);
+    [value, shift] = [0, 0];
+  }
+  return all;
 };
 const u32 = (values: Iterable<number>) => new Uint8Array(Uint32Array.from(values).buffer);
 const constant = (name: string) => name.toUpperCase().replaceAll(/[^A-Z0-9]+/g, "_");
@@ -257,7 +269,8 @@ const generate = Effect.gen(function* () {
           const known = names
             ? `Some((&${before.rust}, &${after.rust}))`
             : "None";
-          const isSame = names && before.global.length === after.global.length && before.global.every((it, i) => it === after.global[i]);
+          // Java always keeps those of particles as if they changed
+          const isSame = names && registry !== "particles" && before.global.length === after.global.length && before.global.every((it, i) => it === after.global[i]);
           fields.push(`    ${field}: Some(Mapped {
         ids: ${idMap(pool, ids)},
         back: ${back ? `Some(${idMap(pool, back)})` : "None"},
@@ -306,6 +319,18 @@ const generate = Effect.gen(function* () {
     const sorted = Object.entries(texts).sort(([a], [b]) => byBytes(a, b));
     define(`TRANSLATIONS_${constant(version)}`, "TextMap", `TextMap(${pool.texts(sorted.flat())})`);
   }
+
+  // `IdRanges.decode`: how far each range is from the end of the one before it, and its length without its last id
+  const fluids = parseNbt(yield* read(VERSION, "fluids-26.1.nbt")).get("fluids");
+  if (!(fluids instanceof Int8Array) && !(fluids instanceof Uint8Array)) throw new Error("the fluids of 26.1 are no ranges");
+  const numbers = varInts(fluids);
+  const states: number[] = [];
+  for (let index = 0, next = 0; index < numbers.length; index += 2) {
+    const start = next + numbers[index]!;
+    next = start + numbers[index + 1]! + 1;
+    for (let id = start; id < next; id++) states.push(id);
+  }
+  define("FLUIDS_26_1", "IdSet", `IdSet(${pool.add(u16(states))})`);
 
   for (const file of REGISTRY_FILES) define(constant(file), "&[u8]", pool.add(yield* read(VERSION, `${file}.nbt`)));
 

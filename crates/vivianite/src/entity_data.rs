@@ -18,10 +18,12 @@ pub(crate) struct EntityData {
 
 #[derive(Debug, Clone)]
 pub(crate) enum Data {
-    /// As it is written. Nobody has asked for it.
-    Bytes(Vec<u8>),
+    /// As it is written, with what it was read as. Nobody has asked for it.
+    Bytes(Kind, Vec<u8>),
     Item(Item),
     BlockState(i32),
+    /// 0 is nothing, and each number stands after it
+    OptionalVarInt(i32),
     /// With 0 for no block at all
     OptionalBlockState(i32),
     Particle(Particle),
@@ -37,6 +39,7 @@ pub(crate) enum Kind {
     /// So many bytes
     Fixed(usize),
     VarInt,
+    OptionalVarInt,
     VarInts(usize),
     VarLong,
     Boolean,
@@ -53,6 +56,12 @@ pub(crate) enum Kind {
     OptionalGlobalPosition,
     Painting,
     Shape(&'static Shape),
+}
+
+impl std::fmt::Debug for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Kind")
+    }
 }
 
 /// All data that are sent at once
@@ -83,6 +92,7 @@ impl EntityDataType {
             Kind::Text => return TRUSTED_TAG.read(input).map(Data::Text),
             Kind::OptionalText => return TRUSTED_OPTIONAL_TAG.read(input).map(Data::Text),
             Kind::Item => return self.item.read(input).map(Data::Item),
+            Kind::OptionalVarInt => return VarInt::get(input).map(Data::OptionalVarInt),
             Kind::BlockState => return VarInt::get(input).map(Data::BlockState),
             Kind::OptionalBlockState => return VarInt::get(input).map(Data::OptionalBlockState),
             Kind::Particle => return self.particle.read(input).map(Data::Particle),
@@ -128,7 +138,7 @@ impl EntityDataType {
                 shape.copy(input, &mut bytes, &Copying { components: self.item.1, rewriting: None, texts: None, context: None })?
             }
         }
-        Ok(Data::Bytes(bytes))
+        Ok(Data::Bytes(kind, bytes))
     }
 }
 
@@ -154,9 +164,9 @@ impl Type for EntityDataType {
             output.push(data.index as u8);
             VarInt::put(output, data.kind);
             match &data.value {
-                Data::Bytes(bytes) => output.extend_from_slice(bytes),
+                Data::Bytes(_, bytes) => output.extend_from_slice(bytes),
                 Data::Item(item) => self.item.write(output, item)?,
-                Data::BlockState(id) | Data::OptionalBlockState(id) => VarInt::put(output, *id),
+                Data::OptionalVarInt(id) | Data::BlockState(id) | Data::OptionalBlockState(id) => VarInt::put(output, *id),
                 Data::Particle(particle) => self.particle.write(output, particle)?,
                 Data::Particles(particles) => {
                     VarInt::put_length(output, particles.len())?;

@@ -3,7 +3,7 @@
 
 use super::{Rules, item, text};
 use crate::data::EntityType;
-use crate::entity_data::{Data, EntityData};
+use crate::entity_data::{Data, EntityData, Kind};
 use crate::java::Event;
 use crate::nbt::{Compound, Tag};
 use crate::protocol::Registry;
@@ -81,7 +81,7 @@ impl Replacement {
             Some(_) => return,
         }
         all.retain(|it| it.index != IS_NAME_VISIBLE);
-        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, value: Data::Bytes(vec![1]) });
+        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, value: Data::Bytes(Kind::Boolean, vec![1]) });
     }
 }
 
@@ -137,9 +137,7 @@ pub(crate) fn change(rules: Rules, event: &mut Event<'_, '_>, types: &Changing) 
             particles.iter_mut().try_for_each(|it| rules.rewrite_particle(rules, context, it))
         }
         Data::Text(text) if kind == types.text || kind == types.optional_text => text::process(rules, context, text.as_mut()),
-        _ if [types.item, types.block_state, types.optional_block_state, types.particle, types.particles].contains(&kind) => {
-            Err(ErrorKind::Malformed("a value of another type").into())
-        }
+        // Something else can have such a number only if it has kept its old type, which the new version doesn't have
         _ => Ok(()),
     }
 }

@@ -54,7 +54,11 @@ export interface Value {
   rust?: string;
   /** The lambda or the name of a method that a symbol `function` is */
   function?: Node;
+  /** The same without `null`, for where it is needed at once */
+  sure?: Value;
   /** What makes something that a symbol only stands for: a variable has to keep it, and a statement does nothing but that */
+  /** Where something that is kept for a connection is, if that can be `null` */
+  place?: string;
   made?: { code: string; keep: (name: string) => string };
 }
 
@@ -65,6 +69,8 @@ export interface Variable {
   assigned: Node[];
   /** Whether what it holds is changed somewhere */
   mutated: boolean;
+  /** Whether more is changed than which tags it has */
+  isDeep?: boolean;
   /** How many lambdas and loops are around it */
   lambdas: number;
   loops: Node[];
@@ -122,6 +128,12 @@ export interface World {
   /** Something that a step is told while it registers its packets */
   configure(body: Body, node: Node, kind: "filter" | "registry entry" | "entries" | "removed registry" | "tags" | "effect" | "removed effects", key: string, code: (name: string) => string): Value;
   dynamic(value: Value, body: Body): string | null;
+  /** Whether two components are written in the same way */
+  isSameType(a: string, b: string): boolean;
+  /** What a person has written for a part of the method that is translated */
+  partByHand(body: Body, node: Node, part: string): string | null;
+  /** Whether a method tells its step something about registries, besides everything else that it does */
+  configures(method: Method): boolean;
   /** Whether a step has data that change ids */
   hasData(step: Step): boolean;
   /** Whether there is a table with this name for how a version writes its things */
@@ -159,6 +171,8 @@ const isKept = (node: Node): Node | null => {
 /** A number, a text or a tag of one: nobody can see whether it is the same object */
 const isConstant = (node: Node): boolean => (node.k === "lit" && node.c !== undefined) || node.c !== undefined ||
   (node.k === "new" && /^(Byte|Short|Int|Long|Float|Double)Tag$/.test(simple(node.o ?? "")) && (node.args as Node[]).every(isConstant)) || (node.k === "cast" && isConstant(node.a));
+
+const isNull = (it: Node) => it.k === "lit" && it.c === undefined;
 
 export class Body {
   private readonly variables = new Map<Node, Variable>();
@@ -292,8 +306,11 @@ export class Body {
 
   private findChanges(root: Node) {
     const from = this.sources;
-    const change = (node: Node | undefined) => {
-      for (const it of this.roots(node)) it.mutated = true;
+    const change = (node: Node | undefined, isShallow = false) => {
+      for (const it of this.roots(node)) {
+        it.mutated = true;
+        if (!isShallow) it.isDeep = true;
+      }
     };
     const derive = (node: Node, source: Node | undefined) => {
       const it = this.variables.get(node);
@@ -301,6 +318,7 @@ export class Body {
     };
     for (const it of this.variables.values()) if (simple(it.node.t ?? "") === "PacketWrapper") it.mutated = true;
     for (const node of walk(root)) {
+      if (node.k === "bin" && /^[!=]=$/.test(node.op) && (isNull(node.a) || isNull(node.b))) for (const it of [node.a, node.b]) this.compared.add(it);
       if (node.k === "assign" && node.a.k !== "id") change(node.a.k === "at" ? node.a.a : node.a.of);
       if (node.k === "assign" && node.a.k === "id") derive(node.a, node.b);
       if (node.k === "un" && node.a.k === "at" && /[+-]{2}/.test(node.op)) change(node.a.a);
@@ -312,7 +330,7 @@ export class Body {
       const key = `${simple(node.o ?? "")}.${node.n}/${node.sig?.length}`;
       const api = API[key];
       if (node.k === "call" && node.of) {
-        if (typeof api === "string" ? api.startsWith("*") : method && !api ? this.world.changesReceiver(method) : CHANGES.test(node.n!)) change(node.of);
+        if (typeof api === "string" ? api.startsWith("*") : method && !api ? this.world.changesReceiver(method) : CHANGES.test(node.n!)) change(node.of, node.of.k === "id" && simple(node.o ?? "") === "CompoundTag" && /^(put|remove|clear)/.test(node.n!));
         // An action for each part can change them
         if (/^(forEach|removeIf|replaceAll|entrySet|values|keySet|iterator)$/.test(node.n!)) for (const it of node.args) if (it.k === "lambda") {
           for (const parameter of it.params) derive(parameter, node.of);
@@ -326,7 +344,7 @@ export class Body {
     }
     for (let again = true; again;) {
       again = false;
-      for (const [it, above] of from) if (it.mutated) for (const one of above) if (!one.mutated) again = one.mutated = true;
+      for (const [it, above] of from) if (it.mutated) for (const one of above) if (!one.mutated || !one.isDeep) again = one.mutated = one.isDeep = true;
     }
   }
 
@@ -336,6 +354,18 @@ export class Body {
     const isElsewhere = (it: Node) => (this.ways.get(it) ?? []).some(([one, way]) => ways.some((own) => own[0] === one && own[1] !== way));
     if (!of.uses.slice(of.uses.indexOf(node) + 1).every(isElsewhere) || !of.uses.includes(node) || (node.lambdas ?? 0) > of.lambdas) return false;
     return (node.loops as Node[]).length === of.loops.length;
+  }
+
+  /** Whether something in what is taken from a variable is another one later. What a tag has can come and go without that. */
+  private changesInside(of: Variable, at: Node): boolean {
+    return (at.k === "id" || !!of.isDeep) && this.changesAfter(of, this.rootNode(at));
+  }
+
+  private readonly compared = new Set<Node>();
+
+  /** Whether a place compares a variable with `null` */
+  private isCompared(node: Node): boolean {
+    return this.compared.has(node);
   }
 
   private changesAfter(of: Variable, node: Node): boolean {
@@ -394,6 +424,7 @@ export class Body {
   /** The value of something that must not be null here, or an error where Java has one too */
   present(value: Value, at: Node, change: boolean): Value {
     if (!value.optional) return value;
+    if (value.sure) return value.sure;
     const { of: _, ...rest } = value;
     const kind = value.symbol === undefined ? this.kind(value.type, at) : "symbol";
     const missing = ".ok_or(NULL)?";
@@ -414,7 +445,7 @@ export class Body {
     else if (kind === "text") code = value.mode === "ref" ? `String::from(${value.code})` : `${paren(value.code)}.to_string()`;
     else {
       const root = this.root(at);
-      if (kind === "object" && root && this.changesAfter(root, this.rootNode(at))) return refuse(at, "an object that two places have and change");
+      if (kind === "object" && root && this.changesInside(root, at)) return refuse(at, "an object that two places have and change");
       code = `${paren(value.code)}.clone()`;
     }
     return this.convert(code, value.type, type, at);
@@ -513,7 +544,7 @@ export class Body {
     if (value.of && value.mode === "place" && this.isLast(value.of, at)) return isText(value.type) ? `${value.code}.map(String::from)` : value.code;
     if (kind === "text") return value.mode === "ref" ? `${paren(value.code)}.map(String::from)` : `${paren(value.code)}.as_deref().map(String::from)`;
     const root = this.root(at);
-    if (kind === "object" && root && this.changesAfter(root, this.rootNode(at))) return refuse(at, "an object that two places have and change");
+    if (kind === "object" && root && this.changesInside(root, at)) return refuse(at, "an object that two places have and change");
     return value.mode === "place" ? `${paren(value.code)}.clone()` : `${paren(value.code)}.map(|it| ${this.convert("it.clone()", value.type, type, at)})`;
   }
 
@@ -525,7 +556,7 @@ export class Body {
     const tag = /^com\.viaversion\.nbt\.tag\.(\w*)Tag/.exec(from)?.[1];
     if (tag !== undefined && /\.(Number)?Tag$/.test(erased(to))) return tag === "" || tag === "Number" ? code : `Tag::${tag}(${code})`;
     const [a, b] = [this.types(from, at), this.types(to, at)];
-    if (a.rust !== b.rust) return refuse(at, `${simple(from)} as ${simple(to)}`);
+    if (a.rust !== b.rust && ![a, b].some((it) => /\b[TVXY]\b/.test(it.rust))) return refuse(at, `${simple(from)} as ${simple(to)}`);
     return code;
   }
 
@@ -640,6 +671,11 @@ export class Body {
     return refuse(node, `the name ${node.n}`);
   }
 
+  /** Whether a variable or what it stands for changes */
+  isMutated(node: Node): boolean {
+    return !!this.variables.get(node)?.mutated;
+  }
+
   self(node: Node): Value {
     return this.around.self ?? { code: "", type: node.n === "this" ? node.t! : this.around.of.name, mode: "symbol", symbol: "this" };
   }
@@ -720,6 +756,7 @@ export class Body {
           else if (["int", "long", "short", "byte", "boolean"].includes(type)) given.push(this.copy(it));
           else if (type === "char") given.push(`java::character(${this.copy(it)})`);
           else if (type === "java.util.UUID") given.push(`java::uuid(${this.copy(it)})`);
+          else if (it.k === "call" && it.n === "getValue" && it.o === "com.viaversion.nbt.tag.Tag") given.push(`java::value_text(${this.shared(this.expression(it.of), it.of)})?`);
           else refuse(it, `text of ${simple(type)}`);
         }
       }
@@ -731,14 +768,16 @@ export class Body {
 
   private equal(node: Node): string {
     const { op, a, b } = node as Node & { op: string; a: Node; b: Node };
-    const isNull = (it: Node) => it.k === "lit" && it.c === undefined;
     if (isNull(b) || isNull(a)) {
+      const known = this.decided(node);
+      if (known !== null) return String(known);
       const it = isNull(b) ? a : b;
       const value = this.expression(it);
       if (value.symbol === "tracked") {
         const [context, id] = value.code.split("|");
         return `${context}.entity(${id}).is_${op === "==" ? "none" : "some"}()`;
       }
+      if (value.symbol === "stored") return value.place ? `${value.place}.is_${op === "==" ? "none" : "some"}()` : refuse(node, "whether something that is kept is there");
       if (value.symbol !== undefined && !value.optional) return refuse(node, `whether ${value.symbol} is null`);
       if (!value.optional) return op === "==" ? "false" : "true";
       return `${paren(value.code)}.is_${op === "==" ? "none" : "some"}()`;
@@ -786,7 +825,6 @@ export class Body {
   /** `if code { a } else { b }`, both of the same type */
   private either(node: Node, code: string, first: Node, second: Node, change: boolean): Value {
     const type = node.t!;
-    const isNull = (it: Node) => it.k === "lit" && it.c === undefined;
     const a = this.expression(first, change);
     // What the condition has found out doesn't hold for the other one
     const known = this.scopes.pop()!;
@@ -822,6 +860,8 @@ export class Body {
     const [from, to] = [unboxed(value.type), unboxed(node.t!)];
     if (from === to || erased(from) === erased(to)) return { ...value, type: node.t! };
     if (isNumber(from) && isNumber(to)) return { code: this.number(this.owned(value, node.a), from, to), type: to, mode: "own" };
+    if (from === "java.lang.Object" && value.code.startsWith("java::data(") && to === "int") return { ...value, code: value.code.replace("data(", "data_number("), type: node.t!, optional: true };
+    if (from === "java.lang.Object" && value.code.startsWith("java::data(")) return { ...value, code: value.code.replace("data(", `data::<${this.types(to, node).rust}>(`), type: to };
     if (value.mode === "symbol") return { ...value, type: node.t! };
     const known = [this.world.types.of(from)?.rust, this.world.types.of(to)?.rust];
     if (known[0] !== undefined && known[0] === known[1]) return { ...value, type: node.t! };
@@ -832,9 +872,18 @@ export class Body {
       const present = this.present(value, node, change && !isCopy);
       const isOwn = present.mode === "own" || (present.mode === "place" && !!present.of && this.isLast(present.of, node.a));
       const name = `java::${snake(kind)}`;
+      const made = (): Value => {
       if (isCopy) return { code: `${name}_tag(${this.shared(present, node)})?`, type: node.t!, mode: "own" };
       if (isOwn) return { code: `${name}_from(${present.code})?`, type: node.t!, mode: "own" };
       return change ? { code: `${name}_tag_mut(${this.changeable(present, node)})?`, type: node.t!, mode: "mut" } : { code: `${name}_tag(${this.shared(present, node)})?`, type: node.t!, mode: "ref" };
+      };
+      const sure = made();
+      if (!value.optional) return sure;
+      // Nothing stays nothing
+      const mapped = (it: string, function_: string): string => `${paren(it)}.map(${function_}).transpose()?`;
+      if (isCopy || (!change && !isOwn)) return { ...sure, optional: true, sure, code: mapped(value.mode === "place" || value.mode === "own" ? `${paren(value.code)}.as_ref()` : value.code, `${name}_tag`) };
+      if (isOwn) return { ...sure, optional: true, sure, code: mapped(value.code, `${name}_from`) };
+      return { ...sure, optional: true, sure, code: mapped(value.mode === "mut" ? value.code : `${paren(value.code)}.as_mut()`, `${name}_tag_mut`) };
     }
     return refuse(node, `a cast from ${simple(from)} to ${simple(to)}`);
   }
@@ -899,8 +948,21 @@ export class Body {
 
   // Conditions
 
+  /** Without the side of `&&` and `||` that is known for this step and says nothing */
+  private simplified(node: Node): Node {
+    while (node.k === "bin" && (node.op === "&&" || node.op === "||")) {
+      const [a, b] = [this.decided(node.a), this.decided(node.b)];
+      const nothing = node.op === "&&";
+      if (a === nothing) node = node.b;
+      else if (b === nothing) node = node.a;
+      else break;
+    }
+    return node;
+  }
+
   /** What an `if` can have in front of its block. Narrows variables for what follows in this scope. */
   condition(node: Node): string {
+    node = this.simplified(node);
     if (node.k === "bin" && node.op === "&&") return `${this.condition(node.a)} && ${this.condition(node.b)}`;
     if (node.k === "un" && node.op === "!") {
       const negated = this.negated(node.a);
@@ -918,7 +980,6 @@ export class Body {
   /** The variable that is compared with null, if it is one that a new name can stand for */
   private nullCheck(node: Node): Variable | null {
     if (node.k !== "bin" || (node.op !== "==" && node.op !== "!=")) return null;
-    const isNull = (it: Node) => it.k === "lit" && it.c === undefined;
     const it = isNull(node.b) ? node.a : isNull(node.a) ? node.b : null;
     if (it?.k !== "id") return null;
     const of = this.variables.get(it);
@@ -982,6 +1043,10 @@ export class Body {
     const wanted = node.pattern ? (node.pattern.t as string) : (node.type as string);
     const value = this.expression(node.a, change);
     if (value.mode === "symbol") return refuse(node, `whether ${value.symbol} is a ${simple(wanted)}`);
+    if (simple(wanted) === "AttributeModifiers1_21.OverrideText") {
+      if (of) this.bind(of, { code: of.rust, type: wanted, mode: "ref", of });
+      return `let Some(${of ? of.rust : "_"}) = Some(${this.shared(value, node.a)}).filter(|it| it.text.is_some())`;
+    }
     const tag = /^com\.viaversion\.nbt\.tag\.(\w+)Tag$/.exec(erased(wanted))?.[1];
     if (tag === undefined || simple(value.type) !== "Tag") return refuse(node, `whether a ${simple(value.type)} is a ${simple(wanted)}`);
     const name = of ? of.rust : "_";
@@ -989,9 +1054,10 @@ export class Body {
     if (tag === "Number") {
       if (of) this.bind(of, { code: name, type: wanted, mode: value.mode === "own" ? "place" : "ref", of });
       const inside = `${name === "_" ? "it" : name}`;
-      return value.optional ? `let Some(${inside}) = ${from} && java::is_number(${inside === "it" ? "it" : value.mode === "own" ? `&${inside}` : inside})` : refuse(node, "whether a tag is a number");
+      return value.optional ? `let Some(${inside}) = ${from} && java::is_number(${inside === "it" ? "it" : value.mode === "own" ? `&${inside}` : inside})` : `let Some(${inside}) = Some(${from}) && java::is_number(${value.mode === "own" ? `&${inside}` : inside})`;
     }
-    if (of) this.bind(of, { code: name, type: wanted, mode: value.mode === "own" ? "place" : change ? "mut" : "ref", of });
+    const isCopy = value.mode !== "own" && this.kind(wanted, node) === "copy";
+    if (of) this.bind(of, isCopy ? { code: `*${name}`, type: wanted, mode: "own" } : { code: name, type: wanted, mode: value.mode === "own" ? "place" : change ? "mut" : "ref", of });
     const inside = `Tag::${tag}(${value.mode === "own" && change ? "mut " : ""}${name})`;
     return `let ${value.optional ? `Some(${inside})` : inside} = ${from}`;
   }
@@ -1028,6 +1094,7 @@ export class Body {
 
   /** A condition where no variable gets another name */
   truth(node: Node): string {
+    node = this.simplified(node);
     if (node.k === "un" && node.op === "!") {
       const inside = this.truth(node.a);
       return inside.startsWith("!") && /^![\w.:]+(\(.*\))?$/.test(inside) ? inside.slice(1) : `!${paren(inside)}`;
@@ -1090,6 +1157,14 @@ export class Body {
       }
     }
     if (APPLIES.test(key)) return this.apply(node);
+    if (!(key in API) && !(key in REGISTRATIONS) && !this.world.dynamic(receiver ?? { code: "", type: "", mode: "own" }, this)) {
+      for (const it of this.program.family(erased(node.o ?? ""))) {
+        // What stands closer to it wins
+        if (`${it.simple}.${node.n}/${parameters}` in API) key = `${it.simple}.${node.n}/${parameters}`;
+        if (key in API || (method && it === method.of && !this.program.classes.get(erased(node.o!))?.node.interfaces.length && it.node.kind !== "class")) break;
+      }
+    }
+    if (this.isConfiguring(node, method)) return { code: this.unrolled(node, method!, receiver), type: "void", mode: "own" };
     const registration = REGISTRATIONS[key];
     if (registration && receiver && (!registration.needs || [...this.program.family(receiver.type)].some((it) => it.simple === registration.needs))) {
       if (registration.isAboutData && !this.world.hasData(this.around.step ?? refuse(node, "a registration of an unknown step"))) return { code: "", type: "void", mode: "own" };
@@ -1165,12 +1240,90 @@ export class Body {
   }
 
   statements(all: Node[]): string {
+    this.findPreparing(all);
     this.blocks.push({ k: "block", l: 0, all });
     try {
-      return all.map((it) => this.statement(it)).join("\n");
+      const done = new Set<Node>();
+      return all.filter((it) => !this.preparations.has(it)).flatMap((it) => {
+        if (done.has(it)) return [];
+        const own = this.componentByHand(it, all);
+        own?.all.forEach((one) => done.add(one));
+        return own ? [own.code] : [this.statement(it)];
+      }).join("\n");
     } finally {
       this.blocks.pop();
     }
+  }
+
+  /** All that is done with the value of a component, if that is written by hand. It is called like the variable that has the value. */
+  private componentByHand(node: Node, all: Node[]): { code: string; all: Node[] } | null {
+    if (node.k !== "var" || node.init?.k !== "call" || node.init.n !== "get" || simple(node.init.o ?? "") !== "StructuredDataContainer") return null;
+    const uses = all.slice(all.indexOf(node) + 1).filter((it) => [...walk(it)].some((one) => one.k === "id" && this.variables.get(one) === this.variables.get(node)));
+    const block: Node = { k: "block", l: node.l, all: [node, ...uses] };
+    const own = this.world.partByHand(this, block, node.n!);
+    return own ? { code: `${own}(${this.changeable(this.expression(node.init.of, true), node.init.of)})?;`, all: block.all } : null;
+  }
+
+  /** The statements that make what `addEntries` is given: they go into the function that makes the entries */
+  private readonly prepared = new Map<Node, Node[]>();
+  private readonly preparations = new Set<Node>();
+
+  private findPreparing(all: Node[]) {
+    all.forEach((it, index) => {
+      const call = it.k === "do" && it.a.k === "call" && it.a.n === "addEntries" ? (it.a as Node) : null;
+      if (!call || this.prepared.has(call)) return;
+      const names = new Set<Variable>();
+      const add = (of: Node) => {
+        for (const one of walk(of)) if ((one.k === "id" || one.k === "var") && this.variables.has(one)) names.add(this.variables.get(one)!);
+      };
+      call.args.slice(1).forEach(add);
+      const before: Node[] = [];
+      for (const one of all.slice(0, index).reverse()) {
+        if (![...walk(one)].some((part) => names.has(this.variables.get(part)!))) continue;
+        add(one);
+        before.unshift(one);
+        this.preparations.add(one);
+      }
+      this.prepared.set(call, before);
+    });
+  }
+
+  preparing(call: Node): string {
+    // `call` is a copy of the node if it had too many values
+    const before = [...this.prepared].find(([it]) => it === call || it.args[0] === call.args[0])?.[1] ?? [];
+    before.forEach((it) => this.preparations.delete(it));
+    const outer = this.around.isRegistering;
+    this.around.isRegistering = false;
+    try {
+      return this.statements(before);
+    } finally {
+      this.around.isRegistering = outer;
+      before.forEach((it) => this.preparations.add(it));
+    }
+  }
+
+  /** Whether a method of a step only says what it changes, with names that it is given */
+  private isConfiguring(node: Node, method: Method | null): boolean {
+    return !!method?.node.body && this.around.context === null && !!this.around.step && this.world.life(method.of) === "one" && method.of.file === this.around.of.file && this.world.configures(method);
+  }
+
+  /** Such a method in the place of its call, where the names are known, and each round of a loop over names on its own */
+  private unrolled(node: Node, method: Method, receiver: Value | null): string {
+    const copy = (it: Node, given: Map<string, Node>): Node => {
+      if (it.k === "id" && it.s !== "field" && it.s !== "enum_constant" && given.has(it.n!)) return copy(given.get(it.n!)!, new Map());
+      return Object.fromEntries(Object.entries(it).filter(([key]) => key !== "loops" && key !== "lambdas").map(([key, value]) => [key, Array.isArray(value) ? value.map((one) => (one !== null && typeof one === "object" ? copy(one, given) : one)) : value !== null && typeof value === "object" ? copy(value, given) : value])) as Node;
+    };
+    const flat = (all: Node[]): Node[] => all.flatMap((it) => {
+      if (it.k !== "each" || it.in.k !== "array" || !it.in.values) return [it];
+      const body = (it.body.k === "block" ? it.body.all : [it.body]) as Node[];
+      return (it.in.values as Node[]).flatMap((value) => flat(body.map((one) => copy(one, new Map([[it.var.n as string, value]])))));
+    });
+    const given = new Map((method.node.params as Node[]).map((it, index) => [it.n!, node.args[index] as Node]));
+    for (const it of given.values()) if (it.c === undefined && !(it.k === "array" && it.values?.every((one: Node) => one.c !== undefined))) return refuse(it, "a name that isn't written here");
+    const all = flat((method.node.body.all as Node[]).map((it) => copy(it, given)));
+    const inner = new Body(this.world, { ...this.around, of: method.of, dynamic: (receiver && this.world.dynamic(receiver, this)) ?? method.of.name, self: null });
+    inner.prepare({ k: "block", l: node.l, all }, []);
+    return inner.statements(all);
   }
 
   /**
@@ -1248,8 +1401,8 @@ export class Body {
       return this.assignment({ k: "assign", l: node.l, t: node.t, op: node.op.includes("+") ? "+" : "-", a: node.a, b: one });
     }
     const value = this.expression(node);
-    if (value.code === "") return "";
     if (value.made) return `${value.made.code};`;
+    if (value.code === "") return value.mode === "symbol" ? refuse(node, `${value.symbol} as a statement`) : "";
     if (value.mode === "symbol") return refuse(node, `${value.symbol} as a statement`);
     const code = /^\*[^*].*\?$/s.test(value.code) ? value.code.slice(1) : value.code;
     return /^[\w]+$/.test(code) ? "" : `${node.t === "void" || value.type === "void" || code.endsWith("?") ? "" : "let _ = "}${code};`;
@@ -1322,6 +1475,12 @@ export class Body {
       if (of.assigned.length > 0) return refuse(node, `a variable for ${value.symbol} that changes`);
       if (value.made) {
         const { made, ...rest } = value;
+        if (value.optional) {
+          if (of.uses.some((it) => this.isCompared(it))) return refuse(node, "an entity that can be missing");
+          // Whoever has it uses it, which is where Java fails
+          this.bind(of, { ...rest, optional: false, code: made.keep(name), of });
+          return of.uses.length > 0 ? `let ${name} = ${paren(made.code)}.ok_or(NULL)?;` : `${made.code};`;
+        }
         this.bind(of, { ...rest, code: made.keep(name), of });
         return of.uses.length > 0 ? `let ${name} = ${made.code};` : `${made.code};`;
       }
@@ -1432,7 +1591,6 @@ export class Body {
       const wins = node.op === "||";
       return all[0] === wins ? wins : all.every((it) => it === !wins) ? !wins : null;
     }
-    const isNull = (it: Node) => it.k === "lit" && it.c === undefined;
     const it = isNull(node.b) ? node.a : isNull(node.a) ? node.b : null;
     if (!it || (node.op !== "==" && node.op !== "!=") || !/^(id|call|sel|given)$/.test(it.k) || this.world.types.of(it.t ?? "")?.kind !== "symbol") return null;
     try {
@@ -1458,10 +1616,10 @@ export class Body {
       const reasons = either(condition);
       if (reasons.length === 1 || [...walk(node.then)].length < 30) {
         return reasons.map((it) => {
-          const body = this.block(node.then);
           const opposite = this.negated(it);
           const isBinding = (opposite.k === "is") || (this.nullCheck(opposite) !== null && opposite.op === "!=");
-          if (!isBinding) return this.within(() => `if ${this.condition(it)} {\n${body}\n}`);
+          if (!isBinding) return this.within(() => `if ${this.condition(it)} {\n${this.block(node.then)}\n}`);
+          const body = this.block(node.then);
           return `${this.condition(opposite)} else {\n${body}\n};`;
         }).join("\n");
       }
@@ -1484,8 +1642,8 @@ export class Body {
     }
     const value = this.expression(node.a);
     if (value.symbol === "tracked" || (value.type === "null" && simple(target.type) === "TrackedEntity")) {
-      const id = value.type === "null" ? "None" : value.optional && !value.made ? refuse(node, "an entity that can be missing") : value.made ? value.made.code : value.code.split("|")[1]!;
-      return `return Ok(${target.optional && id !== "None" && !(value.made && value.optional) ? `Some(${id})` : id});`;
+      const id = value.type === "null" ? "None" : value.made ? value.made.code : value.code.split("|")[1]!;
+      return `return Ok(${id !== "None" && value.optional && !value.made ? (target.optional ? `${value.code.split("|")[0]}.has_entity(${id}).then_some(${id})` : refuse(node, "an entity that can be missing")) : target.optional && id !== "None" && !(value.made && value.optional) ? `Some(${id})` : id});`;
     }
     if (target.type === "void") return `${value.code};\nreturn Ok(());`;
     return `return Ok(${target.optional ? this.optionalOwned(value, node.a, target.type) : this.owned(value, node.a, target.type)});`;
@@ -1518,6 +1676,10 @@ export class Body {
       const pair = /^(entrySet|int2IntEntrySet|int2ObjectEntrySet|object2IntEntrySet|values|keySet)$/.test(node.in.n ?? "") && node.in.of;
       if (pair) return this.entries(node, of);
       const list = this.present(this.expression(node.in, of.mutated), node.in, of.mutated);
+      if (isSet(node.in.t!) && list.symbol === undefined && of.assigned.length === 0) {
+        this.bind(of, { code: of.rust, type: element(node.in.t!), mode: "ref", of });
+        return `for ${of.rust} in ${paren(list.code)}.in_order()? {\n${this.loop(node.body, null)}\n}`;
+      }
       if (isSet(node.in.t!) || entry(node.in.t!)) return refuse(node, `the order of ${simple(node.in.t!)}`);
       if (!isArray(node.in.t!) && !isList(node.in.t!) && simple(node.in.t!) !== "ListTag") return refuse(node, `each of ${simple(node.in.t!)}`);
       const type = element(node.in.t!);
@@ -1539,6 +1701,17 @@ export class Body {
   /** The entries of a tag, in the order that both have */
   private entries(node: Node, of: Variable): string {
     const from = node.in.of as Node;
+    const pair = entry(from.t!);
+    if (pair) {
+      if (of.assigned.length > 0) return refuse(node, "another value for what a loop gives");
+      const map = this.present(this.expression(from), from, false);
+      const [name, names] = [of.rust, node.in.n as string];
+      const inside = (which: number, code: string): Value => ({ code, type: pair[which]!, mode: "ref", of });
+      if (names === "values" || names === "keySet") this.bind(of, inside(names === "values" ? 1 : 0, name));
+      else this.bind(of, { code: name, type: `java.util.Map.Entry<${pair.join(",")}>`, mode: "symbol", symbol: "pair" });
+      const left = names === "values" ? `(_, ${name})` : names === "keySet" ? `(${name}, _)` : `(${name}_key, ${name}_value)`;
+      return `for ${left} in ${paren(map.code)}.entries()? {\n${this.loop(node.body, null)}\n}`;
+    }
     if (simple(from.t!) !== "CompoundTag") return refuse(node, "the entries of a map");
     if (of.assigned.length > 0) return refuse(node, "another value for what a loop gives");
     const tag = this.present(this.expression(from, of.mutated), from, of.mutated);
@@ -1655,17 +1828,40 @@ export class Body {
 
   // Handlers
 
-  /** What a function of one value gives back, as the body of a closure that can fail */
-  function(node: Node, given: Value[], result: string): string {
+  /** Whether a function changes what it is given */
+  changes(node: Node): boolean {
     if (node.k === "id") node = this.functionOf(node);
+    return node.k === "lambda" && !!this.variables.get(node.params[0])?.mutated;
+  }
+
+  /** What `Name::method` does with values, as if it had been called */
+  private named(node: Node, given: Value[]): Node {
+    const args = given.map((value): Node => ({ k: "given", l: node.l, t: value.type, value }));
+    if (node.n === "new" || node.n === "<init>") return { k: "new", l: node.l, t: node.o!, o: node.o!, sig: node.sig!, args };
+    const field = this.program.classes.get(node.o ?? "")?.fields.get(node.n!);
+    if (field && node.sig?.length === 0) return { ...node, k: "call", t: field.t!, args: [], of: args[0] };
+    const method = this.program.method(node.o ?? "", node.n!, node.sig ?? []) ?? refuse(node, `${simple(node.o ?? "?")}.${node.n} as a function`);
+    const call: Node = { ...node, k: "call", t: method.node.t!, sig: method.sig, static: method.node.static, args };
+    if (method.node.static || (node.of && node.of.s !== "class" && node.of.k !== "type")) return call;
+    return { ...call, of: args[0], args: args.slice(1) };
+  }
+
+  /** What a function of one value gives back, as the body of a closure that can fail */
+  function(node: Node, given: Value[], result: string, optional = false): string {
+    const gives = (it: Node) => (optional ? this.optionalOwned(this.expression(it), it, result) : this.owned(this.expression(it), it, result));
+    if (node.k === "id") node = this.functionOf(node);
+    if (node.k === "ref") {
+      const call = this.named(node, given);
+      return this.within(() => `Ok(${gives(call)})`);
+    }
     if (node.k !== "lambda") return refuse(node, "a function that isn't written here");
     return this.within(() => {
       (node.params as Node[]).forEach((it, index) => this.parameter(this.variables.get(it)!, given[index]!));
-      const target: Target = { label: null, used: false, type: result, optional: false, inPlace: null };
+      const target: Target = { label: null, used: false, type: result, optional, inPlace: null };
       this.targets.push(target);
       try {
         if (node.body.k === "block") return `{\n${this.statements(node.body.all)}\n}`;
-        return `Ok(${this.owned(this.expression(node.body), node.body, result)})`;
+        return `Ok(${gives(node.body)})`;
       } finally {
         this.targets.pop();
       }
@@ -1675,13 +1871,14 @@ export class Body {
   /** A function of its own for a lambda whose values are known */
   separate(name: string, parameters: string, lambda: Node, given: Value[], context: string | null): string {
     if (lambda.k === "id") lambda = this.functionOf(lambda);
-    if (lambda.k !== "lambda") return refuse(lambda, "a function that isn't written here");
+    if (lambda.k !== "lambda" && lambda.k !== "ref") return refuse(lambda, "a function that isn't written here");
     const before = this.around.context;
     this.around.context = context;
     const target: Target = { label: null, used: false, type: "void", optional: false, inPlace: null };
     this.targets.push(target);
     try {
       return this.within(() => {
+        if (lambda.k === "ref") return `fn ${name}(${parameters}) -> Result<(), Error> {\n${this.action(this.named(lambda, given))}\nOk(())\n}`;
         (lambda.params as Node[]).forEach((it, index) => this.parameter(this.variables.get(it)!, given[index]!));
         const code = lambda.body.k === "block" ? this.statements(lambda.body.all) : this.action(lambda.body);
         return `fn ${name}(${parameters}) -> Result<(), Error> {\n${code}\n${/return Ok\(\(\)\);\s*$/.test(code) ? "" : "Ok(())\n"}}`;

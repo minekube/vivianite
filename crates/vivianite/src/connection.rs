@@ -325,7 +325,16 @@ impl Context<'_> {
     /// Sends another packet to the client, through the steps that come after this one. It arrives before the packet that is
     /// handled right now.
     pub(crate) fn send(&mut self, wrapper: Wrapper<'_>) -> Result<(), Error> {
-        self.send_from(Direction::Clientbound, wrapper).map(|packet| {
+        self.send_after(wrapper, true)
+    }
+
+    /// The same, but this step changes it too
+    pub(crate) fn send_through(&mut self, wrapper: Wrapper<'_>) -> Result<(), Error> {
+        self.send_after(wrapper, false)
+    }
+
+    fn send_after(&mut self, wrapper: Wrapper<'_>, skips: bool) -> Result<(), Error> {
+        self.send_from(Direction::Clientbound, wrapper, skips).map(|packet| {
             self.connection.output.extend(packet.map(Output::ToClient));
         })
     }
@@ -337,7 +346,7 @@ impl Context<'_> {
 
     /// Sends another packet to the server
     pub(crate) fn send_to_server(&mut self, wrapper: Wrapper<'_>) -> Result<(), Error> {
-        self.send_from(Direction::Serverbound, wrapper).map(|packet| {
+        self.send_from(Direction::Serverbound, wrapper, true).map(|packet| {
             self.connection.output.extend(packet.map(Output::ToServer));
         })
     }
@@ -402,9 +411,25 @@ impl Context<'_> {
         Ok(())
     }
 
+    /// `registryKeys`: the names in a registry, each in a line
+    pub(crate) fn registry(&mut self, name: &str) -> Result<&str, Error> {
+        self.world()
+            .registries
+            .get(crate::key::strip_minecraft_namespace(name))
+            .map(|it| &**it)
+            .ok_or_else(|| ErrorKind::Malformed("a registry that nobody has sent").into())
+    }
+
     /// What this step keeps for itself, one thing of each type
     pub(crate) fn storage<T: Default + Send + 'static>(&mut self) -> Result<&mut T, Error> {
         self.state().storage()
+    }
+
+    /// What another step of the way keeps for itself, by the name of its class in Java
+    pub(crate) fn storage_of<T: Default + Send + 'static>(&mut self, step: &str) -> Result<&mut T, Error> {
+        let place = self.route().place_of(step);
+        let state = place.and_then(|it| self.connection.steps.get_mut(it));
+        state.ok_or(ErrorKind::Malformed("a step that doesn't take part"))?.storage()
     }
 
     pub(crate) fn add_entity(&mut self, id: i32, of_type: EntityType) -> Result<(), Error> {
@@ -438,13 +463,13 @@ impl Context<'_> {
         self.connection.entities.set_note(self.step, entity, note);
     }
 
-    fn send_from(&mut self, direction: Direction, mut wrapper: Wrapper<'_>) -> Result<Option<Vec<u8>>, Error> {
+    fn send_from(&mut self, direction: Direction, mut wrapper: Wrapper<'_>, skips: bool) -> Result<Option<Vec<u8>>, Error> {
         if wrapper.is_cancelled() {
             return Ok(None);
         }
         wrapper.reset_reader();
         let state = wrapper.packet_type().map_or(self.connection.state(direction), |it| it.state);
-        let start = self.route().turn(direction, self.step).map_or(0, |it| it + 1);
+        let start = self.route().turn(direction, self.step).map_or(0, |it| if skips { it + 1 } else { it });
         if !self.connection.run(direction, state, &mut wrapper, start)? {
             return Ok(None);
         }

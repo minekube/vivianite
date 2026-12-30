@@ -104,7 +104,8 @@ fn handlers() {
     assert!(!ported.is_empty());
     println!("{} of {} steps have the same handlers as in Java", ported.len(), expected.len());
     for (step, mappings) in ported {
-        assert_eq!(&mappings, &expected[step], "{step}");
+        let different: Vec<_> = mappings.symmetric_difference(&expected[step]).collect();
+        assert!(different.is_empty(), "{step}: {different:?}");
     }
 }
 

@@ -237,8 +237,8 @@ impl Rewriters for Own {
         }
     }
 
-    fn added_entries(&self) -> &'static [(&'static str, rewriter::NewEntries)] {
-        &[("jukebox_song", entries_1)]
+    fn added_entries(&self) -> &'static [(&'static str, &'static [rewriter::NewEntries])] {
+        &[("jukebox_song", &[entries_1])]
     }
 }
 

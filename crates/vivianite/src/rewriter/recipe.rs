@@ -40,7 +40,7 @@ pub(crate) fn register_update_recipes(registry: &mut Registry, rules: Rules, pac
         let mut displays = Displays { rules, wrapper, context };
         for _ in 0..*displays.wrapper.passthrough(VAR_INT)? {
             // For the stonecutter
-            displays.ingredient()?;
+            ingredient(rules, displays.wrapper)?;
             displays.slot(0)?;
         }
         Ok(())
@@ -57,7 +57,7 @@ pub(crate) fn register_recipe_book_add(registry: &mut Registry, rules: Rules, pa
             displays.wrapper.passthrough(VAR_INT)?; // Category
             if *displays.wrapper.passthrough(BOOLEAN)? {
                 for _ in 0..*displays.wrapper.passthrough(VAR_INT)? {
-                    displays.ingredient()?;
+                    ingredient(rules, displays.wrapper)?;
                 }
             }
             displays.wrapper.passthrough(BYTE)?; // Flags
@@ -153,11 +153,7 @@ impl Displays<'_, '_, '_> {
                 Ok(())
             }
             "item_stack" => template(self.rules, self.wrapper, self.context),
-            "tag" if self.rules.recipes() < Format::V26_3 => {
-                self.wrapper.passthrough(STRING)?; // Its name
-                Ok(())
-            }
-            "tag" => self.ingredient(),
+            "tag" => self.rules.recipe_tag(self.rules, self.wrapper),
             // Dye and target, or input and what is left of it
             "dyed" | "with_remainder" => self.slots(2, depth),
             // Base, material and pattern
@@ -171,11 +167,20 @@ impl Displays<'_, '_, '_> {
             _ => Ok(()),
         }
     }
+}
 
-    fn ingredient(&mut self) -> Result<(), Error> {
-        if let HolderSet::Ids(ids) = self.wrapper.passthrough(HOLDER_SET)? {
-            ids.iter_mut().for_each(|it| *it = new_item(self.rules, *it));
-        }
-        Ok(())
+fn ingredient(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+    if let HolderSet::Ids(ids) = wrapper.passthrough(HOLDER_SET)? {
+        ids.iter_mut().for_each(|it| *it = new_item(rules, *it));
     }
+    Ok(())
+}
+
+/// `handleTag`
+pub(crate) fn tag(rules: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+    if rules.recipes() >= Format::V26_3 {
+        return ingredient(rules, wrapper);
+    }
+    wrapper.passthrough(STRING)?; // Its name
+    Ok(())
 }

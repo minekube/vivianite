@@ -256,16 +256,29 @@ impl Entries {
         self.replace(kind, with, self.1, Ok)
     }
 
-    /// `StructuredDataContainer.replace`
+    /// `StructuredDataContainer.replace`, where the component is gone if there's nothing for its place
     pub(crate) fn replace_value<A: Type, B: Type>(
         &mut self,
         (kind, before): (&'static Component, &'static Named<A>),
         (with, after): (&'static Component, &'static Named<B>),
-        change: impl FnOnce(A::Value) -> Result<B::Value, Error>,
+        change: impl FnOnce(A::Value) -> Result<Option<B::Value>, Error>,
     ) -> Result<(), Error> {
         let Some(old) = self.value(kind, before)? else { return self.replace_key(kind, with) };
         self.remove(kind);
-        self.put_value(with, after, &change(old)?)
+        match change(old)? {
+            Some(new) => self.put_value(with, after, &new),
+            None => Ok(()),
+        }
+    }
+
+    /// The same with a component that knows by itself that there's nothing
+    pub(crate) fn replace_optional<A: Type, V, B: Type<Value = Option<V>>>(
+        &mut self,
+        from: (&'static Component, &'static Named<A>),
+        to: (&'static Component, &'static Named<B>),
+        change: impl FnOnce(A::Value) -> Result<Option<V>, Error>,
+    ) -> Result<(), Error> {
+        self.replace_value(from, to, |it| Ok(change(it)?.map(Some)))
     }
 
     /// Takes it away and adds it at the end as another component

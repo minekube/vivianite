@@ -2,6 +2,8 @@ use super::Type;
 use crate::value::Stored;
 use crate::{Error, Input};
 
+crate::value::boxed!(Option<bool>);
+
 /// A boolean first, that says if there is a value
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/OptionalType.java
 #[derive(Debug, Clone, Copy)]

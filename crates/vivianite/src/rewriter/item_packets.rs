@@ -4,7 +4,7 @@
 
 use super::item::{hashed_to_server, to_client, to_server, types};
 use super::nbt::MISSING;
-use super::{Rules, changes, registry, text};
+use super::{Rules, changes, changes_ids, registry, text};
 use crate::item::Item;
 use crate::item::hashed::HashedItemType;
 use crate::item::rewrite::Rewriting;
@@ -19,7 +19,7 @@ static HASHED_ITEM_TYPE: Named<HashedItemType> = Named::new("HASHED_ITEM", Hashe
 const HASHED_ITEM: &Named<HashedItemType> = &HASHED_ITEM_TYPE;
 
 /// `passthroughClientboundItem`
-fn item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, is_tracked: bool) -> Result<(), Error> {
+pub(crate) fn item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, is_tracked: bool) -> Result<(), Error> {
     let (before, after) = types(rules)?;
     let mut item = wrapper.read(&before.item)?;
     to_client(rules, context, &mut item, is_tracked)?;
@@ -61,6 +61,9 @@ pub(crate) fn register_set_slot_1_21_2(registry: &mut Registry, rules: Rules, pa
 }
 
 pub(crate) fn register_open_screen(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    if !rules.has_texts() && !changes_ids(&rules.data().menus) {
+        return;
+    }
     registry.register(packet, move |wrapper, context| {
         wrapper.passthrough(VAR_INT)?; // Container
         let kind = wrapper.read(VAR_INT)?;

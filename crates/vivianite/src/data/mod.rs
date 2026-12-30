@@ -320,6 +320,11 @@ impl EntityTypes {
         known.or_else(|| self.named("PIG").filter(|_| self.has_registry))
     }
 
+    /// The id of an entity, or -1 of a family
+    pub fn id(&self, of: EntityType) -> i32 {
+        (0..self.by_id.len() / 2).find(|&it| u16_at(self.by_id, it) == Some(of.0)).and_then(|it| i32::try_from(it).ok()).unwrap_or(-1)
+    }
+
     pub fn is_or_has_parent(&self, mut of: EntityType, parent: EntityType) -> bool {
         // A family has far fewer generations
         for _ in 0..16 {

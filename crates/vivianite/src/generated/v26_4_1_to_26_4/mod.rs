@@ -69,4 +69,8 @@ impl Rewriters for Own {
     fn is_backwards(&self) -> bool {
         true
     }
+
+    fn has_texts(&self) -> bool {
+        false
+    }
 }

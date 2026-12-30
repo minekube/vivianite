@@ -14,6 +14,9 @@ use crate::{Context, Error, Wrapper};
 
 /// `processTag`. A tag can't be nested deeper than it was read.
 pub(crate) fn process(rules: Rules, context: &mut Context<'_>, tag: Option<&mut Tag>) -> Result<(), Error> {
+    if !rules.has_texts() {
+        return Ok(());
+    }
     match tag {
         Some(Tag::List(list)) => process_list(rules, context, list),
         Some(Tag::Compound(tag)) => rules.handle_text(rules, context, tag),
@@ -65,7 +68,10 @@ pub(crate) fn handle_hover_event(rules: Rules, context: &mut Context<'_>, event:
         Some("show_text") => process(rules, context, event.get_mut("value")),
         Some("show_entity") => {
             process(rules, context, event.get_mut("name"))?;
-            rename(event.get_mut("id"), &rules.data().entities);
+            // `mappedEntityIdentifier`
+            if changes(&rules.data().entities) {
+                rename(event.get_mut("id"), &rules.data().entities);
+            }
             Ok(())
         }
         Some("show_item") => handle_show_item(rules, context, event),
@@ -85,6 +91,9 @@ pub(super) fn rename(tag: Option<&mut Tag>, registry: &Option<Mapped>) -> bool {
 
 /// An item as a tag
 pub(crate) fn handle_show_item(rules: Rules, context: &mut Context<'_>, item: &mut Compound) -> Result<(), Error> {
+    if !rules.has_texts() {
+        return Ok(());
+    }
     let mut components = nbt::compound(item, "components").map(std::mem::take);
     let result = rules.handle_show_item(rules, context, item, components.as_mut());
     // It stays in the place that it had
@@ -192,11 +201,17 @@ fn handle_identifiers(rules: Rules, components: &mut Compound) {
 
 /// `passthroughAndProcess`
 pub(crate) fn passthrough(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    if !rules.has_texts() {
+        return Ok(());
+    }
     process(rules, context, wrapper.passthrough(TRUSTED_TAG)?.as_mut())
 }
 
 /// `passthroughAndProcessOptional`
 pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    if !rules.has_texts() {
+        return Ok(());
+    }
     process(rules, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut())
 }
 

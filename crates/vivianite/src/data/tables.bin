@@ -3457,7 +3457,164 @@ z  =z  pz  ¡z  åz  {  <{  f{  {  ¹{  Ô{  |  ,|  \|  ||  ¬|  Ê|  ø|  }  ?}  o
   Ï
   ß
   ö
-    commands.stopsound.success.allStopped all sounds for %scommands.stopsound.success.individualSoundStopped sound '%s' with source '%s' for %scommands.stopsound.success.soundSourceStopped source '%s' for %scommands.stopsound.unknownSoundSourceSource %s is unknowncommands.stopsound.usage/stopsound <player> [source] [sound]   7   a   ‹   ±   Ë   ğ       @  attribute.name.generic.armorToughnessArmor Toughnessentity.MinecartChest.nameMinecart with Chestentity.MinecartHopper.nameMinecart with Hopper%   4   M   `   z      
+    commands.stopsound.success.allStopped all sounds for %scommands.stopsound.success.individualSoundStopped sound '%s' with source '%s' for %scommands.stopsound.success.soundSourceStopped source '%s' for %scommands.stopsound.unknownSoundSourceSource %s is unknowncommands.stopsound.usage/stopsound <player> [source] [sound]   7   a   ‹   ±   Ë   ğ       @  attribute.name.generic.armorToughnessArmor Toughnessentity.MinecartChest.nameMinecart with Chestentity.MinecartHopper.nameMinecart with Hopper%   4   M   `   z      - / 1 3 5 7 9 ; = ? A C E G I K M O Q S V W X Y Z [ \ ] ^ _ ` a b c d e f g h i j k l m n o p q r s t u £ ü ş  
+ "$&(*,.02468:<>@BDFHJLNPRTVXZ\^`bdfhjlnprtvxz|~€‚„†ˆŠŒ’”–˜šœ ¢¤¦¨ª¬®°²´¶¸º¼¾ÀÂÄÆÈÊÌÎĞÒÔÖØÚÜŞàâäæèêìîğòôöøúüş 
+ "$&(*,.‹‘“•—™›Ÿ¡£¥§©«­¯±³µ·¹ÎÏĞ(
+*
+,
+.
+0
+2
+4
+6
+8
+:
+<
+>
+@
+B
+D
+F
+H
+J
+L
+N
+P
+R
+T
+V
+X
+Z
+\
+^
+`
+b
+d
+f
+h
+j
+l
+n
+p
+r
+t
+v
+x
+z
+|
+~
+€
+‚
+„
+†
+ˆ
+Š
+Œ
+
+
+’
+”
+–
+˜
+š
+œ
+
+ 
+¢
+¤
+¦
+¨
+ª
+¬
+®
+°
+²
+´
+¶
+¸
+º
+¼
+¾
+À
+Â
+Ä
+Æ
+È
+Ê
+Ì
+Î
+Ğ
+Ò
+Ô
+Ö
+Ø
+Ú
+Ü
+Ş
+à
+â
+ä
+æ
+è
+ê
+ì
+î
+ğ
+ò
+ô
+ö
+ø
+ú
+ü
+ş
+ 
+ "$&(*,.02468:<>@BDFHJLNPRTVXZ\^`bdfhjlnprtvxz|~€‚„†ˆŠŒ’”–˜šœ ¢¤¦¨ª¬®°²´¶¸º¼¾ÀÂÄÆÈÊÌÎĞÒÔÖØÚÜŞàâäæèêìîğòôöøúüş 
+ "$&(*,.02468:<>@BDFHJLNPRTVXZ\^`bdfhjlnprtvxz|~€‚„†ˆŠŒ’”–˜šœ ¢¤¦¨ª¬®°²´¶¸º¼¾ÀÂÄÆÈÊÌÎĞÒÔÖØÚÜŞàâäæèêìîğòôöøúüş 
+ "$&CEGIKMOQSUWY[]_acegikmoqsuwy{}ƒ…‡‰‹‘“•—™›Ÿ¡£¥§©×ÙÛİßáãåçéëíïñóõ÷ùûıÿ	!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}ƒ…‡‰‹‘“•—™›Ÿ¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛİßáãåçéëíïñóõ÷ùûıÿ	WY[]_acegikmoqsuwy{}ƒ…‡‰‹‘“•—™›Ÿ¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛİßáãåçéëíïñóõ÷ùûıÿ	!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}ƒ…‡‰‹‘“•—™›Ÿ¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛİßáãåçéëíïñóõ÷ùûıÿ	!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}ƒ…‡‰‹‘“•—™›Ÿ¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛİßáãåçéëíïñóõ÷ùûıÿ	!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoqsuwy{}ƒ…‡‰‹‘“•—™›Ÿ¡£¥§©«­¯±³µ·¹»½¿ÁÃÅÇÉËÍÏÑÓÕ×ÙÛİßáãåçéëíïñóõ÷ùûıÿ	!#%')+-/13579;=?ACEGIKMOQSUWY[]_acegikmoq569:=>ABEFIJMNQRÊÌÎĞÒÔÖØÚÜŞàâäæèêìîğòôöøúüş 
+ "$&(*,.02468:<>@BDFHJLNPRTVXZ\^`bdfhjlnprtvxz|~€‚„†ˆŠŒ’”–˜šœ ¢¤¦¨ª¬®°²´¶¸º¼¾ÀÂÄÆÈÊÌÎĞÒÔÖØÚÜŞàâäæèêìîğòôöøúüş 
+ "$&(*,.02468:<>@BDFHJLNPRTVXZ\^`bdfhjlnprtvxz|~€‚„†ˆŠŒ’”–˜šœ ¢¤¦¨ª¬®°²´¶¸º¼¾ÀÂÄÆÈÊÌÎĞÒÔÖØÚÜŞàâäæèêìîğòôöøúüş 
+ "$&(*,.02468:<>@BDFH"#&'*+./2367:;>?BCFGJKNORSVWZ[^_bcfgjknorsvwz{~‚ƒ†‡Š‹’“–—š›Ÿ¢£¦§ª«®¯²³¶·º»¾¿ÂÃÆÇÊËÎÏÒÓÖ×ÚÛŞßâãæçêëîïòóö÷úûşÿ    
+            " # & ' * + . / 2 3 6 8 : < > @ B D F H J L N P R T V X Z \ ^ ` b d f h j l m p q t u x y | } €  „ … ˆ ‰ Æ Ç Ê Ë Î Ï Ò Ó Ö × Ú Û Ş ß â ã æ ç ê ë î ï ò ó ö ÷ ú û ş ÿ !!!!
+!!!!!!!!!!!!"!#!&!'!*!+!.!/!2!3!6!7!:!;!>!?!B!C!F!G!J!K!N!O!R!S!V!W!Z![!^!_!b!c!f!g!j!k!n!o!r!s!v!w!z!{!~!!‚!ƒ!†!‡!Š!‹!!!’!“!–!—!š!›!!Ÿ!¢!£!¦!§!ª!«!®!¯!²!³!¶!·!º!»!¾!¿!Â!Ã!æ!è!ê!ì!î!ğ!ò!ô!ö!ø!ú!ü!ş! """""
+""""""""""" """$"&"("*","."0"2"4"6"8":"<">"@"B"D"F"H"J"L"N"P"R"T"V"X"Z"\"^"`"b"d"f"h"j"l"n"p"r"t"v"x"z"|"~"€"‚"„"†"ˆ"Š"Œ"""’"”"–"˜"š"œ"" "¢"¤"¦"¨"ª"¬"®"°"²"´"¶"¸"º"¼"¾"À"Â"Ä"Æ"È"Ê"Ì"Î"Ğ"Ò"Ô"Û"İ"ß"á"ã"å"ç"é"ë"í"ï"ñ"ó"õ"÷"ù"û"ı"ÿ"####	############!###%#'#)#+#-#/#1#2#3#7#8#9#=#>#?#C#D#E#I#J#K#O#P#Q#U#V#W#[#\#]#a#b#c#g#h#i#m#n#o#s#t#u#y#z#{##€##…#†#‡#‹#Œ##‘#’#“#—#˜#™###Ÿ#£#¤#¥#©#ª#«#¯#°#±#µ#¶#·#»#¼#½#Á#Â#Ã#Ç#È#É#Í#Î#Ï#Ó#Ô#Õ#Ù#Ú#Û#ß#à#á#å#æ#ç#ë#ì#í#ñ#ò#ó#÷#ø#ù#ı#ş#ÿ#$$$	$
+$$$$$$$$$$$!$"$#$'$($)$-$.$/$3$4$5$9$:$;$?$@$A$E$F$G$K$L$M$Q$R$S$W$X$Y$]$^$_$c$d$e$i$j$k$o$p$q$w$x${$|$$€$ƒ$„$‡$ˆ$‹$Œ$$$“$”$—$™$›$$Ÿ$¡$£$¥$§$©$«$­$¯$±$³$µ$·$¹$»$½$¿$Á$Ã$Å$Ç$É$Ë$Í$Ï$Ñ$Ó$Õ$×$Ù$Û$İ$ß$á$ã$å$%%%%%%!%#%%%'%)%+%-%/%1%3%5%7%9%;%=%?%A%C%E%G%I%K%M%O%Q%S%U%W%Y%[%]%_%a%c%g%i%k%m% &&&&&
+&&&&&&&&&&& &"&$&&&(&*&,&.&0&2&4&6&8&:&<&>&@&B&D&F&H&J&L&N&P&R&T&V&X&Z&\&^&`&b&d&f&h&j&l&n&p&r&t&v&x&z&|&~&€&‚&„&†&ˆ&Š&Œ&&&’&”&–&˜&š&œ&& &¢&¤&¦&¨&ª&¬&®&°&²&´&¶&¸&º&¼&¾&À&Â&Ä&Æ&È&Ê&Ì&Î&Ğ&Ò&Ô&Ö&Ø&Ú&Ü&Ş&à&â&ä&æ&è&ê&ì&î&ı&ş&ÿ&'''	'
+'''''''''''!'"'#'''(')'-'.'/'3'4'5'9':';'?'@'A'E'F'G'K'L'M'Q'R'S'W'X'Y']'^'_'c'd'e'i'j'k'o'p'q'u'v'w'{'|'}''‚'ƒ'‡'ˆ'‰''''“'”'•'™'š'›'Ÿ' '¡'¥'¦'§'«'¬'­'±'²'³'·'¸'¹'½'¾'¿'Ã'Ä'Å'É'Ê'Ë'Ï'Ğ'Ñ'Õ'Ö'×'Û'Ü'İ'á'â'ã'ç'è'é'í'î'ï'ó'ô'õ'ù'ú'û'ÿ' (((((((((((((((((#($(%()(*(+(/(0(1(5(6(7(;(<(=(A(B(C(G(H(I(M(N(O(S(T(U(Y(Z([(_(`(a(e(f(g(k(l(m(q(r(s(w(x(y(}(~((ƒ(„(…(‰(Š(‹(((‘(•(–(—(›(œ((¡(¢(£(§(¨(©(­(®(¯(³(´(µ(¹(º(»(¿(À(Á(Å(Æ(Ç(Ë(Ì(Í(Ñ(Ò(Ó(×(Ø(Ù(İ(Ş(ß(ã(ä(å(é(ê(ë(ï(ğ(ñ(õ(ö(÷(û(ü(ı()))))	))))))))))) )!)%)&)')+),)-)1)2)3)7)8)9)=)>)?)C)D)E)I)J)K)O)P)Q)U)V)W)[)\)])a)b)c)g)h)i)m)n)o)s)t)u)y)z){))€))Ç+É+Ë+Í+Ï+Ñ+Ó+Õ+×+Ù+Û+İ+@,B,D,F,H,J,L,N,P,R,T,V,X,Z,\,^,`,b,d,f,h,j,l,n,p,r,t,v,x,z,|,~,€,‚,„,†,ˆ,Š,Œ,,,’,”,–,˜,š,œ,, ,¢,¤,¦,Ä,Å,È,É,Ì,Í,Ğ,Ñ,Ô,Õ,Ø,Ù,Ü,İ,à,á,ä,å,è,é,ì,í,ğ,ñ,ô,õ,ø,ù,ü,ı, -----	----------- -!-$-%-(-)-,---0-1-4-5-8-9-<-=-@-A-D-E-H-I-L-M-P-Q-T-U-X-Y-\-]-`-a-d-e-h-i-l-m-p-q-t-u-x-y-|-}-€--„-…-ˆ-‰-Œ---‘-”-•-˜-™-œ-- -¡-¤-¥-¨-©-¬-­-°-±-´-µ-¸-¹-¼-½-À-Á-Ä-Å-È-É-Ì-Í-Ğ-Ñ-Ô-Õ-Ø-Ù-Ü-İ-à-á-ä-å-è-é-ì-í-ğ-ñ-ô-õ-ø-ù-ü-ı- .....	........... .!.$.%.(.).,.-.0.1.4.5.8.9.<.=.@.A.D.E.H.I.L.M.P.Q.T.U.X.Y.\.].`.a.d.e.h.i.l.m.p.q.t.u.x.y.|.}.€..„.….ˆ.‰.Œ...‘.”.•.˜.™.œ.. .¡.¤.¥.¨.©.¬.­.°.±.´.µ.¸.¹.¼.½.À.Á.Ä.Æ.È.Ê.Ì.Î.Ğ.Ò.Ô.Ö.Ø.Ú.Ü.Ş.à.â.ä.æ.è.ê.ì.î.ğ.ò.ô.ö.ø.ú.ü.ş. /////
+/////////// /"/$/&/(/*/,/./0/2/4/6/8/:/</>/@/B/D/F/H/J/L/N/P/R/T/V/X/Z/\/^/`/b/d/f/h/j/l/n/p/r/t/v/x/z/|/~/€/‚/„/†/ˆ/Š/Œ///’/”/–/˜/š/œ// /¢/¤/¦/¨/ª/¬/®/°/²/´/¶/¸/º/¼/¾/À/Â/Ä/Æ/È/Ê/Ì/Î/Ğ/Ò/Ô/Ö/Ø/Ú/Ü/Ş/à/â/ä/æ/è/ê/ì/î/ğ/ò/ô/ö/ø/ú/ü/ş/ 00000
+00000000000 0"0$0&0(0*0,0.00020406080:0<0>0@0B0D0F0H0J0L0N0P0R0T0V0X0Z0\0^0`0b0d0f0h0j0l0n0p0r0t0v0x0z0|0~0€0‚0„0†0ˆ0Š0Œ000’0”0–0˜0š0œ00 0¢0¤0¦0¨0ª0¬0®0°0²0´0¶0¸0º0¼0¾0À0Â0Ä0Æ0È0Ê0Ì0Î0Ğ0Ò0Ô0Ö0Ø0Ú0Ü0Ş0à0â0ä0æ0è0ê0ì0î0ğ0ò0õ0÷0ù0û0ı0ÿ01111	111111111111!1#1%1'1)1+1-1/11131517191;1=1?1A1C1E1G1I1K1M1O1Q1S1U1Z1\1^1`1b1d1f1h1j1l1n1p1r1t1v1x1z1|1~1€1‚1„1†1ˆ1Š1Œ111’1”1–1˜1š1œ11 1¢1¤1¦1¨1ª1¬1®1°1²1´1¶1¸1º1¼1¾1À1Â1Ä1Æ1È1Ê1Ì1Î1Ğ1Ò1Ô1Ö1Ø1Ú1Ü1Ş1à1â1ä1æ1è1ê1ì1î1ğ1ò1ô1ö1ø1ú1ü1ş1 22222
+22222222222 2"2$2&2(2*2,2.20222426282:2<2>2@2B2D2F2H2J2L2N2P2R2T2V2X2Z2Â3Ä3Æ3È3Ê3Ì3Î3Ğ3Ò3Ô3Ö3Ø3Ú3Ü3Ş3à3â3ä3æ3è3ê3ì3î3ğ3ò3ô3ö3ø3ú3ü3ş3 44444
+44444444444 4"4$4&4(4*4,4.40424446484:4<4>4@4B4D4F4H4J4L4N4P4R4T4V4X4Z4\4^4`4b4d4f4h4j4l4n4p4r4t4v4x4z4|4~4€4‚4„4†4ˆ4Š4Œ444’4”4–4˜4š4œ44 4¢4¤4¦4Ì5Í5Ğ5Ñ5Ô5Õ5Ø5Ù5Ü5İ5à5á5ä5å5è5é5ì5í5ğ5ñ5ô5õ5ø5ù5ü5ı5 66666	66666666666 6!6$6%6(6)6,6-6061646568696<6=6@6A6D6E6H6I6L6M6P6Q6T6U6X6Y6\6]6`6a6d6e6h6i6l6m6p6q6t6u6x6y6|6}6€66„6…6ˆ6‰6Œ666‘6”6•6˜6™6œ66 6¡6¤6¥6¨6©6¬6­6°6±6´6µ6¸6¹6¼6½6À6Á6Ä6Å6È6É6Ì6Í6Ğ6Ñ6Ô6Õ6Ø6Ù6Ü6İ6à6á6ä6å6è6é6|9~9€9‚9„9†9ˆ9Š9Œ999’9”9–9˜9š9œ99 9¢9¤9¦9¨9ª9¬9®9°9²9´9¶9¸9º9¼9¾9À9Â9Ä9Æ9È9Ê9Ö:×:Ø:Ù:Ú:Û:Ü:İ:Ş:ß:à:á:â:ã:ä:å:æ:ç:è:é:ê:ë:ì:í:î:ï:ğ:;;;;	;;;;;;;;;;;;+;-;/;1;3;5;7;9;;;=;?;A;C;E;G;I;K;M;O;Q;S;U;W;Y;[;];_;a;c;e;g;i;k;m;o;q;s;u;w;y;{;};;;ƒ;…;‡;‰;‹;;;‘;“;•;—;™;›;;Ÿ;¡;£;¥;§;©;¬;¾;¿;À;Â;Ä;Æ;È;Ê;Ì;Î;Ğ;Ò;Ô;Ö;Ø;Ú;Ü;Ş;à;â;ä;æ;è;ê;ì;î;ğ;ò;ô;ö;ø;ú;ü;ş; <<<<<
+<<<<<<<<<<< <"<$<&<(<*<,<.<0<2<4<6<8<:<<<><@<B<D<F<H<J<L<N<P<R<T<V<X<Z<\<^<`<b<d<f<h<j<l<n<p<r<t<v<x<z<|<~<€<‚<„<†<ˆ<Š<Œ<<<’<”<–<˜<š<œ<< <¢<¤<¦<¨<ª<¬<®<°<²<´<¶<¸<º<¼<¾<À<Â<Ä<Æ<È<Ê<Ì<Î<Ğ<Ò<Ô<Ö<Ø<Ú<Ü<Ş<à<â<ä<æ<è<ê<ì<î<ğ<ò<ô<ö<ø<ú<ü<ş< =====
+=========== ="=$=&=(=*=,=.=0=2=4=6=8=:=<=>=@=B=D=F=H=J=L=N=P=R=T=V=X=Z=\=^=`=b=d=f=h=j=l=n=p=r=t=v=x=z=|=~=€=‚=„=†=ˆ=Š=Œ===’=”=–=˜=š=œ== =¢=¤=¦=¨=ª=¬=®=°=²=´=¶=¸=º=¼=¾=À=Â=Ä=Æ=È=Ê=Ì=Î=Ğ=Ò=Ô=Ö=Ø=Ú=Ü=Ş=à=â=ä=æ=è=ê=ì=î=ğ=ò=ô=ö=ø=ú=ü=ş= >>>>>
+>>>>>>>>>>> >">$>&>(>*>,>.>0>2>4>6>8>:><>>>@>B>D>F>H>J>L>N>P>R>T>V>X>Z>\>^>`>b>d>f>h>j>l>n>p>r>t>v>x>z>|>~>€>‚>„>†>ˆ>Š>Œ>>>’>”>–>˜>š>œ>> >¢>¤>¦>¨>ª>¬>®>°>²>´>¶>¸>º>¼>¾>À>Â>Ä>Æ>È>Ê>Ì>Î>Ğ>Ò>Ô>Ö>Ø>Ú>Ü>Ş>à>â>ä>æ>è>ê>ì>î>ğ>ò>ô>ö>ø>ú>ü>ş> ?????
+??????????? ?"?$?&?(?*?,?.?0?2?4?6?8?:?<?>?@?B?D?F?H?J?L?N?P?R?T?V?X?Z?\?^?`?b?d?f?h?j?l?n?p?r?t?v?x?z?|?~?€?‚?„?†?ˆ?Š?Œ???’?”?–?˜?š?œ?? ?¢?¤?¦?¨?ª?¬?®?°?²?´?¶?¸?º?¼?¾?À?Â?Ä?Æ?È?Ê?Ì?Î?Ğ?Ò?Ô?Ö?Ø?Ú?Ü?Ş?à?â?ä?æ?è?ê?ì?î?ğ?ò?ô?ö?ø?ú?ü?ş? @@@@@
+@@@@@@@@@@@ @"@$@&@(@*@,@.@0@2@4@6@8@:@<@>@@@B@D@F@H@J@L@N@P@R@T@V@X@Z@\@^@`@b@d@f@h@j@l@n@o@p@t@u@v@z@{@|@€@@‚@†@‡@ˆ@Œ@@@’@“@”@˜@™@š@@Ÿ@ @¤@¥@¦@ª@«@¬@°@±@²@¶@·@¸@¼@½@¾@Â@Ã@Ä@È@É@Ê@Î@Ï@Ğ@Ô@Õ@Ö@Ú@Û@Ü@à@á@â@æ@ç@è@ì@í@î@ò@ó@ô@ø@ù@ú@ş@ÿ@ AAAA
+AAAAAAAAAAAA"A#A$A(A)A*A.A/A0A4A5A6A:A;A<A@AAABAFAGAHALAMANARASATAXAYAZA^A_A`AdAeAfAjAkAlApAqArAvAwAxA|A}A~A‚AƒA„AˆA‰AŠAAAA”A•A–AšA›AœA A¡A¢A¦A§A¨A¬A­A®A²A³A´A¸A¹AºA¾A¿AÀAÄAÅAÆAÊAËAÌAĞAÑAÒAÖA×AØAÜAİAŞAâAãAäAèAéAêAîAïAğAôAõAöAúAûAüA BBBBBBBBBBBBBBBBB B$B%B&B*B+B,B0B1B2B6B7B8B<B=B>BBBCBDBHBIBJBNBOBPBTBUBVBZB[B\B`BaBbBfBgBhBlBmBnBrBsBtBxByBzB~BB€B„B…B†BŠB‹BŒBB‘B’B–B—B˜BœBBB¢B£B¤B¨B©BªB®B¯B°B´BµB¶BºB»B¼BÀBÁBÂBÆBÇBÈBÌBÍBÎBÒBÓBÔBØBÙBÚBŞBßBàBäBåBæBêBëBìBğBñBòBöB÷BøBüBıBşBCCCC	C
+CCCCCCCCCC C!C"C&C'C(C,C-C.C2C3C4C8C9C:C>C?C@CDCECFCJCKCLCPCQCRCVCWCXC\C]C^CbCcCdChCiCjCnCoCpCtCuCvCzC{C|C€CC‚C†C‡CˆCŒCCC’C“C”C˜C™CšCCŸC C¤C¥C¦CªC«C¬C°C±C²C¶C·C¸C¼C½C¾CÂCÃCÄCÈCÉCÊCÎCÏCĞCÔCÕCÖCÚCÛCÜCàCáCâCæCçCèCìCíCîCòCóCôCøCùCúCşCÿC DDDD
+DDDDDDDDDDDD"D#D$D(D)D*D.D/D0D4D5D6D:D;D<D@DADBDFDGDHDLDMDNDRDSDTDXDYDZD^D_D`DdDeDfDjDkDlDpDqDrDvDwDxD|D}D~D‚DƒD„DˆD‰DŠDDDD”D•D–DšD›DœD D¡D¢D¦D§D¨D¬D­D®D²D³D´D¸D¹DºD¾D¿DÀDÄDÅDÆDÊDËDÌDĞDÑDÒDÖD×DØDÜDİDŞDâDãDäDèDéDêDîDïDğDôDõDöDúDûDüD EEEEEEEEEEEEEEEEE E$E%E&E*E+E,E0E1E2E6E7E8E<E=E>EBECEDEHEIEJENEOEPETEUEVEZE[E\E`EaEbEfEgEhElEmEnErEsEtExEyEzE~EE€E„E…E†EŠE‹EŒEE‘E’E–E—E˜EœEEE¢E£E¤E¨E©EªE®E¯E°E´EµE¶EºE»E¼EÀEÁEÂEÆEÇEÈEÌEÍEÎEÒEÓEÔEØEÙEÚEŞEßEàEäEåEæEêEëEìEğEñEòEöE÷EøEüEıEşEFFFF	F
+FFFFFFFFFF F!F"F&F'F(F,F-F.F2F3F4F8F9F:F>F?F@FDFEFFFJFKFLFPFQFRFVFWFXF\F]F^FbFcFdFhFiFjFnFoFpFtFuFvFzF{F|F€FF‚F†F‡FˆFŒFFF’F“F”F˜F™FšFFŸF F¤F¥F¦FªF«F¬F°F±F²F¶F·F¸F¼F½F¾FÂFÃFÄFÈFÉFÊFÎFÏFĞFÔFÕFÖFÚFÛFÜFàFáFâFæFçFèFìFíFîFòFóFôFøFùFúFşFÿF GGGG
+GGGGGGGGGGGG"G#G$G(G)G*G.G/G0G4G5G6G:G;G<G@GAGBGFGGGHGLGMGNGRGSGTGXGYGZG^G_G`GdGeGfGjGkGlGpGqGrGvGwGxG|G}G~G‚GƒG„GˆG‰GŠGGGG”G•G–GšG›GœG G¡G¢G¦G§G¨G¬G­G®G²G³G´G¸G¹GºG¾G¿GÀGÄGÅGÆGÊGËGÌGĞGÑGÒGÖG×GØGÜGİGŞGâGãGäGèGéGêGîGïGğGôGõGöGúGûGüG HHHHHHHHHHHHHHHHH H$H%H&H*H+H,H0H1H2H6H7H8H<H=H>HBHCHDHHHIHJHNHOHPHTHUHVHZH[H\H`HaHbHfHgHhHlHmHnHrHsHtHxHyHzH~HH€H„H…H†HŠH‹HŒHH‘H’H–H—H˜HœHHH¢H£H¤H¨H©HªH®H¯H°H´HµH¶HºH»H¼HÀHÁHÂHÆHÇHÈHÌHÍHÎHÒHÓHÔHØHÙHÚHŞHßHàHäHåHæHêHëHìHğHñHòHöH÷HøHüHıHşHIIII	I
+IIIIIIIIII I!I"I&I'I(I,I-I.I2I3I4I8I9I:I>I?I@IDIEIFIJIKILIPIQIRIVIWIXI\I]I^IbIcIdIhIiIjInIoIpItIuIvIzI{I|I€II‚I†I‡IˆIŒIII’I“I”I˜I™IšIIŸI I¤I¥I¦IªI«I¬I°I±I²I¶I·I¸I¼I½I¾IÂIÃIÄIÈIÉIÊIÎIÏIĞIÔIÕIÖIÚIÛIÜIàIáIâIæIçIèIìIíIîIòIóIôIøIùIúIşIÿI JJJJ
+JJJJJJJJJJJJ"J#J$J(J)J*J.J/J0J4J5J6J:J;J<J@JAJBJFJGJHJLJMJNJRJSJTJXJYJZJ^J_J`JdJeJfJjJkJlJpJqJrJvJwJxJ|J}J~J‚JƒJ„JˆJ‰JŠJJJJ”J•J–JšJ›JœJ J¡J¢J¦J§J¨J¬J­J®J²J³J´J¸J¹JºJ¾J¿JÀJÄJÅJÆJÊJËJÌJĞJÑJÒJÖJ×JØJÜJİJŞJâJãJäJèJéJêJîJïJğJôJõJöJúJûJüJ KKKKKKKKKKKKKKKKK K$K%K&K*K+K,K0K1K2K6K7K8K<K=K>KBKCKDKHKIKJKNKOKPKTKUKVKZK[K\K`KaKbKfKgKhKlKmKnKrKsKtKxKyKzK~KK€K„K…K†KŠK‹KŒKK‘K’K–K—K˜KœKKK¢K£K¤K¨K©KªK®K¯K°K´KµK¶KºK»K¼KÀKÁKÂKÆKÇKÈKÌKÍKÎKÒKÓKÔKØKÙKÚKŞKßKàKäKåKæKêKëKìKğKñKòKöK÷KøKüKıKşKLLLL	L
+LLLLLLLLLL L!L"L&L'L(L,L-L.L2L3L4L8L9L:L>L?L@LDLELFLJLKLLLPLQLRLVLWLXL\L]L^LbLcLdLhLiLjLnLoLpLtLuLvLzL{L|L€LL‚L†L‡LˆLŒLLL’L“L”L˜L™LšLLŸL L¤L¥L¦LªL«L¬L°L±L²L¶L·L¸L¼L½L¾LÂLÃLÄLÈLÉLÊLÎLÏLĞLÔLÕLÖLÚLÛLÜLàLáLâLæLçLèLìLíLîLòLóLôLøLùLúLşLÿL MMMM
+MMMMMMMMMMMM"M#M$M(M)M*M.M/M0M4M5M6M:M;M<M@MAMBMFMGMHMLMMMNMRMSMTMXMYMZM^M_M`MdMeMfMjMkMlMpMqMrMvMwMxM|M}M~M‚MƒM„MˆM‰MŠMMMM”M•M–MšM›MœM M¡M¢M¦M§M¨M¬M­M®M²M³M´M¸M¹MºM¾M¿MÀMÄMÅMÆMÊMËMÌMĞMÑMÒMÖM×MØMÜMİMŞMâMãMäMèMéMêMîMïMğMôMõMöMúMûMüM NNNNNNNNNNNNNNNNN N$N%N&N*N+N,N0N1N2N6N7N8N<N=N>NBNCNDNHNINJNNNONPNTNUNVNZN[N\N`NaNbNfNgNhNlNmNnNrNsNtNxNyNzN~NN€N„N…N†NŠN‹NŒNN‘N’N–N—N˜NœNNN¢N£N¤N¨N©NªN®N¯N°N´NµN¶NºN»N¼NÀNÁNÂNÆNÇNÈNÌNÍNÎNÒNÓNÔNØNÙNÚNŞNßNàNäNåNæNêNëNìNğNñNòNöN÷NøNüNıNşNOOOO	O
+OOOOOOOOOO O!O"O&O'O(O,O-O.O2O3O4O8O9O:O>O?O@ODOEOFOJOKOLOPOQOROVOWOXO\O]O^ObOcOdOhOiOjOnOoOpOtOuOvOzO{O|O€OO‚O†O‡OˆOŒOOO’O“O”O˜O™OšOOŸO O¤O¥O¦OªO«O¬O°O±O²O¶O·O¸O¼O½O¾OÂOÃOÄOÈOÉOÊOÎOÏOĞOÔOÕOÖOÚOÛOÜOàOáOâOæOçOèOìOíOîOòOóOôOøOùOúOşOÿO PPPP
+PPPPPPPPPPPP"P#P$P(P)P*P.P/P0P4P5P6P:P;P<P@PAPBPFPGPHPLPMPNPRPSPTPXPYPZP^P_P`PdPePfPjPkPlPpPqPrPvPwPxP|P}P~P‚PƒP„PˆP‰PŠPPPP”P•P–PšP›PœP P¡P¢P¦P§P¨P¬P­P®P²P³P´P¸P¹PºP¾P¿PÀPÄPÅPÆPÊPËPÌPĞPÑPÒPÖP×PØPÜPİPŞPâPäPæPèPêPìPîPğPòPôPöPøPúPüPşP QeQgQiQkQmQoQqQsQuQwQyQ{Q}QQQƒQ…Q‡Q‰Q‹QQQ‘Q“Q•Q—Q™Q›QQŸQ¡Q£Q¥Q§Q©Q«Q­Q¯Q±Q³QµQ·Q¹Q»Q½Q¿QÁQÃQÅQÇQÉQËQ*R,R.R0R2R4R:R;R>R?RBRCRFRGRJRKRNRORRRSRVRWRZR[R^R_RbRcRfRgRjRkRnRoRrRsRvRwRzR|R~R€R‚R„R†RˆRŠRŒRRR’R”R–R˜RšRœRR R¢R¤R¦R¨RªR¬R®R°R²R´R¶R¸RºR¼R¾RÀRÂRÄRÆRÈRÊRÌRÎRĞRÒRÔRÖRØRÚRÜRŞRàRâRäRæRèRêRìRîRğRòRôRöRøR:S<S>S@SBSDSFSHSJSLSNSPSRSTSVSXSZS\S^S`SbSdSfShSjSlSnSpSrStSvSxSzS|S~S€S‚S„S†SˆSŠSŒSSS’S”S–S˜SšSœSS S¢S¤S¦S¨SªS¬S®S°S²S´S¶S¸SºS¼S¾SÀSÂSÄSÆSÈSÊSÌSÎSĞSÒSÔSÖSØSŠTŒTTT’T”T–T˜TšTœTT T¢T¤T¦T¨TªT¬T®T°T²T´T¶T¸TºT¼T¾TÀTÂTÄTÆTÈTÊTÌTÎTĞTÒTÔTÖTØTHUJULUNUPURUTUVUXUZU\U^U`UbUdUfUhUjUlUnUpUrUtUvUxUzU|U~U€U‚U„U†UˆUŠUŒUUU’U”U–U˜U™UšUUŸU U¤U¥U¦UªU«U¬U°U±U²U¶U·U¸U¼U½U¾UÂUÃUÄUÈUÉUÊUÎUÏUĞUÔUÕUÖUÚUÛUÜUàUáUâUæUçUèUìUíUîUòUóUôUøUùUúUşUÿU VVVV
+VVVVVVVVVVVV"V#V$V(V)V*V.V/V0V4V5V6V:V;V<V@VAVBVFVGVHVLVMVNVRVSVTVXVYVZV^V_V`VdVeVfVjVkVlVpVqVrVvVwVxV|V}V~V‚VƒV„VˆV‰VŠVVVV”V•V–VšV›VœV V¡V¢V¦V§V¨V¬V­V®V²V³V´V¸V¹VºV¾V¿VÀVÄVÅVÆVÊVËVÌVĞVÑVÒVÖV×VØVÜVŞVàVæVèVêVìVîVğVòVôVöVøVúVüVşV WWWWW
+WWWWWWWWWWW W"W$W&W(W*W,W.W0W2W4W6W8W:W<W=W>WBWCWDWHWIWJWNWOWPWTWUWVWZW[W\W`WaWbWfWgWhWlWmWnWrWsWtWxWyWzW~WW€W„W…W†WŠW‹WŒWW‘W’W–W—W˜WœWWW¢W£W¤W¨W©WªW®W¯W°W´WµW¶WºW»W¼WÀWÁWÂWÆWÇWÈWÌWÍWÎWÒWÓWÔWØWÙWÚWŞWßWàWäWåWæWêWëWìWğWñWòWöW÷WøWüWıWşWXXXX	X
+XXXXXXXXXX X!X"X&X'X(X,X-X.X2X3X4X8X9X:X>X?X@XDXEXFXJXKXLXPXQXRXVXWXXX\X]X^XbXcXdXhXiXjXnXoXpXtXuXvXzX{X|XXƒX…X‡X‰X‹XXX‘X“X•X—X™X›XXŸX¡X£X¥X§X©X«X­X¯X±X³XµX·X¹X»X½X¿XÁXÃXÅXÇXÉXËXÍXÏXÑXÓXÕXñXòXóX÷XøXùXıXşXÿXYYY	Y
+YYYYYYYYYYY!Y"Y#Y'Y(Y)Y-Y.Y/Y3Y4Y5Y9Y:Y;Y?Y@YAYEYFYGYKYLYMYQYRYSYWYXYYY]Y^Y_YcYdYeYiYjYkYoYpYqYuYvYwY{Y|Y}YY‚YƒY‡YˆY‰YYYY“Y”Y•Y™YšY›YŸY Y¡Y¥Y¦Y§Y«Y¬Y­Y±Y²Y³Y·Y¸Y¹Y½Y¾Y¿YÃYÄYÅYÉYÊYËYÏYĞYÑYÕYÖY×YÛYÜYİYáYâYãYçYèYéYíYîYïYóYôYõYùYúYûYÿY ZZZZZZZZZZZZZZZZZ#Z$Z%Z)Z*Z+Z/Z0Z1Z8Z:Z<Z>Z@ZBZDZFZHZJZLZNZPZRZTZVZXZZZ\Z^Z`ZbZdZfZhZjZlZnZpZrZtZvZxZzZ|Z~Z€Z‚Z„Z†ZˆZŠZŒZZZ’Z”Z–Z˜ZšZœZZ Z¢Z¤Z¦Z¨ZªZ¬Z®Z°Z²Z´Z¶Z¸ZºZ¼Z¾ZÀZÂZÄZÆZÈZÊZÌZÎZĞZÒZÔZÖZØZÚZÜZŞZàZâZäZæZèZêZìZîZğZòZôZöZøZúZüZşZ [[[[[
+[[[[[[[[[[[ ["[$[&[([*[,[.[0[2[4[6[8[:[<[>[@[B[D[F[l[n[p[r[t[v[x[z[|[~[€[‚[„[†[ˆ[Š[Œ[[[’[”[–[˜[š[[Ÿ[¡[£[¥[§[©[«[­[¯[±[³[µ[·[¹[»[½[¿[Á[Ã[Å[Ç[É[Ë[Í[Ï[Ñ[Ó[Õ[×[Ù[Û[İ[ß[á[ã[å[ç[é[ë[í[ï[ñ[ó[ô[õ[ù[ú[û[ÿ[ \\\\\\\\\\\\\\\\\#\$\%\)\*\+\/\0\1\5\6\7\;\<\=\A\B\C\G\H\I\M\N\O\S\T\U\Y\Z\[\_\`\a\e\f\g\k\l\m\q\r\s\w\x\y\}\~\\ƒ\„\…\‰\Š\‹\\\‘\•\–\—\›\œ\\¡\¢\£\§\¨\©\­\®\¯\³\´\µ\¹\º\»\¿\À\Á\Å\Æ\Ç\Ë\Ì\Í\Ñ\Ò\Ó\×\Ø\Ù\İ\Ş\ß\ã\ä\å\é\ê\ë\ï\ğ\ñ\õ\ö\÷\û\ü\ı\]]]]]	]]]]]]]]]]] ]!]%]&]']+],]-]1]2]3]8]:]<]>]@]B]D]F]H]J]L]N]P]R]T]V]X]Z]\]^]`]b]d]f]h]j]l]n]p]r]t]v]x]z]|]~]€]‚]„]†]ˆ]Š]Œ]]]]”]•]–]š]›]œ] ]¡]¢]¦]§]¨]¬]­]®]²]³]´]¸]¹]º]¾]¿]À]Ä]Å]Æ]Ê]Ë]Ì]Ğ]Ñ]Ò]Ö]×]Ø]Ü]İ]Ş]â]ã]ä]è]é]ê]î]ï]ğ]ô]õ]ö]ú]û]ü] ^^^^^^^^^^^^^^^^^ ^$^%^&^*^+^,^0^1^2^6^7^8^<^=^>^B^C^D^H^I^J^N^O^P^T^U^V^Z^[^\^`^a^b^f^g^h^l^m^n^r^s^t^x^y^z^~^^€^„^…^†^Š^‹^Œ^^‘^’^–^—^˜^œ^^^¢^£^¤^¨^©^ª^®^¯^°^´^µ^¶^º^»^¼^À^Á^Â^Æ^Ç^È^Ì^Í^Î^Ô^Ö^Ø^Ú^Ü^Ş^à^â^ä^æ^è^ê^ì^î^ğ^ò^ô^ö^ø^ú^ü^ş^ _____
+___________ _"_$_&_(_*_+_,_0_1_2_6_7_8_<_=_>_B_C_D_H_I_J_N_O_P_T_U_V_Z_[_\_`_a_b_f_g_h_l_m_n_r_s_t_x_y_z_~__€_„_…_†_Š_‹_Œ__‘_’_–_—_˜_œ___¢_£_¤_¨_©_ª_®_¯_°_´_µ_¶_º_»_¼_À_Á_Â_Æ_Ç_È_Ì_Í_Î_Ò_Ó_Ô_Ø_Ù_Ú_Ş_ß_à_ä_å_æ_ê_ë_ì_ğ_ñ_ò_ö_÷_ø_ü_ı_ş_````	`
+`````````` `!`"`&`'`(`,`-`.`2`3`4`8`9`:`>`?`@`D`E`F`J`K`L`P`Q`R`V`W`X`\`]`^`b`c`d`h`i`j`r`t`v`x`z`|`~`€`‚`„`†`ˆ`Š`Œ```’`”`–`˜`š`œ`` `¢`¤`¦`¨`ª`¬`®`°`²`´`¶`¸`º`¼`¾`À`Â`Ä`Æ`È`Ê`Ì`Î`Ğ`Ò`Ô`Ö`Ø`Ú`Ü`Ş`à`â`ä`æ`è`ê`ì`î`ğ`ò`ô`ö`ø`ú`ü`ş` aaaaa
+aaaaaaaaaaa a"a$a&a(a*a,a.a0a2a4a6a8a:a<a>a@aBaDaFaHaJaLaNaPaRaTaVaXaZa\a^a`abadafahajalanaparatavaxaza|a~a€a‚a„a†aˆaŠaŒaaa’a”a–a˜ašaœaa a¢a¤a¦a¨aªa¬a®a°a²a´a¶a¸aºa¼a¾aÀaÂaÄaÆaÈaÊaÌaÎaĞaÒaÔaÖaØaÚaÜaŞaàaâaäaæaèaêaìaîağaòaôaöaøaúaüaşa bbbbb
+bbbbbbbbbbb b"b$b&b(b*b,b.b0b2b4b6b8b:b<b>b@bBbDbFbHbJbLbNbPbSbTbWbXb[b\b_b`bcbdbgbhbkblbobpbsbtbwbxb{b|bb€bƒb„b‡bˆb‹bŒbbb“b”b—b˜b›bœbŸb b£b¤b§b¨b«b¬b¯b°b³b´b·b¸b»b¼b¿bÀbÃbÄbÇbÈbËbÌbÏbĞbÕb×bÙbÛbïbñbóbõb÷bùbûbıbÿbcccc	cccccccccccc!c#c%c'c)c+c-c/c1c3c5c7c9c;c=c?cAcCcEcGcIcKcMcOcQcScUcWcYc[c]c_cacccecgcickcmcocqcscucwcyc{c}cccƒc…c‡c‰c‹ccc‘c“c•c—c™c›ccŸc¡c£c¥c§c©c«c­c¯c±c³cµc·c¹c»c½c¿cÁcÃcÅcÇcÉcËcÍcÏcÑcÓcÕc×cÙcÛcİcßcácãcåcçcécëcícïcñcócõc÷cùcûcıcÿcdddd	dddddddddddd!d#d%d'd)d+d-d/d1d3d5d7d9d;d=d?dAdCdEdOdQdSdUdWdYd[d]d_dadcdedgdidkdmdodqdsdudwdyd{d}dddƒd…d‡d‰d‹ddd‘d“d•d—d™d›ddŸd¡d£d¥d§d©d«d­d¯d±d³dµd·d¹d»d½d¿dÁdÃdÅdÇdÉdËdÍdÏdÑdÓdÕd×dÙdÛdİdßdádãdådçdédëdídïdñdódõd÷dùdûdıdÿdeeee	eeeeeeeeeeee!e#e%e'e)e+e-e/e1e3e5e7e9e;e=e?eAeCeEeGeIeKeMeOeQeSeUeWeYe[e]e_eaeceeegeiekemeoeqeseueweye{e}eeeƒe…e‡e‰e‹eee‘e“e•e—e™e›eeŸe¡e£e¥e§g©g«g­g¯g±g³gµg·g¹g»g½g¿gÁgÃgÅgÇgÉgËgÍgÏgÑgÓgÕg×gÙgÛgİgßgágãgågçgégëgígïgñgógõg÷gùgûgıgÿghhhh	hhhhhhhhhhhh!h#h%h'h)h+h-h/h1h3h5h7h9h;h=h?hAhChEhGhIhKhMhOhQhShUhWhYh[h]h_hahchehghihkhmhohqhshuhwhyh{h}hhhƒh…h‡h‰h‹hhh‘h“h•h—h™h›hhŸh¡h£h¥h§h©h«h­h¯h±h³hµh·h¹h»h½h¿hÁhÃhÅhÇhÉhËhÍhÏhÑhÓhÕh×hÙhÛhİhßháhãhåhçhéhëhíhïhñhóhõh÷hùhûhıhÿhiiii	iiiiiiiiiiii!i#i%i'i)i+i-i/i1i3i5i7i9i;i=i?iAiCiEiGiIiKiMiOiQiSiUiWiYi[i]i_iaicieigiiikimioiqisiuiwiyi{i}iiiƒi…i‡i‰i‹iii‘i“i•i—i™i›iiŸi¡i£i¥i§i©i«i­i¯i±i³iµi×iÙiÛiİißiáiãiåiçiéiëiíiïiñióiõi÷iùiûiıiÿijjjj	jjjjjjjjjjjj!j#j%j'j)j+j-j/j1j3j5j7j9j;j=j?jAjCjEjGjIjKjMjOjQjSjUjWjYj[j]j_jajcjejgjijkjmjojqjsjujwjyj{j}jjjƒj…j‡j‰j‹jjj‘j“j•j—j™j›jjŸj¡j£j¥j§j©j«j­j¯j±j³jµj·j¹j»j½j¿jÁjÃjÅjÇjÉjËjÍjÏjÑjÓjÕj×jÙjÛjİjßjájãjåjçjéjëjíjïjñjójõj÷jùjûjıjÿjkkkk	kkkkkkkkkkkk!k#k%k'k)k+k-k/k1k3k5k7k9k;k=k?kAkCkEkGkIkKkMkOkQkSkUkWkYk[k]k_kakckekgkikkkmkokqkskukwkyk{k}kkkƒk…k‡k‰k‹kkk‘k“k•k—k™k›kkŸk¡k£k¥k§k©k«k­k¯k±k³kµk·k¹k»k½k¿kÁkÃkÅkÇkÉkËkÍkÏkÑkÓkÕk×kÙkÛkİkßkákãkåkçkékëkíkïkñkókõk÷kùkûkıkÿkllll	llllllllllll!l#l%l'l)l+l-l/l1l3l5l7l9l;l=l?lAlClElGlIlKlMlOlQlSlUlWlYl[l]l_lalclelglil×lÙlÛlİlßlálãlålçlélëlílïlñlólõl÷lùlûlılÿlmmmm	mmmmmmmmm!m#m%m'm)m+m-m/m1m3m5m7m9m;m=m?mAmCmEmGmImKmMmOmQmSmUmWmYm[m]m_mamcmemgmimkmmmnmomsmtmumymzm{mm€mm…m†m‡m‹mŒmm‘m’m“m—m˜m™mmmŸm£m¤m¥m©mªm«m¯m°m±mµm¶m·m»m¼m½mÁmÂmÃmÇmÈmÉmÍmÎmÏmÓmÔmÕmÙmÚmÛmßmàmámåmæmçmëmìmímñmòmóm÷mømùmımşmÿmnnn	n
+nnnnnnnnnnn!n"n#n'n(n)n-n.n/n3n4n5n9n:n;n?n@nAnEnFnGnKnLnMnQnRnSnWnXnYn]n^n_ncndneninjnknonpnqnunvnwn{n|n}nn‚nƒn‡nˆn‰nnnn“n”n•n™nšn›nŸn n¡n¥n¦n§n«n¬n­n²n´n¶n¸nºn¼n¾nÀnÂnÄnÆnÈnÊnÌnÎnĞnÒnÔnÖnØnÚnÜnŞnànânänænènênìnînğnònônönønúnünşn ooooo	o
+oooooooooo o!o"o&o'o(o,o-o.o2o3o4o8o9o:o>o?o@oDoEoFoJoKoLoPoQoRoVoWoXo\o]o^obocodohoiojonooopotouovozo{o|o€oo‚o†o‡oˆoŒooo’o“o”o˜o™ošooŸo o¤o¥o¦oªo«o¬o°o±o²o¶o·o¸o¼o½o¾oÂoÃoÄoÈoÉoÊoÎoÏoĞoÔoÕoÖoÚoÛoÜoàoáoâoæoçoèoìoíoîoòoóoôoøoùoúoşoÿo pppp
+pppppppppppp"p#p$p(p)p*p.p/p0p4p5p6p:p;p<p@pApBpFpGpHpMpOpQpSpUpWpYp[p]p_papcpepgpipkpmpopqpspupwpyp{p}pppƒp…p‡p‰p‹ppp‘p“p•p—p™p›ppŸp¡p£p¤p¥p©pªp«p¯p°p±pµp¶p·p»p¼p½pÁpÂpÃpÇpÈpÉpÍpÎpÏpÓpÔpÕpÙpÚpÛpßpàpápåpæpçpëpìpípñpòpóp÷pøpùpıpşpÿpqqq	q
+qqqqqqqqqqq!q"q#q'q(q)q-q.q/q3q4q5q9q:q;q?q@qAqEqFqGqKqLqMqQqRqSqWqXqYq]q^q_qcqdqeqiqjqkqoqpqqquqvqwq{q|q}qq‚qƒq‡qˆq‰qqqq“q”q•q™qšq›qŸq q¡q¥q¦q§q«q¬q­q±q²q³q·q¸q¹q½q¾q¿qÃqÄqÅqÉqÊqËqÏqĞqÑqÕqÖq×qÛqÜqİqáqâqãqèqêqìqîqğqòqôqöqøqúqüqşq rrrrr
+rrrrrrrrrrr r"r$r&r(r*r,r.r0r2r4r6r8r:r<r>r?r@rDrErFrJrKrLrPrQrRrVrWrXr\r]r^rbrcrdrhrirjrnrorprtrurvrzr{r|r€rr‚r†r‡rˆrŒrrr’r“r”r˜r™ršrrŸr r¤r¥r¦rªr«r¬r°r±r²r¶r·r¸r¼r½r¾rÂrÃrÄrÈrÉrÊrÎrÏrĞrÔrÕrÖrÚrÛrÜràrárârærçrèrìrírîròrórôrørùrúrşrÿr ssss
+ssssssssssss"s#s$s(s)s*s.s/s0s4s5s6s:s;s<s@sAsBsFsGsHsLsMsNsRsSsTsXsYsZs^s_s`sdsesfsjskslspsqsrsvswsxs|s}s~s™s›ssŸs¡s£s¥s§st
   
  amethyst_block break_sound block.amethyst_block.break 
 fall_sound block.amethyst_block.fall 	hit_sound block.amethyst_block.hit place_sound block.amethyst_block.place 
@@ -3869,6 +4026,654 @@ step_sound block.wood.step 
  wool break_sound block.wool.break 
 fall_sound block.wool.fall 	hit_sound block.wool.hit place_sound block.wool.place 
 step_sound block.wool.step  
+  	 minecraft:axe
+    sound minecraft:item.axe.strip
+ block_state_provider	 rules
+   
+ then
+ source id minecraft:stripped_oak_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:oak_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_oak_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:oak_log type minecraft:matching_blocks  
+ then
+ source id  minecraft:stripped_dark_oak_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:dark_oak_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_dark_oak_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:dark_oak_log type minecraft:matching_blocks  
+ then
+ source id  minecraft:stripped_pale_oak_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:pale_oak_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_pale_oak_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:pale_oak_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_poplar_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:poplar_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_poplar_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:poplar_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_acacia_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:acacia_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_acacia_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:acacia_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_cherry_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:cherry_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_cherry_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:cherry_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_birch_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:birch_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_birch_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:birch_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_jungle_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:jungle_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_jungle_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:jungle_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_spruce_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:spruce_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_spruce_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:spruce_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_warped_stem
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:warped_stem type minecraft:matching_blocks  
+ then
+ source id  minecraft:stripped_warped_hyphae
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:warped_hyphae type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_crimson_stem
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:crimson_stem type minecraft:matching_blocks  
+ then
+ source id !minecraft:stripped_crimson_hyphae
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:crimson_hyphae type minecraft:matching_blocks  
+ then
+ source id  minecraft:stripped_mangrove_wood
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:mangrove_wood type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_mangrove_log
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:mangrove_log type minecraft:matching_blocks  
+ then
+ source id minecraft:stripped_bamboo_block
+ 
+properties axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:bamboo_block type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use     sound minecraft:item.axe.scrape particle scrape
+ block_state_provider	 rules
+   '
+ then
+ source id minecraft:copper_block  type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:weathered_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:cut_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_cut_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_cut_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:weathered_cut_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_cut_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_cut_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:chiseled_copper  type minecraft:copy_properties 
+ if_true blocks !minecraft:exposed_chiseled_copper type minecraft:matching_blocks  
+ then
+ source id !minecraft:exposed_chiseled_copper  type minecraft:copy_properties 
+ if_true blocks #minecraft:weathered_chiseled_copper type minecraft:matching_blocks  
+ then
+ source id #minecraft:weathered_chiseled_copper  type minecraft:copy_properties 
+ if_true blocks "minecraft:oxidized_chiseled_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:cut_copper_slab
+ 
+properties waterlogged false type bottom   type minecraft:copy_properties 
+ if_true blocks !minecraft:exposed_cut_copper_slab type minecraft:matching_blocks  
+ then
+ source id !minecraft:exposed_cut_copper_slab
+ 
+properties waterlogged false type bottom   type minecraft:copy_properties 
+ if_true blocks #minecraft:weathered_cut_copper_slab type minecraft:matching_blocks  
+ then
+ source id #minecraft:weathered_cut_copper_slab
+ 
+properties waterlogged false type bottom   type minecraft:copy_properties 
+ if_true blocks "minecraft:oxidized_cut_copper_slab type minecraft:matching_blocks  
+ then
+ source id minecraft:cut_copper_stairs
+ 
+properties waterlogged false half bottom shape straight facing north   type minecraft:copy_properties 
+ if_true blocks #minecraft:exposed_cut_copper_stairs type minecraft:matching_blocks  
+ then
+ source id #minecraft:exposed_cut_copper_stairs
+ 
+properties waterlogged false half bottom shape straight facing north   type minecraft:copy_properties 
+ if_true blocks %minecraft:weathered_cut_copper_stairs type minecraft:matching_blocks  
+ then
+ source id %minecraft:weathered_cut_copper_stairs
+ 
+properties waterlogged false half bottom shape straight facing north   type minecraft:copy_properties 
+ if_true blocks $minecraft:oxidized_cut_copper_stairs type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_trapdoor
+ 
+properties waterlogged false half bottom powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks !minecraft:exposed_copper_trapdoor type minecraft:matching_blocks  
+ then
+ source id !minecraft:exposed_copper_trapdoor
+ 
+properties waterlogged false half bottom powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks #minecraft:weathered_copper_trapdoor type minecraft:matching_blocks  
+ then
+ source id #minecraft:weathered_copper_trapdoor
+ 
+properties waterlogged false half bottom powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks "minecraft:oxidized_copper_trapdoor type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_bars
+ 
+properties east false waterlogged false south false north false west false   type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_copper_bars type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_bars
+ 
+properties east false waterlogged false south false north false west false   type minecraft:copy_properties 
+ if_true blocks minecraft:weathered_copper_bars type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper_bars
+ 
+properties east false waterlogged false south false north false west false   type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_copper_bars type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_grate
+ 
+properties waterlogged false   type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_copper_grate type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_grate
+ 
+properties waterlogged false   type minecraft:copy_properties 
+ if_true blocks  minecraft:weathered_copper_grate type minecraft:matching_blocks  
+ then
+ source id  minecraft:weathered_copper_grate
+ 
+properties waterlogged false   type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_copper_grate type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_bulb
+ 
+properties powered false lit false   type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_copper_bulb type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_bulb
+ 
+properties powered false lit false   type minecraft:copy_properties 
+ if_true blocks minecraft:weathered_copper_bulb type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper_bulb
+ 
+properties powered false lit false   type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_copper_bulb type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_lantern
+ 
+properties waterlogged false hanging false   type minecraft:copy_properties 
+ if_true blocks  minecraft:exposed_copper_lantern type minecraft:matching_blocks  
+ then
+ source id  minecraft:exposed_copper_lantern
+ 
+properties waterlogged false hanging false   type minecraft:copy_properties 
+ if_true blocks "minecraft:weathered_copper_lantern type minecraft:matching_blocks  
+ then
+ source id "minecraft:weathered_copper_lantern
+ 
+properties waterlogged false hanging false   type minecraft:copy_properties 
+ if_true blocks !minecraft:oxidized_copper_lantern type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_golem_statue
+ 
+properties waterlogged false copper_golem_pose standing facing north   type minecraft:copy_properties 
+ if_true blocks %minecraft:exposed_copper_golem_statue type minecraft:matching_blocks  
+ then
+ source id %minecraft:exposed_copper_golem_statue
+ 
+properties waterlogged false copper_golem_pose standing facing north   type minecraft:copy_properties 
+ if_true blocks 'minecraft:weathered_copper_golem_statue type minecraft:matching_blocks  
+ then
+ source id 'minecraft:weathered_copper_golem_statue
+ 
+properties waterlogged false copper_golem_pose standing facing north   type minecraft:copy_properties 
+ if_true blocks &minecraft:oxidized_copper_golem_statue type minecraft:matching_blocks  
+ then
+ source id minecraft:lightning_rod
+ 
+properties waterlogged false powered false facing up   type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_lightning_rod type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_lightning_rod
+ 
+properties waterlogged false powered false facing up   type minecraft:copy_properties 
+ if_true blocks !minecraft:weathered_lightning_rod type minecraft:matching_blocks  
+ then
+ source id !minecraft:weathered_lightning_rod
+ 
+properties waterlogged false powered false facing up   type minecraft:copy_properties 
+ if_true blocks  minecraft:oxidized_lightning_rod type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_chain
+ 
+properties waterlogged false axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_copper_chain type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_chain
+ 
+properties waterlogged false axis y   type minecraft:copy_properties 
+ if_true blocks  minecraft:weathered_copper_chain type minecraft:matching_blocks  
+ then
+ source id  minecraft:weathered_copper_chain
+ 
+properties waterlogged false axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_copper_chain type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use     update_from_neighbors  transform_type copper_chest sound minecraft:item.axe.scrape particle scrape
+ block_state_provider	 rules
+   
+ then
+ source id minecraft:copper_chest
+ 
+properties waterlogged false facing north type single   type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_copper_chest type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_chest
+ 
+properties waterlogged false facing north type single   type minecraft:copy_properties 
+ if_true blocks  minecraft:weathered_copper_chest type minecraft:matching_blocks  
+ then
+ source id  minecraft:weathered_copper_chest
+ 
+properties waterlogged false facing north type single   type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_copper_chest type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use     update_from_neighbors  sound minecraft:item.axe.scrape particle scrape
+ block_state_provider	 rules
+   
+ then
+ source id minecraft:copper_door
+ 
+properties hinge left half lower powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks minecraft:exposed_copper_door type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_door
+ 
+properties hinge left half lower powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks minecraft:weathered_copper_door type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper_door
+ 
+properties hinge left half lower powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks minecraft:oxidized_copper_door type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use     sound minecraft:item.axe.wax_off particle wax_off
+ block_state_provider	 rules
+   4
+ then
+ source id minecraft:copper_block  type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_block type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_exposed_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper  type minecraft:copy_properties 
+ if_true blocks  minecraft:waxed_weathered_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_oxidized_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:cut_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_cut_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_cut_copper  type minecraft:copy_properties 
+ if_true blocks "minecraft:waxed_exposed_cut_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_cut_copper  type minecraft:copy_properties 
+ if_true blocks $minecraft:waxed_weathered_cut_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_cut_copper  type minecraft:copy_properties 
+ if_true blocks #minecraft:waxed_oxidized_cut_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:cut_copper_slab
+ 
+properties waterlogged false type bottom   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_cut_copper_slab type minecraft:matching_blocks  
+ then
+ source id !minecraft:exposed_cut_copper_slab
+ 
+properties waterlogged false type bottom   type minecraft:copy_properties 
+ if_true blocks 'minecraft:waxed_exposed_cut_copper_slab type minecraft:matching_blocks  
+ then
+ source id #minecraft:weathered_cut_copper_slab
+ 
+properties waterlogged false type bottom   type minecraft:copy_properties 
+ if_true blocks )minecraft:waxed_weathered_cut_copper_slab type minecraft:matching_blocks  
+ then
+ source id "minecraft:oxidized_cut_copper_slab
+ 
+properties waterlogged false type bottom   type minecraft:copy_properties 
+ if_true blocks (minecraft:waxed_oxidized_cut_copper_slab type minecraft:matching_blocks  
+ then
+ source id minecraft:cut_copper_stairs
+ 
+properties waterlogged false half bottom shape straight facing north   type minecraft:copy_properties 
+ if_true blocks !minecraft:waxed_cut_copper_stairs type minecraft:matching_blocks  
+ then
+ source id #minecraft:exposed_cut_copper_stairs
+ 
+properties waterlogged false half bottom shape straight facing north   type minecraft:copy_properties 
+ if_true blocks )minecraft:waxed_exposed_cut_copper_stairs type minecraft:matching_blocks  
+ then
+ source id %minecraft:weathered_cut_copper_stairs
+ 
+properties waterlogged false half bottom shape straight facing north   type minecraft:copy_properties 
+ if_true blocks +minecraft:waxed_weathered_cut_copper_stairs type minecraft:matching_blocks  
+ then
+ source id $minecraft:oxidized_cut_copper_stairs
+ 
+properties waterlogged false half bottom shape straight facing north   type minecraft:copy_properties 
+ if_true blocks *minecraft:waxed_oxidized_cut_copper_stairs type minecraft:matching_blocks  
+ then
+ source id minecraft:chiseled_copper  type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_chiseled_copper type minecraft:matching_blocks  
+ then
+ source id !minecraft:exposed_chiseled_copper  type minecraft:copy_properties 
+ if_true blocks 'minecraft:waxed_exposed_chiseled_copper type minecraft:matching_blocks  
+ then
+ source id #minecraft:weathered_chiseled_copper  type minecraft:copy_properties 
+ if_true blocks )minecraft:waxed_weathered_chiseled_copper type minecraft:matching_blocks  
+ then
+ source id "minecraft:oxidized_chiseled_copper  type minecraft:copy_properties 
+ if_true blocks (minecraft:waxed_oxidized_chiseled_copper type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_trapdoor
+ 
+properties waterlogged false half bottom powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_trapdoor type minecraft:matching_blocks  
+ then
+ source id !minecraft:exposed_copper_trapdoor
+ 
+properties waterlogged false half bottom powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks 'minecraft:waxed_exposed_copper_trapdoor type minecraft:matching_blocks  
+ then
+ source id #minecraft:weathered_copper_trapdoor
+ 
+properties waterlogged false half bottom powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks )minecraft:waxed_weathered_copper_trapdoor type minecraft:matching_blocks  
+ then
+ source id "minecraft:oxidized_copper_trapdoor
+ 
+properties waterlogged false half bottom powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks (minecraft:waxed_oxidized_copper_trapdoor type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_bars
+ 
+properties east false waterlogged false south false north false west false   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_bars type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_bars
+ 
+properties east false waterlogged false south false north false west false   type minecraft:copy_properties 
+ if_true blocks #minecraft:waxed_exposed_copper_bars type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper_bars
+ 
+properties east false waterlogged false south false north false west false   type minecraft:copy_properties 
+ if_true blocks %minecraft:waxed_weathered_copper_bars type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_copper_bars
+ 
+properties east false waterlogged false south false north false west false   type minecraft:copy_properties 
+ if_true blocks $minecraft:waxed_oxidized_copper_bars type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_grate
+ 
+properties waterlogged false   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_grate type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_grate
+ 
+properties waterlogged false   type minecraft:copy_properties 
+ if_true blocks $minecraft:waxed_exposed_copper_grate type minecraft:matching_blocks  
+ then
+ source id  minecraft:weathered_copper_grate
+ 
+properties waterlogged false   type minecraft:copy_properties 
+ if_true blocks &minecraft:waxed_weathered_copper_grate type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_copper_grate
+ 
+properties waterlogged false   type minecraft:copy_properties 
+ if_true blocks %minecraft:waxed_oxidized_copper_grate type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_bulb
+ 
+properties powered false lit false   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_bulb type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_bulb
+ 
+properties powered false lit false   type minecraft:copy_properties 
+ if_true blocks #minecraft:waxed_exposed_copper_bulb type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper_bulb
+ 
+properties powered false lit false   type minecraft:copy_properties 
+ if_true blocks %minecraft:waxed_weathered_copper_bulb type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_copper_bulb
+ 
+properties powered false lit false   type minecraft:copy_properties 
+ if_true blocks $minecraft:waxed_oxidized_copper_bulb type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_golem_statue
+ 
+properties waterlogged false copper_golem_pose standing facing north   type minecraft:copy_properties 
+ if_true blocks #minecraft:waxed_copper_golem_statue type minecraft:matching_blocks  
+ then
+ source id %minecraft:exposed_copper_golem_statue
+ 
+properties waterlogged false copper_golem_pose standing facing north   type minecraft:copy_properties 
+ if_true blocks +minecraft:waxed_exposed_copper_golem_statue type minecraft:matching_blocks  
+ then
+ source id 'minecraft:weathered_copper_golem_statue
+ 
+properties waterlogged false copper_golem_pose standing facing north   type minecraft:copy_properties 
+ if_true blocks -minecraft:waxed_weathered_copper_golem_statue type minecraft:matching_blocks  
+ then
+ source id &minecraft:oxidized_copper_golem_statue
+ 
+properties waterlogged false copper_golem_pose standing facing north   type minecraft:copy_properties 
+ if_true blocks ,minecraft:waxed_oxidized_copper_golem_statue type minecraft:matching_blocks  
+ then
+ source id minecraft:lightning_rod
+ 
+properties waterlogged false powered false facing up   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_lightning_rod type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_lightning_rod
+ 
+properties waterlogged false powered false facing up   type minecraft:copy_properties 
+ if_true blocks %minecraft:waxed_exposed_lightning_rod type minecraft:matching_blocks  
+ then
+ source id !minecraft:weathered_lightning_rod
+ 
+properties waterlogged false powered false facing up   type minecraft:copy_properties 
+ if_true blocks 'minecraft:waxed_weathered_lightning_rod type minecraft:matching_blocks  
+ then
+ source id  minecraft:oxidized_lightning_rod
+ 
+properties waterlogged false powered false facing up   type minecraft:copy_properties 
+ if_true blocks &minecraft:waxed_oxidized_lightning_rod type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_lantern
+ 
+properties waterlogged false hanging false   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_lantern type minecraft:matching_blocks  
+ then
+ source id  minecraft:exposed_copper_lantern
+ 
+properties waterlogged false hanging false   type minecraft:copy_properties 
+ if_true blocks &minecraft:waxed_exposed_copper_lantern type minecraft:matching_blocks  
+ then
+ source id "minecraft:weathered_copper_lantern
+ 
+properties waterlogged false hanging false   type minecraft:copy_properties 
+ if_true blocks (minecraft:waxed_weathered_copper_lantern type minecraft:matching_blocks  
+ then
+ source id !minecraft:oxidized_copper_lantern
+ 
+properties waterlogged false hanging false   type minecraft:copy_properties 
+ if_true blocks 'minecraft:waxed_oxidized_copper_lantern type minecraft:matching_blocks  
+ then
+ source id minecraft:copper_chain
+ 
+properties waterlogged false axis y   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_chain type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_chain
+ 
+properties waterlogged false axis y   type minecraft:copy_properties 
+ if_true blocks $minecraft:waxed_exposed_copper_chain type minecraft:matching_blocks  
+ then
+ source id  minecraft:weathered_copper_chain
+ 
+properties waterlogged false axis y   type minecraft:copy_properties 
+ if_true blocks &minecraft:waxed_weathered_copper_chain type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_copper_chain
+ 
+properties waterlogged false axis y   type minecraft:copy_properties 
+ if_true blocks %minecraft:waxed_oxidized_copper_chain type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use     update_from_neighbors  transform_type copper_chest sound minecraft:item.axe.wax_off particle wax_off
+ block_state_provider	 rules
+   
+ then
+ source id minecraft:copper_chest
+ 
+properties waterlogged false facing north type single   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_chest type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_chest
+ 
+properties waterlogged false facing north type single   type minecraft:copy_properties 
+ if_true blocks $minecraft:waxed_exposed_copper_chest type minecraft:matching_blocks  
+ then
+ source id  minecraft:weathered_copper_chest
+ 
+properties waterlogged false facing north type single   type minecraft:copy_properties 
+ if_true blocks &minecraft:waxed_weathered_copper_chest type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_copper_chest
+ 
+properties waterlogged false facing north type single   type minecraft:copy_properties 
+ if_true blocks %minecraft:waxed_oxidized_copper_chest type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use     update_from_neighbors  sound minecraft:item.axe.wax_off particle wax_off
+ block_state_provider	 rules
+   
+ then
+ source id minecraft:copper_door
+ 
+properties hinge left half lower powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks minecraft:waxed_copper_door type minecraft:matching_blocks  
+ then
+ source id minecraft:exposed_copper_door
+ 
+properties hinge left half lower powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks #minecraft:waxed_exposed_copper_door type minecraft:matching_blocks  
+ then
+ source id minecraft:weathered_copper_door
+ 
+properties hinge left half lower powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks %minecraft:waxed_weathered_copper_door type minecraft:matching_blocks  
+ then
+ source id minecraft:oxidized_copper_door
+ 
+properties hinge left half lower powered false facing north open false   type minecraft:copy_properties 
+ if_true blocks $minecraft:waxed_oxidized_copper_door type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use    	 minecraft:hoe
+   	 disallowed_faces    down sound minecraft:item.hoe.till
+ block_state_provider	 rules
+   
+ then id minecraft:farmland
+ 
+properties moisture 0  
+ if_true	 
+predicates
+    tag minecraft:turns_into_farmland type minecraft:matching_block_tag  offset               tag minecraft:air type minecraft:matching_block_tag  type minecraft:all_of  
+ then id minecraft:dirt 
+ if_true	 
+predicates
+    blocks minecraft:coarse_dirt type minecraft:matching_blocks  offset               tag minecraft:air type minecraft:matching_block_tag  type minecraft:all_of   type minecraft:rule_based  item_damage_per_use     sound minecraft:item.hoe.till drop_strategy clicked_face loot minecraft:till/rooted_dirt
+ block_state_provider	 rules
+   
+ then id minecraft:dirt 
+ if_true blocks minecraft:rooted_dirt type minecraft:matching_blocks   type minecraft:rule_based  item_damage_per_use    	 minecraft:shovel
+   	 disallowed_faces    down sound minecraft:item.shovel.flatten
+ block_state_provider	 rules
+   
+ then id minecraft:dirt_path 
+ if_true	 
+predicates
+    tag minecraft:turns_into_dirt_path type minecraft:matching_block_tag  offset               tag minecraft:air type minecraft:matching_block_tag  type minecraft:all_of   type minecraft:rule_based  item_damage_per_use     
   	 armor_stand
     type place_armor_stand 	 boat
     type 
@@ -3904,3 +4709,105 @@ grow_plant 	 brush
  sound
  pitch type uniform max_exclusive?    min_inclusive>ªª«  sound entity.wind_charge.throw volume?     uncertainty@ÕUU 	 wither_skeleton_skull
     type 'spawn_wither_from_wither_skeleton_skull  type equip  
+  
+ cat_sound_variant
+ minecraft:royal
+ adult_sounds 
+hiss_sound minecraft:entity.cat_royal.hiss 	eat_sound minecraft:entity.cat_royal.eat purreow_sound "minecraft:entity.cat_royal.purreow ambient_sound "minecraft:entity.cat_royal.ambient 
+hurt_sound minecraft:entity.cat_royal.hurt death_sound  minecraft:entity.cat_royal.death beg_for_food_sound 'minecraft:entity.cat_royal.beg_for_food 
+purr_sound minecraft:entity.cat_royal.purr stray_ambient_sound "minecraft:entity.cat_royal.ambient 
+ baby_sounds 
+hiss_sound minecraft:entity.baby_cat.hiss 	eat_sound minecraft:entity.baby_cat.eat purreow_sound !minecraft:entity.baby_cat.purreow ambient_sound !minecraft:entity.baby_cat.ambient 
+hurt_sound minecraft:entity.baby_cat.hurt death_sound minecraft:entity.baby_cat.death beg_for_food_sound &minecraft:entity.baby_cat.beg_for_food 
+purr_sound minecraft:entity.baby_cat.purr stray_ambient_sound !minecraft:entity.baby_cat.ambient  
+ minecraft:classic
+ adult_sounds 
+hiss_sound minecraft:entity.cat.hiss 	eat_sound minecraft:entity.cat.eat purreow_sound minecraft:entity.cat.purreow ambient_sound minecraft:entity.cat.ambient 
+hurt_sound minecraft:entity.cat.hurt death_sound minecraft:entity.cat.death beg_for_food_sound !minecraft:entity.cat.beg_for_food 
+purr_sound minecraft:entity.cat.purr stray_ambient_sound minecraft:entity.cat.ambient 
+ baby_sounds 
+hiss_sound minecraft:entity.baby_cat.hiss 	eat_sound minecraft:entity.baby_cat.eat purreow_sound !minecraft:entity.baby_cat.purreow ambient_sound !minecraft:entity.baby_cat.ambient 
+hurt_sound minecraft:entity.baby_cat.hurt death_sound minecraft:entity.baby_cat.death beg_for_food_sound &minecraft:entity.baby_cat.beg_for_food 
+purr_sound minecraft:entity.baby_cat.purr stray_ambient_sound !minecraft:entity.baby_cat.ambient   
+ chicken_sound_variant
+ minecraft:picky
+ adult_sounds ambient_sound &minecraft:entity.chicken_picky.ambient 
+hurt_sound #minecraft:entity.chicken_picky.hurt death_sound $minecraft:entity.chicken_picky.death 
+step_sound minecraft:entity.chicken.step 
+ baby_sounds ambient_sound %minecraft:entity.baby_chicken.ambient 
+hurt_sound "minecraft:entity.baby_chicken.hurt death_sound #minecraft:entity.baby_chicken.death 
+step_sound "minecraft:entity.baby_chicken.step  
+ minecraft:classic
+ adult_sounds ambient_sound  minecraft:entity.chicken.ambient 
+hurt_sound minecraft:entity.chicken.hurt death_sound minecraft:entity.chicken.death 
+step_sound minecraft:entity.chicken.step 
+ baby_sounds ambient_sound %minecraft:entity.baby_chicken.ambient 
+hurt_sound "minecraft:entity.baby_chicken.hurt death_sound #minecraft:entity.baby_chicken.death 
+step_sound "minecraft:entity.baby_chicken.step   
+ cow_sound_variant
+ minecraft:moody ambient_sound "minecraft:entity.cow_moody.ambient 
+hurt_sound minecraft:entity.cow_moody.hurt death_sound  minecraft:entity.cow_moody.death 
+step_sound minecraft:entity.cow_moody.step 
+ minecraft:classic ambient_sound minecraft:entity.cow.ambient 
+hurt_sound minecraft:entity.cow.hurt death_sound minecraft:entity.cow.death 
+step_sound minecraft:entity.cow.step  
+ pig_sound_variant
+ minecraft:mini
+ adult_sounds ambient_sound !minecraft:entity.pig_mini.ambient 
+hurt_sound minecraft:entity.pig_mini.hurt death_sound minecraft:entity.pig_mini.death 
+step_sound minecraft:entity.pig.step 	eat_sound minecraft:entity.pig.eat 
+ baby_sounds ambient_sound !minecraft:entity.baby_pig.ambient 
+hurt_sound minecraft:entity.baby_pig.hurt death_sound minecraft:entity.baby_pig.death 
+step_sound minecraft:entity.baby_pig.step 	eat_sound minecraft:entity.baby_pig.eat  
+ minecraft:big
+ adult_sounds ambient_sound  minecraft:entity.pig_big.ambient 
+hurt_sound minecraft:entity.pig_big.hurt death_sound minecraft:entity.pig_big.death 
+step_sound minecraft:entity.pig.step 	eat_sound minecraft:entity.pig.eat 
+ baby_sounds ambient_sound !minecraft:entity.baby_pig.ambient 
+hurt_sound minecraft:entity.baby_pig.hurt death_sound minecraft:entity.baby_pig.death 
+step_sound minecraft:entity.baby_pig.step 	eat_sound minecraft:entity.baby_pig.eat  
+ minecraft:classic
+ adult_sounds ambient_sound minecraft:entity.pig.ambient 
+hurt_sound minecraft:entity.pig.hurt death_sound minecraft:entity.pig.death 
+step_sound minecraft:entity.pig.step 	eat_sound minecraft:entity.pig.eat 
+ baby_sounds ambient_sound !minecraft:entity.baby_pig.ambient 
+hurt_sound minecraft:entity.baby_pig.hurt death_sound minecraft:entity.baby_pig.death 
+step_sound minecraft:entity.baby_pig.step 	eat_sound minecraft:entity.baby_pig.eat    
+  
+ minecraft:day period_ticks  ]À
+ tracks
+ "minecraft:gameplay/sky_light_level	 	keyframes
+    ticks   … value?€    ticks  .[ value?€    ticks  5f value>ˆˆ‰  ticks  W: value>ˆˆ‰  modifier multiply 
+ minecraft:visual/fog_color	 	keyframes
+    ticks   … value #ffffff  ticks  .[ value #ffffff  ticks  5f value #0f0f16  ticks  W: value #0f0f16  modifier multiply 
+ minecraft:visual/sky_color	 	keyframes
+    ticks   … value #ffffff  ticks  .[ value #ffffff  ticks  5f value #000000  ticks  W: value #000000  modifier multiply 
+ #minecraft:audio/firefly_bush_sounds	 	keyframes
+    ticks  18 value  ticks  [i value   modifier or 
+ minecraft:visual/sun_angle	 	keyframes
+    ticks  p valueC´    ticks  p value     
+ ease	 cubic_bezier   >¹X>vÈ´?#Sø?BMÓ  
+ minecraft:visual/moon_angle	 	keyframes
+    ticks  p valueD    ticks  p valueC4   
+ ease	 cubic_bezier   >¹X>vÈ´?#Sø?BMÓ  
+  minecraft:visual/sky_light_color	 	keyframes
+    ticks  Ú value #ffffff  ticks  , value #ffffff  ticks  3T value #7a7aff  ticks  YL value #7a7aff  modifier multiply 
+ "minecraft:gameplay/creaking_active	 	keyframes
+    ticks  18 value  ticks  [i value   modifier or 
+ !minecraft:visual/sky_light_factor	 	keyframes
+    ticks  Ú value?€    ticks  , value?€    ticks  3T value>uÂ  ticks  YL value>uÂ  modifier multiply 
+  minecraft:visual/star_brightness	 	keyframes
+    ticks   \ value=P  ticks  s value      ticks  ,m value      ticks  -Ô value<ƒo  ticks  .· value=49X  ticks  0o value>n˜  ticks  1¹ value>„“  ticks  3¬ value?     ticks  Xô value?     ticks  Yø value>º^5  ticks  [< value>fff  ticks  \Î value=ÎÙ  modifier maximum 
+ %minecraft:visual/sunrise_sunset_color	 	keyframes
+     ticks   G value 	#5fefa333  ticks  6 value 	#29f5ba33  ticks  5 value 	#06fbd433  ticks  Ú value 	#00ffe533  ticks  , value 	#00ffe533  ticks  ,… value 	#04fcd833  ticks  - value 	#0ff9cb33  ticks  -ª value 	#29f5ba33  ticks  .™ value 	#5fefa333  ticks  /Ó value 	#b1e78733  ticks  0F value 	#cce47e33  ticks  0à value 	#e9e07233  ticks  1E value 	#f6dd6b33  ticks  1¼ value 	#feda6333  ticks  2) value 	#fed75c33  ticks  2ë value 	#ecd25133  ticks  3Ä value 	#c1cc4733  ticks  5Ï value 	#36be3733  ticks  6@ value 	#1fbb3533  ticks  6× value 	#09b73333  ticks  7p value 	#00b33333  ticks  U/ value 	#00b23333  ticks  UÉ value 	#09b73333  ticks  V` value 	#1fbb3533  ticks  VÑ value 	#36be3733  ticks  XÜ value 	#c1cc4733  ticks  Yµ value 	#ecd25133  ticks  Zw value 	#fed75c33  ticks  Zè value 	#feda6333  ticks  [À value 	#e9e07233  ticks  \Z value 	#cce47e33  ticks  \Í value 	#b1e78733  
+ minecraft:visual/star_angle	 	keyframes
+    ticks  p valueC´    ticks  p value     
+ ease	 cubic_bezier   >¹X>vÈ´?#Sø?BMÓ  
+ minecraft:visual/cloud_color	 	keyframes
+    ticks   … valueÿÿÿÿ  ticks  .[ valueÿÿÿÿ  ticks  5f valueÿ&  ticks  W: valueÿ&  modifier multiply   
+ minecraft:early_game 
+ minecraft:moon period_ticks î 
+ tracks
+ minecraft:visual/moon_phase	 	keyframes
+    ticks     value 	full_moon  ticks  ]À value waning_gibbous  ticks  »€ value third_quarter  ticks @ value waning_crescent  ticks w  value new_moon  ticks ÔÀ value waxing_crescent  ticks 2€ value first_quarter  ticks @ value waxing_gibbous    
+ minecraft:villager_schedule period_ticks  ]À  

@@ -45,6 +45,7 @@ const HOOKS: Hook[] = [
   { getter: "getComponentRewriter", method: "handleTranslate", rust: `handle_translate(&self, _: Rules, ${CONTEXT}, key: &mut NbtText)`, given: [user, { code: "", type: COMPOUND, mode: "symbol", symbol: "the text around a key" }, changing("key", `${NBT}StringTag`)] },
   { getter: "getComponentRewriter", method: "handleHoverEvent", rust: `handle_hover_event(&self, _: Rules, ${CONTEXT}, event: &mut Compound)`, given: [user, changing("event", COMPOUND)] },
   { getter: "getComponentRewriter", method: "handleClickEvent", rust: `handle_click_event(&self, _: Rules, ${CONTEXT}, event: &mut Compound)`, given: [user, changing("event", COMPOUND)] },
+  { getter: "getRecipeRewriter", method: "handleTag", rust: "recipe_tag(&self, _: Rules, wrapper: &mut Wrapper<'_>)", given: [changing("wrapper", WRAPPER)] },
   { getter: "getParticleRewriter", method: "rewriteParticle", rust: "rewrite_particle(&self, _: Rules, context: &mut Context<'_>, particle: &mut Particle)", given: [user, changing("particle", `${VIA}api.minecraft.Particle`)] },
   { getter: "getBlockRewriter", method: "handleBlockEntity", rust: "handle_block_entity(&self, context: &mut Context<'_>, entity: &mut BlockEntity)", given: [user, changing("entity", `${VIA}api.minecraft.blockentity.BlockEntity`)] },
   { getter: "getTagRewriter", method: "handle", rust: "handle_tags(&self, _: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, of: rewriter::tag::RegistryType)", given: [changing("wrapper", WRAPPER), { code: "of", type: `${VIA}api.minecraft.RegistryType`, mode: "place" }] },
@@ -55,6 +56,7 @@ const HOOKS: Hook[] = [
   { getter: "getRegistryDataRewriter", method: "updateEnchantmentTerm", rust: "enchantment_term(&self, _: Rules, term: &mut Compound)", given: [changing("term", COMPOUND)] },
   { getter: "getRegistryDataRewriter", method: "updateBlockStateProvider", rust: "block_state_provider(&self, _: Rules, provider: &mut Compound)", given: [changing("provider", COMPOUND)], gives: "bool" },
   { getter: "getRegistryDataRewriter", method: "updateBlockState", rust: "block_state(&self, _: Rules, state: &mut Tag)", given: [changing("state", `${NBT}Tag`)], gives: "bool" },
+  { getter: "getRegistryDataRewriter", method: "updateType", rust: "registry_type(&self, tag: &mut Compound, key: &str, registry: Option<&'static Mapped>)", given: [changing("tag", COMPOUND), { code: "key", type: "java.lang.String", mode: "ref" }, { code: "registry", type: `${VIA}api.data.FullMappings`, mode: "symbol", symbol: "mappings" }] },
   { getter: "getRegistryDataRewriter", method: "handleParticleData", rust: "registry_particle(&self, _: Rules, particle: &mut Compound)", given: [changing("particle", COMPOUND)] },
 ];
 
@@ -205,7 +207,7 @@ serverbound_to: &[${server}],
     if (!known) return null;
     const found = [...this.world.program.family(known.name)].flatMap((one) => one.methods).find((one) => one.name === it.method && one.sig.length === it.given.length && one.sig.every((type, index) => !/\.JsonObject$/.test(type) && it.given[index]) && one.node.body);
     // What all have is what the trait does anyway
-    if (!found || (!stepOf(found.of.file) && found.of.simple !== "BlockRewriter1_21_5")) return null;
+    if (!found || found.of.simple in RECIPES || (!stepOf(found.of.file) && found.of.simple !== "BlockRewriter1_21_5")) return null;
     const args = it.given.map((value): Node => ({ k: "given", l: found.node.l, t: value.type, value }));
     const call: Node = { k: "call", l: found.node.l, n: found.name, sig: found.sig, args, o: known.name, t: found.node.t!, of: { k: "given", l: found.node.l, t: rewriter.type, value: rewriter } };
     try {
@@ -277,7 +279,9 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       parts.push(`fn enchantment_effect(&self, kind: &str, effect: &mut Compound) -> Result<bool, Error> {\nmatch kind {\n${lines.join("\n")}\n_ => Ok(false),\n}\n}`);
     }
     const known = added.filter((it) => !it.refused);
-    if (known.length > 0) parts.push(`fn added_entries(&self) -> &'static [(&'static str, rewriter::NewEntries)] {\n&[${known.map((it) => `(${string(strip(it.key))}, ${it.name})`).join(", ")}]\n}`);
+    const registries = Map.groupBy(known, (it) => strip(it.key));
+    const lines = [...registries].map(([key, all]) => `(${string(key)}, &[${all.map((it) => it.name).join(", ")}])`);
+    if (known.length > 0) parts.push(`fn added_entries(&self) -> &'static [(&'static str, &'static [rewriter::NewEntries])] {\n&[${lines.join(", ")}]\n}`);
     return parts;
   }
 
@@ -309,7 +313,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     });
     if (before && after) parts.push(`fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {\nSome((&${before}, &${after}))\n}`);
     const init = protocol.methods.find((it) => it.name === "init" && it.node.body);
-    if (init && [...walk(init.node.body)].some((it) => it.k === "call" && it.n === "addItemHasher")) parts.push("fn hashes_items(&self) -> bool {\ntrue\n}");
+    if (init && [...walk(init.node.body)].some((it) => it.k === "call" && (it.n === "addItemHasher" || it.n === "setItemHasher"))) parts.push("fn hashes_items(&self) -> bool {\ntrue\n}");
     if (this.own("getItemRewriter")) {
       parts.push(`fn backup_name(&self) -> &'static str {\n${string(`${protocol.file.startsWith("ViaVersion/") ? "VV" : "VB"}|${protocol.simple}`)}\n}`);
       if (step.versions) parts.push(`fn server_version(&self) -> &'static str {\n${string(step.versions[0])}\n}`);
@@ -318,6 +322,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const format = recipes && [...world.program.family(recipes.type)].map((it) => RECIPES[it.simple]).find((it) => it);
     if (format) parts.push(`fn recipes(&self) -> rewriter::recipe::Format {\nrewriter::recipe::Format::${format}\n}`);
     const texts = this.attempt(() => this.rewriter("getComponentRewriter"));
+    if (!this.own("getComponentRewriter")) parts.push("fn has_texts(&self) -> bool {\nfalse\n}");
     if (texts && [...world.program.family(texts.type)].some((it) => it.name.startsWith("com.viaversion.viabackwards.api.rewriters.text."))) {
       const version = protocol.simple.replace("Protocol", "").split("To")[0];
       const table = `TRANSLATIONS_${version}`;
@@ -460,6 +465,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
           this.world.usedByHand.set(own, it.node.body);
           continue;
         }
+        // Whoever asks for what it reads is translated or refused
+        if (it.name === "loadExtras") continue;
         if (it.name === "register" && simple(it.sig[0] ?? "") === "ViaProviders") continue;
         if (it === this.isReplacing || it === this.loading || (it.name === "onMappingDataLoaded" && this.isOnlyTypes(it))) continue;
         // All that it does is what the class above does

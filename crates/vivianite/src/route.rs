@@ -70,6 +70,11 @@ impl std::fmt::Debug for Route {
 }
 
 impl Route {
+    /// Which step has this name
+    pub(crate) fn place_of(&self, name: &str) -> Option<usize> {
+        self.steps.iter().position(|it| it.name == name)
+    }
+
     /// Fails if there is no way, or if a step of it is not ported yet
     pub fn new(client: ProtocolVersion, server: ProtocolVersion) -> Result<Self, Error> {
         Self::with_settings(client, server, Settings::default())

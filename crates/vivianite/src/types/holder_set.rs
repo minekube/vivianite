@@ -11,7 +11,7 @@ pub enum HolderSet {
     Ids(Vec<i32>),
 }
 
-boxed!(HolderSet);
+boxed!(HolderSet, Option<HolderSet>);
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/HolderSetType.java
 #[derive(Debug, Clone, Copy)]

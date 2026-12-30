@@ -199,6 +199,11 @@ impl Registry {
         self.add(packet, MappedTo::Packet(to), vec![Arc::new(handler)]);
     }
 
+    /// Makes another kind of packet of it without a look at what it holds
+    pub(crate) fn rename(&mut self, packet: PacketType, to: PacketType) {
+        self.add(packet, MappedTo::Packet(to), Vec::new());
+    }
+
     /// The registrations with a state, whose packets are the same on both sides
     pub(crate) fn register_same<F>(&mut self, packet: PacketType, handler: F)
     where

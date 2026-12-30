@@ -105,7 +105,7 @@ packets! {
 `;
 
 const packets = Effect.gen(function* () {
-  yield* java("Oracle", [STORED, "10"]);
+  yield* java("Oracle", [STORED, "5"]);
   const lines = (yield* attempt("packets.txt", () => Bun.file(join(STORED, "packets.txt")).text())).trim().split("\n");
   const sets = lines.map((line) => {
     const [set, direction, state, ...names] = line.split(" ") as [string, string, string, ...string[]];
@@ -118,7 +118,7 @@ const packets = Effect.gen(function* () {
 const [command = "compare", effort = "100"] = process.argv.slice(2);
 const main: Effect.Effect<unknown, OracleError> =
   command === "compare" && /^[1-9]\d*$/.test(effort) ? compare(effort)
-  : command === "store" ? java("Oracle", [STORED, "10"])
+  : command === "store" ? java("Oracle", [STORED, "5"])
   : command === "packets" ? packets
   : command === "steps" ? java("Steps", [], join(TARGET, "steps.tsv"))
   : Effect.fail(new OracleError({ message: USAGE }));

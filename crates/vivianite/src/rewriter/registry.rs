@@ -55,7 +55,7 @@ pub(crate) fn handle(
     }
     if let Some((_, added)) = rules.added_entries().iter().find(|it| it.0 == name) {
         let is_known = |key: &str| entries.iter().any(|it| strip_minecraft_namespace(&it.key) == strip_minecraft_namespace(key));
-        let missing = added()?.into_iter().filter(|it| !is_known(&it.key)).collect::<Vec<_>>();
+        let missing = made(added)?.into_iter().filter(|it| !is_known(&it.key)).collect::<Vec<_>>();
         entries.extend(missing);
     }
     rules.track_dimensions(context, name, &entries)?;
@@ -136,11 +136,19 @@ fn dimensions(entries: &[RegistryEntry]) -> Result<Vec<Dimension>, Error> {
     Ok(dimensions)
 }
 
+fn made(added: &[super::NewEntries]) -> Result<Vec<RegistryEntry>, Error> {
+    let mut entries = Vec::new();
+    for make in added {
+        entries.append(&mut make()?);
+    }
+    Ok(entries)
+}
+
 /// Registries that the server hasn't sent although entries are added to them
 pub(crate) fn send_missing(rules: Rules, context: &mut Context<'_>, packet: PacketType) -> Result<(), Error> {
     for (name, added) in rules.added_entries() {
         if context.world().registries.get(name).is_none() {
-            send(context, packet, name, added()?)?;
+            send(context, packet, name, made(added)?)?;
         }
     }
     Ok(())
@@ -157,12 +165,17 @@ pub(crate) fn send(context: &mut Context<'_>, packet: PacketType, name: &str, en
 pub(crate) fn entries_from_file(file: &[u8]) -> Result<Vec<RegistryEntry>, Error> {
     let mut input = crate::nbt::Reader::new(file);
     let tag = Compound::read_root(&mut input, &mut crate::nbt::Limiter::new(i32::MAX), true)?.ok_or(MISSING)?;
-    Ok(tag.into_entries().map(|(key, tag)| RegistryEntry { key: key.to_utf8().into_owned(), tag: Some(tag) }).collect())
+    Ok(entries_of(tag))
+}
+
+/// `entriesFromTag`
+pub(crate) fn entries_of(tag: Compound) -> Vec<RegistryEntry> {
+    tag.into_entries().map(|(key, tag)| RegistryEntry { key: key.to_utf8().into_owned(), tag: Some(tag) }).collect()
 }
 
 /// `updateType`: a name or a list of names. Tags stay, and what the client doesn't have becomes the first thing of the registry.
-fn handle_type(tag: Option<&mut Tag>, registry: &Option<Mapped>) {
-    let Some(registry) = registry.as_ref().filter(|it| !it.is_full_identity()) else { return };
+pub(crate) fn update_type(tag: &mut Compound, key: &str, registry: Option<&'static Mapped>) {
+    let Some(registry) = registry.filter(|it| !it.is_full_identity()) else { return };
     let rename = |tag: &mut Tag| {
         let Tag::String(name) = tag else { return };
         let old = name.to_utf8();
@@ -173,7 +186,7 @@ fn handle_type(tag: Option<&mut Tag>, registry: &Option<Mapped>) {
             *name = full_name(new).into();
         }
     };
-    match tag {
+    match tag.get_mut(key) {
         Some(Tag::List(list)) if list.kind() == Some(TagKind::String) => list.iter_mut().for_each(rename),
         Some(tag) => rename(tag),
         None => {}
@@ -209,7 +222,7 @@ fn handle_enchantment(rules: Rules, context: &mut Context<'_>, tag: &mut Compoun
     }
     if data.attributes.is_some() {
         let attributes = nbt::find_compounds(effects, "attributes").into_iter().flat_map(List::iter_mut);
-        attributes.filter_map(Tag::as_compound_mut).for_each(|it| handle_type(it.get_mut("attribute"), &data.attributes));
+        attributes.filter_map(Tag::as_compound_mut).try_for_each(|it| rules.registry_type(it, "attribute", data.attributes.as_ref()))?;
     }
     Ok(())
 }
@@ -237,7 +250,7 @@ fn handle_effect(rules: Rules, effect: &mut Compound) -> Result<(), Error> {
         return Ok(());
     }
     match of {
-        "attribute" => handle_type(effect.get_mut("attribute"), &data.attributes),
+        "attribute" => rules.registry_type(effect, "attribute", data.attributes.as_ref())?,
         "spawn_particles" => {
             if let Some(particle) = compound(effect, "particle") {
                 rules.registry_particle(rules, particle)?;
@@ -249,7 +262,7 @@ fn handle_effect(rules: Rules, effect: &mut Compound) -> Result<(), Error> {
         _ => {}
     }
     if !rules.enchantment_effect(of, effect)? && of == "play_sound" {
-        handle_type(effect.get_mut("sound"), &data.sounds);
+        rules.registry_type(effect, "sound", data.sounds.as_ref())?;
     }
     Ok(())
 }
@@ -270,12 +283,12 @@ pub(crate) fn handle_term(rules: Rules, term: &mut Compound) -> Result<(), Error
         compound(term, "term").map_or(Ok(()), |it| rules.enchantment_term(rules, it))
     } else if is("entity_properties")? {
         if let Some(predicate) = compound(term, "predicate") {
-            handle_type(predicate.get_mut("type"), &data.entities);
-            handle_type(predicate.get_mut("entity_type"), &data.entities);
+            rules.registry_type(predicate, "type", data.entities.as_ref())?;
+            rules.registry_type(predicate, "entity_type", data.entities.as_ref())?;
         }
         Ok(())
     } else if is("block_state_property")? {
-        handle_type(term.get_mut("block"), &data.blocks);
+        rules.registry_type(term, "block", data.blocks.as_ref())?;
         Ok(())
     } else if is("match_block")? {
         become_all_of(term, "terms");
@@ -289,7 +302,7 @@ pub(crate) fn handle_term(rules: Rules, term: &mut Compound) -> Result<(), Error
 
 /// `handleParticleData`
 pub(crate) fn handle_particle(rules: Rules, particle: &mut Compound) -> Result<(), Error> {
-    handle_type(particle.get_mut("type"), &rules.data().particles);
+    rules.registry_type(particle, "type", rules.data().particles.as_ref())?;
     block_state(rules, particle.get_mut("block_state")).map(|_| ())
 }
 

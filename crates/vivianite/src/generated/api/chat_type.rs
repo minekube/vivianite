@@ -13,7 +13,7 @@ pub(crate) struct ChatType {
 pub(crate) struct ChatTypeChatTypeDecoration {
     pub(crate) translation_key: String,
     pub(crate) parameters: Vec<i32>,
-    pub(crate) style: Tag,
+    pub(crate) style: Option<Tag>,
 }
 
 pub(crate) const CHAT_TYPE_DECORATION_TYPE: &Named<ChatTypeChatTypeDecorationType> = {
@@ -44,7 +44,7 @@ impl Type for ChatTypeType {
     }
 }
 
-crate::value::boxed!(ChatType, Holder<ChatType>);
+crate::value::boxed!(ChatType, Vec<ChatType>, Holder<ChatType>);
 
 pub(crate) struct ChatTypeChatTypeDecorationType;
 
@@ -55,19 +55,15 @@ impl Type for ChatTypeChatTypeDecorationType {
         let translation_key = STRING.read(input)?;
         let parameters = INT_ARRAY_PRIMITIVE.read(input)?;
         let style = TRUSTED_TAG.read(input)?;
-        return Ok(ChatTypeChatTypeDecoration {
-            translation_key: String::from(translation_key),
-            parameters: parameters,
-            style: style.as_ref().ok_or(NULL)?.clone(),
-        });
+        return Ok(ChatTypeChatTypeDecoration { translation_key: String::from(translation_key), parameters: parameters, style: style });
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &ChatTypeChatTypeDecoration) -> Result<(), Error> {
         STRING.write(output, &value.translation_key.to_string())?;
         INT_ARRAY_PRIMITIVE.write(output, &value.parameters)?;
-        TRUSTED_TAG.write(output, &Some(value.style.clone()))?;
+        TRUSTED_TAG.write(output, &value.style.clone())?;
         Ok(())
     }
 }
 
-crate::value::boxed!(ChatTypeChatTypeDecoration);
+crate::value::boxed!(ChatTypeChatTypeDecoration, Vec<ChatTypeChatTypeDecoration>);

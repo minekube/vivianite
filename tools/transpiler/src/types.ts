@@ -30,6 +30,8 @@ const MINECRAFT = `${API}minecraft.`;
 const KNOWN: Record<string, RustType> = {
   "java.lang.String": { kind: "text", rust: "String" },
   "java.lang.Object": { kind: "value", rust: "()" },
+  "com.viaversion.viaversion.api.minecraft.item.data.AttributeModifiers1_21.Display": { kind: "value", rust: "java::Display" },
+  "com.viaversion.viaversion.api.minecraft.item.data.AttributeModifiers1_21.OverrideText": { kind: "value", rust: "java::Display" },
   "java.util.UUID": { kind: "copy", rust: "u128" },
   "java.util.BitSet": { kind: "object", rust: "Vec<u8>" },
   [`${NBT}CompoundTag`]: { kind: "object", rust: "Compound" },
@@ -55,6 +57,7 @@ const KNOWN: Record<string, RustType> = {
   [`${MINECRAFT}entitydata.EntityDataType`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entities.EntityType`]: { kind: "copy", rust: "EntityType" },
   [`${MINECRAFT}BlockPosition`]: { kind: "copy", rust: "BlockPosition" },
+  [`${MINECRAFT}GlobalBlockPosition`]: { kind: "value", rust: "GlobalBlockPosition" },
   [`${MINECRAFT}ChunkPosition`]: { kind: "copy", rust: "ChunkPosition" },
   [`${MINECRAFT}Vector3d`]: { kind: "copy", rust: "Vector" },
   [`${MINECRAFT}BlockChangeRecord`]: { kind: "object", rust: "BlockChange" },
@@ -97,7 +100,10 @@ export const element = (type: string): string => {
   if (isArray(type)) return type.slice(0, -2);
   const name = simple(type);
   if (/^Int(Array|Linked\w*|Open\w*)?(List|Set|Collection|SortedSet|HashSet)$/.test(name)) return "int";
-  if (name === "ListTag") return typeArguments(type)[0] ?? `${NBT}Tag`;
+  if (name === "ListTag") {
+    const inside = typeArguments(type)[0];
+    return inside === undefined || inside === "java.lang.Object" ? `${NBT}Tag` : inside;
+  }
   if (name === "IntArrayTag") return "int";
   if (name === "LongArrayTag") return "long";
   if (name === "ByteArrayTag") return "byte";
@@ -123,15 +129,40 @@ export class Types {
   /** Classes of Via that become structs, by the path in Rust. The classes are asked for when they are used. */
   constructor(readonly program: Program, private readonly custom: (name: string) => RustType | null) {}
 
+  /** What the type variables of the method that is translated stand for, if there is one of it for each */
+  private bindings: Record<string, string> = {};
+
+  bound<T>(bindings: Record<string, string>, action: () => T): T {
+    const before = this.bindings;
+    this.bindings = bindings;
+    try {
+      return action();
+    } finally {
+      this.bindings = before;
+    }
+  }
+
+  /** What the type variables of a method are where it is called */
+  unify(declared: string, given: string, bindings: Record<string, string>) {
+    given = this.bindings[given] ?? given;
+    if (/^[TVXY]$/.test(declared)) {
+      if (!/\b[A-Z]\b/.test(given)) bindings[declared] ??= given;
+      return;
+    }
+    const [all, others] = [typeArguments(declared), typeArguments(given)];
+    if (all.length === others.length) all.forEach((it, index) => this.unify(it, others[index]!, bindings));
+  }
+
   /** `null` if there is nothing for it yet */
   of(type: string): RustType | null {
-    type = unboxed(type);
+    type = unboxed(this.bindings[type] ?? type);
     const number = NUMBERS[type];
     if (number) return { kind: "copy", rust: number };
     if (isArray(type)) {
       const inside = type === "byte[]" ? "u8" : this.of(element(type))?.rust;
       return inside === undefined ? null : { kind: "object", rust: `Vec<${inside}>` };
     }
+    if (/^[TVXY]$/.test(type)) return { kind: "value", rust: type };
     const name = erased(type);
     const known = KNOWN[name] ?? KNOWN[name.replace(/Impl$/, "")];
     if (known) return known;
@@ -148,6 +179,10 @@ export class Types {
     if (simple(type) === "Either") {
       const [left, right] = given();
       return left === undefined || right === undefined ? null : { kind: "value", rust: `java::Either<${left}, ${right}>` };
+    }
+    if (simple(type) === "EitherHolder") {
+      const [value] = given();
+      return value === undefined ? null : { kind: "value", rust: `java::Either<Holder<${value}>, String>` };
     }
     if (simple(type) === "Optional") {
       const [value] = given();

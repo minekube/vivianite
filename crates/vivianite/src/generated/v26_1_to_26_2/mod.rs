@@ -237,8 +237,8 @@ impl Rewriters for Own {
         &IT
     }
 
-    fn added_entries(&self) -> &'static [(&'static str, rewriter::NewEntries)] {
-        &[("jukebox_song", entries_1)]
+    fn added_entries(&self) -> &'static [(&'static str, &'static [rewriter::NewEntries])] {
+        &[("jukebox_song", &[entries_1])]
     }
 }
 
@@ -273,30 +273,40 @@ fn filter_4(event: &mut Event<'_, '_>) -> Result<(), Error> {
 }
 
 fn filter_5(event: &mut Event<'_, '_>) -> Result<(), Error> {
-    let target = java::data(&event.data.value)?;
-    if true {
-        java::set_data(
+    let target = java::data_number(&event.data.value)?;
+    if let Some(target) = target {
+        java::set_number(
             &mut event.data,
-            (if target == 0 {
-                event.context.storage::<crate::generated::v26_1_to_26_2::protocol_storables26_2::ProtocolStorables26_2>()?.fake_entity_id
-            } else {
-                target
-            }),
+            Some(
+                (if target == 0 {
+                    event
+                        .context
+                        .storage::<crate::generated::v26_1_to_26_2::protocol_storables26_2::ProtocolStorables26_2>()?
+                        .fake_entity_id
+                } else {
+                    target
+                }),
+            ),
         )?;
     }
     Ok(())
 }
 
 fn filter_6(event: &mut Event<'_, '_>) -> Result<(), Error> {
-    let target = java::data(&event.data.value)?;
-    if true {
-        java::set_data(
+    let target = java::data_number(&event.data.value)?;
+    if let Some(target) = target {
+        java::set_number(
             &mut event.data,
-            (if target == 0 {
-                event.context.storage::<crate::generated::v26_1_to_26_2::protocol_storables26_2::ProtocolStorables26_2>()?.fake_entity_id
-            } else {
-                target
-            }),
+            Some(
+                (if target == 0 {
+                    event
+                        .context
+                        .storage::<crate::generated::v26_1_to_26_2::protocol_storables26_2::ProtocolStorables26_2>()?
+                        .fake_entity_id
+                } else {
+                    target
+                }),
+            ),
         )?;
     }
     Ok(())

@@ -5,7 +5,7 @@ use super::RULES;
 use crate::java::prelude::*;
 
 pub(crate) fn handle_item_data_components_to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
-    upgrade_data(&item.components)?;
+    upgrade_data()?;
     rewriter::item::data_to_client(RULES, context, &mut *item)?;
     Ok(())
 }
@@ -16,7 +16,7 @@ pub(crate) fn handle_item_data_components_to_server(item: &mut Item) -> Result<(
     Ok(())
 }
 
-pub(crate) fn upgrade_data(container: &Entries) -> Result<(), Error> {
+pub(crate) fn upgrade_data() -> Result<(), Error> {
     Ok(())
 }
 

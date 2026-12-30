@@ -802,7 +802,7 @@ fn debug_stick(mut states: Option<Compound>, rewriting: &Rewriting, _: &Copying<
 /// To the client this is changed as if it was a text that shows an item
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/LockCode.java
 fn lock(tag: Option<Compound>, rewriting: &Rewriting, copying: &Copying<'_, '_>) -> Result<Option<Compound>, Error> {
-    if !rewriting.to_client {
+    if !rewriting.to_client || !rewriting.rules.has_texts() {
         return Ok(tag);
     }
     let mut tag = tag.ok_or(WITHOUT_TAG)?;

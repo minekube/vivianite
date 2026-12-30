@@ -33,7 +33,7 @@ const KINDS: Record<string, string> = {
   "Types.BYTE": "Fixed(1)", "Types.VAR_INT": "VarInt", "Types.VAR_LONG": "VarLong", "Types.FLOAT": "Fixed(4)", "Types.STRING": "String",
   "Types.TRUSTED_TAG": "Text", "Types.TRUSTED_OPTIONAL_TAG": "OptionalText", "Types.BOOLEAN": "Boolean", "Types.ROTATIONS": "Fixed(12)",
   "Types.BLOCK_POSITION1_14": "Fixed(8)", "Types.OPTIONAL_POSITION_1_14": "Optional(8)", "Types.OPTIONAL_UUID": "Optional(16)",
-  "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "VarInt",
+  "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "OptionalVarInt",
   "Types.OPTIONAL_GLOBAL_POSITION": "OptionalGlobalPosition", "Types.VECTOR3F": "Fixed(12)", "Types.QUATERNION": "Fixed(16)",
   "Types.RESOLVABLE_PROFILE": "Shape(&RESOLVABLE_PROFILE)", "PaintingVariant.TYPE1_21_2": "Painting",
   "PaintingVariant.TYPE1_21": "Shape(&PAINTING1_21)", "WolfVariant.TYPE": "Shape(&WOLF1_21)",

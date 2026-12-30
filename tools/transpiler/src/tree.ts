@@ -185,5 +185,5 @@ export const typeArguments = (type: string): string[] => {
       start = i + 1;
     }
   }
-  return all.map((it) => it.trim().replace(/^\?\s*(extends|super)\s*/, "").replace(/^\?$/, "java.lang.Object"));
+  return all.map((it) => it.trim().replace(/^capture#\d+\s*of\s*/, "").replace(/^\?\s*(extends|super)\s*/, "").replace(/^\?$/, "java.lang.Object"));
 };

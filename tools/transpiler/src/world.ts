@@ -3,7 +3,7 @@
 import { type Around, Body, refuse, Refused, type Value, type World } from "./body.ts";
 import { isUsed, API } from "./api.ts";
 import { snake, stepModule, string, variable } from "./names.ts";
-import { type Class, erased, type Method, type Node, type Program, simple, walk } from "./tree.ts";
+import { type Class, erased, type Method, type Node, type Program, simple, typeArguments, walk } from "./tree.ts";
 import { type RustType, Types } from "./types.ts";
 import { prune } from "./prune.ts";
 import { Shared } from "./shared.ts";
@@ -96,10 +96,14 @@ export type Life = "one" | "stored" | "object" | "enum" | "many";
 /** How a parameter of Java is given on */
 type Parameter =
   | { how: "wrapper" | "event" }
+  /** What the event has too */
+  | { how: "data" }
   /** Is the connection, or a part of it that the connection gives */
   | { how: "context"; symbol: string }
   /** The same as another parameter has inside */
   | { how: "inside" }
+  /** A method has it only because another one looks the same */
+  | { how: "unused" }
   | { how: "symbol"; symbol: string; rust: string }
   | { how: "function" }
   /** Which component each of its names is stands fast when it is translated */
@@ -222,15 +226,28 @@ export class Vivianite implements World {
   }
 
   /** How the only object for a connection is found */
-  private stored(of: Class, context: string, at: Node): string {
-    if (this.program.is(of.name, STORABLES)) return `${context}.storage::<${this.types.of(of.name)!.rust}>()?`;
+  private stored(of: Class, context: string, at: Node, step: Step | null): string {
+    const home = this.program.is(of.name, STORABLES) ? this.steps.get(stepOf(of.file) ?? "") : this.putBy(of);
+    if (home) {
+      const rust = this.types.of(of.name)!.rust;
+      return !step || home === step ? `${context}.storage::<${rust}>()?` : `${context}.storage_of::<${rust}>(${string(simple(home.protocol.name))})?`;
+    }
     const holders = this.holders.get(of.name) ?? [];
     if (holders.length > 1) return refuse(at, `${of.simple}, which more than one class keeps`);
     if (holders[0]) {
       const isLater = !holders[0].field.init;
-      return `${this.stored(holders[0].of, context, at)}.${variable(holders[0].field.n!)}${isLater ? ".as_mut().ok_or(NULL)?" : ""}`;
+      return `${this.stored(holders[0].of, context, at, step)}.${variable(holders[0].field.n!)}${isLater ? ".as_mut().ok_or(NULL)?" : ""}`;
     }
-    return `${context}.stored::<${this.types.of(of.name)!.rust}>()?`;
+    return refuse(at, `${of.simple}, which the connection keeps`);
+  }
+
+  /** The step that gives its connections an object when it begins to take part */
+  private putBy(of: Class): Step | null {
+    for (const step of this.steps.values()) {
+      const all = step.protocol.methods.filter((it) => it.name === "init" && it.node.body).flatMap((it) => [...walk(it.node.body)]);
+      if (all.some((it) => it.k === "call" && it.n === "put" && it.args.length === 1 && it.args[0].k === "new" && it.args[0].args.length === 0 && erased(it.args[0].o) === of.name)) return step;
+    }
+    return null;
   }
 
   // What methods do with what they are given
@@ -323,6 +340,11 @@ export class Vivianite implements World {
   private optionalParameter(method: Method, index: number): boolean {
     const it = method.node.params[index] as Node;
     if (it.nullable) return true;
+    // What a method takes in the place of another one is what the other one says it is
+    for (const above of this.program.family(method.of.name)) {
+      const other = above === method.of ? null : above.methods.find((one) => one.name === method.name && one.sig.length === method.sig.length && erased(one.sig[index]!) === erased(method.sig[index]!));
+      if (other?.node.params[index]?.nullable) return true;
+    }
     const isIt = (node: Node) => node.k === "id" && node.n === it.n;
     return !!method.node.body && [...walk(method.node.body)].some((node) => node.k === "bin" && (node.op === "==" || node.op === "!=") && ((isIt(node.a) && isNull(node.b)) || (isIt(node.b) && isNull(node.a))));
   }
@@ -340,6 +362,22 @@ export class Vivianite implements World {
     });
     this.registers.set(method.id, isIt);
     return isIt;
+  }
+
+  private readonly configuring = new Map<string, boolean>();
+
+  configures(method: Method): boolean {
+    const known = this.configuring.get(method.id);
+    if (known !== undefined) return known;
+    this.configuring.set(method.id, false);
+    const isIt = !!method.node.body && [...walk(method.node.body)].some((it) => {
+      if (it.k !== "call") return false;
+      if (/^add(Handler|Entries|EnchantmentEffectRewriter)$/.test(it.n!)) return true;
+      const inner = this.program.method(it.o ?? "", it.n!, it.sig ?? []);
+      return !!inner && inner.of === method.of && this.configures(inner);
+    });
+    this.configuring.set(method.id, isIt && method.name !== "registerPackets" && method.name !== "onMappingDataLoaded" && method.name !== "<init>");
+    return this.configuring.get(method.id)!;
   }
 
   private isWayToUser(method: Method, parameter: Node): boolean {
@@ -362,12 +400,17 @@ export class Vivianite implements World {
     if (is(WRAPPER)) return this.isWayToUser(method, node) ? { how: "context", symbol: "packet" } : { how: "wrapper" };
     if (is(USER)) return { how: "context", symbol: "user" };
     if (is(EVENT)) return { how: "event" };
+    if (is(`${VIA}api.minecraft.entitydata.EntityData`) && (method.node.params as Node[]).some((it) => this.program.is(it.t!, EVENT))) return { how: "data" };
     if (is(`${VIA}api.data.entity.EntityTracker`)) return { how: "context", symbol: "tracker" };
     if (is(`${VIA}api.data.entity.TrackedEntity`)) return { how: "symbol", symbol: "tracked", rust: "i32" };
     if (is(PROTOCOL)) return { how: "symbol", symbol: "protocol", rust: "Rules" };
     if (is(`${VIA}api.data.MappingData`)) return { how: "symbol", symbol: "data", rust: "&'static StepData" };
-    if (is(`${VIA}api.data.Mappings`)) return { how: "symbol", symbol: "mappings", rust: "Option<&'static Mapped>" };
-    if (is(`${VIA}api.minecraft.data.StructuredDataKey`)) return { how: "symbol", symbol: "component", rust: "&'static Component" };
+    if (is(`${VIA}api.data.Mappings`) || is(`${VIA}api.data.FullMappings`)) return { how: "symbol", symbol: "mappings", rust: "Option<&'static Mapped>" };
+    if (is(`${VIA}api.minecraft.data.StructuredDataKey`)) {
+      const value = this.types.of(typeArguments(type)[0] ?? "");
+      const has = value && value.kind !== "symbol" && value.rust !== "Compound" && !/^[TVXY]$/.test(value.rust);
+      return { how: "symbol", symbol: "component", rust: has ? `(&'static Component, &'static Named<impl Type<Value = ${value.rust}>>)` : "&'static Component" };
+    }
     if (is(`${VIA}api.minecraft.data.version.VersionedStructuredDataKeys`)) return { how: "keys" };
     if (is(COMPONENTS) && (method.node.params as Node[]).some((it) => erased(it.t!) === ITEM)) return { how: "inside" };
     const known = this.program.classes.get(erased(type));
@@ -376,6 +419,9 @@ export class Vivianite implements World {
     if (is(TYPE)) return { how: "type" };
     if (type === BUFFER) return { how: "buffer", isOutput: [...walk(method.node.body ?? method.node)].some((it) => it.k === "call" && /^write/.test(it.n!)) };
     const rust = this.types.of(type);
+    // The parts of an item are found in the item
+    const isWhole = is(ITEM) && (method.node.params as Node[]).some((it) => this.program.is(erased(it.t!), COMPONENTS));
+    if (method.node.body && !isWhole && rust?.kind !== "copy" && ![...walk(method.node.body)].some((it) => it.k === "id" && it.n === node.n)) return { how: "unused" };
     if (!rust || rust.kind === "symbol") return null;
     const change = rust.kind === "object" && this.mutates(method, index);
     return { how: "value", rust, optional: this.optionalParameter(method, index), change, taken: change && this.inPlace(method) === null && this.isReturned(method, index) };
@@ -466,7 +512,12 @@ export class Vivianite implements World {
       if (value.symbol !== "type" || !/^[\w:&().?]+$/.test(value.code)) return void refuse(node.args[index], "a type that isn't known");
       types.set(index, value);
     });
-    const written = this.write(method, isInstance && life === "one" ? body.around.step : null, dynamic ?? method.of.name, functions, keys, types);
+    const bindings: Record<string, string> = {};
+    if (functions.size + types.size > 0) {
+      (method.node.params as Node[]).forEach((it, index) => { if (node.args[index] && !functions.has(index)) this.types.unify(it.t!, node.args[index].t ?? "", bindings); });
+      this.types.unify(method.node.t!, node.t!, bindings);
+    }
+    const written = this.write(method, isInstance && life === "one" ? body.around.step : null, dynamic ?? method.of.name, functions, keys, types, bindings);
     if (written.refused) {
       const error = new Refused(written.refused.at, written.refused.shape);
       error.of = written.refused.of;
@@ -476,6 +527,11 @@ export class Vivianite implements World {
     const inPlace = this.inPlace(method);
     let wrapper: string | null = node.handled && this.parameter(method, 0)?.how === "wrapper" ? (node.handled as Value).code : null;
     let connection: string | null = null;
+    if (receiver?.symbol === "stored" && body.around.step && method.node.body && stepOf(method.of.file) && this.steps.get(stepOf(method.of.file)!) !== body.around.step) {
+      const only = method.node.body.all as Node[];
+      if (only.length !== 1 || only[0]!.k !== "return" || !["id", "sel"].includes(only[0]!.a.k)) return refuse(node, `${method.of.simple}.${method.name} of another step`);
+      return this.field(body, node, method.of.name, only[0]!.a.n!, receiver);
+    }
     if (method.node.varargs) return refuse(node, "a call with any number of values");
     (method.node.params as Node[]).forEach((it, index) => {
       const argument = node.args?.[index] as Node | undefined;
@@ -483,7 +539,7 @@ export class Vivianite implements World {
         if (node.handled && index === 0) return;
         return void refuse(node, "a call with fewer values than parameters");
       }
-      const parameter = this.parameter(method, index) ?? refuse(argument, `${simple(it.t!)} as a parameter`);
+      const parameter = this.types.bound(bindings, () => this.parameter(method, index)) ?? refuse(argument, `${simple(it.t!)} as a parameter`);
       switch (parameter.how) {
         case "wrapper": {
           if (wrapper) return void refuse(argument, "more than one packet");
@@ -500,6 +556,11 @@ export class Vivianite implements World {
           return;
         }
         case "event": return void others.push(body.expression(argument).code);
+        case "data": {
+          const event = (method.node.params as Node[]).findIndex((one) => this.program.is(one.t!, EVENT));
+          if (body.expression(argument).code !== `${body.expression(node.args[event]).code}.data`) return void refuse(argument, "the data of another event");
+          return;
+        }
         case "inside": {
           const item = (method.node.params as Node[]).findIndex((one) => erased(one.t!) === ITEM);
           const [whole, part] = [body.expression(node.args[item]), body.expression(argument)];
@@ -510,14 +571,26 @@ export class Vivianite implements World {
           const value = body.expression(argument);
           if (value.symbol !== parameter.symbol) return void refuse(argument, `${simple(it.t!)} as a parameter`);
           if (parameter.symbol === "tracked") return void others.push(value.code.split("|")[1]!);
-          others.push(parameter.symbol === "component" ? `&${value.code}`.replace("&&", "&") : value.code);
+          if (parameter.symbol !== "component") return void others.push(value.code);
+          const key = value.code.startsWith("*") ? value.code.slice(1) : `&${value.code}`;
+          return void others.push(parameter.rust.startsWith("(") ? `(${key}, ${this.field(body, argument, "component", value.code, value).code})` : key);
           return;
         }
+        case "unused":
+          // What it is given is looked at anyway
+          if ([...walk(argument)].some((one) => one.k === "call" || one.k === "new")) refuse(argument, "something that is done for a method that doesn't want it");
+          return;
         case "keys":
         case "type":
         case "function": return;
         case "buffer": return void others.push(body.expression(argument).code);
-        case "value": others.push(parameter.taken ? body.taken(argument, it.t!, parameter.optional) : body.argument(argument, it.t!, parameter.optional, parameter.change));
+        case "value":
+          // An object keeps what it is given
+          if (method.name === "<init>" && !["text", "copy"].includes(parameter.rust.kind)) {
+            const value = body.expression(argument);
+            return void others.push(parameter.optional ? body.optionalOwned(value, argument, it.t!) : body.owned(value, argument, it.t!));
+          }
+          others.push(parameter.taken ? body.taken(argument, it.t!, parameter.optional) : body.argument(argument, it.t!, parameter.optional, parameter.change));
       }
     });
     const given: string[] = [];
@@ -558,11 +631,11 @@ export class Vivianite implements World {
 
   // Functions
 
-  write(method: Method, step: Step | null, dynamic: string, functions = new Map<number, Node>(), keys: string | null = null, types = new Map<number, Value>()): Written {
+  write(method: Method, step: Step | null, dynamic: string, functions = new Map<number, Node>(), keys: string | null = null, types = new Map<number, Value>(), bindings: Record<string, string> = {}): Written {
     const isSpecial = !method.node.static && this.life(method.of) === "one";
     const self = isSpecial ? this.program.classes.get(erased(dynamic)) ?? method.of : method.of;
     const given = [...functions.values()].map((it) => this.functionName(it)).concat(keys && keys !== "Types26_1" ? ["whole_items"] : [])
-      .concat([...types.values()].map((it) => it.code.toLowerCase().replace(/\W+/g, "_").replace(/^_+|_+$/g, ""))).join("_and_");
+      .concat([...types.values()].map((it) => it.code.toLowerCase().replace(/\W+/g, "_").replace(/^_+|_+$/g, ""))).concat(Object.values(bindings).map((it) => snake(simple(it).split(".").at(-1)!))).join("_and_");
     const key = `${isSpecial ? `${method.id}@${step?.name}@${self.name}` : method.id}${given ? ` with ${given}` : ""}`;
     const known = this.written.get(key);
     if (known) return known;
@@ -583,7 +656,7 @@ export class Vivianite implements World {
     }
     this.current.push(`${method.name}/${method.sig.length}`);
     try {
-      it.code = method.name === "<init>" ? this.constructor_(it) : this.translate(it);
+      it.code = this.types.bound(bindings, () => (method.name === "<init>" ? this.constructor_(it) : this.translate(it)));
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
       it.refused = { at: error.at, of: error.of ?? method.of, shape: error.shape };
@@ -635,18 +708,20 @@ export class Vivianite implements World {
           context = "event.context";
           others.push("event: &mut Event<'_, '_>");
           return void known.push({ code: "event", type, mode: "symbol", symbol: "event" });
+        case "data": return void known.push({ code: "event.data", type, mode: "place" });
         case "inside": return void known.push({ code: `${variable(item!.n!)}.components`, type, mode: "place" });
         case "buffer": {
           const name = parameter.isOutput ? "output" : "input";
           others.push(parameter.isOutput ? "output: &mut Vec<u8>" : "input: &mut Input<'_>");
           return void known.push({ code: name, type, mode: "symbol", symbol: "buffer" });
         }
+        case "unused": return void known.push({ code: "", type, mode: "symbol", symbol: "something that nobody asks for" });
         case "keys": return void known.push({ code: "", type, mode: "symbol", symbol: "keys", rust: written.keys! });
         case "type": return void known.push(written.types.get(index)!);
         case "function": return void known.push({ code: "", type, mode: "symbol", symbol: "function", function: written.functions.get(index)! });
         case "symbol":
           others.push(`${code}: ${parameter.rust}`);
-          return void known.push({ code: parameter.symbol === "tracked" ? `context|${code}` : code, type, mode: "symbol", symbol: parameter.symbol });
+          return void known.push({ code: parameter.symbol === "tracked" ? `context|${code}` : parameter.symbol === "component" ? `*${code}${parameter.rust.startsWith("(") ? ".0" : ""}` : code, type, mode: "symbol", symbol: parameter.symbol });
         case "value": {
           const { rust, optional, change } = parameter;
           if (parameter.taken) {
@@ -697,7 +772,10 @@ export class Vivianite implements World {
       else parameters.splice(place, 0, "context: &mut Context<'_>");
     }
     const result = type === null ? "()" : optional ? `Option<${type.rust}>` : type.rust;
-    return `pub(crate) fn ${name}(${parameters.join(", ")}) -> Result<${result}, Error> {\n${code}\n}`;
+    // The names of types that a method has itself stay that
+    const generics = ["T", "V", "X", "Y"].filter((it) => new RegExp(`\\b${it}\\b`).test(parameters.join() + result));
+    const generic = generics.length > 0 ? `<${generics.map((it) => `${it}: Clone`).join(", ")}>` : "";
+    return `pub(crate) fn ${name}${generic}(${parameters.join(", ")}) -> Result<${result}, Error> {\n${code}\n}`;
   }
 
   readonly usedByHand = new Map<ByHand, Node>();
@@ -827,6 +905,15 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
   /** Handlers that can't be translated, although what registers them can be */
   readonly handlers: { of: Class; at: Node; shape: string; statements: number }[] = [];
 
+  partByHand(body: Body, node: Node, part: string): string | null {
+    const { of } = body.around;
+    const step = stepOf(of.file) ? stepModule(stepOf(of.file)!) : "api";
+    const own = this.known.byHand.get(`${step} ${of.simple}.${this.current.at(-1)}#${part}`);
+    if (!own) return null;
+    this.usedByHand.set(own, node);
+    return `${own.path}::${own.name}`;
+  }
+
   /** What `register` of the registry wants: a function or a closure */
   handler(body: Body, node: Node, packet: string): string {
     const own = this.known.byHand.get(`${body.around.step?.name} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
@@ -913,7 +1000,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       const values = fields.map((it, index) => {
         const argument = node.args[index] as Node;
         const value = body.expression(argument);
-        return `${variable(it.n!)}: ${it.nullable ? body.optionalOwned(value, argument, it.t!) : body.owned(value, argument, it.t!)}`;
+        return `${variable(it.n!)}: ${this.isOptional(of, it) ? body.optionalOwned(value, argument, it.t!) : body.owned(value, argument, it.t!)}`;
       });
       return { code: `${type.rust} { ${values.join(", ")} }`, type: node.t!, mode: "own" };
     }
@@ -957,6 +1044,11 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       return `let ${field.final ? "" : "mut "}this_${snake(field.n!)}: ${full}${start === null ? "" : ` = ${start}`};`;
     });
     const all = node.body.all as Node[];
+    if (all.length === 1 && all[0]!.k === "do" && all[0]!.a.k === "call" && all[0]!.a.n === "this") {
+      const call = all[0]!.a as Node;
+      const { code } = this.construct(body, { k: "new", l: call.l, o: of.name, t: of.name, sig: call.sig, args: call.args });
+      return `pub(crate) fn ${name}(${others.join(", ")}) -> Result<${type}, Error> {\nOk(${code})\n}`;
+    }
     const isAbove = (one: Node | undefined) => one?.k === "do" && one.a.k === "call" && (one.a.n === "super" || one.a.n === "<init>");
     if (isAbove(all[0]) && all[0]!.a.args.length > 0) refuse(all[0]!, "a constructor that calls another one");
     const code = body.statements(isAbove(all[0]) ? all.slice(1) : all);
@@ -976,9 +1068,17 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   private isOptional(of: Class, field: Node): boolean {
     if (field.nullable) return true;
+    // Records are made of what was read, and a tag may be the one that is none. Java only notices when somebody uses it.
+    if (of.node.kind === "record" && !field.static && /^com\.viaversion\.nbt\.tag\.(Compound)?Tag$/.test(field.t!)) return true;
     const kind = this.types.of(field.t!)?.kind;
+    if (kind === "copy" && !field.static && /[.]/.test(field.t!) && this.isEmptied(of, field.n!)) return true;
     // It is null until somebody gives it a value
     return of.node.kind !== "record" && !field.static && !field.init && !field.final && kind !== "copy" && !/^(int|long|short|byte|char|float|double|boolean)$/.test(field.t!);
+  }
+
+  /** Whether a class takes the value of one of its fields away again */
+  private isEmptied(of: Class, name: string): boolean {
+    return of.methods.some((it) => it.node.body && [...walk(it.node.body)].some((one) => one.k === "assign" && one.a.n === name && isNull(one.b)));
   }
 
   struct(of: Class, at: Node) {
@@ -1043,12 +1143,18 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   field(body: Body, node: Node, owner: string, name: string, receiver: Value | null): Value {
     const own = (code: string): Value => ({ code, type: node.t!, mode: "own" });
+    if (owner === "component" && /^\*\w+\.0$/.test(name)) return { code: name.slice(1, -1) + "1", type: node.t!, mode: "symbol", symbol: "type" };
     if (owner === "component") return this.componentType(body, node, name);
     const title = simple(owner);
     const packets = this.known.packets.get(title);
     if (packets) return own(`packets::${packets}::${name}`);
     if (title === "Types") {
-      const type = this.known.types.get(name) ?? refuse(node, `Types.${name}`);
+      const type = this.known.types.get(name);
+      if (!type) {
+        const of = this.program.classes.get(erased(owner))!;
+        const field = of.fields.get(name);
+        return field?.init?.k === "new" ? this.typeField(of, field, node) : refuse(node, `Types.${name}`);
+      }
       return { code: name, type: node.t!, mode: "symbol", symbol: "type", optional: type.optional, rust: `&'static Named<${type.type}>` };
     }
     // Numbers, whose names are only for people
@@ -1057,6 +1163,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       return this.known.components.has(name) ? { code: name, type: node.t!, mode: "symbol", symbol: "component" } : refuse(node, `the component ${name}`);
     }
     if (/^EntityTypes\d/.test(title) && receiver === null) return { ...own(`entity_type!(ENTITY_TYPES_${title.slice(11).toUpperCase()}, ${string(name)})`), type: `${VIA}api.minecraft.entities.EntityType` };
+    if (title === "AttributeModifiers1_21.Display" && name === "DEFAULT") return own("java::Display::DEFAULT");
     if (/^VersionedTypes/.test(title)) return { code: `TYPES_${name.slice(1)}`, type: node.t!, mode: "symbol", symbol: "version" };
     if (receiver?.symbol === "entity data types") {
       const type = this.program.classes.get(erased(receiver.type));
@@ -1104,7 +1211,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         inner.prepare(field.init, []);
         return inner.expression(field.init);
       }
-      if (!field.init) return refuse(node, `${title}.${name}, which gets its value later`);
+      if (!field.init) return this.loaded(body, node, of, name) ?? this.constructed(body, node, of, name);
       return this.static(of, field, node);
     }
     if (life === "enum" && receiver && receiver.symbol === undefined) {
@@ -1126,12 +1233,26 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (life === "stored") {
       this.struct(of, node);
       const inner = this.program.classes.get(erased(type));
-      if (inner && this.life(inner) === "stored") return { code: receiver.code, type, mode: "symbol", symbol: "stored", optional };
-      return { code: `${this.stored(of, receiver.code, node)}.${variable(name)}`, type, mode: "place", optional };
+      if (inner && this.life(inner) === "stored") return { code: receiver.code, type, mode: "symbol", symbol: "stored", optional, place: `${this.stored(of, receiver.code, node, body.around.step)}.${variable(name)}` };
+      return { code: `${this.stored(of, receiver.code, node, body.around.step)}.${variable(name)}`, type, mode: "place", optional };
     }
     if (receiver.mode === "symbol") return refuse(node, `${title}.${name} of ${receiver.symbol}`);
     this.struct(of, node);
     return { code: `${receiver.code}.${variable(name)}`, type, mode: "place", optional };
+  }
+
+  /** What the data of a step read from a file of their own */
+  private loaded(body: Body, node: Node, of: Class, name: string): Value | null {
+    const method = this.program.is(of.name, `${VIA}api.data.MappingData`) ? of.methods.find((it) => it.name === "loadExtras" && it.node.body) : null;
+    const all = (method?.node.body.all ?? []) as Node[];
+    const given = all.find((it) => it.k === "do" && it.a.k === "assign" && !it.a.op && it.a.a.n === name)?.a.b as Node | undefined;
+    if (!method || !given) return null;
+    const files = new Map(all.filter((it) => it.k === "var" && it.init?.k === "call" && it.init.n === "loadNBTFromFile").map((it) => [it.n!, it.init as Node]));
+    const whole = (it: Node): Node => (it.k === "id" && files.has(it.n!) ? files.get(it.n!)! : it.k === "call" && it.of ? { ...it, of: whole(it.of) } : it);
+    const inner = new Body(this, { ...body.around, of, dynamic: of.name, self: null });
+    const root = whole(given);
+    inner.prepare(root, []);
+    return inner.expression(root);
   }
 
   /** The class of the object that `new` makes, or a static method that does nothing else */
@@ -1282,7 +1403,8 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const result: Value = it.isNew
       ? { code: `${module}::${name}`, type: field.t!, mode: "symbol", symbol: "type", optional: it.optional, rust: `&'static Named<${it.rust}>` }
       : { code: it.code, type: field.t!, mode: "symbol", symbol: "type", optional: it.optional, rust: it.rust };
-    if (it.isNew) this.extras.set(key, { module, name, code: `pub(crate) const ${name}: &Named<${it.rust}> = {\nstatic IT: Named<${it.rust}> = Named::new(${string(`${of.simple}.${field.n}`)}, ${it.code});\n&IT\n};`, line: 0.5, file: of.file });
+    const value = it.isNew && it.optional ? this.types.of(this.program.argumentsOf(field.t!, TYPE)?.[0] ?? "")?.rust : undefined;
+    if (it.isNew) this.extras.set(key, { module, name, code: `pub(crate) const ${name}: &Named<${it.rust}> = {\nstatic IT: Named<${it.rust}> = Named::new(${string(`${of.simple}.${field.n}`)}, ${it.code});\n&IT\n};${value ? this.boxed(`Option<${value}>`, false) : ""}`, line: 0.5, file: of.file });
     this.madeTypes.set(key, result);
     return result;
   }
@@ -1291,26 +1413,55 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   /** The code of a type and what its type is */
   private typeMade(body: Body, node: Node, title: string, module: string): { code: string; rust: string; optional: boolean; isNew: boolean } {
+    if ((node.k === "call" ? node.n === "of" && simple(node.o ?? "") === "TransformingType" : node.k === "new" && simple(node.body ? node.body.super : node.o) === "TransformingType") && node.args.length === 4) return this.transforming(body, node, title, module);
     if (node.k !== "new") {
       const it = body.expression(node);
       if (it.symbol !== "type" || !it.rust) return refuse(node, "a type that is made in another way");
       return { code: it.code, rust: it.rust, optional: !!it.optional, isNew: false };
     }
     const name = simple(node.body ? node.body.super : node.o);
-    const inner = (index: number, suffix: string) => this.typeMade(body, node.args[index], `${title}${suffix}`, module);
+    // Knows its registry only for hashes
+    if (name === "SynchronizedRegistryValueType") return { code: "VAR_INT", rust: "&'static Named<VarInt>", optional: false, isNew: false };
+    // Only hashes ask which registry it is
+    const usual = !node.body && { HolderSetType: "HOLDER_SET", TagKeyType: "IDENTIFIER" }[name];
+    if (usual) {
+      const it = this.field(body, node, `${VIA}api.type.Types`, usual, null);
+      return { code: it.code, rust: it.rust!, optional: !!it.optional, isNew: false };
+    }
+    if (name === "SynchronizedRegistryEitherType") return { code: "java::EitherOf(Of(VAR_INT), Of(STRING))", rust: "java::EitherOf<Of<VarInt>, Of<Text>>", optional: false, isNew: true };
+    const part = (it: { code: string; rust: string; optional: boolean; isNew: boolean }) => (it.isNew ? it : { ...it, code: `Of(${it.code})`, rust: it.rust.replace(/^&'static Named<(.*)>$/, "Of<$1>") });
+    const inner = (index: number, suffix: string) => part(this.typeMade(body, node.args[index], `${title}${suffix}`, module));
     if (!node.body && name === "ArrayType" && node.args.length === 1) {
       const it = inner(0, "Item");
       return { code: `Array(${it.code})`, rust: `Array<${it.rust}>`, optional: false, isNew: true };
     }
+    if (name === "OptionalType" && node.args.length === 1 && !this.program.classes.get(node.body?.n ?? "")?.methods.some((it) => it.name === "read")) {
+      const it = inner(0, "Item");
+      return { code: `Optional(${it.code})`, rust: `Optional<${it.rust}>`, optional: true, isNew: true };
+    }
     if (!node.body && name === "EitherType") {
       const [a, b] = [inner(0, "Left"), inner(1, "Right")];
-      return { code: `EitherOf(${a.code}, ${b.code})`, rust: `EitherOf<${a.rust}, ${b.rust}>`, optional: false, isNew: true };
+      return { code: `java::EitherOf(${a.code}, ${b.code})`, rust: `java::EitherOf<${a.rust}, ${b.rust}>`, optional: false, isNew: true };
+    }
+    if (!node.body && name === "EitherHolderType") {
+      const it = inner(0, "Holder");
+      return { code: `java::EitherOf(${it.code}, Of(STRING))`, rust: `java::EitherOf<${it.rust}, Of<Text>>`, optional: false, isNew: true };
+    }
+    // The class of a type that can be missing only says which one that is
+    const above = node.body ? null : this.program.classes.get(erased(node.o ?? ""));
+    if (above && simple(above.node.super ?? "") === "OptionalType" && node.args.length === 0) {
+      const given = above.methods.find((it) => it.name === "<init>")?.node.body.all[0].a.args[0] as Node | undefined;
+      if (!given) return refuse(node, `the type ${name}`);
+      const it = part(this.typeMade(new Body(this, { ...body.around, of: above }), given, title, module));
+      return { code: `Optional(${it.code})`, rust: `Optional<${it.rust}>`, optional: true, isNew: true };
     }
     const value = this.program.argumentsOf(node.t!, TYPE)?.[0] ?? this.program.argumentsOf(node.body?.super ?? "", TYPE)?.[0];
-    if (!node.body || !value) return refuse(node, `the type ${name}`);
-    const of = this.program.classes.get(node.body.n!)!;
+    const named = this.program.classes.get(erased(node.o ?? ""));
+    const isOwn = !node.body && !!named && ["read", "write"].every((one) => named.methods.some((it) => it.name === one && it.sig[0] === BUFFER && it.node.body));
+    if ((!node.body && !isOwn) || !value) return refuse(node, `the type ${name}`);
+    const of = isOwn ? named! : this.program.classes.get(node.body.n!)!;
     const isHolder = name === "HolderType";
-    if (!isHolder && name !== "Type" && name !== "OptionalType") return refuse(node, `a type below ${name}`);
+    if (!isOwn && !isHolder && name !== "Type" && name !== "OptionalType") return refuse(node, `a type below ${name}`);
     const inside = isHolder ? (this.program.argumentsOf(node.body.super, `${VIA}api.type.types.misc.HolderType`)?.[0] ?? value) : value;
     const rust = this.types.of(inside) ?? refuse(node, `the type ${simple(inside)}`);
     const known = this.program.classes.get(erased(inside));
@@ -1345,18 +1496,48 @@ Ok(())
     return { code: isHolder ? `HolderOf(${path})` : path, rust: isHolder ? `HolderOf<${path}>` : path, optional, isNew: true };
   }
 
+  /** `TransformingType.of`: another type, whose values are something else outside */
+  private transforming(body: Body, node: Node, title: string, module: string): { code: string; rust: string; optional: boolean; isNew: boolean } {
+    const [type, , made, given] = node.args as Node[];
+    const inner = this.typeMade(body, type!, `${title}Inside`, module);
+    const [from, to] = [this.program.argumentsOf(type!.t!, TYPE)?.[0], this.program.argumentsOf(node.t!, TYPE)?.[0]];
+    if (!from || !to || inner.optional) return refuse(node, "a type that is made of a type like this");
+    const known = this.program.classes.get(erased(to));
+    if (known) this.struct(known, node);
+    const [rust, inside] = [this.types.of(to) ?? refuse(node, `the type ${simple(to)}`), this.types.of(from) ?? refuse(node, `the type ${simple(from)}`)];
+    if (rust.kind === "copy" || inside.kind === "text") return refuse(node, "a type that is made of a type like this");
+    const read = body.function(made!, [{ code: "it", type: from, mode: "own" }], to);
+    const write = body.function(given!, [{ code: "value", type: to, mode: "ref" }], from);
+    this.extras.set(`${module}::${title}`, { module, name: title, line: node.l, file: null, code: `pub(crate) struct ${title};
+
+impl Type for ${title} {
+type Value = ${rust.rust};
+
+fn read(&self, input: &mut Input<'_>) -> Result<${rust.rust}, Error> {
+let it = ${inner.code}.read(input)?;
+${read}
+}
+
+fn write(&self, output: &mut Vec<u8>, value: &${rust.rust}) -> Result<(), Error> {
+let it: ${inside.rust} = ${write.replace(/^Ok\((.*)\)$/s, "$1")};
+${inner.code}.write(output, &it)
+}
+}${this.boxed(rust.rust, false)}` });
+    return { code: `${module}::${title}`, rust: `${module}::${title}`, optional: false, isNew: true };
+  }
+
   private readonly inPackets = new Set<string>();
 
   /** Values of our own types can stand in a packet, see `boxed!`. The others say that themselves. */
   private boxed(value: string, isHolder: boolean): string {
-    const all = [value, ...(isHolder ? [`Holder<${value}>`] : [])].filter((it) => it.includes("crate::generated") && !this.inPackets.has(it));
+    const all = [value, ...(value.startsWith("Option<") ? [] : [`Vec<${value}>`]), ...(isHolder ? [`Holder<${value}>`] : [])].filter((it) => it.includes("crate::generated") && !this.inPackets.has(it));
     all.forEach((it) => this.inPackets.add(it));
     return all.length === 0 ? "" : `\n\ncrate::value::boxed!(${all.join(", ")});`;
   }
 
   /** The type of a value that has another one in each version */
   versionType(node: Node, name: string, receiver: Value): Value {
-    if (name === "entityDataTypes") return { code: "", type: node.t!, mode: "symbol", symbol: "entity data types" };
+    if (name === "entityDataTypes") return { code: "", type: /^[A-Z]$/.test(node.t!) ? (typeArguments(receiver.type)[1] ?? node.t!) : node.t!, mode: "symbol", symbol: "entity data types" };
     const types: Record<string, string> = { particle: "particle", particles: "particles", item: "item", itemArray: "items", entityDataList: "entity_data", optionalItem: "optional_item",
       itemTemplate: "template", itemTemplateArray: "templates", itemCost: "cost", optionalItemCost: "optional_cost", lengthPrefixedItem: "length_prefixed" };
     if (name === "structuredDataKeys") return { code: "", type: node.t!, mode: "symbol", symbol: "keys", rust: simple(receiver.type) };
@@ -1365,10 +1546,40 @@ Ok(())
     return { code: `&${receiver.code}.${code}`, type: node.t!, mode: "symbol", symbol: "type" };
   }
 
+  /** Whether two components are of the same type but for the names of their enums, which only hashes ask for */
+  private hasSameBytes(a: string, b: string): boolean {
+    const { fields } = this.program.classes.get(`${VIA}api.minecraft.data.StructuredDataKey`)!;
+    const isEnum = (it: Node) => /\.EnumType$/.test(erased(it.t ?? ""));
+    const same = (a: Node | undefined, b: Node | undefined): boolean => {
+      if (!a || !b || a.k !== b.k) return false;
+      if (isEnum(a) && isEnum(b)) return true;
+      if (a.c !== undefined || b.c !== undefined) return a.c === b.c;
+      if (a.k === "sel") {
+        if (a.o === b.o && a.n === b.n) return true;
+        const [first, second] = [a, b].map((it) => this.program.classes.get(erased(it.o ?? ""))?.fields.get(it.n!)?.init as Node | undefined);
+        return same(first, second);
+      }
+      if (a.k !== "new" || a.body || b.body || a.o !== b.o || a.args.length !== b.args.length) return false;
+      return (a.args as Node[]).every((it, index) => same(it, b.args[index]));
+    };
+    const [first, second] = [a, b].map((it) => fields.get(it)?.init.args[1] as Node | undefined);
+    return same(first, second);
+  }
+
+  isSameType(a: string, b: string): boolean {
+    const { fields } = this.program.classes.get(`${VIA}api.minecraft.data.StructuredDataKey`)!;
+    const [first, second] = [a, b].map((it) => {
+      const type = fields.get(it)?.init.args[1] as Node | undefined;
+      return type?.k === "sel" ? `${type.o}.${type.n}` : null;
+    });
+    return (first !== null && first === second) || this.hasSameBytes(a, b);
+  }
+
   private componentType(_: Body, node: Node, name: string): Value {
     const of = this.program.classes.get(`${VIA}api.minecraft.data.StructuredDataKey`)!;
     const field = of.fields.get(name) ?? refuse(node, "the type of a component that a variable stands for");
     const type = field.init.args[1] as Node;
+    if (type.k === "new") return this.typeField(of, { k: "var", l: field.l, n: name, t: type.t!, init: type }, node);
     const body = new Body(this, { of, step: null, dynamic: of.name, self: null, context: null, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
     body.prepare(type, []);
     const it = body.expression(type);
