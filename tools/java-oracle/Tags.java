@@ -27,6 +27,7 @@ import java.util.random.RandomGenerator;
  * Each part is there or not, names are often those that change in a step, and now and then something has the wrong type.
  */
 final class Tags {
+    private static final String[] MATERIALS = {"amethyst", "copper", "diamond", "emerald", "gold", "iron", "lapis", "netherite", "quartz", "redstone", "resin", "test"};
     static final List<String> REGISTRIES = List.of("enchantment", "trim_material", "trim_pattern", "jukebox_song", "instrument", "painting_variant",
         "worldgen/biome", "worldgen/block_state_provider", "dimension_type", "timeline", "dialog", "wolf_sound_variant", "block_sound_set",
         "wolf_variant", "frog_variant", "cat_variant", "cow_variant", "pig_variant", "chicken_variant", "zombie_nautilus_variant", "banner_pattern", "test_environment");
@@ -287,7 +288,7 @@ final class Tags {
             "~note_block_sound", of(sounds), "~dispense_behavior", list(CompoundTag::new), "~damage", (Supplier<Tag>) this::number, "~damage", (Supplier<Tag>) this::number,
             "~max_damage", (Supplier<Tag>) this::number, "~unbreakable", (Supplier<Tag>) CompoundTag::new, "~dyed_color", (Supplier<Tag>) this::number,
             "~can_place_on", list(() -> compound("blocks", of(blocks))), "~can_break", list(() -> compound("blocks", of(blocks))), "~trim", (Supplier<Tag>) () -> compound("material", plain("a")),
-            "~enchantments", (Supplier<Tag>) () -> compound("minecraft:sharpness", (Supplier<Tag>) this::number), "~stored_enchantments", (Supplier<Tag>) () -> compound("a", (Supplier<Tag>) this::number),
+            "~custom_model_data", (Supplier<Tag>) this::number, "~enchantments", (Supplier<Tag>) () -> compound("minecraft:sharpness", (Supplier<Tag>) this::number), "~stored_enchantments", (Supplier<Tag>) () -> compound("a", (Supplier<Tag>) this::number),
         };
         return () -> {
             final var tag = new CompoundTag();
@@ -428,7 +429,7 @@ final class Tags {
             }
             case "trim_material" -> {
                 final var tag = compound("description", text(2), "ingredient", of(items));
-                final Supplier<Tag> palette = plain("quartz", "minecraft:iron", "trims/color_palettes/gold", "minecraft:trims/color_palettes/gold");
+                final Supplier<Tag> palette = plain("quartz", "resin", "minecraft:iron", "trims/color_palettes/gold", "minecraft:trims/color_palettes/gold");
                 if (!oneIn(12)) tag.put("palette_id", palette.get());
                 if (!oneIn(12)) tag.put("asset_name", palette.get());
                 yield tag;
@@ -478,7 +479,7 @@ final class Tags {
         final var entries = new RegistryEntry[random.nextInt(1, 5)];
         for (int i = 0; i < entries.length; i++) {
             left = BUDGET;
-            final String name = registry.equals("jukebox_song") ? any("flurry", "13", "cat") : registry.equals("dimension_type") ? any("overworld", "the_end", "test:flat")
+            final String name = registry.equals("jukebox_song") ? any("flurry", "13", "cat") : registry.equals("trim_material") ? any(MATERIALS) : registry.equals("dimension_type") ? any("overworld", "the_end", "test:flat")
                 : registry.equals("frog_variant") || registry.equals("cat_variant") ? any(VARIANTS) + (oneIn(4) ? "_" : "") : "entry_" + i;
             entries[i] = new RegistryEntry(oneIn(3) ? "minecraft:" + name.replace("test:", "") : name, oneIn(5) && !name.startsWith("test") ? null : tag(registry));
         }
@@ -495,7 +496,7 @@ final class Tags {
             case "decorated_pot" -> compound("sherds", either(list(of(items)), () -> compound("back", item(0), "left", item(0), "right", item(0), "front", item(0))));
             case "shelf", "campfire" -> compound("Items", list(item(2)));
             case "vault" -> compound("shared_data", (Supplier<Tag>) () -> compound("display_item", item(2)));
-            default -> compound("CustomName", text, "Items", list(item(2)));
+            default -> compound("CustomName", text, "Items", list(item(2)), "item", item(2));
         };
     }
 

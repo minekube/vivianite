@@ -1,5 +1,8 @@
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassTransform;
+import java.lang.classfile.CodeBuilder;
+import java.lang.classfile.CodeElement;
+import java.lang.classfile.CodeTransform;
 import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
@@ -52,10 +55,33 @@ final class Patches {
         }
     }
 
+    /**
+     * Via gives the same particle to each of the packets that take the place of one with up to three particles, and the later steps give
+     * the one object another id for each packet. So the second particle is another one than the first. Vivianite sends the right one three
+     * times, decision 59, and here each packet gets a copy.
+     */
+    private static void copyParticles(final Path classes) throws Exception {
+        final Path file = classes.resolve("com/viaversion/viabackwards/protocol/v26_3to26_2/rewriter/BlockItemPacketRewriter26_3.class");
+        final ClassDesc particle = ClassDesc.of("com.viaversion.viaversion.api.minecraft.Particle");
+        final var transform = ClassTransform.transformingMethodBodies(method -> method.methodName().equalsString("writeParticle"), new CodeTransform() {
+            @Override
+            public void atStart(final CodeBuilder code) {
+                code.aload(code.parameterSlot(1)).invokevirtual(particle, "copy", MethodTypeDesc.of(particle)).astore(code.parameterSlot(1));
+            }
+
+            @Override
+            public void accept(final CodeBuilder code, final CodeElement element) {
+                code.with(element);
+            }
+        });
+        Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(Files.readAllBytes(file)), transform));
+    }
+
     /** Has to come before anything of Via is used. The jar lacks interfaces that javac wants, so this writes the classes itself. */
     static void write(final Path jarPath, final Path classes) throws Exception {
         try (var jar = new JarFile(jarPath.toFile())) {
             fixRandom(jar, classes);
+            copyParticles(classes);
             for (final String[] names : CLASSES) {
                 final var parent = ClassFile.of().parse(jar.getInputStream(jar.getEntry(PACKAGE + names[1] + ".class")).readAllBytes());
                 final var parentName = ClassDesc.ofInternalName(PACKAGE + names[1]);

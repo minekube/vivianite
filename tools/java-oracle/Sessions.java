@@ -55,6 +55,7 @@ final class Sessions {
     private static final int ANYWHERE = -1;
     /** Longer packets are random data with a large length in front, which says nothing more than a short one */
     private static final int MAX_BYTES = 3000;
+    private static final List<String> WORDS = List.of("small", "medium", "large", "red", "brown", "fox");
 
     private record Packet(Direction direction, byte[] bytes) {
     }
@@ -588,6 +589,8 @@ final class Sessions {
                 final int index = indices.get(random.nextInt(indices.size()));
                 data.writeByte(index == ANYWHERE ? random.nextInt(25) : index);
                 Types.VAR_INT.writePrimitive(data, dataType(index == ANYWHERE ? 2 : 4));
+                // What an entity is, where it is a word
+                if (dataTypes()[data.getByte(data.writerIndex() - 1)].type() == Types.STRING && random.nextBoolean()) Types.STRING.write(data, WORDS.get(random.nextInt(WORDS.size())));
                 final Integer profile = profileType();
                 if (index == ANYWHERE && profile != null && random.nextInt(3) == 0) {
                     data.setByte(data.writerIndex() - 2, PROFILE);
@@ -663,7 +666,7 @@ final class Sessions {
     private boolean invented(final List<Packet> played, final Direction direction, final int id, final Target target, final byte[] beginning) {
         final boolean mayFail = mayFail(); // Not in each try, or packets that are hard to make up would end most sessions
         for (int i = 0; i < TRIES; i++) {
-            final Inventing body = new Inventing(random, MAX_BYTES, dictionaries, tags, direction == Direction.CLIENTBOUND ? items : null);
+            final Inventing body = new Inventing(random, MAX_BYTES + beginning.length, dictionaries, tags, direction == Direction.CLIENTBOUND ? items : null);
             body.writeBytes(beginning);
             final byte[] made = session(played).invent(direction, id, body);
             // Bytes that nobody has asked for have to stay

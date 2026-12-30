@@ -102,7 +102,7 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 52. **Clients since 1.21.5 only send hashes of items**, and an older server wants the items. What a client got is kept as the bytes that it got (`SentComponents`), found by
     id and hash. The limits are those of Java (8 MiB, 512 components at least, 1 MiB for one, 8 MiB for a packet), but they count what is kept, where Java counts
     what its hash function has seen. Java keeps objects, which know more than the client: that a component is hidden in a tooltip is kept here too, the item
-    of a trim that a server made up is not. Such a trim goes back to the server with the item 0.
+    of a trim that a server made up is not, nor its model index. Such a trim goes back to a server before 1.21.5 with the item 0 and the index 0.
 53. **What is taken out of a tag is moved, and a tag that Java has in two places is refused if one of them changes it.** Java shares objects without a word. The generator
     knows the shapes in which that can't be seen, all others are written by hand (`update_show_item_hover`).
 54. **`null` is an error of its own kind** (`java::NULL`). A `catch` of an `IllegalArgumentException` doesn't get it, one of an `Exception` does. A method that is
@@ -112,3 +112,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 57. **Items in clicks of clients from 1.20.5 to 1.21.4 are thrown away unread unless the caller wants them** (`Settings::reads_1_20_5_click_items`), as in Via, where the
     setting is the other way round.
 58. **Texts in texts end at eight.** A text can have an item with a text as JSON or SNBT in it, and so on, and each is read anew. Java goes on until its stack ends.
+59. **What several packets share in Java.** Java often hands on the same object, and a later step changes it where it lies. Where that decides what one packet looks like, we do
+    the same: the id of an item in a hover event stands twice in its tag and is changed for both. Where it carries over from one packet to the next, we don't: 26.3 to 26.2 sends
+    up to three packets with one particle object, each later step maps its id once per packet, so the second and third particle are other ones than the first. We send the same
+    one each time. The oracle gives Java a copy there (`Patches.java`). Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
+    server and the other way round, besides the pairs of neighbours.

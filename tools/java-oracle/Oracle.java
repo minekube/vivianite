@@ -28,13 +28,19 @@ public final class Oracle {
         {"26.4.1", "26.4"}, {"26.4", "26.4.1"}, {"26.4", "26.3"}, {"26.3", "26.4"}, {"26.3", "26.2"}, {"26.2", "26.3"}, {"26.2", "26.1"}, {"26.1", "26.2"},
         {"26.1", "1.21.11"}, {"1.21.11", "26.1"}, {"1.21.11", "1.21.9"}, {"1.21.9", "1.21.11"},
         {"1.21.9", "1.21.7"}, {"1.21.7", "1.21.9"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"}, {"1.21.5", "1.21.6"}, {"1.21.4", "1.21.5"}, {"1.21.5", "1.21.4"},
+        {"1.21.2", "1.21.4"}, {"1.21.4", "1.21.2"},
+        // The hashes of items go through steps that keep them for the one before 1.21.5
+        {"1.21.2", "1.21.5"},
+        // All steps there are, one after the other
+        {"1.21.2", "26.4.1"}, {"26.4.1", "1.21.2"},
     };
 
     /** Those of the ported steps that change the components of items */
     private static final String[][] COMPONENTS = {{"26.4", "26.3"}, {"26.3", "26.4"}, {"26.3", "26.2"}, {"26.2", "26.3"},
         {"26.2", "26.1"}, {"26.1", "26.2"},
         {"26.1", "1.21.11"}, {"1.21.11", "26.1"}, {"1.21.11", "1.21.9"}, {"1.21.9", "1.21.11"},
-        {"1.21.9", "1.21.7"}, {"1.21.7", "1.21.9"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"}, {"1.21.5", "1.21.6"}, {"1.21.4", "1.21.5"}, {"1.21.5", "1.21.4"}};
+        {"1.21.9", "1.21.7"}, {"1.21.7", "1.21.9"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"}, {"1.21.5", "1.21.6"}, {"1.21.4", "1.21.5"}, {"1.21.5", "1.21.4"},
+        {"1.21.2", "1.21.4"}, {"1.21.4", "1.21.2"}};
 
     public static void main(final String[] args) throws Exception {
         final Path answers = Path.of(args[1]);
@@ -49,8 +55,8 @@ public final class Oracle {
             Via.getManager().getProviders().use(KeyExchangeProvider.class, new Session.Keys());
             Via.getManager().getProviders().use(LegacyKeyExchangeProvider.class, new Session.LegacyKeys());
             if (only == null) Chains.write(answers, manager, (effort + 1) / 2);
-            for (final String[] pair : PAIRS) {
-                if (only != null && !only.equals(pair[0] + "-on-" + pair[1])) continue;
+            // One that is asked for doesn't have to be among them
+            for (final String[] pair : only == null ? PAIRS : new String[][]{only.split("-on-")}) {
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);
             }
         } catch (final Throwable e) {

@@ -198,7 +198,7 @@ final class Items {
     private static ArmorTrim1_20_5 withoutItems(final ArmorTrim1_20_5 trim) {
         final var material = trim.material();
         final var pattern = trim.pattern();
-        return new ArmorTrim1_20_5(material.isDirect() ? Holder.of(new ArmorTrimMaterial1_20_5(material.value().assetName(), 0, material.value().itemModelIndex(),
+        return new ArmorTrim1_20_5(material.isDirect() ? Holder.of(new ArmorTrimMaterial1_20_5(material.value().assetName(), 0, 0F,
             material.value().overrideArmorMaterials(), material.value().description())) : material,
             pattern.isDirect() ? Holder.of(new ArmorTrimPattern(pattern.value().assetName(), pattern.value().description(), pattern.value().decal())) : pattern,
             trim.showInTooltip());
@@ -256,7 +256,7 @@ final class Items {
         if (tag.isEmpty()) return;
         final String key = List.copyOf(tag.keySet()).get(random.nextInt(tag.size()));
         if (tag.get(key) instanceof final CompoundTag inside && !oneIn(6)) takeAway(inside);
-        else if (oneIn(3)) tag.put(key, new ByteTag((byte) 1));
+        else if (oneIn(3) && !key.equals("item")) tag.put(key, new ByteTag((byte) 1)); // That of a trim, see withoutItems
         else tag.remove(key);
     }
 
