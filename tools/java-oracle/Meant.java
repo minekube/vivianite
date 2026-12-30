@@ -234,6 +234,7 @@ final class Meant {
                     made.writeFloat(random.nextFloat(-720, 720));
                     made.writeFloat(random.nextFloat(-90, 90));
                 }
+                case "GAME_EVENT" -> made.writeByte(any(13, random.nextInt(14)));
                 case "PLAYER_INPUT" -> made.writeByte(random.nextInt(0x80));
                 case "SET_PLAYER_TEAM" -> team(made);
                 case "PLAYER_CHAT" -> chat(made);
@@ -336,7 +337,8 @@ final class Meant {
     }
 
     private String recipeType(final int id) {
-        final var names = ofServer.getMappingData().getRecipeSerializerMappings();
+        // The same since 1.20, but only the step to 1.20.5 has the names
+        final var names = com.viaversion.viaversion.protocols.v1_20_3to1_20_5.Protocol1_20_3To1_20_5.MAPPINGS.getRecipeSerializerMappings();
         final String name = names.identifier(id);
         return name == null ? "a" : name;
     }
@@ -354,19 +356,22 @@ final class Meant {
         final int count = random.nextInt(1, 12);
         number(packet, count);
         for (int i = 0; i < count; i++) {
-            final int type = random.nextInt(23);
-            if (hasNames) Types.STRING.write(packet, recipeType(type));
+            // The last one has been gone since 1.20, but the steps still know its name
+            final int type = random.nextInt(hasNames ? 24 : 23);
+            if (hasNames) Types.STRING.write(packet, type == 23 ? "smithing" : recipeType(type));
             Types.STRING.write(packet, recipe());
             if (!hasNames) number(packet, type);
-            if (type < 2 || type >= 15 && type < 20) Types.STRING.write(packet, random.nextInt(3) == 0 ? "group" : "");
-            if (type < 19 || type == 22) number(packet, random.nextInt(3)); // Its place in the book
             final int width = random.nextInt(1, 4);
             final int height = random.nextInt(1, 4);
-            if (type == 0) number(packet, width, height);
+            final boolean isSizeFirst = server.olderThan(ProtocolVersion.v1_20_3);
+            if (type == 0 && isSizeFirst) number(packet, width, height);
+            if (type < 2 || type >= 15 && type < 20) Types.STRING.write(packet, random.nextInt(3) == 0 ? "group" : "");
+            if (type < 19 || type == 22) number(packet, random.nextInt(3)); // Its place in the book
+            if (type == 0 && !isSizeFirst) number(packet, width, height);
             if (type == 1) number(packet, width);
-            final int ingredients = type == 0 ? width * height : type == 1 ? width : type >= 15 && type < 20 ? 1 : type == 20 || type == 21 ? 3 : 0;
+            final int ingredients = type == 0 ? width * height : type == 1 ? width : type >= 15 && type < 20 ? 1 : type == 20 || type == 21 ? 3 : type == 23 ? 2 : 0;
             for (int one = 0; one < ingredients; one++) ingredient(packet);
-            if (type < 2 || type >= 15 && type < 21) items(packet, 1);
+            if (type < 2 || type >= 15 && type < 21 || type == 23) items(packet, 1);
             if (type == 0) packet.writeBoolean(random.nextBoolean());
             if (type >= 15 && type < 19) {
                 packet.writeFloat(random.nextInt(3));
@@ -423,19 +428,30 @@ final class Meant {
     }
 
     private void text(final ByteBuf packet) {
-        Types.TRUSTED_TAG.write(packet, tags.text(2, false));
+        if (server.olderThan(ProtocolVersion.v1_20_3)) Types.STRING.write(packet, tags.json());
+        else Types.TRUSTED_TAG.write(packet, tags.text(2, false));
+    }
+
+    /** The id of one of those with data that has changed */
+    void particle(final ByteBuf packet) {
+        final var names = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getParticleMappings();
+        if (names != null) number(packet, Math.max(0, names.id(PARTICLES.get(random.nextInt(PARTICLES.size())))));
     }
 
     /** With three speeds and a kind of randomness, as it is since 26.3. Some are sent one by one to a client without that. */
     private void particles(final ByteBuf packet) {
         if (server.olderThan(ProtocolVersion.v1_20_5)) {
             final var names = ofServer.getMappingData().getParticleMappings();
-            number(packet, random.nextBoolean() ? random.nextInt(names.size()) : names.id(PARTICLES.get(random.nextInt(PARTICLES.size()))));
+            final int id = random.nextBoolean() ? random.nextInt(names.size()) : names.id(PARTICLES.get(random.nextInt(PARTICLES.size())));
+            number(packet, id);
             packet.writeBoolean(false);
             for (int i = 0; i < 3; i++) packet.writeDouble(random.nextInt(100));
             for (int i = 0; i < 3; i++) packet.writeFloat(random.nextInt(5) / 4F);
             packet.writeFloat(random.nextInt(2)); // The speed, and how many: both say whether the others are a color
             packet.writeInt(random.nextInt(2));
+            if (id != names.id("vibration")) return;
+            if (server.olderThan(ProtocolVersion.v1_20_3)) Types.STRING.write(packet, List.of("block", "minecraft:block", "entity", "minecraft:entity", "a").get(random.nextInt(5)));
+            else number(packet, random.nextInt(3));
             return;
         }
         if (!isSince26_3()) return;

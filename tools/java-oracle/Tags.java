@@ -168,6 +168,12 @@ final class Tags {
         return () -> text(depth, oneIn(6));
     }
 
+    /** A text as it was sent before 1.20.3 */
+    String json() {
+        left = BUDGET;
+        return new Json(random).of(text(2, false));
+    }
+
     /** Texts have old names in them, and are JSON in some places */
     void before1_21_5() {
         isOld = true;

@@ -147,8 +147,8 @@ final class Items {
         return new DataItem(id, (byte) (oneIn(3) ? random.nextInt(1, 100) : 1), tag);
     }
 
-    /** A bundle, a book to write in, one that was written, and a potion */
-    private static final int[] SEEN = {927, 1085, 1086, 1086, 998};
+    /** A bundle, a book to write in, one that was written, and a potion in 1.20.3, and a book that was written in 1.20.2 */
+    private static final int[] SEEN = {927, 1085, 1086, 1086, 998, 1047, 1047};
 
     /** One of the many maps, with a name or not, which some steps give them */
     private Item map(final StructuredDataContainer container) {

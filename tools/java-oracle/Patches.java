@@ -77,14 +77,15 @@ final class Patches {
         Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(Files.readAllBytes(file)), transform));
     }
 
+    private static final String EXPLOSIONS = "com/viaversion/viabackwards/protocol/v1_21_2to1_21/rewriter/BlockItemPacketRewriter1_21_2.class";
+
     /**
      * The same within one packet: 1.21.2 to 1.21 writes one particle as both the small and the large explosion, so every later step gives it
      * another id twice, and the client shows something else than an explosion. Here each of the two gets a copy.
      */
     private static void copyExplosionParticles(final JarFile jar, final Path classes) throws Exception {
-        final String name = "com/viaversion/viabackwards/protocol/v1_21_2to1_21/rewriter/BlockItemPacketRewriter1_21_2.class";
-        final Path file = classes.resolve(name);
-        final byte[] bytes = Files.exists(file) ? Files.readAllBytes(file) : jar.getInputStream(jar.getEntry(name)).readAllBytes();
+        final Path file = classes.resolve(EXPLOSIONS);
+        final byte[] bytes = Files.exists(file) ? Files.readAllBytes(file) : jar.getInputStream(jar.getEntry(EXPLOSIONS)).readAllBytes();
         final ClassDesc particle = ClassDesc.of("com.viaversion.viaversion.api.minecraft.Particle");
         final int[] copies = {0};
         final var transform = ClassTransform.transformingMethodBodies(CodeTransform.ofStateful(() -> new CodeTransform() {
@@ -116,6 +117,8 @@ final class Patches {
     /** Has to come before anything of Via is used. The jar lacks interfaces that javac wants, so this writes the classes itself. */
     static void write(final Path jarPath, final Path classes) throws Exception {
         try (var jar = new JarFile(jarPath.toFile())) {
+            // It can be there from the last time
+            Files.deleteIfExists(classes.resolve(EXPLOSIONS));
             fixRandom(jar, classes);
             copyParticles(classes);
             copyExplosionParticles(jar, classes);

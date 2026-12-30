@@ -53,7 +53,8 @@ final class Sessions {
     private static final Map<String, Integer> TIMES_TO_SERVER = Map.of("PLAYER_ACTION", 4, "ACCEPT_TELEPORTATION", 2);
     /** So many data are made for a place that a step looks at, with any type, as nobody can ask a step which one it wants */
     private static final int MEANT_DATA = 5;
-    private static final java.util.Set<Object> USUAL = java.util.Set.of(Types.BYTE, Types.VAR_INT, Types.OPTIONAL_VAR_INT, Types.STRING, Types.BOOLEAN, Types.COMPOUND_TAG, Types.FLOAT);
+    private static final java.util.Set<Object> USUAL = java.util.Set.of(Types.BYTE, Types.VAR_INT, Types.OPTIONAL_VAR_INT, Types.STRING, Types.BOOLEAN, Types.COMPOUND_TAG, Types.FLOAT,
+        Types.COMPONENT, Types.OPTIONAL_COMPONENT);
     /** Where a mannequin has who it is */
     private static final int PROFILE = 17;
     /** The place of a filter that looks at all data of its entities */
@@ -360,12 +361,17 @@ final class Sessions {
                     break;
                 }
             }
+            if (target.direction != Direction.CLIENTBOUND || !target.type.getName().startsWith("RESOURCE_PACK") || session(played).getProtocolInfo().getClientState() != state) continue;
+            for (final Target answer : targets()) {
+                if (answer.state != state || answer.direction != Direction.SERVERBOUND || !answer.type.getName().equals("RESOURCE_PACK")) continue;
+                if (!invented(played, answer.direction, answer.type.getId(), answer)) return false;
+            }
         }
         return true;
     }
 
     /** What is sent right after something else, where a step waits for it */
-    private static final Map<String, List<String>> FOLLOWS = Map.of("ACCEPT_TELEPORTATION", List.of("MOVE_PLAYER_POS_ROT"),
+    private static final Map<String, List<String>> FOLLOWS = Map.of("ACCEPT_TELEPORTATION", List.of("MOVE_PLAYER_POS_ROT"), "SET_DEFAULT_SPAWN_POSITION", List.of("GAME_EVENT"),
         "OPEN_SCREEN", List.of("CONTAINER_SET_DATA"), "PLAYER_ACTION", List.of("SWING", "PUNCH", "CLIENT_TICK_END", "SWING", "PUNCH", "CLIENT_TICK_END", "CLIENT_TICK_END"));
 
     /** The client gets items, puts them somewhere else and clicks on them */
@@ -859,12 +865,15 @@ final class Sessions {
                 final int index = indices.get(random.nextInt(indices.size()));
                 data.writeByte(index == ANYWHERE ? random.nextInt(25) : index);
                 Types.VAR_INT.writePrimitive(data, dataType(index == ANYWHERE ? 2 : 4));
+                final int end = data.writerIndex();
                 // What an entity is, where it is a word
                 if (dataTypes()[data.getByte(data.writerIndex() - 1)].type() == Types.STRING && random.nextBoolean()) Types.STRING.write(data, WORDS.get(random.nextInt(WORDS.size())));
+                else if (dataTypes()[data.getByte(data.writerIndex() - 1)].type().getOutputClass() == com.viaversion.viaversion.api.minecraft.Particle.class && random.nextBoolean()) meant.particle(data);
                 final Integer profile = profileType();
                 if (index == ANYWHERE && profile != null && random.nextInt(3) == 0) {
-                    data.setByte(data.writerIndex() - 2, PROFILE);
-                    data.setByte(data.writerIndex() - 1, profile);
+                    data.writerIndex(end);
+                    data.setByte(end - 2, PROFILE);
+                    data.setByte(end - 1, profile);
                 }
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
             }
@@ -896,13 +905,15 @@ final class Sessions {
 
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
-        return types == null ? com.viaversion.viaversion.api.type.types.version.Types1_20_3.ENTITY_DATA_TYPES.values() : types.entityDataTypes().values();
+        if (types != null) return types.entityDataTypes().values();
+        return server.olderThan(ProtocolVersion.v1_20_3) ? com.viaversion.viaversion.api.type.types.version.Types1_20_2.ENTITY_DATA_TYPES.values()
+            : com.viaversion.viaversion.api.type.types.version.Types1_20_3.ENTITY_DATA_TYPES.values();
     }
 
     /** The id of a type of data, more often one of those that steps change */
     private int dataType(final int anyOneIn) {
         final var all = dataTypes();
-        final var usual = Stream.of(all).filter(it -> USUAL.contains(it.type())).toList();
+        final var usual = Stream.of(all).filter(it -> USUAL.contains(it.type()) || it.type().getOutputClass() == com.viaversion.viaversion.api.minecraft.Particle.class).toList();
         return (random.nextInt(anyOneIn) == 0 ? all[random.nextInt(all.length)] : usual.get(random.nextInt(usual.size()))).typeId();
     }
 

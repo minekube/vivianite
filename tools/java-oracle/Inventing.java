@@ -126,18 +126,28 @@ final class Inventing extends UnpooledHeapByteBuf {
         "handleRecipeDisplay", "handleSlotDisplay", "handleSlotDisplayList", "handleOnlyWithComponentSlotDisplay", "handleItemId", "handleIngredient",
         "lambda$registerUpdateRecipes$0", "lambda$registerRecipeBookAdd$1");
     private static final java.util.Set<String> LENGTHS = java.util.Set.of("VarIntArrayType", "StringType", "ArrayType", "HolderSetType");
+    /** Where the end of a vibration can be */
+    private static final List<String> SOURCES = List.of("block", "minecraft:block", "entity", "minecraft:entity");
     /** Registries that a client doesn't have, and one that every client has */
     private static final List<String> REMOVED = List.of("block_sound_set", "minecraft:dispense_behavior", "item");
 
     /** The first byte of something: maybe a word that a step knows, or a number of variable length */
     private void needStart() {
-        if (!isMissing() || dictionaries.isEmpty() || random.nextBoolean()) return;
+        if (!isMissing() || dictionaries.isEmpty()) return;
+        // Letters are no JSON
+        if (tags != null && random.nextInt(8) != 0 && calledBy("ComponentType")) {
+            final byte[] text = tags.json().getBytes(StandardCharsets.UTF_8);
+            Types.VAR_INT.writePrimitive(this, text.length);
+            writeBytes(text);
+            return;
+        }
+        if (random.nextBoolean()) return;
         if (random.nextInt(8) == 0 && calledBy("VarIntType")) {
             Types.VAR_INT.writePrimitive(this, random.nextInt(150));
             return;
         }
         if (calledBy("StringType")) {
-            final byte[] word = (calledFrom("handle1_19") && random.nextBoolean() ? REMOVED.get(random.nextInt(REMOVED.size())) : word()).getBytes(StandardCharsets.UTF_8);
+            final byte[] word = (calledBy("Readers") && random.nextInt(4) != 0 ? SOURCES.get(random.nextInt(SOURCES.size())) : calledFrom("handle1_19") && random.nextBoolean() ? REMOVED.get(random.nextInt(REMOVED.size())) : word()).getBytes(StandardCharsets.UTF_8);
             Types.VAR_INT.writePrimitive(this, word.length);
             writeBytes(word);
         } else if (random.nextBoolean() && calledBy("VarIntType")) {

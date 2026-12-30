@@ -24,6 +24,11 @@ final class Before1_20_5 {
         this.tags = tags;
     }
 
+    /** No world is higher, and a component that is read again has only 12 bits for it */
+    private Supplier<Tag> height() {
+        return () -> new com.viaversion.nbt.tag.IntTag(((com.viaversion.nbt.tag.NumberTag) tags.number()).asInt() % 2048);
+    }
+
     private Supplier<Tag> number() {
         return tags::number;
     }
@@ -59,7 +64,7 @@ final class Before1_20_5 {
             "Trim", (Supplier<Tag>) () -> tags.compound("material", tags.either(tags.plain("minecraft:gold", "iron"), this::material), "pattern", tags.either(tags.plain("minecraft:entry_0", "entry_1"), this::pattern)),
             "Explosion", explosion, "Fireworks", (Supplier<Tag>) () -> tags.compound("Flight", number(), "Explosions", tags.list(explosion)),
             "Recipes", tags.list(tags.plain("minecraft:a", "b")),
-            "LodestoneTracked", tags.bool(), "LodestonePos", (Supplier<Tag>) () -> tags.compound("X", number(), "Y", number(), "Z", number()),
+            "LodestoneTracked", tags.bool(), "LodestonePos", (Supplier<Tag>) () -> tags.compound("X", number(), "Y", height(), "Z", number()),
             "LodestoneDimension", tags.plain("minecraft:overworld", "a", "A b"),
             "effects", tags.list(() -> tags.compound("id", tags.word(EFFECTS), "duration", number())),
             "instrument", tags.word("ponder_goat_horn", "dream_goat_horn", "a"),
