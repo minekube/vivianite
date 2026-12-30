@@ -16,9 +16,6 @@ pub(crate) fn update_dialog_body(tag: &mut Compound) -> Result<(), Error> {
     if rewriter::nbt::find_compound(&mut *components_tag, "tooltip_display").is_none() {
         components_tag.put("minecraft:tooltip_display", Tag::Compound(Compound::new()));
     }
-    rewriter::nbt::find_compound(&mut *components_tag, "tooltip_display")
-        .as_deref_mut()
-        .ok_or(NULL)?
-        .put("split_lines", Tag::Byte(i8::from(false)));
+    rewriter::nbt::find_compound(&mut *components_tag, "tooltip_display").ok_or(NULL)?.put("split_lines", Tag::Byte(i8::from(false)));
     Ok(())
 }

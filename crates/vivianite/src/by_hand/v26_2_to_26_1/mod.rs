@@ -16,15 +16,13 @@ pub(crate) fn handle_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>)
     block::handle_block_entities(RULES, context, chunk)?;
     let min_y = context.world().min_y;
     for (section, base) in chunk.sections.iter().zip((min_y..).step_by(16)) {
-        if section.filled == 0 || !section.blocks.ids().iter().any(|it| BEDS.contains(it)) {
+        if section.filled == 0 {
             continue;
         }
-        for place in 0..BLOCKS_PER_SECTION {
-            if BEDS.contains(&section.blocks.id(place)?) {
-                let (x, y, z) = (place & 15, place >> 8, place >> 4 & 15);
-                let (xz, y) = ((x << 4 | z) as i8, (y as i32).wrapping_add(base) as i16);
-                chunk.block_entities.push(BlockEntity { xz, y, of_type: BED, tag: Some(Compound::new()) });
-            }
+        for place in section.blocks.places_of(BLOCKS_PER_SECTION, |it| BEDS.contains(&it)) {
+            let (x, y, z) = (place & 15, place >> 8, place >> 4 & 15);
+            let (xz, y) = ((x << 4 | z) as i8, (y as i32).wrapping_add(base) as i16);
+            chunk.block_entities.push(BlockEntity { xz, y, of_type: BED, tag: Some(Compound::new()) });
         }
     }
     Ok(())

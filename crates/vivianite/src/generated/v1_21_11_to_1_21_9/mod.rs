@@ -126,7 +126,7 @@ impl Protocol for Protocol1_21_11To1_21_9 {
             rewriter::item_packets::register_show_dialog(registry, RULES, packets::clientbound_play_1_21_11::SHOW_DIALOG);
             rewriter::item_packets::register_show_dialog_direct(registry, RULES, packets::clientbound_configuration_1_21_9::SHOW_DIALOG);
             rewriter::entity_data::register(registry, RULES, packets::clientbound_play_1_21_11::SET_ENTITY_DATA);
-            rewriter::entity::register_remove_entities(registry, packets::clientbound_play_1_21_11::REMOVE_ENTITIES);
+            rewriter::entity::register_remove_entities(registry, RULES, packets::clientbound_play_1_21_11::REMOVE_ENTITIES);
             crate::generated::v1_21_11_to_1_21_9::entity_packet_rewriter1_21_11::register_login1_20_5_of_entity_rewriter(
                 registry,
                 packets::clientbound_play_1_21_11::LOGIN,

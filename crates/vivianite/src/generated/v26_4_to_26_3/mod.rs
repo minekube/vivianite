@@ -97,7 +97,7 @@ impl Protocol for Protocol26_4To26_3 {
             rewriter::text_packets::register_player_info_update_1_21_4(registry, RULES, packets::clientbound_play_26_4::PLAYER_INFO_UPDATE);
             rewriter::text_packets::register_player_chat_26_3(registry, RULES, packets::clientbound_play_26_4::PLAYER_CHAT);
             rewriter::entity_data::register(registry, RULES, packets::clientbound_play_26_4::SET_ENTITY_DATA);
-            rewriter::entity::register_remove_entities(registry, packets::clientbound_play_26_4::REMOVE_ENTITIES);
+            rewriter::entity::register_remove_entities(registry, RULES, packets::clientbound_play_26_4::REMOVE_ENTITIES);
             rewriter::entity::register_game_event(registry, packets::clientbound_play_26_4::GAME_EVENT);
             rewriter::entity::register_player_abilities(registry, packets::clientbound_play_26_4::PLAYER_ABILITIES);
             rewriter::entity::register_tracker_with_data_1_21_9(registry, RULES, packets::clientbound_play_26_4::ADD_ENTITY);

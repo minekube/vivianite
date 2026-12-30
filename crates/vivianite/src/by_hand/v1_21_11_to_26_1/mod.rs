@@ -11,11 +11,7 @@ use crate::{Context, Error, Wrapper};
 pub(crate) fn handle_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let chunk = block::handle_chunk_1_18(RULES, wrapper, context)?;
     for section in chunk.sections.iter_mut().filter(|it| it.filled != 0) {
-        let is_fluid = section.blocks.ids().iter().map(|it| FLUIDS_26_1.contains(*it)).collect::<Vec<_>>();
-        if is_fluid.contains(&true) {
-            let count = (0..BLOCKS_PER_SECTION).filter(|it| is_fluid.get(section.blocks.index(*it)) == Some(&true)).count();
-            section.fluids = count as i16;
-        }
+        section.fluids = section.blocks.places_of(BLOCKS_PER_SECTION, |it| FLUIDS_26_1.contains(it)).count() as i16;
     }
     block::handle_block_entities(RULES, context, chunk)
 }

@@ -110,7 +110,7 @@ impl Protocol for Protocol26_1To26_2 {
             rewriter::item_packets::register_show_dialog(registry, RULES, packets::clientbound_play_26_1::SHOW_DIALOG);
             rewriter::item_packets::register_show_dialog_direct(registry, RULES, packets::clientbound_configuration_1_21_9::SHOW_DIALOG);
             rewriter::entity_data::register(registry, RULES, packets::clientbound_play_26_1::SET_ENTITY_DATA);
-            rewriter::entity::register_remove_entities(registry, packets::clientbound_play_26_1::REMOVE_ENTITIES);
+            rewriter::entity::register_remove_entities(registry, RULES, packets::clientbound_play_26_1::REMOVE_ENTITIES);
             crate::generated::v26_1_to_26_2::entity_packet_rewriter26_2::register_login1_20_5_of_entity_rewriter(
                 registry,
                 packets::clientbound_play_26_1::LOGIN,

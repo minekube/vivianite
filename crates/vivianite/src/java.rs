@@ -173,6 +173,26 @@ pub(crate) fn character(unit: u16) -> char {
     char::from_u32(unit.into()).unwrap_or('?')
 }
 
+/// `String.charAt`
+pub(crate) fn char_at(text: &str, index: i32) -> Result<u16, Error> {
+    let unit = usize::try_from(index).ok().and_then(|it| text.encode_utf16().nth(it));
+    unit.ok_or_else(|| NULL.into())
+}
+
+/// `ChatColorUtil.translateAlternateColorCodes`
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/util/ChatColorUtil.java
+pub(crate) fn with_colors(text: &str) -> String {
+    let mut all = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(it) = rest.next() {
+        match rest.next_if(|next| it == '&' && matches!(next.to_ascii_lowercase(), '0'..='9' | 'a'..='f' | 'k'..='o' | 'r' | 'x')) {
+            Some(code) => all.extend(['\u{a7}', code.to_ascii_lowercase()]),
+            None => all.push(it),
+        }
+    }
+    all
+}
+
 /// As `UUID.toString`
 pub(crate) fn uuid(uuid: u128) -> String {
     let all = format!("{uuid:032x}");
@@ -343,11 +363,31 @@ pub(crate) fn write_same<T: AsType<Type: Type<Value: Clone>>>(
     value
 }
 
+/// More bits than any set in a packet has
+const MAX_BITS: usize = 1 << 16;
+
 /// `BitSet.valueOf`, as the bytes that [crate::types::BitSet] has
 pub(crate) fn bits_of(longs: &[i64]) -> Vec<u8> {
     let mut bytes = longs.iter().flat_map(|it| it.to_le_bytes()).collect::<Vec<_>>();
     bytes.truncate(bytes.iter().rposition(|it| *it != 0).map_or(0, |it| it + 1));
     bytes
+}
+
+/// `BitSet.set`
+pub(crate) fn set_bit(bits: &mut Vec<u8>, index: i32) -> Result<(), Error> {
+    let index = usize::try_from(index).ok().filter(|it| *it < MAX_BITS).ok_or(ErrorKind::Limit("a set of bits"))?;
+    if bits.len() <= index / 8 {
+        bits.resize(index / 8 + 1, 0);
+    }
+    if let Some(byte) = bits.get_mut(index / 8) {
+        *byte |= 1 << (index % 8);
+    }
+    Ok(())
+}
+
+/// `BitSet.get`
+pub(crate) fn has_bit(bits: &[u8], index: i32) -> bool {
+    usize::try_from(index).ok().and_then(|it| Some(bits.get(it / 8)? >> (it % 8) & 1 == 1)).unwrap_or(false)
 }
 
 /// `BitSet.toLongArray`
@@ -618,6 +658,11 @@ pub(crate) fn new_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
     Ok(mapped(mappings)?.ids.get(id).unwrap_or(-1))
 }
 
+/// `MappingDataBase.checkValidity` with it, as in `getNewBlockStateId`: 0 if there is none
+pub(crate) fn valid_new_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
+    Ok(mapped(mappings)?.ids.get(id).unwrap_or(0))
+}
+
 pub(crate) fn id_of(mappings: Mappings, name: &str) -> Result<i32, Error> {
     Ok(mapped(mappings)?.id(strip_minecraft(name)).unwrap_or(-1))
 }
@@ -860,6 +905,30 @@ pub(crate) fn data<T: DataValue>(data: &Data) -> Result<T, Error> {
     T::of(data).ok_or_else(|| ErrorKind::Malformed("a value of another type").into())
 }
 
+/// `EntityData.value` for any tag
+pub(crate) fn data_tag(data: &Data) -> Result<Option<Tag>, Error> {
+    match data {
+        it if is_nothing(it) => Ok(None),
+        Data::Text(it) => Ok(it.clone()),
+        it => Ok(data_compound(it)?.map(Tag::Compound)),
+    }
+}
+
+/// `EntityData.value` for something that only this type can be
+pub(crate) fn data_as<T: crate::types::Type>(
+    data: &Data,
+    shape: &'static Shape,
+    of: &crate::types::Named<T>,
+) -> Result<Option<T::Value>, Error> {
+    match data {
+        it if is_nothing(it) => Ok(None),
+        Data::Bytes(Kind::Shape(it), bytes) if std::ptr::eq(*it, shape) => {
+            of.read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH)).map(Some)
+        }
+        _ => Err(ErrorKind::Malformed("a value of another type").into()),
+    }
+}
+
 /// `EntityData.value` for an `Integer`, which can be nothing
 pub(crate) fn data_number(data: &Data) -> Result<Option<i32>, Error> {
     match data {
@@ -955,6 +1024,12 @@ pub(crate) trait Hash: Ord {
 impl Hash for String {
     fn hash(&self) -> u32 {
         self.encode_utf16().fold(0, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()))
+    }
+}
+
+impl Hash for i8 {
+    fn hash(&self) -> u32 {
+        i32::from(*self).cast_unsigned()
     }
 }
 

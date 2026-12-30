@@ -71,3 +71,14 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 35. **Random numbers are the same ones in the oracle**, in all classes of Via (`tools/java-oracle/FixedRandom.java`), as they are in the tests. This is the
     second thing about Java that the oracle changes.
 36. **The id of a chat session of 26.2 belongs to a connection.** Java has one for the whole process.
+37. **What a method changes through the connection, a text changes too.** A step can take part in every kind of text (`rewriter/text.rs`), and gets the
+    connection there, as some steps count, remember or send something while they read one. Whether a step has texts at all is a rule of its own (`has_texts`).
+38. **What a step remembers about an entity is found by the id of the entity**, never kept as an object that two places have (`Connection::note_of`). A tracker of a
+    step's own is written by hand (`before_remove`), everything else about trackers that a step overrides is refused.
+39. **Entities that go all at once go in the order of their ids.** Java takes the order of a hash map, which nobody can expect. It is only visible if a step
+    sends something for each of them.
+40. **A step can end a connection** (`Output::Disconnect`). The caller sends the text, as only it knows the state of its socket.
+41. **Indexes of a chunk that point to nothing match nothing**, neither a fluid nor a bed. Java then takes what the last chunk of any player had there (`DataPaletteImpl.MATCHING_INDEXES`).
+42. **The oracle knows which lines its packets reach.** `bun run oracle cover <folder>` in `tools/java-oracle` lists the others. Equal bytes say nothing about a line that
+    never ran, so a step is only finished when what is left there can't be reached or is explained. Packets that random bytes never hit begin in a meant way (`Meant.java`).
+    An invalid packet ends a session, so only one in thirty is one.

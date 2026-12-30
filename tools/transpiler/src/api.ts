@@ -56,6 +56,7 @@ const ofType = (body: Body, node: Node): Value => {
   return it.symbol === "type" ? it : refuse(node, "the type of a value");
 };
 const TYPE = "com.viaversion.viaversion.api.type.Type";
+const VIA = "com.viaversion.viaversion.";
 let program: Body["program"];
 const inside = (type: Value) => program.argumentsOf(type.type, TYPE)?.[0] ?? "java.lang.Object";
 
@@ -181,7 +182,7 @@ const versionTypes = (name: string): Entry => (body, node) => {
 const table = (name: string): Entry => (body, node) => symbol("mappings", node.t!, `${body.expression(node.of!).code || "RULES"}.data().${name}.as_ref()`.replace(").data()", ")"), true);
 const mappedId = (name: string): Entry => (body, node) => {
   const it = body.expression(node.of!);
-  return own(`java::new_id(${it.code}${it.code.endsWith(".data()") || it.code.includes("tables::") ? "" : ".data()"}.${name}.as_ref(), ${body.copy(node.args[0]!)})?`, node.t!);
+  return own(`java::valid_new_id(${it.code}${it.code.endsWith(".data()") || it.code.includes("tables::") ? "" : ".data()"}.${name}.as_ref(), ${body.copy(node.args[0]!)})?`, node.t!);
 };
 
 // What a step does with the data of entities
@@ -220,6 +221,8 @@ const dataValue: Entry = (body, node) => {
   if (/^(int|java\.lang\.Integer)$/.test(node.t!)) return own(`java::data_number(&${paren(body.expression(node.of!).code)}.value)?`, node.t!, true);
   const value = `&${paren(body.expression(node.of!).code)}.value`;
   if (simple(node.t!) === "CompoundTag") return own(`java::data_compound(${value})?`, node.t!, true);
+  if (simple(node.t!) === "Tag") return own(`java::data_tag(${value})?`, node.t!, true);
+  if (simple(node.t!) === "ResolvableProfile") return own(`java::data_as(${value}, &crate::item::components::RESOLVABLE_PROFILE, ${body.world.field(body, node, `${VIA}api.type.Types`, "RESOLVABLE_PROFILE", null).code})?`, node.t!, true);
   const known = body.world.types.of(node.t!);
   return own(`java::data${known?.kind === "copy" ? `::<${known.rust}>` : ""}(${value})?`, node.t!);
 };
@@ -523,6 +526,7 @@ export const API: Record<string, Entry> = {
   "StructuredItemRewriter.restoreBackupData/3": () => nothing(""),
   "BackwardsStructuredItemRewriter.restoreBackupData/3": () => nothing(""),
   "ComponentRewriterBase.processCompoundTag/2": "rewriter::text::process_compound(RULES, $context, $2m)?",
+  "NBTComponentRewriter.mappedTranslationKey/1": "rewriter::text::mapped_key(RULES, $1s) -> ref?",
   "NBTComponentRewriter.processCompoundTag/2": "rewriter::text::process_compound(RULES, $context, $2m)?",
   "ComponentRewriterBase.handleTranslate/3": "rewriter::text::handle_translate(RULES, $3m)",
   "NBTComponentRewriter.handleHoverEvent/2": "rewriter::text::handle_hover_event(RULES, $context, $2m)?",
@@ -698,6 +702,8 @@ export const API: Record<string, Entry> = {
   "UserConnection.isClientSide/0": () => own("true", "boolean"),
   "UserConnection.isServerSide/0": () => own("false", "boolean"),
 
+  "UserConnection.disconnect/1": (body, node) => nothing(`${context(body, node)}.disconnect(${body.text(body.expression(node.args[0]!), node.args[0]!)})`),
+
   // Entities
   "EntityTracker.clientEntityId/0": "$0.world().client_entity.unwrap_or(-1)",
   "EntityTracker.hasClientEntityId/0": "$0.world().client_entity.is_some()",
@@ -715,16 +721,18 @@ export const API: Record<string, Entry> = {
     // Whoever wants the entity finds it by its id
     return { code: "", type: node.t!, mode: "symbol", symbol: "tracked", made: { code: `{\n${connection}.add_entity(${id}, ${type})?;\n${id}\n}`, keep: (name) => `${connection}|${name}` } };
   },
-  "EntityTracker.removeEntity/1": "$0.remove_entity($1)",
-  "EntityTracker.clearEntities/0": "$0.clear_entities()",
+  "EntityTracker.removeEntity/1": "rewriter::entity::remove($rules, $0, $1)?",
+  "EntityTracker.clearEntities/0": "rewriter::entity::clear($rules, $0)?",
   "EntityTracker.entity/1": (body, node) => symbol("tracked", node.t!, `${body.expression(node.of!).code}|${body.copy(node.args[0]!)}`, true),
   "TrackedEntity.entityType/0": (body, node) => {
     const [connection, id] = body.expression(node.of!).code.split("|");
     return own(`${connection}.entity(${id}).ok_or(NULL)?`, node.t!);
   },
   "TrackedEntity.get/1": (body, node) => {
-    const [connection, id] = body.expression(node.of!).code.split("|");
-    return { code: `${connection}.note::<${body.types(classLiteral(body, node.args[0]!), node).rust}>(${id})`, type: node.t!, mode: "mut", optional: true };
+    const it = body.expression(node.of!);
+    const [connection, id] = it.code.split("|");
+    const rust = body.types(classLiteral(body, node.args[0]!), node).rust;
+    return { code: it.optional ? `${connection}.note_of::<${rust}>(${id})?` : `${connection}.note::<${rust}>(${id})`, type: node.t!, mode: "mut", optional: true, entity: id! };
   },
   "TrackedEntity.has/1": (body, node) => {
     const [connection, id] = body.expression(node.of!).code.split("|");
@@ -732,7 +740,10 @@ export const API: Record<string, Entry> = {
   },
   "TrackedEntity.put/1": (body, node) => {
     const [connection, id] = body.expression(node.of!).code.split("|");
-    return nothing(`${connection}.set_note(${id}, ${body.owned(body.expression(node.args[0]!), node.args[0]!)})`);
+    const [given, it] = [node.args[0]!, body.expression(node.args[0]!)];
+    // From here on its name stands for the one that the entity has
+    const isMoved = it.mode === "place" && !!it.of && body.isMoved(given, { code: `${connection}.note::<${body.types(given.t!, given).rust}>(${id})`, type: given.t!, mode: "mut", optional: true, path: true, entity: id! });
+    return nothing(`${connection}.set_note(${id}, ${isMoved ? it.code : body.owned(it, given)})`);
   },
   "EntityType.isOrHasParent/1": "$rules.entity_types().is_or_has_parent($0, $1)",
   // Without a type of its own it is what all of them are
@@ -780,6 +791,23 @@ export const API: Record<string, Entry> = {
   "String.toLowerCase/1": "java::lower_case($0s)",
   "String.toUpperCase/1": "java::upper_case($0s)",
   "String.concat/1": "format!(\"{}{}\", $0s, $1)",
+  "String.charAt/1": "java::char_at($0s, $1)?",
+  "new StringBuilder/0": "String::new()",
+  "StringBuilder.append/1": (body, node) => {
+    const parts: Call[] = [];
+    let to: Node = node;
+    for (; to.k === "call" && to.n === "append"; to = to.of!) parts.unshift(to as Call);
+    if (to.k !== "id") return refuse(node, "a text that is built in the place where it is used");
+    const target = paren(body.present(body.expression(to, true), to, true).code);
+    return nothing(parts.map((it) => {
+      const [given, type] = [it.args[0]!, it.sig[0]!];
+      if (type === "char") return `${target}.push(${typeof given.c === "number" ? `'${String.fromCharCode(given.c)}'` : `java::character(${body.copy(given, "char")})`})`;
+      if (type === "java.lang.String") return `${target}.push_str(${body.text(body.expression(given), given)})`;
+      if (type === "int" || type === "long") return `${target}.push_str(&${body.copy(given, type)}.to_string())`;
+      return refuse(given, `a ${simple(type)} at the end of a text`);
+    }).join(";\n"));
+  },
+  "StringBuilder.toString/0": "$0.clone()",
   "String.trim/0": "java::trim($0s)",
   "Integer.parseInt/1": "java::parse_int($1)?",
   "Integer.toString/1": "$1.to_string()",
@@ -1062,6 +1090,10 @@ export const API: Record<string, Entry> = {
   "Preconditions.checkArgument/3": "java::check($1)?",
   "Preconditions.checkNotNull/1": (body, node, change) => body.present(body.expression(node.args[0]!, change), node, change),
   "Preconditions.checkNotNull/2": (body, node, change) => body.present(body.expression(node.args[0]!, change), node, change),
+  "new BitSet/1": "Vec::<u8>::new()",
+  "new BitSet/0": "Vec::<u8>::new()",
+  "BitSet.set/1": (body, node) => nothing(`java::set_bit(${body.changeable(body.expression(node.of!, true), node.of!)}, ${body.copy(node.args[0]!, "int")})?`),
+  "BitSet.get/1": "java::has_bit($0r, $1)",
   "BitSet.valueOf/1": "java::bits_of($1)",
   "BitSet.toLongArray/0": "java::longs_of($0r)",
   "BlockEntity.tag/0": (body, node, change) => ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.tag`, type: node.t!, mode: "place", optional: true }),
@@ -1109,9 +1141,10 @@ export const API: Record<string, Entry> = {
   "GlobalBlockPosition.y/0": "$0.position.y",
   "GlobalBlockPosition.z/0": "$0.position.z",
   "new GlobalBlockPosition/4": "GlobalBlockPosition { dimension: $1o, position: BlockPosition { x: $2, y: $3, z: $4 } }",
-  "BlockPosition.x/0": "$0.x",
-  "BlockPosition.y/0": "$0.y",
-  "BlockPosition.z/0": "$0.z",
+  ...Object.fromEntries(["x", "y", "z"].map((it): [string, Entry] => [`BlockPosition.${it}/0`, (body, node) => {
+    const of = body.expression(node.of!);
+    return own(`${paren(body.present(of, node, false).code)}${simple(of.type) === "GlobalBlockPosition" ? ".position" : ""}.${it}`, "int");
+  }])),
   "new BlockPosition/3": "BlockPosition { x: $1, y: $2, z: $3 }",
   "Vector3d.x/0": "$0.x",
   "Vector3d.y/0": "$0.y",

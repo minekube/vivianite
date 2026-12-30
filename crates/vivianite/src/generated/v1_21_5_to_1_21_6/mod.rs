@@ -78,7 +78,7 @@ impl Protocol for Protocol1_21_5To1_21_6 {
             rewriter::recipe::register_recipe_book_add(registry, RULES, packets::clientbound_play_1_21_5::RECIPE_BOOK_ADD);
             rewriter::recipe::register_place_ghost_recipe(registry, RULES, packets::clientbound_play_1_21_5::PLACE_GHOST_RECIPE);
             rewriter::entity_data::register(registry, RULES, packets::clientbound_play_1_21_5::SET_ENTITY_DATA);
-            rewriter::entity::register_remove_entities(registry, packets::clientbound_play_1_21_5::REMOVE_ENTITIES);
+            rewriter::entity::register_remove_entities(registry, RULES, packets::clientbound_play_1_21_5::REMOVE_ENTITIES);
             crate::generated::v1_21_5_to_1_21_6::entity_packet_rewriter1_21_6::register_login1_20_5_of_entity_rewriter(
                 registry,
                 packets::clientbound_play_1_21_5::LOGIN,

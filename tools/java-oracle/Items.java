@@ -29,7 +29,8 @@ final class Items {
     /** What steps do something with, or what has other items in it */
     private static final Set<String> OFTEN = Set.of("tooltip_display", "dispense_behavior", "consumable", "equippable", "damage", "max_damage",
         "unbreakable", "container", "bundle_contents", "charged_projectiles", "use_remainder", "custom_name", "item_name", "lore", "written_book_content", "lock",
-        "custom_model_data", "instrument", "jukebox_playable", "enchantments", "attribute_modifiers", "can_break", "profile", "trim");
+        "custom_model_data", "instrument", "jukebox_playable", "enchantments", "attribute_modifiers", "can_break", "profile", "trim",
+        "damage_resistant", "damage_type", "provides_trim_material", "provides_banner_patterns", "blocks_attacks", "kinetic_weapon");
     /** What some items can take before they break, and one less */
     private static final int[] DAMAGES = {58, 59, 130, 131, 249, 250, 1560, 1561, 2030, 2031, 64, 63, 336, 335};
     /** With the types that the client has */
@@ -52,8 +53,9 @@ final class Items {
         this.dictionaries = dictionaries;
         this.tags = tags;
         for (; server.structuredData().key(components) != null; components++) {
-            if (OFTEN.contains(server.structuredData().key(components).identifier())) often.add(server.structuredData().key(components));
-            if (server.structuredData().key(components).identifier().equals("damage")) often.addAll(Collections.nCopies(3, server.structuredData().key(components)));
+            final String name = server.structuredData().key(components).identifier();
+            if (OFTEN.contains(name) || name.endsWith("variant")) often.add(server.structuredData().key(components));
+            if (name.equals("damage")) often.addAll(Collections.nCopies(3, server.structuredData().key(components)));
         }
     }
 
@@ -127,7 +129,7 @@ final class Items {
             // Half of the made up values fail
             for (int tries = 0; tries < 8; tries++) {
                 try {
-                    final Object value = key.type().readTrackingDepth(new Inventing(random, 1000, dictionaries, tags, depth > 2 ? null : this));
+                    final Object value = key.type().readTrackingDepth(new Inventing(random, 1000, dictionaries, tags, depth > 2 ? null : this).withNamesFor(key.identifier()));
                     put(container, key, id, value);
                     container.data().get(key).write(Unpooled.buffer());
                     return;

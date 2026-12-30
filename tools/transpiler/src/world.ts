@@ -105,6 +105,8 @@ type Parameter =
   /** A method has it only because another one looks the same */
   | { how: "unused" }
   | { how: "symbol"; symbol: string; rust: string }
+  /** An entity has it, by whose id it is found */
+  | { how: "noted"; rust: string }
   | { how: "function" }
   /** Which component each of its names is stands fast when it is translated */
   | { how: "keys" }
@@ -193,6 +195,8 @@ export class Vivianite implements World {
     const is = (it: string) => this.program.is(of.name, it);
     if (is(PROTOCOL) || is(REWRITER) || (of.node.kind !== "record" && [...this.program.family(of.name)].some((it) => isRewriterName(it.name))) || is(`${VIA}api.data.MappingData`) || is(HANDLER)) return "one";
     if (this.ofEntities.has(of.name)) return "object";
+    // What more than one step keeps doesn't know where it is
+    if ((this.holders.get(of.name) ?? []).length > 1 && !is(`${VIA}api.connection.StorableObject`)) return "object";
     if (is(`${VIA}api.connection.StorableObject`) || is(STORABLES) || is(`${VIA}api.data.entity.EntityTracker`) || this.holders.has(of.name)) return "stored";
     if (of.node.kind === "record") return "object";
     if (of.node.kind === "interface" || of.node.abstract) return "many";
@@ -232,7 +236,10 @@ export class Vivianite implements World {
       const rust = this.types.of(of.name)!.rust;
       return !step || home === step ? `${context}.storage::<${rust}>()?` : `${context}.storage_of::<${rust}>(${string(simple(home.protocol.name))})?`;
     }
-    const holders = this.holders.get(of.name) ?? [];
+    // A class of another step can be used here, too: then it is another object
+    const all = this.holders.get(of.name) ?? [];
+    const near = all.filter((it) => step && stepOf(it.of.file) === step.java);
+    const holders = near.length > 0 ? near : all;
     if (holders.length > 1) return refuse(at, `${of.simple}, which more than one class keeps`);
     if (holders[0]) {
       const isLater = !holders[0].field.init;
@@ -346,6 +353,11 @@ export class Vivianite implements World {
       if (other?.node.params[index]?.nullable) return true;
     }
     const isIt = (node: Node) => node.k === "id" && node.n === it.n;
+    // What only becomes the value of a field that can be null can be null itself
+    const uses = method.node.body ? [...walk(method.node.body)] : [];
+    const field = uses.find((node) => node.k === "assign" && !node.op && node.a.k === "sel" && isIt(node.b))?.a.n;
+    const isKept = field && uses.filter(isIt).length === 1 ? method.of.fields.get(field) : null;
+    if (isKept && !method.sig[index]!.includes("[]") && this.isOptional(method.of, isKept)) return true;
     return !!method.node.body && [...walk(method.node.body)].some((node) => node.k === "bin" && (node.op === "==" || node.op === "!=") && ((isIt(node.a) && isNull(node.b)) || (isIt(node.b) && isNull(node.a))));
   }
 
@@ -415,6 +427,8 @@ export class Vivianite implements World {
     if (is(COMPONENTS) && (method.node.params as Node[]).some((it) => erased(it.t!) === ITEM)) return { how: "inside" };
     const known = this.program.classes.get(erased(type));
     if (known && this.life(known) === "stored") return { how: "context", symbol: "stored" };
+    // The connection has it, so whoever is given the connection finds it there
+    if (known && this.ofEntities.has(known.name) && method.sig.some((it) => this.program.is(it, USER) || this.program.is(it, WRAPPER))) return { how: "noted", rust: this.types.of(type)!.rust };
     if (/^java\.util\.function\./.test(type)) return { how: "function" };
     if (is(TYPE)) return { how: "type" };
     if (type === BUFFER) return { how: "buffer", isOutput: [...walk(method.node.body ?? method.node)].some((it) => it.k === "call" && /^write/.test(it.n!)) };
@@ -442,6 +456,10 @@ export class Vivianite implements World {
 
   private needsContext(method: Method): boolean {
     if (method.sig.some((_, index) => ["wrapper", "context"].includes(this.parameter(method, index)?.how ?? ""))) return true;
+    // Random numbers come from the connection
+    const inside = method.node.body ? [...walk(method.node.body)] : [];
+    const later = new Set(inside.filter((it) => it.k === "lambda").flatMap((it) => [...walk(it)]));
+    if (inside.some((it) => it.k === "call" && !later.has(it) && (simple(it.o ?? "") === "ThreadLocalRandom" || (it.n === "randomUUID" && simple(it.o ?? "") === "UUID")))) return true;
     return !method.node.static && this.life(method.of) === "stored";
   }
 
@@ -488,7 +506,7 @@ export class Vivianite implements World {
     const getter = this.getter(method);
     if (getter) {
       const field = method.of.fields.get(getter)!;
-      return this.field(body, { ...node, k: "sel", n: getter, t: node.t! }, method.of.name, getter, field.static ? null : receiver);
+      return this.field(body, { ...node, k: "sel", n: getter, t: node.t! }, method.of.name, getter, field.static || !receiver || receiver.mode === "symbol" ? (field.static ? null : receiver) : body.present(receiver, node, false));
     }
     if (!method.node.body) return refuse(node, `${method.of.simple}.${method.name}/${method.sig.length}, which others implement`);
     const isInstance = !method.node.static;
@@ -533,6 +551,7 @@ export class Vivianite implements World {
       return this.field(body, node, method.of.name, only[0]!.a.n!, receiver);
     }
     if (method.node.varargs) return refuse(node, "a call with any number of values");
+    const early: string[] = [];
     (method.node.params as Node[]).forEach((it, index) => {
       const argument = node.args?.[index] as Node | undefined;
       if (!argument) {
@@ -576,6 +595,10 @@ export class Vivianite implements World {
           return void others.push(parameter.rust.startsWith("(") ? `(${key}, ${this.field(body, argument, "component", value.code, value).code})` : key);
           return;
         }
+        case "noted": {
+          const value = body.expression(argument);
+          return void others.push(value.entity ?? refuse(argument, "an object of an entity that the entity doesn't have yet"));
+        }
         case "unused":
           // What it is given is looked at anyway
           if ([...walk(argument)].some((one) => one.k === "call" || one.k === "new")) refuse(argument, "something that is done for a method that doesn't want it");
@@ -590,6 +613,15 @@ export class Vivianite implements World {
             const value = body.expression(argument);
             return void others.push(parameter.optional ? body.optionalOwned(value, argument, it.t!) : body.owned(value, argument, it.t!));
           }
+          // Something of an entity is a part of the connection, too
+          if (written.context && parameter.rust.kind !== "copy" && !parameter.change && !parameter.taken) {
+            const value = body.expression(argument);
+            if (/\.note(_of)?::</.test(value.code)) {
+              const name = `given_${others.length}_of_entity`;
+              early.push(`let ${name} = ${parameter.optional ? body.optionalOwned(value, argument, it.t!) : body.owned(value, argument, it.t!)};`);
+              return void others.push(parameter.optional ? `${name}.as_ref()` : `&${name}`);
+            }
+          }
           others.push(parameter.taken ? body.taken(argument, it.t!, parameter.optional) : body.argument(argument, it.t!, parameter.optional, parameter.change));
       }
     });
@@ -603,7 +635,7 @@ export class Vivianite implements World {
     }
     given.push(...others);
     // Only one of them can have the packet or the connection at a time
-    const first: string[] = [];
+    const first = early;
     for (const name of [wrapper, written.context ? given.find((it) => /context$/.test(it)) : null]) {
       if (!name) continue;
       const at = given.indexOf(name);
@@ -611,6 +643,12 @@ export class Vivianite implements World {
         first.push(`let given_${index} = ${given[index]};`);
         given[index] = `given_${index}`;
       }
+    }
+    // The object is changed as long as it runs, but what it is given can still ask it
+    const root = isInstance && life === "object" && method.name !== "<init>" && this.changesReceiver(method) ? (receiver?.path ? receiver.code.match(/^\(*(\w+(?:\.context)?)(?=\.)/)?.[1] : receiver?.code.match(/^\w+$/)?.[0]) : null;
+    if (root) for (let index = given.length - others.length; index < given.length; index++) if (new RegExp(`(^|[^\\w.])${root}\\.`).test(given[index]!)) {
+      first.push(`let given_${index} = ${given[index]};`);
+      given[index] = `given_${index}`;
     }
     const call = `${written.module}::${written.name}(${given.join(", ")})?`;
     const code = first.length > 0 ? `{\n${first.join("\n")}\n${call}\n}` : call;
@@ -715,6 +753,9 @@ export class Vivianite implements World {
           others.push(parameter.isOutput ? "output: &mut Vec<u8>" : "input: &mut Input<'_>");
           return void known.push({ code: name, type, mode: "symbol", symbol: "buffer" });
         }
+        case "noted":
+          others.push(`${code}: i32`);
+          return void known.push({ code: `context.note::<${parameter.rust}>(${code})`, type, mode: "mut", optional: true, path: true, entity: code });
         case "unused": return void known.push({ code: "", type, mode: "symbol", symbol: "something that nobody asks for" });
         case "keys": return void known.push({ code: "", type, mode: "symbol", symbol: "keys", rust: written.keys! });
         case "type": return void known.push(written.types.get(index)!);

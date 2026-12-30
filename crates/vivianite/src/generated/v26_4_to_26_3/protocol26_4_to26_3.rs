@@ -147,7 +147,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             return Ok(());
         }
 
-        crate::generated::v26_4_to_26_3::protocol_storables26_4::set_username(context, &*wrapper.passthrough(STRING)?)?;
+        crate::generated::v26_4_to_26_3::protocol_storables26_4::set_username(context, Some(&*wrapper.passthrough(STRING)?))?;
         Ok(())
     });
     registry.register_same(packets::serverbound_login::ENCRYPTION_KEY, |wrapper, context| {

@@ -171,7 +171,8 @@ fn components() {
             let data = bytes(&line[6]);
             check("values", show(tester.again(id, &mut Input::new(&data, 512))), &line[7]);
             if line[7] != "error" {
-                let hash = tester.hash(id, &bytes(&line[7]), &sent);
+                // Air with an amount has a hash of its own, but is written as nothing
+                let hash = tester.hash(id, &if line[7] == "00" { data } else { bytes(&line[7]) }, &sent);
                 check("hashes", hash.map_or("error".into(), |it| it.map_or("-".into(), |it| (it as i32).to_string())), &line[8]);
             }
         } else {
@@ -280,6 +281,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
             .iter()
             .map(|it| match it {
                 Output::ExchangeKeys(it) => format!("+exchange-keys {} {answer}", authenticates(it)),
+                Output::Disconnect(it) => format!("+disconnect {}", hex(it.as_bytes())),
                 Output::ToClient(it) => format!("+to-client {}", hex(it)),
                 Output::ToServer(it) => format!("+to-server {}", hex(it)),
                 Output::ReadFromServer(it) => format!("+read-from-server {} {}", it.bits, it.compression_threshold),

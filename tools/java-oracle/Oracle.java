@@ -27,13 +27,13 @@ public final class Oracle {
     private static final String[][] PAIRS = {
         {"26.4.1", "26.4"}, {"26.4", "26.4.1"}, {"26.4", "26.3"}, {"26.3", "26.4"}, {"26.2", "26.1"}, {"26.1", "26.2"},
         {"26.1", "1.21.11"}, {"1.21.11", "26.1"}, {"1.21.11", "1.21.9"}, {"1.21.9", "1.21.11"},
-        {"1.21.9", "1.21.7"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"},
+        {"1.21.9", "1.21.7"}, {"1.21.7", "1.21.9"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"},
     };
 
     /** Those of the ported steps that change the components of items */
     private static final String[][] COMPONENTS = {{"26.4", "26.3"}, {"26.3", "26.4"}, {"26.2", "26.1"}, {"26.1", "26.2"},
         {"26.1", "1.21.11"}, {"1.21.11", "26.1"}, {"1.21.11", "1.21.9"}, {"1.21.9", "1.21.11"},
-        {"1.21.9", "1.21.7"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"}};
+        {"1.21.9", "1.21.7"}, {"1.21.7", "1.21.9"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"}};
 
     public static void main(final String[] args) throws Exception {
         final Path answers = Path.of(args[1]);
@@ -66,7 +66,7 @@ public final class Oracle {
         Tables.packets(answers.resolve("packets.txt"), manager);
         Tables.handlers(answers.resolve("handlers.txt"), manager);
         Mappings.write(answers.resolve("mappings.txt"), manager);
-        nbt(answers.resolve("nbt.txt"), effort);
+        nbt(answers.resolve("nbt.txt"), Math.max(effort, 10)); // These cost nothing
         types(answers.resolve("types.txt"), effort);
         Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
     }

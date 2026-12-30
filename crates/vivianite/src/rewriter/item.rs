@@ -3,7 +3,7 @@
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsStructuredItemRewriter.java
 
 use super::{Rules, full_name};
-use crate::item::components::{CUSTOM_DATA, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT};
+use crate::item::components::{CUSTOM_DATA, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT, move_value};
 use crate::item::hash::{self, Hashing};
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
@@ -201,8 +201,12 @@ fn change_texts(rules: Rules, context: &mut Context<'_>, item: &mut Item, kind: 
 fn move_keys(rules: Rules, item: &mut Item, to_client: bool) -> Result<(), Error> {
     let (before, after) = types(rules)?;
     let (from, to) = if to_client { (before, after) } else { (after, before) };
+    let from_components: &Components = from.components;
     for (from, to) in from.keys.iter().zip(to.keys) {
-        item.components.replace(from, to, lookup(rules, to_client), Ok)?;
+        item.components.replace(from, to, lookup(rules, to_client), |data| match data {
+            Data::Bytes(bytes) => Ok(Data::Bytes(move_value(from, to, bytes, from_components)?)),
+            data => Ok(data),
+        })?;
     }
     Ok(())
 }

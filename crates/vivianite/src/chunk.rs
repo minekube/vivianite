@@ -188,6 +188,14 @@ impl Palette {
         Ok(*self.ids.get(self.index(place)).ok_or(NO_SUCH_INDEX)?)
     }
 
+    /// `forEachMatchingCoordinate`. An index beyond the ids matches nothing, see decision 41.
+    pub(crate) fn places_of(&self, entries: usize, matches: impl Fn(i32) -> bool) -> impl Iterator<Item = usize> {
+        let matching: Vec<_> = self.ids.iter().map(|it| matches(*it)).collect();
+        // There is mostly nothing
+        let entries = if matching.contains(&true) { entries } else { 0 };
+        (0..entries).filter(move |it| matching.get(self.index(*it)) == Some(&true))
+    }
+
     fn unpacked(&self, entries: usize) -> Vec<u16> {
         match &self.indexes {
             Indexes::Zero => vec![0; entries],

@@ -30,7 +30,7 @@ pub(crate) fn set_biome_zoom_seed(context: &mut Context<'_>, biome_zoom_seed: i6
     Ok(())
 }
 
-pub(crate) fn set_username(context: &mut Context<'_>, username: &str) -> Result<(), Error> {
-    context.storage::<ProtocolStorables26_4>()?.username = Some(String::from(username));
+pub(crate) fn set_username(context: &mut Context<'_>, username: Option<&str>) -> Result<(), Error> {
+    context.storage::<ProtocolStorables26_4>()?.username = username.map(String::from);
     Ok(())
 }

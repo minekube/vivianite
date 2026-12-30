@@ -35,6 +35,7 @@ const registryName: Value = { code: "name", type: "java.lang.String", mode: "ref
 const CONTEXT = "context: &mut Context<'_>";
 
 const HOOKS: Hook[] = [
+  { getter: "getEntityRewriter", method: "handleEntityData", rust: "handle_entity(&self, _: Rules, context: &mut Context<'_>, entity: i32, all: &mut Vec<EntityData>)", given: [{ code: "entity", type: "int", mode: "place" }, changing("all", `java.util.List<${VIA}api.minecraft.entitydata.EntityData>`), user] },
   { getter: "getItemRewriter", method: "handleItemDataComponentsToClient", rust: "item_to_client(&self, _: Rules, context: &mut Context<'_>, item: &mut Item)", given: [user, ...items] },
   { getter: "getItemRewriter", method: "handleItemDataComponentsToServer", rust: "item_to_server(&self, _: Rules, context: &mut Context<'_>, item: &mut Item)", given: [user, ...items] },
   { getter: "getItemRewriter", method: "backupInconvertibleData", rust: "back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound)", given: [user, ...items, changing("backup", COMPOUND)] },
@@ -222,6 +223,30 @@ serverbound_to: &[${server}],
     }
   }
 
+  /** What the tracker of a step does by itself, which is written by hand */
+  private tracker(): string[] {
+    const { program, known, usedByHand } = this.world;
+    const init = this.step.protocol.methods.find((it) => it.name === "init" && it.node.body);
+    const calls = init ? [...walk(init.node.body)].filter((it) => it.k === "call" && it.n === "addEntityTracker") : [];
+    return calls.flatMap((call) => {
+      // Without one it is the tracker that all have
+      const made = call.args[1] as Node | undefined;
+      const of = made?.k === "new" ? program.classes.get(erased(made.o ?? made.t!)) : null;
+      if (!of || !stepOf(of.file)) return [];
+      return of.methods.flatMap((it) => {
+        const above = it.node.overrides as string[] | undefined;
+        if (!it.node.body || !above?.length) return [];
+        const own = known.byHand.get(`${this.step.name} ${of.simple}.${it.name}/${it.sig.length}`);
+        if (own && it.name === "removeEntity") {
+          usedByHand.set(own, it.node.body);
+          return [`fn before_remove(&self) -> Option<rewriter::entity::BeforeRemove> {\nSome(${own.path}::${own.name})\n}`];
+        }
+        this.problems.push(this.note(new Refused(it.node, `an own EntityTracker.${it.name}/${it.sig.length}`), of));
+        return [];
+      });
+    });
+  }
+
   private chunk(): string | null {
     const rewriter = this.attempt(() => this.rewriter("getBlockRewriter"));
     const found = rewriter && this.world.program.method(rewriter.type, "handleChunk1_18", [WRAPPER]);
@@ -334,6 +359,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const code = this.hook(it);
       if (code) parts.push(code);
     }
+    parts.push(...this.tracker());
     const chunk = this.chunk();
     if (chunk) parts.push(chunk);
     parts.push(...this.configured());

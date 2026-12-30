@@ -73,7 +73,7 @@ pub(crate) fn register_open_screen(registry: &mut Registry, rules: Rules, packet
             return Ok(());
         };
         wrapper.write(VAR_INT, kind);
-        text::passthrough(rules, wrapper, context)
+        if rules.has_texts() { text::passthrough(rules, wrapper, context) } else { Ok(()) }
     });
 }
 

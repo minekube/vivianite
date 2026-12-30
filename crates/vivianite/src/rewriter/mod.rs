@@ -19,6 +19,7 @@ pub(crate) mod text_packets;
 
 use crate::chunk::{BlockEntity, Chunk};
 use crate::data::{EMPTY, EntityType, EntityTypes, Mapped, StepData, TextMap};
+use crate::entity_data::EntityData;
 use crate::item::Item;
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
@@ -245,6 +246,15 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// Changes one of the data of an entity, all `EntityDataFilter` one after the other
+    /// Changes all data of an entity in a packet
+    fn handle_entity(&self, rules: Rules, context: &mut Context<'_>, entity: i32, all: &mut Vec<EntityData>) -> Result<(), Error> {
+        entity_data::handle(rules, context, entity, all)
+    }
+
+    fn before_remove(&self) -> Option<entity::BeforeRemove> {
+        None
+    }
+
     fn handle_entity_data(&self, _: &mut Event<'_, '_>) -> Result<(), Error> {
         Ok(())
     }

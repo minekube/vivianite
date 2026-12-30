@@ -20,7 +20,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let data = *wrapper.passthrough(VAR_INT)?;
         let entity = track_and_rewrite_of_entity_rewriter(wrapper, context, entity_type_id, entity_id)?.ok_or(NULL)?;
         if context.entity(entity).ok_or(NULL)? == entity_type!(ENTITY_TYPES_1_21_9, "FALLING_BLOCK") {
-            let mapped_block_state_id = java::new_id((&tables::V1_21_7_TO_1_21_9).block_states.as_ref(), data)?;
+            let mapped_block_state_id = java::valid_new_id((&tables::V1_21_7_TO_1_21_9).block_states.as_ref(), data)?;
             wrapper.set(VAR_INT, 2, mapped_block_state_id)?;
         }
         {
@@ -105,7 +105,7 @@ pub(crate) fn handle_add_entity_of_entity_rewriter(
     let data = *wrapper.passthrough(VAR_INT)?;
     let entity = track_and_rewrite_of_entity_rewriter(wrapper, context, entity_type_id, entity_id)?.ok_or(NULL)?;
     if Some(context.entity(entity).ok_or(NULL)?) == RULES.entity_type_named("falling_block") {
-        let mapped_block_state_id = java::new_id((&tables::V1_21_7_TO_1_21_9).block_states.as_ref(), data)?;
+        let mapped_block_state_id = java::valid_new_id((&tables::V1_21_7_TO_1_21_9).block_states.as_ref(), data)?;
         wrapper.set(VAR_INT, 2, mapped_block_state_id)?;
     }
     return Ok(entity);

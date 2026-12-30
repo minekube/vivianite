@@ -82,7 +82,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register_same(packets::serverbound_login::HELLO, |wrapper, context| {
-        crate::generated::v26_3_to_26_4::protocol_storables26_4::set_username(context, &*wrapper.passthrough(STRING)?)?;
+        crate::generated::v26_3_to_26_4::protocol_storables26_4::set_username(context, Some(&*wrapper.passthrough(STRING)?))?;
         Ok(())
     });
     registry.register_same(packets::clientbound_login::KEY, crate::by_hand::v26_3_to_26_4::handle_encryption_request);

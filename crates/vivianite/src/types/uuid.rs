@@ -2,7 +2,7 @@ use super::Type;
 use crate::value::boxed;
 use crate::{Error, Input};
 
-boxed!(u128, Option<u128>);
+boxed!(u128, Option<u128>, Vec<u128>);
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/UUIDType.java
 #[derive(Debug, Clone, Copy)]

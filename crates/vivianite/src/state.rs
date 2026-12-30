@@ -91,6 +91,13 @@ impl Entities {
         }
     }
 
+    /// What a step knows, in the order of the ids
+    pub(crate) fn all(&self, step: usize) -> Vec<i32> {
+        let mut ids = self.rows.keys().copied().filter(|it| self.slot(step, *it).is_some()).collect::<Vec<_>>();
+        ids.sort_unstable();
+        ids
+    }
+
     pub(crate) fn clear(&mut self, step: usize) {
         self.notes.iter_mut().filter(|it| it.0 == step).for_each(|it| it.1.clear());
         self.rows.retain(|_, row| {

@@ -42,6 +42,17 @@ final class Inventing extends UnpooledHeapByteBuf {
         this.items = items;
     }
 
+    /** The registry whose names an item can have here, or nothing at all */
+    private String registry;
+
+    /** Uses names that the server has sent, see {@link Components#REGISTRIES}: a component mostly says from which registry it has something */
+    Inventing withNamesFor(final String component) {
+        final String name = component.replace('/', '_');
+        registry = component.equals("jukebox_playable") ? "jukebox_song"
+            : Components.REGISTRIES.stream().filter(name::contains).findFirst().orElse("damage_type");
+        return this;
+    }
+
     private boolean isMissing() {
         return readerIndex() == writerIndex();
     }
@@ -148,6 +159,7 @@ final class Inventing extends UnpooledHeapByteBuf {
     }
 
     private String word() {
+        if (registry != null && random.nextInt(3) > 0) return registry + "_" + random.nextInt(9);
         final String word = any(any(dictionaries).words());
         return word.indexOf(':') == -1 && random.nextInt(4) == 0 ? "minecraft:" + word : word;
     }

@@ -36,13 +36,17 @@ final class Sessions {
     private static final int TARGETS_PER_SESSION = 12;
     private static final int TRIES = 12;
     /** Names of entities of which steps change the data */
-    private static final List<String> OFTEN = List.of("zombie", "husk", "falling_block");
+    private static final List<String> OFTEN = List.of("zombie", "husk", "falling_block", "mannequin");
     /** Packets in which one of many kinds of things can stand */
-    private static final Map<String, Integer> TIMES = Map.of("COMMANDS", 12, "UPDATE_RECIPES", 4, "RECIPE_BOOK_ADD", 4, "PLACE_GHOST_RECIPE", 3,
+    private static final Map<String, Integer> TIMES = Map.of("COMMANDS", 30, "PLAYER_CHAT", 3, "SET_PLAYER_TEAM", 3, "SET_TIME", 3, "UPDATE_RECIPES", 4, "RECIPE_BOOK_ADD", 4, "PLACE_GHOST_RECIPE", 3,
         "LEVEL_PARTICLES", 3, "EXPLODE", 3, "SET_ENTITY_DATA", 3);
     /** So many data are made for a place that a step looks at, with any type, as nobody can ask a step which one it wants */
     private static final int MEANT_DATA = 5;
     private static final java.util.Set<Object> USUAL = java.util.Set.of(Types.BYTE, Types.VAR_INT, Types.OPTIONAL_VAR_INT, Types.BOOLEAN, Types.COMPOUND_TAG, Types.FLOAT);
+    /** Where a mannequin has who it is */
+    private static final int PROFILE = 17;
+    /** The place of a filter that looks at all data of its entities */
+    private static final int ANYWHERE = -1;
     /** Longer packets are random data with a large length in front, which says nothing more than a short one */
     private static final int MAX_BYTES = 3000;
 
@@ -59,8 +63,10 @@ final class Sessions {
     private final List<Dictionary> dictionaries;
     private final Tags tags;
     private final Items items;
-    /** Ids of the server, more of those that a step mentions */
+    private final Meant meant;
+    /** Ids of the server, and those that a step mentions */
     private final List<Integer> entityTypes = new ArrayList<>();
+    private final List<Integer> often = new ArrayList<>();
     /** Id of an entity of the server -> where a step looks at its data */
     private final Map<Integer, List<Integer>> places = new TreeMap<>();
     /** What came of the last packet that was written down, if it wasn't cancelled */
@@ -79,13 +85,14 @@ final class Sessions {
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags);
+        this.meant = new Meant(random, dictionaries, tags, serverProtocol());
         final var data = manager.getProtocolPath(client, server).getLast().protocol().getMappingData();
         if (data == null || data.getEntityMappings() == null) return;
         for (int id = 0; id < data.getEntityMappings().size(); id++) {
             final String name = data.getEntityMappings().identifier(id);
             if (name == null) continue;
             entityTypes.add(id);
-            for (final String often : OFTEN) if (name.endsWith(often)) Collections.addAll(entityTypes, id, id, id, id, id, id, id, id);
+            if (OFTEN.stream().anyMatch(name::endsWith)) often.add(id);
         }
         findPlaces();
     }
@@ -102,10 +109,11 @@ final class Sessions {
             final var type = rewriter.typeFromId(client.newerThan(server) ? mappings.getNewId(id) : id);
             if (type == null) continue;
             for (final var filter : (List<com.viaversion.viaversion.rewriter.entitydata.EntityDataFilter>) field.get(rewriter)) {
-                if (filter.index() < 0 || filter.type() == null) continue;
+                if (filter.type() == null) continue;
                 if (filter.filterFamily() ? !type.isOrHasParent(filter.type()) : type != filter.type()) continue;
                 final var known = places.computeIfAbsent(id, it -> new ArrayList<>());
-                if (!known.contains(filter.index())) known.add(filter.index());
+                final int index = Math.max(filter.index(), ANYWHERE);
+                if (!known.contains(index)) known.add(index);
             }
         }
     }
@@ -176,7 +184,7 @@ final class Sessions {
         }
         // Most of what follows needs a world
         final PacketType login = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN");
-        if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null)) return;
+        if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null, meant.always("LOGIN"))) return;
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (!inventory(played) || !entities(played) || !chunks(played)) return;
@@ -247,6 +255,7 @@ final class Sessions {
         final var biomes = new RegistryEntry[random.nextInt(1, 80)];
         Arrays.setAll(biomes, it -> new RegistryEntry("test:biome_" + it, null));
         final List<byte[]> packets = new ArrayList<>(List.of(registry(type, "minecraft:dimension_type", dimensions), registry(type, "minecraft:worldgen/biome", biomes)));
+        packets.add(registry(type, "world_clock", new RegistryEntry[]{new RegistryEntry("minecraft:overworld", null), new RegistryEntry("the_end", null)}));
         // Items have ids of these, and Via can only hash those that it knows
         if (random.nextInt(8) != 0) {
             for (final String name : Components.REGISTRIES) {
@@ -263,7 +272,7 @@ final class Sessions {
         final PacketType type = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "REGISTRY_DATA");
         if (type == null) return true;
         for (int i = 0; i < TRIES; i++) {
-            final String name = Tags.REGISTRIES.get(random.nextInt(Tags.REGISTRIES.size()));
+            final String name = random.nextInt(4) == 0 ? "enchantment" : Tags.REGISTRIES.get(random.nextInt(Tags.REGISTRIES.size()));
             final byte[] packet = registry(type, (random.nextBoolean() ? "minecraft:" : "") + name, tags.entries(name));
             if (isWorth(played, Direction.CLIENTBOUND, packet)) return record(played, new Packet(Direction.CLIENTBOUND, packet));
         }
@@ -299,7 +308,7 @@ final class Sessions {
             if (target.state != state) continue;
             // Some packets change the state
             if (session(played).getProtocolInfo().getState(target.direction) != state) continue;
-            if (!invented(played, target.direction, target.type.getId(), target)) return false;
+            if (!invented(played, target.direction, target.type.getId(), target, meant.beginning(target.type.getName()))) return false;
         }
         return true;
     }
@@ -353,7 +362,15 @@ final class Sessions {
 
     /** Errors end a session, so most of them are left out */
     private boolean isWorth(final List<Packet> played, final Direction direction, final byte[] packet) {
-        return session(played).play(direction, packet).stream().noneMatch(it -> it[0].equals("=error")) || random.nextInt(10) == 0;
+        return isWorth(played, direction, packet, mayFail());
+    }
+
+    private boolean isWorth(final List<Packet> played, final Direction direction, final byte[] packet, final boolean mayFail) {
+        return mayFail || session(played).play(direction, packet).stream().noneMatch(it -> it[0].equals("=error"));
+    }
+
+    private boolean mayFail() {
+        return random.nextInt(30) == 0;
     }
 
     private static ByteBuf packet(final PacketType type) {
@@ -373,13 +390,14 @@ final class Sessions {
     private boolean entities(final List<Packet> played) {
         if (session(played).getProtocolInfo().getServerState() != State.PLAY || entityTypes.isEmpty()) return true;
         final var types = serverProtocol().getPacketTypesProvider();
-        for (int entity = 100 + random.nextInt(1, 4); entity > 100; entity--) {
+        for (int entity = 100 + random.nextInt(1, Meant.ENTITIES + 1); entity > 100; entity--) {
             final ByteBuf spawn = Unpooled.buffer();
             Types.VAR_INT.writePrimitive(spawn, entity);
             Types.UUID.write(spawn, new java.util.UUID(1, entity));
             final boolean isMeant = !places.isEmpty() && random.nextInt(3) > 0;
             final var from = isMeant ? List.copyOf(places.keySet()) : entityTypes;
-            final int type = from.get(random.nextInt(from.size()));
+            final var chosen = !often.isEmpty() && random.nextInt(4) == 0 ? often : from;
+            final int type = chosen.get(random.nextInt(chosen.size()));
             Types.VAR_INT.writePrimitive(spawn, type);
             if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "ADD_ENTITY").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
             for (int i = 0; i < 2; i++) {
@@ -387,37 +405,69 @@ final class Sessions {
                 Types.VAR_INT.writePrimitive(data, entity);
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
             }
-            if (!isMeant) continue;
+            if (!places.containsKey(type)) continue;
             for (int i = 0; i < MEANT_DATA; i++) {
                 final ByteBuf data = Unpooled.buffer();
                 Types.VAR_INT.writePrimitive(data, entity);
                 final var indices = places.get(type);
-                data.writeByte(indices.get(random.nextInt(indices.size())));
-                Types.VAR_INT.writePrimitive(data, dataType());
+                final int index = indices.get(random.nextInt(indices.size()));
+                data.writeByte(index == ANYWHERE ? random.nextInt(25) : index);
+                Types.VAR_INT.writePrimitive(data, dataType(index == ANYWHERE ? 2 : 4));
+                final Integer profile = profileType();
+                if (index == ANYWHERE && profile != null && random.nextInt(3) == 0) {
+                    data.setByte(data.writerIndex() - 2, PROFILE);
+                    data.setByte(data.writerIndex() - 1, profile);
+                }
+                if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
+            }
+        }
+        final var about = types.unmappedClientboundPacketTypes().get(State.PLAY).types().stream().filter(it -> Meant.ABOUT_ENTITY.contains(it.getName())).toList();
+        for (int i = random.nextInt(8); i > 0; i--) {
+            final var target = new Target(State.PLAY, about.get(random.nextInt(about.size())), Direction.CLIENTBOUND);
+            if (!invented(played, Direction.CLIENTBOUND, target.type.getId(), target, meant.beginning(target.type.getName()))) return false;
+        }
+        // Who a mannequin is, after it has got equipment and passengers
+        final Integer profile = profileType();
+        if (profile != null && random.nextInt(3) == 0) {
+            for (int entity = 101; entity <= 100 + Meant.ENTITIES; entity++) {
+                final ByteBuf data = Unpooled.buffer();
+                Types.VAR_INT.writePrimitive(data, entity);
+                data.writeByte(PROFILE);
+                Types.VAR_INT.writePrimitive(data, profile);
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
             }
         }
         return true;
     }
 
+    /** The id of the type of who a mannequin is, or nothing before there were any */
+    private Integer profileType() {
+        return Stream.of(dataTypes()).filter(it -> it.type().getOutputClass() == com.viaversion.viaversion.api.minecraft.ResolvableProfile.class)
+            .map(it -> it.typeId()).findFirst().orElse(null);
+    }
+
+    private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
+        return ((com.viaversion.viaversion.api.type.types.version.VersionedTypesHolder) ((com.viaversion.viaversion.api.protocol.AbstractProtocol<?, ?, ?, ?>) serverProtocol()).types()).entityDataTypes().values();
+    }
+
     /** The id of a type of data, more often one of those that steps change */
-    private int dataType() {
-        final var all = ((com.viaversion.viaversion.api.type.types.version.VersionedTypesHolder) ((com.viaversion.viaversion.api.protocol.AbstractProtocol<?, ?, ?, ?>) serverProtocol()).types()).entityDataTypes().values();
+    private int dataType(final int anyOneIn) {
+        final var all = dataTypes();
         final var usual = Stream.of(all).filter(it -> USUAL.contains(it.type())).toList();
-        return (random.nextInt(4) == 0 ? all[random.nextInt(all.length)] : usual.get(random.nextInt(usual.size()))).typeId();
+        return (random.nextInt(anyOneIn) == 0 ? all[random.nextInt(all.length)] : usual.get(random.nextInt(usual.size()))).typeId();
     }
 
     /** Chunks of the world that the client is in, and new biomes for them */
     private boolean chunks(final List<Packet> played) {
         final var session = session(played);
-        if (session.getProtocolInfo().getServerState() != State.PLAY || server.olderThan(ProtocolVersion.v26_1)) return true;
+        if (session.getProtocolInfo().getServerState() != State.PLAY || server.olderThan(ProtocolVersion.v1_20_2)) return true;
         final var protocol = serverProtocol();
         final var types = protocol.getPacketTypesProvider();
         final var tracker = session.getEntityTracker(protocol);
         // The steps between 26.4 and 26.4.1 have none, and look at no chunk
         if (tracker == null) return true;
         for (int i = random.nextInt(3); i > 0; i--) {
-            final var made = new Chunks(random, tags, protocol.getMappingData(), server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
+            final var made = new Chunks(random, tags, protocol.getMappingData(), client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
             final boolean isWhole = random.nextBoolean();
             final var packet = packet(types.unmappedClientboundType(State.PLAY, isWhole ? "LEVEL_CHUNK_WITH_LIGHT" : "CHUNKS_BIOMES"));
             if (isWhole) made.chunk(packet);
@@ -436,6 +486,7 @@ final class Sessions {
 
     /** Tries until a packet with this beginning comes through. {@code false} if the session has ended with an error, some do. */
     private boolean invented(final List<Packet> played, final Direction direction, final int id, final Target target, final byte[] beginning) {
+        final boolean mayFail = mayFail(); // Not in each try, or packets that are hard to make up would end most sessions
         for (int i = 0; i < TRIES; i++) {
             final Inventing body = new Inventing(random, MAX_BYTES, dictionaries, tags, direction == Direction.CLIENTBOUND ? items : null);
             body.writeBytes(beginning);
@@ -443,7 +494,7 @@ final class Sessions {
             // Bytes that nobody has asked for have to stay
             final byte[] bytes = java.util.Arrays.copyOf(made, made.length + (random.nextInt(4) == 0 ? random.nextInt(4) : 0));
             final Packet packet = new Packet(direction, bytes);
-            if (!isWorth(played, direction, bytes)) continue;
+            if (!isWorth(played, direction, bytes, mayFail)) continue;
             if (!record(played, packet)) return false;
             if (target != null) valid.merge(name(target), 1, Integer::sum);
             return true;
@@ -484,7 +535,7 @@ final class Sessions {
         final ByteBuf packet = Unpooled.buffer();
         Types.VAR_INT.writePrimitive(packet, 0);
         Types.VAR_INT.writePrimitive(packet, client.getVersion());
-        Types.STRING.write(packet, "localhost");
+        Types.STRING.write(packet, meant.host());
         packet.writeShort(25565);
         Types.VAR_INT.writePrimitive(packet, intent);
         return ByteBufUtil.getBytes(packet);

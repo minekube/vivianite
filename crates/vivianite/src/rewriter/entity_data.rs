@@ -15,14 +15,14 @@ pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType
         let entity = *wrapper.passthrough(VAR_INT)?;
         let (before, after) = item::types(rules)?;
         let mut all = wrapper.read(&before.entity_data)?;
-        handle(rules, context, entity, &mut all)?;
+        rules.handle_entity(rules, context, entity, &mut all)?;
         wrapper.write(&after.entity_data, all);
         Ok(())
     });
 }
 
 /// `handleEntityData`
-fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: &mut Vec<EntityData>) -> Result<(), Error> {
+pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: &mut Vec<EntityData>) -> Result<(), Error> {
     let of_type = context.entity(entity);
     let mut failed = None;
     let mut extra = Vec::new();

@@ -143,7 +143,7 @@ fn common_entities_26_3(shared: &mut Shared<'_>) {
         Play,
         &[
             ("SET_ENTITY_DATA", entity_data::register),
-            ("REMOVE_ENTITIES", |registry, _, packet| entity::register_remove_entities(registry, packet)),
+            ("REMOVE_ENTITIES", |registry, rules, packet| entity::register_remove_entities(registry, rules, packet)),
             ("GAME_EVENT", |registry, _, packet| entity::register_game_event(registry, packet)),
             ("PLAYER_ABILITIES", |registry, _, packet| entity::register_player_abilities(registry, packet)),
             ("ADD_ENTITY", entity::register_tracker_with_data_1_21_9),
@@ -222,8 +222,9 @@ pub(crate) fn configuration_state_switching(registry: &mut Registry) {
         context.connection.client_state = Configuration;
         Ok(())
     });
-    always(registry, Play, Clientbound, "START_CONFIGURATION", |_, context| {
+    always(registry, Play, Clientbound, "START_CONFIGURATION", move |_, context| {
         context.connection.server_state = Configuration;
+        rules.map_or(Ok(()), |it| crate::rewriter::entity::clear(it, context))?;
         context.clear_entities();
         context.world().client_entity = None;
         Ok(())

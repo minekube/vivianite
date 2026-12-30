@@ -122,7 +122,7 @@ impl Protocol for Protocol1_21_11To26_1 {
             rewriter::item_packets::register_show_dialog(registry, RULES, packets::clientbound_play_1_21_11::SHOW_DIALOG);
             rewriter::item_packets::register_show_dialog_direct(registry, RULES, packets::clientbound_configuration_1_21_9::SHOW_DIALOG);
             rewriter::entity_data::register(registry, RULES, packets::clientbound_play_1_21_11::SET_ENTITY_DATA);
-            rewriter::entity::register_remove_entities(registry, packets::clientbound_play_1_21_11::REMOVE_ENTITIES);
+            rewriter::entity::register_remove_entities(registry, RULES, packets::clientbound_play_1_21_11::REMOVE_ENTITIES);
             crate::generated::v1_21_11_to_26_1::entity_packet_rewriter26_1::register_login1_20_5_of_entity_rewriter(
                 registry,
                 packets::clientbound_play_1_21_11::LOGIN,
@@ -691,7 +691,7 @@ fn registry_entry_9(key: &str, tag: &mut Compound) -> Result<(), Error> {
         "overworld" => -16119286,
         _ => crate::generated::v1_21_11_to_26_1::protocol1_21_11_to26_1::ambient_light_color(tag.float_or("ambient_light", 0.0_f32))?,
     };
-    tag.compound_mut("attributes").as_deref_mut().ok_or(NULL)?.put("visual/ambient_light_color", Tag::Int(ambient_light_color));
+    tag.compound_mut("attributes").ok_or(NULL)?.put("visual/ambient_light_color", Tag::Int(ambient_light_color));
     Ok(())
 }
 

@@ -65,6 +65,12 @@ final class Session extends UserConnectionImpl {
         }
     }
 
+    /** The platform would tell the client and close the connection */
+    @Override
+    public void disconnect(final String reason) {
+        events.add(new Object[]{"+disconnect", com.viaversion.viaversion.util.ChatColorUtil.translateAlternateColorCodes(reason).getBytes(java.nio.charset.StandardCharsets.UTF_8)});
+    }
+
     /**
      * The platform that answers a server for the client, always with the same. It is written down as {@code +exchange-keys}, whether to
      * authenticate, and both parts of the answer.

@@ -8,10 +8,12 @@ use super::shape::Shape::{
     Array, Bool, Choice, Double, Either, Float, Hashed, Holder, HolderSet, Id, If, Int, LateKey, Levels, List, Nothing, NumberMap,
     Optional, Position, Record, Rewritten, Set, Text, TextMap, UnsignedByte, Uuid, VarInt, Words,
 };
-use super::shape::{Copying, Enum, Field, Nbt, Otherwise, Registry, Rewrite, Shape, When, always, inlined, not, present, unhashed};
+use super::shape::{
+    Copying, Enum, Field, Nbt, Otherwise, Registry, Rewrite, Shape, When, always, inlined, not, present, read_length, unhashed,
+};
 use super::{Component, Content, ItemFormat, Items, ShapeType};
 use crate::rewriter::{full_name, text};
-use crate::{Error, ErrorKind};
+use crate::{Error, ErrorKind, Input};
 use vivianite_nbt::{Compound, List as NbtList, Tag};
 
 const ANY: usize = usize::MAX;
@@ -231,14 +233,11 @@ static USE_EFFECTS_SHAPE: Shape = Record(&[
 
 static BLOCKS_OF_PREDICATE: Shape = Optional(&Rewritten(Rewrite::Ids(Role::Block), &HolderSet(Registry::Blocks)));
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlockPredicate.java
+static OPTIONAL_COMPOUND: Shape = Optional(&COMPOUND);
+static STATE_MATCHERS: Shape = Optional(&List { of: &STATE_MATCHER, max: ANY });
 static BLOCK_PREDICATE: Shape = Rewritten(
     Rewrite::BlockPredicate,
-    &Record(&[
-        unhashed(&BLOCKS_OF_PREDICATE),
-        unhashed(&Optional(&List { of: &STATE_MATCHER, max: ANY })),
-        unhashed(&Optional(&COMPOUND)),
-        unhashed(&COMPONENT_MATCHERS),
-    ]),
+    &Record(&[unhashed(&BLOCKS_OF_PREDICATE), unhashed(&STATE_MATCHERS), unhashed(&OPTIONAL_COMPOUND), unhashed(&COMPONENT_MATCHERS)]),
 );
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/StatePropertyMatcher.java
 static STATE_MATCHER: Shape =
@@ -258,15 +257,49 @@ static BLOCK_PREDICATE1_21_5: Shape = Rewritten(
     Rewrite::BlockPredicate,
     &Record(&[
         unhashed(&BLOCKS_OF_PREDICATE),
-        unhashed(&Optional(&List { of: &STATE_MATCHER, max: ANY })),
-        unhashed(&Optional(&COMPOUND)),
+        unhashed(&STATE_MATCHERS),
+        unhashed(&OPTIONAL_COMPOUND),
         unhashed(&Record(&[unhashed(&Shape::Components), unhashed(&List { of: &Record(&[unhashed(&VarInt), unhashed(&TAG)]), max: 64 })])),
     ]),
 );
+/// The bytes of one component as the same one of another version is written
+pub(crate) fn move_value(from: &Component, to: &Component, bytes: Vec<u8>, components: &super::Components) -> Result<Vec<u8>, Error> {
+    let is = |it: &Component, shape| matches!(it.content, Content::Value(it) if std::ptr::eq(it, shape));
+    match (is(from, &BLOCK_PREDICATES), is(to, &BLOCK_PREDICATES)) {
+        (false, true) if is(from, &BLOCK_PREDICATES1_21_5) => move_predicates(&bytes, components, true),
+        (true, false) if is(to, &BLOCK_PREDICATES1_21_5) => move_predicates(&bytes, components, false),
+        _ => Ok(bytes),
+    }
+}
+
+/// The predicates of 1.21.5 for 1.21.11, or the other way round. Which of them only ask whether a component is there is forgotten then.
+fn move_predicates(bytes: &[u8], components: &super::Components, is_newer: bool) -> Result<Vec<u8>, Error> {
+    let copying = Copying { components, rewriting: None, texts: None, context: None };
+    let input = &mut Input::new(bytes, Input::CLIENTBOUND_DEPTH);
+    let mut output = Vec::with_capacity(bytes.len() + 4);
+    let count = read_length(input, ANY)?;
+    crate::types::VarInt::put_length(&mut output, count)?;
+    for _ in 0..count {
+        for shape in [&BLOCKS_OF_PREDICATE, &STATE_MATCHERS, &OPTIONAL_COMPOUND, &Shape::Components] {
+            shape.copy(input, &mut output, &copying)?;
+        }
+        let count = read_length(input, 64)?;
+        crate::types::VarInt::put_length(&mut output, count)?;
+        for _ in 0..count {
+            if is_newer {
+                output.push(1);
+            } else {
+                input.i8()?;
+            }
+            Shape::VarInt.copy(input, &mut output, &copying)?;
+            TAG.copy(input, &mut output, &copying)?;
+        }
+    }
+    Ok(output)
+}
 static BLOCK_PREDICATES1_21_5: Shape = List { of: &BLOCK_PREDICATE1_21_5, max: ANY };
 const ADVENTURE1_21_5: Component = Component { is_hashable: false, ..changes(&BLOCK_PREDICATES1_21_5) };
-static BLOCK_PREDICATE1_20_5: Shape =
-    Record(&[unhashed(&BLOCKS_OF_PREDICATE), unhashed(&Optional(&List { of: &STATE_MATCHER, max: ANY })), unhashed(&Optional(&COMPOUND))]);
+static BLOCK_PREDICATE1_20_5: Shape = Record(&[unhashed(&BLOCKS_OF_PREDICATE), unhashed(&STATE_MATCHERS), unhashed(&OPTIONAL_COMPOUND)]);
 static ADVENTURE1_20_5_SHAPE: Shape = Record(&[unhashed(&List { of: &BLOCK_PREDICATE1_20_5, max: ANY }), IN_TOOLTIP]);
 const ADVENTURE1_20_5: Component = Component { is_hashable: false, ..changes(&ADVENTURE1_20_5_SHAPE) };
 

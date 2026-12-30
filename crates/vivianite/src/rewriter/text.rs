@@ -48,6 +48,11 @@ pub(crate) fn process_compound(rules: Rules, context: &mut Context<'_>, tag: &mu
     Ok(())
 }
 
+/// `TranslatableRewriter.mappedTranslationKey`
+pub(crate) fn mapped_key(rules: Rules, key: &str) -> Option<&'static str> {
+    rules.translations()?.get(key)
+}
+
 pub(crate) fn handle_translate(rules: Rules, key: &mut Text) {
     if let Some(new) = rules.translations().and_then(|it| it.get(&key.to_utf8())) {
         *key = new.into();
@@ -201,17 +206,11 @@ fn handle_identifiers(rules: Rules, components: &mut Compound) {
 
 /// `passthroughAndProcess`
 pub(crate) fn passthrough(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    if !rules.has_texts() {
-        return Ok(());
-    }
     process(rules, context, wrapper.passthrough(TRUSTED_TAG)?.as_mut())
 }
 
 /// `passthroughAndProcessOptional`
 pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    if !rules.has_texts() {
-        return Ok(());
-    }
     process(rules, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut())
 }
 
@@ -250,7 +249,10 @@ fn handle_json_hover_event(rules: Rules, event: &mut Object) {
         "show_text" => process_json(rules, event.get_mut("value")),
         "show_entity" => {
             process_json(rules, event.get_mut("name"));
-            rename_json(event, &rules.data().entities);
+            // `mappedEntityIdentifier`
+            if changes(&rules.data().entities) {
+                rename_json(event, &rules.data().entities);
+            }
             // Java writes the name even if it stays the same, and then it is a text
             if let Some(id @ (Json::Bool(_) | Json::Number(_))) = event.get_mut("id")
                 && let Some(text) = id.as_text()

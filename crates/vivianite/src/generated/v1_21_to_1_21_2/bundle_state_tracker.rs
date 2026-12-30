@@ -13,3 +13,8 @@ impl Default for BundleStateTracker {
         Self { bundling: Default::default() }
     }
 }
+
+pub(crate) fn toggle_bundling(this: &mut BundleStateTracker) -> Result<(), Error> {
+    this.bundling = !this.bundling;
+    Ok(())
+}

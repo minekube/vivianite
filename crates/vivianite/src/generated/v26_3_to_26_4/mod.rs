@@ -69,7 +69,7 @@ impl Protocol for Protocol26_3To26_4 {
             rewriter::recipe::register_recipe_book_add(registry, RULES, packets::clientbound_play_26_3::RECIPE_BOOK_ADD);
             rewriter::recipe::register_place_ghost_recipe(registry, RULES, packets::clientbound_play_26_3::PLACE_GHOST_RECIPE);
             rewriter::entity_data::register(registry, RULES, packets::clientbound_play_26_3::SET_ENTITY_DATA);
-            rewriter::entity::register_remove_entities(registry, packets::clientbound_play_26_3::REMOVE_ENTITIES);
+            rewriter::entity::register_remove_entities(registry, RULES, packets::clientbound_play_26_3::REMOVE_ENTITIES);
             rewriter::entity::register_game_event(registry, packets::clientbound_play_26_3::GAME_EVENT);
             rewriter::entity::register_player_abilities(registry, packets::clientbound_play_26_3::PLAYER_ABILITIES);
             rewriter::entity::register_tracker_with_data_1_21_9(registry, RULES, packets::clientbound_play_26_3::ADD_ENTITY);
@@ -279,8 +279,8 @@ fn registry_entry_1(key: &str, tag: &mut Compound) -> Result<(), Error> {
     if tag.compound_mut("attributes").is_none() {
         tag.put("attributes", Tag::Compound(Compound::new()));
     }
-    if !rewriter::nbt::contains(&*tag.compound_mut("attributes").as_deref_mut().ok_or(NULL)?, "visual/has_sky_occluder") {
-        tag.compound_mut("attributes").as_deref_mut().ok_or(NULL)?.put("minecraft:visual/has_sky_occluder", Tag::Byte(i8::from(true)));
+    if !rewriter::nbt::contains(&*tag.compound_mut("attributes").ok_or(NULL)?, "visual/has_sky_occluder") {
+        tag.compound_mut("attributes").ok_or(NULL)?.put("minecraft:visual/has_sky_occluder", Tag::Byte(i8::from(true)));
     }
     Ok(())
 }

@@ -9,7 +9,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.replace(packets::clientbound_play_26_1::BLOCK_UPDATE, |wrapper, context| {
         let pos = *wrapper.passthrough(BLOCK_POSITION1_14)?;
         let block_id = wrapper.read(VAR_INT)?;
-        let mapped_block_id = java::new_id((&tables::V26_2_TO_26_1).block_states.as_ref(), block_id)?;
+        let mapped_block_id = java::valid_new_id((&tables::V26_2_TO_26_1).block_states.as_ref(), block_id)?;
         wrapper.write(VAR_INT, mapped_block_id);
         if bed_block_state(block_id)? {
             send_bed_entity(context, pos)?;
@@ -23,7 +23,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let chunk_z = ((position << 22) >> 42) as i32;
         for record in wrapper.passthrough(VAR_LONG_BLOCK_CHANGE_ARRAY)?.iter_mut() {
             let block_id = record.block;
-            record.block = java::new_id((&tables::V26_2_TO_26_1).block_states.as_ref(), block_id)?;
+            record.block = java::valid_new_id((&tables::V26_2_TO_26_1).block_states.as_ref(), block_id)?;
             if !bed_block_state(block_id)? {
                 continue;
             }

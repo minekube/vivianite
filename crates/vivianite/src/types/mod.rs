@@ -217,6 +217,7 @@ types! {
     STRING: Text = Text::MAX;
     OPTIONAL_STRING: Optional<Text> = Optional(Text::MAX);
     UUID: Uuid = Uuid;
+    UUID_ARRAY: Array<Uuid> = Array(Uuid);
     OPTIONAL_UUID: Optional<Uuid> = Optional(Uuid);
     VAR_INT: VarInt = VarInt;
     OPTIONAL_VAR_INT: OptionalVarInt = OptionalVarInt;

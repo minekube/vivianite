@@ -60,15 +60,13 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let y_rot = *wrapper.passthrough(FLOAT)?;
         wrapper.passthrough(FLOAT)?;
 
-        let head_yaw_storage = (if context.entity(entity_id).is_some() {
-            (context.note::<crate::generated::v26_3_to_26_4::head_yaw_storage::HeadYawStorage>(entity_id)).map(|it| &*it)
-        } else {
-            None
-        });
         wrapper.write(
             FLOAT,
-            (if let Some(head_yaw_storage) = head_yaw_storage {
-                ((head_yaw_storage.head_yaw as f32) * 360.0_f32) / 256.0_f32
+            (if (context.note::<crate::generated::v26_3_to_26_4::head_yaw_storage::HeadYawStorage>(entity_id)).is_some() {
+                (((context.note::<crate::generated::v26_3_to_26_4::head_yaw_storage::HeadYawStorage>(entity_id)).ok_or(NULL)?.head_yaw
+                    as f32)
+                    * 360.0_f32)
+                    / 256.0_f32
             } else {
                 y_rot
             }),
@@ -104,9 +102,12 @@ pub(crate) fn store_head_yaw(context: &mut Context<'_>, entity_id: i32, head_yaw
     if context.entity(entity_id).is_none() {
         return Ok(());
     }
-    let mut head_yaw_storage = context.note::<crate::generated::v26_3_to_26_4::head_yaw_storage::HeadYawStorage>(entity_id);
-    if let Some(head_yaw_storage) = head_yaw_storage.as_deref_mut() {
-        crate::generated::v26_3_to_26_4::head_yaw_storage::set_head_yaw(&mut *head_yaw_storage, head_yaw)?;
+
+    if (context.note_of::<crate::generated::v26_3_to_26_4::head_yaw_storage::HeadYawStorage>(entity_id)?).is_some() {
+        crate::generated::v26_3_to_26_4::head_yaw_storage::set_head_yaw(
+            (context.note_of::<crate::generated::v26_3_to_26_4::head_yaw_storage::HeadYawStorage>(entity_id)?).ok_or(NULL)?,
+            head_yaw,
+        )?;
     } else {
         context.set_note(entity_id, crate::generated::v26_3_to_26_4::head_yaw_storage::new(head_yaw)?);
     }

@@ -11,6 +11,7 @@ pub(crate) mod v1_21_6_to_1_21_7;
 pub(crate) mod v1_21_7_to_1_21_6;
 pub(crate) mod v1_21_7_to_1_21_9;
 pub(crate) mod v1_21_9_to_1_21_11;
+pub(crate) mod v1_21_9_to_1_21_7;
 pub(crate) mod v1_21_to_1_21_2;
 pub(crate) mod v26_1_to_1_21_11;
 pub(crate) mod v26_1_to_26_2;
@@ -37,4 +38,5 @@ pub(crate) static STEPS: &[&dyn crate::protocol::Protocol] = &[
     &v1_21_11_to_1_21_9::Protocol1_21_11To1_21_9,
     &v1_21_11_to_26_1::Protocol1_21_11To26_1,
     &v26_1_to_1_21_11::Protocol26_1To1_21_11,
+    &v1_21_9_to_1_21_7::Protocol1_21_9To1_21_7,
 ];

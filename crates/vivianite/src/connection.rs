@@ -62,6 +62,8 @@ pub enum Output {
     WriteToServer(Options),
     /// The server wants an encryption that the client doesn't know. Answer it with [Connection::answer_keys].
     ExchangeKeys(Box<KeyRequest>),
+    /// A step ends the connection. The client should be told this reason, a text with the old colours, in the way of its version.
+    Disconnect(String),
 }
 
 /// What a server asks for that wants to encrypt the connection. The client can't answer it, as another version does it in another
@@ -339,6 +341,11 @@ impl Context<'_> {
         })
     }
 
+    /// `UserConnection.disconnect`
+    pub(crate) fn disconnect(&mut self, reason: &str) {
+        self.output(Output::Disconnect(crate::java::with_colors(reason)));
+    }
+
     /// Sends another packet to the client that arrives after the one that is handled right now, `scheduleSend`
     pub(crate) fn send_later(&mut self, wrapper: Wrapper<'static>) {
         self.connection.later.push((self.step, wrapper));
@@ -450,6 +457,10 @@ impl Context<'_> {
         self.connection.entities.mark_sent(self.step, entity)
     }
 
+    pub(crate) fn entities(&self) -> Vec<i32> {
+        self.connection.entities.all(self.step)
+    }
+
     pub(crate) fn clear_entities(&mut self) {
         self.connection.entities.clear(self.step);
     }
@@ -457,6 +468,12 @@ impl Context<'_> {
     /// What this step has remembered of an entity
     pub(crate) fn note<T: Send + 'static>(&mut self, entity: i32) -> Option<&mut T> {
         self.connection.entities.note(self.step, entity)
+    }
+
+    /// The same of an entity that has to be there
+    pub(crate) fn note_of<T: Send + 'static>(&mut self, entity: i32) -> Result<Option<&mut T>, Error> {
+        self.entity(entity).ok_or(ErrorKind::Malformed("an entity that nobody knows"))?;
+        Ok(self.note(entity))
     }
 
     pub(crate) fn set_note<T: Send + 'static>(&mut self, entity: i32, note: T) {

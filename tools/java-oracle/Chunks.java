@@ -7,19 +7,27 @@ import io.netty.buffer.Unpooled;
 import java.util.random.RandomGenerator;
 
 /**
- * Chunks as a server since 26.1 sends them, written byte by byte: a palette can also have the same id twice, more bits than it needs,
+ * Chunks as a server since 1.20.2 sends them, written byte by byte: a palette can also have the same id twice, more bits than it needs,
  * or indexes of things that aren't there, and the types of Via would never write that.
  */
 final class Chunks {
     private static final int BLOCKS = 4096;
     private final RandomGenerator random;
     private final Tags tags;
+    private final boolean countsFluids;
+    /**
+     * Whether a step counts fluids or seeks beds. For indexes of things that aren't there it takes what the last chunk of anybody had at that place
+     * (DataPaletteImpl.MATCHING_INDEXES), so its answer says nothing.
+     */
+    private final boolean remembers;
+    /** Before 1.21.5 the length of what is in a section was there twice, and the heightmaps were a tag */
+    private final boolean hasLengths;
     private final MappingData data;
     private final int sections, blockBits, biomes, biomeEntries, maxBiomeBits;
     /** Few different ones, so that the answers of Java can be compressed */
     private final long[] cells = new long[6];
 
-    Chunks(final RandomGenerator random, final Tags tags, final MappingData data, final ProtocolVersion server, final int sections, final int biomes) {
+    Chunks(final RandomGenerator random, final Tags tags, final MappingData data, final ProtocolVersion client, final ProtocolVersion server, final int sections, final int biomes) {
         this.random = random;
         this.tags = tags;
         this.data = data;
@@ -27,6 +35,10 @@ final class Chunks {
         this.blockBits = MathUtil.ceilLog2(data.getBlockStateMappings().size());
         this.biomes = biomes;
         final boolean isForEachBlock = server.newerThanOrEqualTo(ProtocolVersion.v26_4);
+        final boolean seeksBeds = client.olderThan(ProtocolVersion.v26_2) && server.newerThanOrEqualTo(ProtocolVersion.v26_2);
+        this.remembers = seeksBeds || client.newerThanOrEqualTo(ProtocolVersion.v26_1) && server.olderThan(ProtocolVersion.v26_1);
+        this.countsFluids = server.newerThanOrEqualTo(ProtocolVersion.v26_1);
+        this.hasLengths = server.olderThan(ProtocolVersion.v1_21_5);
         this.biomeEntries = isForEachBlock ? BLOCKS : 64;
         this.maxBiomeBits = isForEachBlock ? 8 : 3;
     }
@@ -34,8 +46,9 @@ final class Chunks {
     void chunk(final ByteBuf packet) {
         packet.writeInt(coordinate());
         packet.writeInt(coordinate());
-        final int heightmaps = random.nextInt(3);
-        Types.VAR_INT.writePrimitive(packet, heightmaps);
+        final int heightmaps = hasLengths ? 0 : random.nextInt(3);
+        if (hasLengths) Types.TRUSTED_COMPOUND_TAG.write(packet, new com.viaversion.nbt.tag.CompoundTag());
+        else Types.VAR_INT.writePrimitive(packet, heightmaps);
         for (int i = 0; i < heightmaps; i++) {
             Types.VAR_INT.writePrimitive(packet, random.nextInt(6));
             Types.VAR_INT.writePrimitive(packet, 37);
@@ -44,7 +57,7 @@ final class Chunks {
         final ByteBuf inside = Unpooled.buffer();
         for (int i = 0; i < sections; i++) {
             inside.writeShort(random.nextInt(BLOCKS));
-            inside.writeShort(random.nextInt(4) == 0 ? random.nextInt(BLOCKS) : 0);
+            if (countsFluids) inside.writeShort(random.nextInt(4) == 0 ? random.nextInt(BLOCKS) : 0);
             palette(inside, BLOCKS, 4, 8, blockBits, data.getBlockStateMappings().size(), 10);
             palette(inside, biomeEntries, 1, maxBiomeBits, MathUtil.ceilLog2(biomes), biomes, 4);
         }
@@ -102,6 +115,7 @@ final class Chunks {
         if (random.nextInt(rarity) != 0) {
             output.writeByte(0);
             Types.VAR_INT.writePrimitive(output, random.nextInt(Math.max(ids, 1)));
+            if (hasLengths) Types.VAR_INT.writePrimitive(output, 0);
             return;
         }
         int bits;
@@ -113,7 +127,7 @@ final class Chunks {
             output.writeByte(bits);
             bits = Math.max(bits, minBits);
             // Mostly as many as there can be indexes, so that there is something for each
-            final int size = random.nextInt(8) == 0 ? random.nextInt(1 << bits) : random.nextInt(8) == 0 ? (1 << bits) + 3 : 1 << bits;
+            final int size = !remembers && random.nextInt(8) == 0 ? random.nextInt(1 << bits) : random.nextInt(8) == 0 ? (1 << bits) + 3 : 1 << bits;
             Types.VAR_INT.writePrimitive(output, size);
             final int first = random.nextInt(Math.max(ids, 1));
             for (int i = 0; i < size; i++) {
@@ -122,9 +136,13 @@ final class Chunks {
                 Types.VAR_INT.writePrimitive(output, id);
             }
         }
-        if (bits == 0) return;
+        if (bits == 0) {
+            if (hasLengths) Types.VAR_INT.writePrimitive(output, 0);
+            return;
+        }
         for (int i = 0; i < cells.length; i++) cells[i] = random.nextInt(3) == 0 ? 0 : random.nextLong();
         final int perCell = 64 / bits;
+        if (hasLengths) Types.VAR_INT.writePrimitive(output, (entries + perCell - 1) / perCell);
         for (int i = 0; i < (entries + perCell - 1) / perCell; i++) output.writeLong(cells[random.nextInt(cells.length)]);
     }
 }

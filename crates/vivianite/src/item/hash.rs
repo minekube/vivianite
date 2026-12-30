@@ -343,6 +343,11 @@ impl Field {
             let copying = shape::Copying { components: hashing.components, rewriting: None, texts: None, context: None };
             return self.shape.copy(input, &mut Vec::new(), &copying);
         };
+        // `writeOptional` with another value for nothing also leaves out a tag that isn't there
+        if matches!((&self.when, self.shape), (When::Not(_), Shape::Nbt(_))) && input.clone().i8()? == 0 {
+            input.i8()?;
+            return Ok(());
+        }
         let start = input.clone();
         let digest = self.shape.digest(input, hashing)?;
         let value = start.rest().get(..start.remaining() - input.remaining()).unwrap_or_default();

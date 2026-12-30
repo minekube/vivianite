@@ -26,10 +26,32 @@ impl Kinds {
     }
 }
 
-pub(crate) fn register_remove_entities(registry: &mut Registry, packet: PacketType) {
-    registry.register(packet, |wrapper, context| {
+/// What a step does as long as it still knows an entity that goes, `EntityTracker.removeEntity`
+pub(crate) type BeforeRemove = fn(&mut Context<'_>, i32) -> Result<(), Error>;
+
+pub(crate) fn remove(rules: Rules, context: &mut Context<'_>, id: i32) -> Result<(), Error> {
+    if let Some(before) = rules.before_remove().filter(|_| context.entity(id).is_some()) {
+        before(context, id)?;
+    }
+    context.remove_entity(id);
+    Ok(())
+}
+
+/// All entities go, in the order of their ids. In Java it is the order of a hash map, which depends on what was in it before.
+pub(crate) fn clear(rules: Rules, context: &mut Context<'_>) -> Result<(), Error> {
+    if let Some(before) = rules.before_remove() {
+        for id in context.entities() {
+            before(context, id)?;
+        }
+    }
+    context.clear_entities();
+    Ok(())
+}
+
+pub(crate) fn register_remove_entities(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    registry.register(packet, move |wrapper, context| {
         for &id in wrapper.passthrough(VAR_INT_ARRAY_PRIMITIVE)?.iter() {
-            context.remove_entity(id);
+            remove(rules, context, id)?;
         }
         Ok(())
     });
@@ -103,7 +125,7 @@ pub(crate) fn register_login(registry: &mut Registry, rules: Rules, packet: Pack
         passthrough_login(wrapper)?;
         let dimension = *wrapper.passthrough(VAR_INT)?;
         let world = wrapper.passthrough(STRING)?;
-        enter_world(context, kinds, dimension, world)?;
+        enter_world(context, rules, kinds, dimension, world)?;
         if has_seed {
             wrapper.passthrough(LONG)?;
         }
@@ -130,7 +152,7 @@ pub(crate) fn register_respawn(registry: &mut Registry, rules: Rules, packet: Pa
     registry.register(packet, move |wrapper, context| {
         let dimension = *wrapper.passthrough(VAR_INT)?;
         let world = wrapper.passthrough(STRING)?;
-        enter_world(context, kinds, dimension, world)?;
+        enter_world(context, rules, kinds, dimension, world)?;
         if has_seed {
             wrapper.passthrough(LONG)?;
         }
@@ -141,10 +163,10 @@ pub(crate) fn register_respawn(registry: &mut Registry, rules: Rules, packet: Pa
 
 /// `trackWorldDataByKey1_20_5`
 pub(crate) fn track_world(context: &mut Context<'_>, rules: Rules, dimension: i32, name: &str) -> Result<(), Error> {
-    enter_world(context, Kinds::of(rules), dimension, name)
+    enter_world(context, rules, Kinds::of(rules), dimension, name)
 }
 
-fn enter_world(context: &mut Context<'_>, kinds: Kinds, dimension: i32, name: &str) -> Result<(), Error> {
+fn enter_world(context: &mut Context<'_>, rules: Rules, kinds: Kinds, dimension: i32, name: &str) -> Result<(), Error> {
     let world = context.world();
     let by_id = world.dimensions.iter().find(|it| it.id == dimension);
     let known = by_id.or_else(|| world.dimensions.iter().find(|it| it.name == "overworld"));
@@ -153,7 +175,7 @@ fn enter_world(context: &mut Context<'_>, kinds: Kinds, dimension: i32, name: &s
     world.dimension = dimension;
     // Another world has other entities
     if world.name.as_deref().is_some_and(|it| it != name) {
-        clear_entities(context, kinds)?;
+        clear_entities(context, rules, kinds)?;
     }
     let world = context.world();
     if world.name.as_deref() != Some(name) {
@@ -163,8 +185,8 @@ fn enter_world(context: &mut Context<'_>, kinds: Kinds, dimension: i32, name: &s
 }
 
 /// All but the player
-fn clear_entities(context: &mut Context<'_>, kinds: Kinds) -> Result<(), Error> {
-    context.clear_entities();
+fn clear_entities(context: &mut Context<'_>, rules: Rules, kinds: Kinds) -> Result<(), Error> {
+    clear(rules, context)?;
     match (context.world().client_entity, kinds.player) {
         (Some(id), Some(player)) => context.add_entity(id, player),
         _ => Ok(()),

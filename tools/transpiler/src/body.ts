@@ -48,6 +48,8 @@ export interface Value {
   static?: boolean;
   /** The code is the way to it, and each use goes it again */
   path?: boolean;
+  /** The id of the entity that has it */
+  entity?: string;
   /** A reference to something that exists only as long as its statement */
   temporary?: boolean;
   /** What a type of values is in Rust, for one that never changes */
@@ -71,6 +73,8 @@ export interface Variable {
   mutated: boolean;
   /** Whether more is changed than which tags it has */
   isDeep?: boolean;
+  /** Where it is changed, or something that was taken from it */
+  changes?: Set<Node>;
   /** How many lambdas and loops are around it */
   lambdas: number;
   loops: Node[];
@@ -309,6 +313,7 @@ export class Body {
     const change = (node: Node | undefined, isShallow = false) => {
       for (const it of this.roots(node)) {
         it.mutated = true;
+        (it.changes ??= new Set()).add(this.rootNode(node!));
         if (!isShallow) it.isDeep = true;
       }
     };
@@ -344,7 +349,10 @@ export class Body {
     }
     for (let again = true; again;) {
       again = false;
-      for (const [it, above] of from) if (it.mutated) for (const one of above) if (!one.mutated || !one.isDeep) again = one.mutated = one.isDeep = true;
+      for (const [it, above] of from) if (it.mutated) for (const one of above) {
+        if (!one.mutated || !one.isDeep) again = one.mutated = one.isDeep = true;
+        for (const node of it.changes ?? []) if (!one.changes?.has(node)) again = !!(one.changes ??= new Set()).add(node);
+      }
     }
   }
 
@@ -369,7 +377,10 @@ export class Body {
   }
 
   private changesAfter(of: Variable, node: Node): boolean {
-    return of.mutated && !this.isLast(of, node);
+    if (!of.mutated || this.isLast(of, node)) return false;
+    const again = (node.loops as Node[] ?? []).some((it) => !of.loops.includes(it)) || (node.lambdas ?? 0) > of.lambdas;
+    const place = this.order.get(node);
+    return again || place === undefined || !of.changes || [...of.changes].some((it) => (this.order.get(it) ?? Infinity) > place);
   }
 
   private bind(of: Variable, value: Value) {
@@ -429,6 +440,7 @@ export class Body {
     const kind = value.symbol === undefined ? this.kind(value.type, at) : "symbol";
     const missing = ".ok_or(NULL)?";
     if (kind === "copy" || value.mode === "own" || value.mode === "ref") return { ...rest, optional: false, code: `${paren(value.code)}${missing}` };
+    if (value.path) return { ...rest, optional: false, code: `${paren(value.code)}${missing}` };
     if (value.mode === "mut") return { ...rest, optional: false, code: `${paren(value.code)}.as_deref_mut()${missing}` };
     return { ...rest, optional: false, mode: change ? "mut" : "ref", code: `${paren(value.code)}.as_${kind === "text" ? "deref" : change ? "mut" : "ref"}()${missing}` };
   }
@@ -446,7 +458,8 @@ export class Body {
     else {
       const root = this.root(at);
       if (kind === "object" && root && this.changesInside(root, at)) return refuse(at, "an object that two places have and change");
-      code = `${paren(value.code)}.clone()`;
+      // A parameter is a slice
+      code = `${paren(value.code)}.${value.mode === "ref" && this.types(value.type, at).rust.startsWith("Vec<") ? "to_vec" : "clone"}()`;
     }
     return this.convert(code, value.type, type, at);
   }
@@ -811,10 +824,24 @@ export class Body {
     return { code: it, type, mode: "own" };
   }
 
+  /** `entity.get(Some.class)`, or `null` instead if there is no such entity */
+  private isNote(node: Node): boolean {
+    if (node.k === "cond") {
+      const [check, a, b] = [node.if, node.a, node.b] as [Node, Node, Node];
+      return this.isNote(a) && isNull(b) && check.k === "bin" && check.op === "!=" && isNull(check.b) && check.a.k === "id" && a.of!.k === "id" && this.variables.get(check.a) === this.variables.get(a.of!);
+    }
+    return node.k === "call" && node.n === "get" && simple(node.o ?? "") === "TrackedEntity";
+  }
+
   private conditional(node: Node, change: boolean): Value {
     if (node.c !== undefined) return this.constant(node.c, node.t!);
     const known = this.decided(node.if);
     if (known !== null) return this.expression(known ? node.a : node.b, change);
+    // Nothing is noted of an entity that isn't there
+    if (this.isNote(node)) {
+      const it = this.expression(node.a, change);
+      return { ...it, code: it.code.replace(".note_of::", ".note::").replace(/\?$/, "") };
+    }
     return this.within(() => {
       const [condition, first, second] = this.isNegative(node.if) ? [this.negated(node.if), node.b, node.a] : [node.if, node.a, node.b];
       const code = this.condition(condition as Node);
@@ -942,6 +969,7 @@ export class Body {
     }
     if (node.sizes.length !== 1) return refuse(node, "an array of arrays");
     const zero = isNumber(inside) ? (inside === "boolean" ? "false" : inside === "float" || inside === "double" ? "0.0" : "0") : null;
+    if (node.sizes[0].c === 0) return { code: "Vec::new()", type, mode: "own" };
     if (zero === null) return refuse(node, `an empty array of ${simple(inside)}`);
     return { code: `java::array(${zero}${inside === "byte" ? "_u8" : ""}, ${this.copy(node.sizes[0], "int")})?`, type, mode: "own" };
   }
@@ -1450,7 +1478,7 @@ export class Body {
       if (of.assigned.length === 1 && this.kept.has(of.assigned[0]!)) return "";
       const rust = this.types(type, node).rust;
       this.bind(of, { code: name, type, mode: "place", of, optional: isNullLater });
-      return `let ${of.assigned.length > 1 || of.mutated ? "mut " : ""}${name}: ${isNullLater ? `Option<${rust}>` : rust};`;
+      return `let ${of.assigned.length > 1 || of.mutated || of.assigned.some((it) => (it.loops ?? it.a?.loops ?? []).length > of.loops.length) ? "mut " : ""}${name}: ${isNullLater ? `Option<${rust}>` : rust};`;
     }
     if (node.init.k === "lambda" || node.init.k === "ref") {
       if (of.assigned.length > 0) return refuse(node, "a function that changes");
@@ -1523,6 +1551,8 @@ export class Body {
    */
   private alias(node: Node, of: Variable): Value | null {
     const init = node.init as Node;
+    // What the connection has noted of an entity is found there again and again
+    if (this.isNote(init) && of.assigned.length === 0) return { ...this.expression(init, of.mutated), path: true };
     if (init.k !== "call") return null;
     // `TagUtil` takes a name with a namespace before the one without
     const isUtil = simple(init.o ?? "") === "TagUtil" && init.n === "getNamespacedCompoundTag";
@@ -1620,7 +1650,8 @@ export class Body {
           const isBinding = (opposite.k === "is") || (this.nullCheck(opposite) !== null && opposite.op === "!=");
           if (!isBinding) return this.within(() => `if ${this.condition(it)} {\n${this.block(node.then)}\n}`);
           const body = this.block(node.then);
-          return `${this.condition(opposite)} else {\n${body}\n};`;
+          const code = this.condition(opposite);
+          return code.startsWith("let ") ? `${code} else {\n${body}\n};` : `if !${paren(code)} {\n${body}\n}`;
         }).join("\n");
       }
     }
@@ -1710,7 +1741,9 @@ export class Body {
       if (names === "values" || names === "keySet") this.bind(of, inside(names === "values" ? 1 : 0, name));
       else this.bind(of, { code: name, type: `java.util.Map.Entry<${pair.join(",")}>`, mode: "symbol", symbol: "pair" });
       const left = names === "values" ? `(_, ${name})` : names === "keySet" ? `(${name}, _)` : `(${name}_key, ${name}_value)`;
-      return `for ${left} in ${paren(map.code)}.entries()? {\n${this.loop(node.body, null)}\n}`;
+      // What an entity has is a part of the connection, which others need in the loop
+      const own = /\.note(_of)?::</.test(map.code) ? ".clone()" : "";
+      return `for ${left} in ${paren(map.code)}${own}.entries()? {\n${this.loop(node.body, null)}\n}`;
     }
     if (simple(from.t!) !== "CompoundTag") return refuse(node, "the entries of a map");
     if (of.assigned.length > 0) return refuse(node, "another value for what a loop gives");

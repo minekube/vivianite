@@ -26,7 +26,8 @@ import java.util.random.RandomGenerator;
  */
 final class Tags {
     static final List<String> REGISTRIES = List.of("enchantment", "trim_material", "trim_pattern", "jukebox_song", "instrument", "painting_variant",
-        "worldgen/biome", "worldgen/block_state_provider", "dimension_type", "timeline", "dialog", "wolf_sound_variant", "block_sound_set");
+        "worldgen/biome", "worldgen/block_state_provider", "dimension_type", "timeline", "dialog", "wolf_sound_variant", "block_sound_set",
+        "wolf_variant", "frog_variant", "cat_variant", "cow_variant", "pig_variant", "chicken_variant", "zombie_nautilus_variant", "banner_pattern", "test_environment");
     /** How many compounds a tag may have. Without it some would be larger than any packet. */
     private static final int BUDGET = 40;
     private final RandomGenerator random;
@@ -67,7 +68,7 @@ final class Tags {
             if (protocol instanceof BackwardsProtocol<?, ?, ?, ?> backwards) translations.changed.addAll(TranslatableMappings.translatablesFor(backwards).keySet());
         }
         environment.all.addAll(List.of("visual/sky_color", "visual/has_sky_occluder", "audio/background_music"));
-        translations.all.addAll(List.of("chat.type.text", "block.minecraft.stone"));
+        translations.all.addAll(List.of("commands.time.set", "commands.time.query", "chat.type.text", "block.minecraft.stone"));
     }
 
     private boolean oneIn(final int times) {
@@ -155,12 +156,20 @@ final class Tags {
         return () -> text(depth, oneIn(6));
     }
 
+    String soundName() {
+        return name(sounds);
+    }
+
     Tag text(final int depth, final boolean isList) {
         if (left <= 0 || depth <= 0 || oneIn(8)) return new StringTag("text");
         if (isList) return list(text(depth - 1)).get();
         final var event = typed("action", plain("show_text", "show_entity", "show_item", "show_item"),
             "value", text(depth - 1), "name", text(depth - 1), "components", components(depth - 1));
         if (!oneIn(12)) event.putString("id", name(random.nextInt(3) == 0 ? entities : items));
+        if (oneIn(5)) {
+            return compound("type", plain("object", "object", "text"), "sprite", plain("item/a", "minecraft:block/a", "trims/items/a", "a"), "atlas", word("items", "blocks"),
+                "player", (Supplier<Tag>) () -> compound("name", plain("a")), "fallback", plain("b"), "extra", list(text(depth - 1)));
+        }
         return compound("text", plain("a"), "translate", of(translations), "with", list(text(depth - 1)), "extra", list(text(depth - 1)),
             "hover_event", (Supplier<Tag>) () -> event,
             "click_event", (Supplier<Tag>) () -> typed("action", plain("show_dialog", "open_url"), "dialog", dialog(depth - 2)));
@@ -242,8 +251,37 @@ final class Tags {
                 "~audio/background_music", (Supplier<Tag>) () -> compound("default", (Supplier<Tag>) () -> compound("sound", sound())),
                 "~audio/ambient_sounds", (Supplier<Tag>) () -> compound("loop", sound(), "mood", sound(), "additions", sound()));
             for (int i = random.nextInt(3); i > 0; i--) tag.put(name(environment), number());
+            if (oneIn(3)) {
+                for (final Tag entry : tag.values()) {
+                    if (entry instanceof final ListTag<?> list) list.forEach(it -> ((CompoundTag) it).putFloat("probability", 0.5F));
+                }
+                tag.putAll(compound("~visual/cloud_color", color(), "~visual/sky_color", color(), "~visual/water_fog_color", color(), "~visual/fog_color", color(),
+                    "~visual/cloud_height", (Supplier<Tag>) this::number, "~gameplay/piglins_zombify", (Supplier<Tag>) this::number,
+                    "~gameplay/bed_rule", (Supplier<Tag>) () -> compound("can_sleep", bool(), "can_set_spawn", bool())));
+            }
             return tag;
         };
+    }
+
+    private Supplier<Tag> bool() {
+        return () -> new ByteTag((byte) random.nextInt(2));
+    }
+
+    private Supplier<Tag> color() {
+        final Supplier<Tag> part = () -> new FloatTag(random.nextInt(9) / 8F);
+        return () -> switch (random.nextInt(4)) {
+            case 0 -> new IntTag(random.nextInt());
+            case 1 -> ListTag.of(List.of(part.get(), part.get(), part.get()));
+            default -> new StringTag(any("#78a7ff", "#ccffffff", "#0", "#7Fabcdef"));
+        };
+    }
+
+    /** What an entity has to be, with others inside */
+    private Supplier<Tag> entityPredicate(final int depth) {
+        if (depth <= 0) return CompoundTag::new;
+        final Supplier<Tag> type = either(of(entities), either(plain("#a", "#minecraft:b"), list(of(entities)))), inside = entityPredicate(depth - 1);
+        return () -> compound("type", type, "entity_type", type, "vehicle", inside, "passenger", inside, "targeted_entity", inside, "source_entity", inside, "direct_entity", inside,
+            "type_specific", (Supplier<Tag>) () -> compound("type", word("player", "slime", "sheep", "lightning", "a"), "size", (Supplier<Tag>) this::number));
     }
 
     private Supplier<Tag> effect(final int depth) {
@@ -254,9 +292,8 @@ final class Tags {
 
     private Supplier<Tag> term(final int depth) {
         if (depth <= 0) return CompoundTag::new;
-        final Supplier<Tag> entity = either(of(entities), either(plain("#a", "#minecraft:b"), list(of(entities))));
-        return () -> typed(random.nextBoolean() ? "condition" : "type", word("inverted", "entity_properties", "block_state_property", "match_block", "all_of"),
-            "term", term(depth - 1), "terms", list(term(depth - 1)), "block", of(blocks), "predicate", (Supplier<Tag>) () -> compound("type", entity, "entity_type", entity));
+        return () -> typed(random.nextBoolean() ? "condition" : "type", word("inverted", "entity_properties", "entity_properties", "damage_source_properties", "time_check", "block_state_property", "match_block", "all_of"),
+            "term", term(depth - 1), "terms", list(term(depth - 1)), "block", of(blocks), "predicate", entityPredicate(2));
     }
 
     private Tag tag(final String registry) {
@@ -268,12 +305,19 @@ final class Tags {
             case "jukebox_song" -> compound("description", text(2), "sound_event", sound());
             case "trim_pattern", "instrument" -> compound("description", text(3));
             case "painting_variant" -> compound("title", text(3), "author", text(3));
-            case "worldgen/biome" -> typed("effects", () -> compound("particle", (Supplier<Tag>) () -> typed("options", particle()), "ambient_sound", sound(),
+            case "worldgen/biome" -> typed("effects", () -> compound("particle", (Supplier<Tag>) () -> {
+                final CompoundTag particle = typed("options", particle());
+                if (!oneIn(8)) particle.putFloat("probability", 0.5F);
+                return particle;
+            }, "sky_color", color(), "water_color", color(), "grass_color", color(), "ambient_sound", sound(),
                 "mood_sound", (Supplier<Tag>) () -> compound("sound", sound()), "additions_sound", (Supplier<Tag>) () -> compound("sound", sound()),
-                "music", (Supplier<Tag>) () -> compound("sound", sound())), "attributes", attributes());
+                "music", either(() -> compound("sound", sound()),
+                    list(() -> compound("data", (Supplier<Tag>) () -> compound("sound", sound(), "min_delay", (Supplier<Tag>) this::number), "weight", (Supplier<Tag>) this::number)))), "attributes", attributes());
             case "worldgen/block_state_provider" -> provider(3).get();
             case "dimension_type" -> {
-                final var tag = compound("attributes", attributes(), "skybox", plain("overworld", "end"));
+                final var tag = compound("attributes", attributes(), "skybox", plain("overworld", "end"),
+                    "effects", word("the_nether", "the_end", "overworld"), "fixed_time", (Supplier<Tag>) this::number, "natural", bool(), "ultrawarm", bool(),
+                    "piglin_safe", bool(), "has_raids", bool(), "respawn_anchor_works", bool(), "cloud_height", (Supplier<Tag>) this::number);
                 tag.putInt("height", 16 * random.nextInt(1, 5));
                 if (!oneIn(25)) tag.put("min_y", new IntTag(16 * random.nextInt(-4, 4)));
                 yield tag;
@@ -286,6 +330,13 @@ final class Tags {
             });
             case "dialog" -> dialog(3).get();
             case "wolf_sound_variant" -> compound("adult_sounds", (Supplier<Tag>) () -> compound("a", sound(), "b", sound(), "sound_id", sound()), "c", of(sounds));
+            case "wolf_variant", "frog_variant", "cat_variant", "cow_variant", "pig_variant", "chicken_variant", "zombie_nautilus_variant" -> {
+                final String kind = registry.replace("_variant", "");
+                final Supplier<Tag> asset = plain("entity/" + kind + "/a", "entity/" + kind + "/" + kind + "_a", "minecraft:entity/" + kind + "/a_" + kind, "test:a", "");
+                yield compound("asset_id", asset, "baby_asset_id", asset, "model", plain("cold", "normal"),
+                    "assets", (Supplier<Tag>) () -> compound("wild", asset, "tame", asset, "angry", asset),
+                    "baby_assets", (Supplier<Tag>) () -> compound("wild", asset, "tame", asset, "angry", asset), "spawn_conditions", list(CompoundTag::new));
+            }
             default -> compound("a", (Supplier<Tag>) this::number);
         };
     }

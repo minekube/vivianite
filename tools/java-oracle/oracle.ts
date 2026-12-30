@@ -2,12 +2,14 @@
 /** Asks the real ViaVersion, ViaBackwards and ViaRewind, and compares Vivianite with them. */
 
 import { join } from "path";
-import { mkdir, rename } from "fs/promises";
+import { mkdir, rename, rm } from "fs/promises";
 import { Console, Data, Effect } from "effect";
 
 const USAGE = `Usage: bun run oracle [command]
 
   compare [effort]   Ask Java and compare all of it with Rust. This is the default, with an effort of 100
+  cover [folder]     Which lines of the steps no answer in target/oracle/<folder> reaches, into target/coverage/missed.txt. Needs llvm-tools
+                     of the same Rust: \`rustup component add llvm-tools\`, or unpacked into target/coverage/llvm.
   store              Renew the small set of answers in this directory, which the tests compare without Java
   packets            Generate crates/vivianite/src/packets.rs from the packets of the pinned version
   steps              Write down which packets each step reads, for tools/port-analyzer`;
@@ -64,6 +66,56 @@ const compare = (effort: string) => Effect.gen(function* () {
   yield* run(["cargo", "test", "--workspace", "--locked", "--test", "java", "--", "--nocapture"], { cwd: ROOT, env: { VIVIANITE_ANSWERS: answers } });
 });
 
+const text = (command: string[], env: Record<string, string> = {}) => attempt(command[0]!, async () => {
+  const child = Bun.spawn(command, { cwd: ROOT, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
+  const [out, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  if (code !== 0) throw new Error(error.slice(-2000));
+  return out + error;
+});
+
+/** A line of a closing bracket or of nothing but \`Ok\` says nothing */
+const SAYS_NOTHING = /^([)}\]?;,]*|_ => \{\}|(return )?Ok\(\(\)\);?|\} else \{)$/;
+
+const cover = (folder: string) => Effect.gen(function* () {
+  const coverage = join(ROOT, "target/coverage");
+  yield* attempt("target/coverage", () => mkdir(coverage, { recursive: true }));
+  const sysroot = (yield* text(["rustc", "--print", "sysroot"])).trim();
+  const found = [sysroot, join(coverage, "llvm")].flatMap((it) => {
+    try {
+      return [...new Bun.Glob("**/bin/llvm-cov").scanSync(it)].map((one) => join(it, one, ".."));
+    } catch {
+      return []; // Nobody has unpacked it
+    }
+  })[0];
+  if (!found) return yield* new OracleError({ message: "llvm-cov is neither a part of this Rust nor in target/coverage/llvm" });
+  const env = {
+    CARGO_TARGET_DIR: join(coverage, "build"), CARGO_INCREMENTAL: "0", CARGO_PROFILE_DEV_DEBUG: "0", RUSTFLAGS: "-Cinstrument-coverage",
+    LLVM_PROFILE_FILE: join(coverage, "raw/%m.profraw"), VIVIANITE_ANSWERS: join(TARGET, folder),
+  };
+  yield* attempt("target/coverage/raw", () => rm(join(coverage, "raw"), { recursive: true, force: true }));
+  const built = yield* text(["cargo", "test", "-j2", "-p", "vivianite", "--locked", "--test", "java", "--no-run"], env);
+  const binary = join(ROOT, /Executable .*\((.*)\)/.exec(built)![1]!.replace(`${ROOT}/`, ""));
+  yield* text([binary], env);
+  const profile = join(coverage, "all.profdata");
+  const raw = [...new Bun.Glob("*.profraw").scanSync(join(coverage, "raw"))].map((it) => join(coverage, "raw", it));
+  yield* text([join(found, "llvm-profdata"), "merge", "-sparse", ...raw, "-o", profile]);
+  const about = [binary, `-instr-profile=${profile}`, "--use-color=false", ...["generated", "by_hand", "rewriter"].map((it) => `crates/vivianite/src/${it}`)];
+  const lines = yield* text([join(found, "llvm-cov"), "show", ...about]);
+  const missed: string[] = [];
+  let file = "", last = 0;
+  for (const line of lines.split("\n")) {
+    if (line.startsWith("/") && line.endsWith(":")) [file, last] = [line.slice(0, -1).split("/src/").pop()!, 0];
+    const [, number, times, code] = /^ *(\d+)\| *([\d.kMG]*)\|(.*)$/.exec(line) ?? [];
+    if (times !== "0" || SAYS_NOTHING.test(code!.trim())) continue;
+    if (Number(number) !== last + 1) missed.push(`== ${file}:${number}`);
+    last = Number(number);
+    missed.push(`  ${code!.trim()}`);
+  }
+  yield* attempt("missed.txt", () => Bun.write(join(coverage, "missed.txt"), `${missed.join("\n")}\n`));
+  const total = (yield* text([join(found, "llvm-cov"), "report", ...about])).split("\n").find((it) => it.startsWith("TOTAL"))!.split(/ +/);
+  yield* Console.log(`${Number(total[7]) - Number(total[8])} of ${total[7]} lines reached, ${total[9]}. The others are in target/coverage/missed.txt`);
+});
+
 /** ClientboundPackets1_9_3 -> clientbound_play_1_9_3 */
 const moduleName = (set: string, direction: string, state: string) =>
   [direction === "to-client" ? "clientbound" : "serverbound", state.toLowerCase(), ...(/Packets(\d.*)$/.exec(set)?.slice(1) ?? [])].join("_");
@@ -115,9 +167,11 @@ const packets = Effect.gen(function* () {
   yield* attempt("packets.rs", () => Bun.write(join(ROOT, "crates/vivianite/src/packets.rs"), `${PACKETS}${sets.join("")}}\n`));
 });
 
-const [command = "compare", effort = "100"] = process.argv.slice(2);
+const [command = "compare", argument] = process.argv.slice(2);
+const effort = argument ?? "100";
 const main: Effect.Effect<unknown, OracleError> =
   command === "compare" && /^[1-9]\d*$/.test(effort) ? compare(effort)
+  : command === "cover" ? cover(argument ?? "answers")
   : command === "store" ? java("Oracle", [STORED, "5"])
   : command === "packets" ? packets
   : command === "steps" ? java("Steps", [], join(TARGET, "steps.tsv"))
