@@ -544,7 +544,8 @@ fn handle_dialog_body(rules: Rules, context: &mut Context<'_>, body: &mut Compou
                 text::rename(Some(item), &rules.data().items);
             }
             Some(Tag::Compound(item)) => text::handle_show_item(rules, context, item)?,
-            _ => return Err(MISSING.into()),
+            _ if rules.has_texts() => return Err(MISSING.into()),
+            _ => {}
         }
     }
     rules.handle_dialog_body(context, body)
