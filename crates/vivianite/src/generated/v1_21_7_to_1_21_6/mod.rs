@@ -4,7 +4,6 @@
 pub(crate) mod entity_packet_rewriter1_21_7;
 pub(crate) mod nbt_component_rewriter;
 pub(crate) mod particle_rewriter;
-pub(crate) mod sound_rewriter;
 
 use crate::java::prelude::*;
 

@@ -240,7 +240,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
                 Arc::new(route)
             });
             let connection = session.insert(connect(Arc::clone(route), Box::new(|| RANDOM)));
-            connection.play_at_once();
+            connection.play_at_once().unwrap();
             continue;
         }
         let place = format!("{file}:{}: {}", number + 1, line.join(" "));
@@ -254,7 +254,9 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
         let result = match line[0].as_str() {
             ">to-client" => connection.clientbound(&mut packet, &mut output),
             ">to-server" => connection.serverbound(&mut packet, &mut output),
-            ">tick" => (0..packet[0]).try_for_each(|_| connection.tick(&mut output)).map(|()| Verdict::Cancel),
+            ">tick" => {
+                (0..u16::from_be_bytes([packet[0], packet[1]])).try_for_each(|_| connection.tick(&mut output)).map(|()| Verdict::Cancel)
+            }
             _ => panic!("{place}"),
         };
         let mut expected = Vec::new();

@@ -22,7 +22,8 @@ pub(crate) fn handle_item_data_components_to_server(item: &mut Item) -> Result<(
     Ok(())
 }
 
-pub(crate) fn backup_inconvertible_data(item: &Item, backup_tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut Item, backup_tag: &mut Compound) -> Result<(), Error> {
+    rewriter::item::back_up_mapped(RULES, context, &mut *item)?;
     let profile = item.components.value(&PROFILE1_21_9, crate::generated::api::types::RESOLVABLE_PROFILE)?;
     if let Some(profile) = &profile {
         let mut profile_tag = Compound::new();

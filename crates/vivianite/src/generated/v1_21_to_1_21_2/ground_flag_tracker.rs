@@ -14,3 +14,24 @@ impl Default for GroundFlagTracker {
         Self { on_ground: Default::default(), horizontal_collision: Default::default() }
     }
 }
+
+pub(crate) fn set_on_ground(context: &mut Context<'_>, on_ground: bool) -> Result<bool, Error> {
+    return Ok({
+        context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .ground_flag_tracker
+            .on_ground = on_ground;
+        context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .ground_flag_tracker
+            .on_ground
+    });
+}
+
+pub(crate) fn set_horizontal_collision(context: &mut Context<'_>, horizontal_collision: bool) -> Result<(), Error> {
+    context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .ground_flag_tracker
+        .horizontal_collision = horizontal_collision;
+    Ok(())
+}

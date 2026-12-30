@@ -5,8 +5,8 @@
 use super::RULES;
 use crate::java::prelude::*;
 
-pub(crate) fn default_swing_animation() -> Result<crate::generated::api::swing_animation::SwingAnimation, Error> {
-    Ok(crate::generated::api::swing_animation::SwingAnimation { type_: 1, duration: 6 })
+pub(crate) fn default_swing_animation() -> crate::generated::api::swing_animation::SwingAnimation {
+    crate::generated::api::swing_animation::SwingAnimation { type_: 1, duration: 6 }
 }
 
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
@@ -148,7 +148,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             0 | 3 => {
                 wrapper.set_packet_type(packets::clientbound_play_26_3::SWING_ANIMATION);
                 wrapper.write(VAR_INT, (if (action as i32) == 0 { 0 } else { 1 }));
-                wrapper.write(crate::generated::api::swing_animation::TYPE, default_swing_animation()?);
+                wrapper.write(crate::generated::api::swing_animation::TYPE, default_swing_animation());
             }
             2 => {
                 wrapper.write(UNSIGNED_BYTE, 0);

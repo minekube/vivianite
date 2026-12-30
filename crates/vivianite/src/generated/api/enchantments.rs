@@ -77,3 +77,11 @@ impl Type for EnchantmentsType1_21_5 {
 }
 
 crate::value::boxed!(Enchantments, Vec<Enchantments>);
+
+pub(crate) fn new_2(show_in_tooltip: bool) -> Result<Enchantments, Error> {
+    Ok(Enchantments { enchantments: java::Map::in_line(), show_in_tooltip: show_in_tooltip })
+}
+
+pub(crate) fn size(this: &Enchantments) -> Result<i32, Error> {
+    return Ok(this.enchantments.len() as i32);
+}

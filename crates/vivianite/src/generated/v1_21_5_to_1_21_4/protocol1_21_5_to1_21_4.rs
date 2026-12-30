@@ -124,7 +124,7 @@ pub(crate) fn at72_register_explode1_21_2_of_particle_rewriter(registry: &mut Re
             wrapper.passthrough(DOUBLE)?;
         }
         rewriter::particle::passthrough(RULES, wrapper, context)?;
-        crate::generated::v1_21_5_to_1_21_4::sound_rewriter::handle_sound_holder(wrapper)?;
+        rewriter::sound::handle_sound(RULES, &mut *wrapper)?;
         Ok(())
     });
     Ok(())

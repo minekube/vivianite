@@ -46,6 +46,9 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
         let is_first = !context.mark_sent(entity);
         if let Some(it) = rules.entity_replacements().iter().find(|it| it.of == of_type) {
             it.apply(rules, all, is_first);
+            if let Some(spawn) = it.spawn.filter(|_| is_first) {
+                spawn(context, all)?;
+            }
         }
     }
     Ok(())
@@ -89,7 +92,12 @@ pub(crate) struct Replacement {
     pub(crate) of: EntityType,
     /// How its text is called in the resources of ViaBackwards, and its name
     pub(crate) name: Option<(&'static str, &'static str)>,
+    pub(crate) spawn: Option<Spawn>,
 }
+
+/// `EntityReplacement.EntityDataCreator`: what the entity has besides when it comes into the world
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/storage/WrappedEntityData.java
+pub(crate) type Spawn = fn(&mut Context<'_>, &mut Vec<EntityData>) -> Result<(), Error>;
 
 /// Where the name of an entity is, and whether it can be seen
 const NAME: i32 = 2;

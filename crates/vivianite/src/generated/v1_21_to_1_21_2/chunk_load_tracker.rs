@@ -5,11 +5,33 @@ use crate::java::prelude::*;
 
 #[derive(Debug, Clone)]
 pub(crate) struct ChunkLoadTracker {
-    // loaded_chunks: LongSet
+    pub(crate) loaded_chunks: java::Set<i64>,
 }
 
 impl Default for ChunkLoadTracker {
     fn default() -> Self {
-        Self {}
+        Self { loaded_chunks: java::Set::in_line() }
     }
+}
+
+pub(crate) fn remove_chunk(context: &mut Context<'_>, x: i32, z: i32) -> Result<(), Error> {
+    let _ = (context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .chunk_load_tracker
+        .as_mut()
+        .ok_or(NULL)?
+        .loaded_chunks)
+        .remove(&crate::generated::api::chunk_position::chunk_key_2(x, z)?);
+    Ok(())
+}
+
+pub(crate) fn clear(context: &mut Context<'_>) -> Result<(), Error> {
+    (context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .chunk_load_tracker
+        .as_mut()
+        .ok_or(NULL)?
+        .loaded_chunks)
+        .clear();
+    Ok(())
 }

@@ -12,7 +12,7 @@ use crate::item::rewrite::Rewriting;
 use crate::protocol::Registry;
 use crate::types::{
     BOOLEAN, BYTE, FLOAT, Holder, INT, Named, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG,
-    TRUSTED_COMPOUND_TAG_HOLDER, Type, VAR_INT,
+    TRUSTED_COMPOUND_TAG_HOLDER, Type, UNSIGNED_BYTE, VAR_INT,
 };
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 
@@ -38,10 +38,18 @@ fn hashed_item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_
     hashed_to_server(rules, context, wrapper.passthrough(HASHED_ITEM)?)
 }
 
+pub(crate) fn register_set_content_1_17_1(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    set_content(registry, rules, packet, UNSIGNED_BYTE);
+}
+
 pub(crate) fn register_set_content_1_21_2(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    set_content(registry, rules, packet, VAR_INT);
+}
+
+fn set_content<T: Type>(registry: &mut Registry, rules: Rules, packet: PacketType, container: &'static Named<T>) {
     registry.register(packet, move |wrapper, context| {
         let (before, after) = types(rules)?;
-        wrapper.passthrough(VAR_INT)?; // Container
+        wrapper.passthrough(container)?;
         wrapper.passthrough(VAR_INT)?; // State
         let items: &mut Vec<Item> = wrapper.passthrough_and_map(&before.items, &after.items)?;
         items.iter_mut().try_for_each(|it| to_client(rules, context, it, true))?;
@@ -55,6 +63,22 @@ pub(crate) fn register_set_slot_1_21_2(registry: &mut Registry, rules: Rules, pa
         wrapper.passthrough(VAR_INT)?; // State
         wrapper.passthrough(SHORT)?; // Slot
         item(rules, wrapper, context, true)
+    });
+}
+
+/// What a container shows besides its items: for a table for enchantments also what it could give
+pub(crate) fn register_container_set_data(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    if !changes_ids(&rules.data().enchantments) {
+        return;
+    }
+    registry.register(packet, move |wrapper, _| {
+        wrapper.passthrough(UNSIGNED_BYTE)?; // Container
+        if (4..=6).contains(wrapper.passthrough(SHORT)?) {
+            let enchantment = wrapper.passthrough(SHORT)?;
+            let ids = rules.data().enchantments.as_ref();
+            *enchantment = ids.and_then(|it| it.ids.get(i32::from(*enchantment))).unwrap_or(-1) as i16;
+        }
+        Ok(())
     });
 }
 
@@ -170,6 +194,17 @@ pub(crate) fn register_set_player_inventory(registry: &mut Registry, rules: Rule
 
 pub(crate) fn register_set_cursor_item(registry: &mut Registry, rules: Rules, packet: PacketType) {
     registry.register(packet, move |wrapper, context| item(rules, wrapper, context, true));
+}
+
+pub(crate) fn register_cooldown(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    if !changes_ids(&rules.data().items) {
+        return;
+    }
+    registry.register(packet, move |wrapper, _| {
+        let id = wrapper.passthrough(VAR_INT)?;
+        *id = rules.new_item(*id).unwrap_or(-1);
+        Ok(())
+    });
 }
 
 pub(crate) fn register_cooldown_1_21_2(registry: &mut Registry, rules: Rules, packet: PacketType) {

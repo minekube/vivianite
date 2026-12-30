@@ -9,7 +9,8 @@ use crate::rewriter::item as items;
 use crate::{Context, Error};
 
 // Instead of: BlockItemPacketRewriter26_4.backupInconvertibleData/4 #ce3ca6c7
-pub(crate) fn back_up(_: &mut Context<'_>, item: &Item, backup: &mut Compound) -> Result<(), Error> {
+pub(crate) fn back_up(context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
+    items::back_up_mapped(RULES, context, item)?;
     if item.components.bytes(&TOOLTIP_DISPLAY26_4).is_some_and(|it| it.first() == Some(&0)) {
         backup.put("tooltip_display_split_lines", Tag::Byte(0));
     }

@@ -72,7 +72,7 @@ impl Type for LowPrecisionVector {
 }
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockPosition.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct BlockPosition {
     pub x: i32,
     pub y: i32,

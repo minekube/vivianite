@@ -9,7 +9,6 @@ pub(crate) mod particle_rewriter1_21_9;
 pub(crate) mod protocol1_21_7_to1_21_9;
 pub(crate) mod protocol_storables1_21_9;
 pub(crate) mod registry_data_rewriter1_21_9;
-pub(crate) mod sound_rewriter;
 
 use crate::java::prelude::*;
 

@@ -1,0 +1,36 @@
+//! The paintings of 1.20.5, which the client knew by itself
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_20_5to1_21/data/Paintings1_20_5.java
+
+/// Width, height and name, in the order of their ids
+pub(crate) const PAINTINGS: [(i32, i32, &str); 30] = [
+    (1, 1, "kebab"),
+    (1, 1, "aztec"),
+    (1, 1, "alban"),
+    (1, 1, "aztec2"),
+    (1, 1, "bomb"),
+    (1, 1, "plant"),
+    (1, 1, "wasteland"),
+    (2, 1, "pool"),
+    (2, 1, "courbet"),
+    (2, 1, "sea"),
+    (2, 1, "sunset"),
+    (2, 1, "creebet"),
+    (1, 2, "wanderer"),
+    (1, 2, "graham"),
+    (2, 2, "match"),
+    (2, 2, "bust"),
+    (2, 2, "stage"),
+    (2, 2, "void"),
+    (2, 2, "skull_and_roses"),
+    (2, 2, "wither"),
+    (4, 2, "fighters"),
+    (4, 4, "pointer"),
+    (4, 4, "pigscene"),
+    (4, 4, "burning_skull"),
+    (4, 3, "skeleton"),
+    (2, 2, "earth"),
+    (2, 2, "wind"),
+    (2, 2, "water"),
+    (2, 2, "fire"),
+    (4, 3, "donkey_kong"),
+];

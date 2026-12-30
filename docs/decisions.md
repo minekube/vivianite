@@ -88,7 +88,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     registries, and those were left out without a word until the packets of the oracle meant something. A constructor that does something unknown is refused now.
 45. **A packet of the oracle has one NaN at most.** Which of two NaNs a sum has is decided by the compiler, in Java and in Rust.
 46. **The caller says when a tick of the game is over** (`Connection::tick`, every 50 ms). Java has tasks for that. A step asks for ticks while it needs them,
-    and without one a tick costs nothing. The oracle has ticks as events of a session (`>tick`).
+    and without one a tick costs nothing. The oracle has ticks as events of a session (`>tick`). How often a step does something is that of its task in Java, which looks for
+    dialogs only every 20 ticks, but counts these as one: the "5 seconds" on its button are 100.
 47. **The ids of windows that a step opens belong to a connection.** Java counts them for the whole process. The oracle sets it back for each session.
 48. **What a client can click on is forgotten at some point.** Java remembers every click that a step made a command of, forever. Here it is 4096 of them and 8 MiB,
     and the command of an older one goes to the server. Dialogs, their tags, links and texts have limits too, and one that is too large is an error.
@@ -125,3 +126,14 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     event with a translation in it works any more. The oracle makes new serializers for each text, so all else about that count is compared.
 63. **SNBT of 1.7 with a comma at the start of a list is an error.** Java never comes to an end there. The oracle leaves such texts out, so nothing compares them.
 64. **A `%` that is filled up with more than 65,535 spaces is an error**, although Java makes it if the memory is enough. No text can show it.
+65. **Sines and cosines are those of fdlibm** (`sine.rs`), which Java's `StrictMath` has, bit for bit. In where 1.21 clients look one can see the last bit. The crate `libm` was
+    tried first and differs in it now and then, as newer versions of fdlibm add things up in another order. Java's own `Math` differs too, depending on the processor, so the
+    oracle runs Java without its shortcuts for them (`-XX:DisableIntrinsic`).
+66. **What a step does for a new connection is generated from `Protocol.init`** and runs once, when the handshake names the versions (`Registry::start`). What it only keeps
+    there needs nothing, as storage is made when somebody asks for it. The generator left `init` out without a word until 1.21.2, as no step before had anything else in it.
+67. **A component is bytes, so whoever changes its value writes it back** (`Entries::change_value`), which the generator does. In Java it is the same object.
+68. **Values that a step keeps for later are kept as bytes** and put back as `ENCODED` (`wrapper.rs`). The next step reads from them what it wants, as if each value had been
+    written on its own. Java's `REMAINING_BYTES` can't be read as something else, and stays so.
+69. **An item whose two names are one object in Java is known by its look.** 1.21 to 1.21.2 puts the name of an item into its custom name. A later step that changes one has then
+    changed both, and saves only one of them. Items inside of others are bytes for us, so there is no place for a mark: the form of the name together with what that step has
+    noted in the item says it (`has_shared_name`). An item that a server sends in this form itself misses a second backup of the same name.

@@ -17,7 +17,8 @@ pub(crate) fn handle_item_data_components_to_server(item: &mut Item) -> Result<(
     Ok(())
 }
 
-pub(crate) fn backup_inconvertible_data(item: &Item, backup_tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut Item, backup_tag: &mut Compound) -> Result<(), Error> {
+    rewriter::item::back_up_mapped(RULES, context, &mut *item)?;
     let attribute_modifiers =
         item.components.value(&ATTRIBUTE_MODIFIERS1_21_6, crate::generated::api::attribute_modifiers1_21::TYPE1_21_6)?;
     if let Some(attribute_modifiers) = &attribute_modifiers {

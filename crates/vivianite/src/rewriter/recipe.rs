@@ -171,6 +171,8 @@ impl Displays<'_, '_, '_> {
                     Format::V1_21_4To1_21_5 => {
                         let (rules, context) = (self.rules, &mut *self.context);
                         self.wrapper.reads_only(|wrapper| Displays { rules, wrapper, context }.slot(depth))?;
+                        // Java doesn't look whether it is in the pattern of another one
+                        self.wrapper.writes_again();
                         self.wrapper.write(&TRIM_PATTERN, vec![1]); // The first one of the registry
                     }
                     Format::V1_21_5To1_21_4 => {

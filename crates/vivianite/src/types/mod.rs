@@ -2,6 +2,7 @@
 
 mod array;
 mod chat;
+pub(crate) mod effects;
 mod holder_set;
 mod nbt;
 mod number;

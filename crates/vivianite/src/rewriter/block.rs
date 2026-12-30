@@ -9,6 +9,7 @@ use crate::types::{BLOCK_POSITION1_14, INT, LONG, TRUSTED_COMPOUND_TAG, UNSIGNED
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 use std::sync::Arc;
 
+const RECORD_PLAYS: i32 = 1010;
 const BLOCK_BREAKS: i32 = 2001;
 
 pub(crate) fn register_block_event(registry: &mut Registry, rules: Rules, packet: PacketType) {
@@ -54,7 +55,15 @@ pub(crate) fn register_section_blocks_update_1_20(registry: &mut Registry, rules
 }
 
 /// `registerLevelEvent1_21`
+pub(crate) fn register_level_event_1_13(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    level_event(registry, rules, packet, true);
+}
+
 pub(crate) fn register_level_event_1_21(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    level_event(registry, rules, packet, false);
+}
+
+fn level_event(registry: &mut Registry, rules: Rules, packet: PacketType, has_records: bool) {
     let data = rules.data();
     if !changes_ids(&data.items) && !changes_ids(&data.block_states) {
         return;
@@ -62,9 +71,11 @@ pub(crate) fn register_level_event_1_21(registry: &mut Registry, rules: Rules, p
     registry.register(packet, move |wrapper, _| {
         let id = *wrapper.passthrough(INT)?;
         wrapper.passthrough(BLOCK_POSITION1_14)?;
-        let state = wrapper.passthrough(INT)?;
-        if id == BLOCK_BREAKS && data.block_states.is_some() {
-            *state = rules.new_block_state(*state);
+        let of = wrapper.passthrough(INT)?;
+        if has_records && id == RECORD_PLAYS && data.items.is_some() {
+            *of = rules.new_item(*of).unwrap_or(-1);
+        } else if id == BLOCK_BREAKS && data.block_states.is_some() {
+            *of = rules.new_block_state(*of);
         }
         Ok(())
     });

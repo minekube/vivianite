@@ -1,4 +1,4 @@
-use crate::types::{AsType, REMAINING_BYTES, Type, TypeRef, VarInt};
+use crate::types::{AsType, Named, REMAINING_BYTES, RemainingBytes, Type, TypeRef, VarInt};
 use crate::value::Stored;
 use crate::{Error, ErrorKind, Input, PacketType, Value};
 use std::collections::VecDeque;
@@ -22,9 +22,37 @@ impl Buffers {
     }
 }
 
+/// Values that a step keeps as bytes and puts into a packet again. The next step reads out of them what it wants, as it would have
+/// done if each value had been written on its own.
+pub(crate) const ENCODED: &Named<RemainingBytes> = {
+    static IT: Named<RemainingBytes> = Named::new("ENCODED", RemainingBytes::ANY);
+    &IT
+};
+
+enum Next<T> {
+    /// From bytes
+    Read(T),
+    /// As a value of the step before
+    Written(Entry),
+}
+
 struct Entry {
     of_type: TypeRef,
     value: Value,
+    /// How much of [`ENCODED`] was read
+    position: usize,
+}
+
+impl Entry {
+    fn new<T: AsType>(of_type: &T, value: <T::Type as Type>::Value) -> Self {
+        Self { of_type: of_type.to_ref(), value: value.into_value(), position: 0 }
+    }
+
+    /// The bytes of [`ENCODED`] that nobody has read
+    fn encoded(&self) -> Result<&[u8], Error> {
+        let bytes: Option<&Vec<u8>> = Stored::as_ref(&self.value);
+        bytes.and_then(|it| it.get(self.position..)).ok_or_else(|| ErrorKind::WrongType { found: "another value" }.into())
+    }
 }
 
 /// A packet on its way through the steps.
@@ -39,7 +67,6 @@ pub struct Wrapper<'a> {
     written: VecDeque<Entry>,
     /// What the step before has written and this one has not read yet. The input comes after it.
     unread: VecDeque<Entry>,
-    /// The last value that passed while nothing is written
     /// What was read last while nothing is written
     dropped: [Value; 2],
     reads_only: bool,
@@ -109,36 +136,45 @@ impl<'a> Wrapper<'a> {
         self.cancelled = cancelled;
     }
 
+    /// The next value, from what the step before has written or from the input
+    fn next<T: AsType>(&mut self, of_type: &T) -> Result<Next<<T::Type as Type>::Value>, Error> {
+        let read = |input: &mut Input<'_>| of_type.named().read(input).map_err(|it| it.of_type(name(of_type)));
+        let Some(mut entry) = self.unread.pop_front() else { return read(&mut self.input).map(Next::Read) };
+        if !entry.of_type.is(ENCODED) {
+            check(&entry, of_type)?;
+            return Ok(Next::Written(entry));
+        }
+        let bytes = entry.encoded()?;
+        let mut input = Input::new(bytes, Input::CLIENTBOUND_DEPTH);
+        let value = read(&mut input)?;
+        let is_left = input.remaining() > 0;
+        entry.position += input.position();
+        if is_left {
+            self.unread.push_front(entry);
+        }
+        Ok(Next::Read(value))
+    }
+
     /// Takes the next value out of the packet
     pub fn read<T: AsType>(&mut self, of_type: T) -> Result<<T::Type as Type>::Value, Error> {
-        let named = of_type.named();
-        match self.unread.pop_front() {
-            None => named.read(&mut self.input).map_err(|it| it.of_type(name(&of_type))),
-            Some(entry) => {
-                check(&entry, &of_type)?;
-                Stored::from_value(entry.value).ok_or_else(|| wrong_type(&entry.of_type, &of_type))
-            }
+        match self.next(&of_type)? {
+            Next::Read(value) => Ok(value),
+            Next::Written(entry) => Stored::from_value(entry.value).ok_or_else(|| wrong_type(&entry.of_type, &of_type)),
         }
     }
 
     /// Adds a value to what the packet will have after this step
     pub fn write<T: AsType>(&mut self, of_type: T, value: <T::Type as Type>::Value) {
         if !self.reads_only {
-            self.written.push_back(Entry { of_type: of_type.to_ref(), value: value.into_value() });
+            self.written.push_back(Entry::new(&of_type, value));
         }
     }
 
     /// Reads the next value and writes it again. It can still be changed through what this returns.
     pub fn passthrough<T: AsType>(&mut self, of_type: T) -> Result<&mut <T::Type as Type>::Value, Error> {
-        let entry = match self.unread.pop_front() {
-            None => {
-                let value = of_type.named().read(&mut self.input).map_err(|it| it.of_type(name(&of_type)))?;
-                Entry { of_type: of_type.to_ref(), value: value.into_value() }
-            }
-            Some(entry) => {
-                check(&entry, &of_type)?;
-                entry
-            }
+        let entry = match self.next(&of_type)? {
+            Next::Read(value) => Entry::new(&of_type, value),
+            Next::Written(entry) => entry,
         };
         let value = if self.reads_only {
             self.dropped[0] = entry.value;
@@ -183,7 +219,7 @@ impl<'a> Wrapper<'a> {
             self.dropped[0] = std::mem::take(&mut value);
             self.dropped.first_mut()
         } else {
-            self.written.push_back(Entry { of_type: mapped.to_ref(), value });
+            self.written.push_back(Entry { of_type: mapped.to_ref(), value, position: 0 });
             self.written.back_mut().map(|it| &mut it.value)
         };
         place.and_then(Stored::as_mut).ok_or_else(|| ErrorKind::WrongType { found: "another value" }.into())
@@ -265,6 +301,11 @@ impl<'a> Wrapper<'a> {
         result
     }
 
+    /// Values are written again, whatever [`Self::reads_only`] this is in: `setAllActionsRead(false)`
+    pub(crate) fn writes_again(&mut self) {
+        self.reads_only = false;
+    }
+
     /// Whether nothing but the id can have changed
     pub(crate) fn is_untouched(&self) -> bool {
         self.input.position() == 0 && self.written.is_empty() && self.unread.is_empty()
@@ -278,6 +319,10 @@ impl<'a> Wrapper<'a> {
     pub(crate) fn write_to(&self, output: &mut Vec<u8>) -> Result<(), Error> {
         VarInt::put(output, self.id);
         for entry in self.written.iter().chain(&self.unread) {
+            if entry.of_type.is(ENCODED) {
+                output.extend_from_slice(entry.encoded()?);
+                continue;
+            }
             entry.of_type.write_value(output, &entry.value).map_err(|it| it.of_type(entry.of_type.name()))?;
         }
         output.extend_from_slice(self.input.rest());
@@ -312,6 +357,18 @@ mod tests {
     use super::*;
     use crate::packets::clientbound_login::KEY;
     use crate::types::{INT, Named, STRING, Text, VAR_INT};
+
+    #[test]
+    fn encoded_values_are_read_one_by_one() {
+        let mut wrapper = Wrapper::from_input(0, Input::new(&[5], Input::CLIENTBOUND_DEPTH));
+        wrapper.write(ENCODED, vec![1, 0, 0, 0, 2, 1, b'a']);
+        wrapper.reset_reader();
+        assert_eq!(wrapper.read(VAR_INT).ok(), Some(1));
+        assert_eq!(wrapper.passthrough(INT).ok().copied(), Some(2));
+        assert_eq!(bytes(&wrapper), [0, 0, 0, 0, 2, 1, b'a', 5]);
+        assert_eq!(wrapper.read(STRING).ok().as_deref(), Some("a"));
+        assert_eq!(wrapper.read(VAR_INT).ok(), Some(5));
+    }
 
     fn bytes(wrapper: &Wrapper<'_>) -> Vec<u8> {
         let mut output = Vec::new();

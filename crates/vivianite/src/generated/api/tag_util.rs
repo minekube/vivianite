@@ -11,6 +11,12 @@ pub(crate) fn get_namespaced_tag_key(tag: &Compound, name: &str) -> Result<Strin
     }));
 }
 
+pub(crate) fn get_namespaced_string_tag(tag: &Compound, key: &str) -> Result<Option<NbtText>, Error> {
+    let string_tag = tag.text_tag(&*java::namespaced(key));
+    return Ok((if let Some(string_tag) = string_tag { Some(string_tag) } else { tag.text_tag(strip_minecraft_namespace(key)) })
+        .map(|it| it.clone()));
+}
+
 pub(crate) fn get_namespaced_number_tag(tag: &Compound, key: &str) -> Result<Option<Tag>, Error> {
     let number_tag = tag.number_tag(&*java::namespaced(key));
     return Ok((if let Some(number_tag) = number_tag {

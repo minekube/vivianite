@@ -32,7 +32,7 @@ pub struct Connection {
     /// The step that waits for keys, and how it writes them
     key_exchange: Option<(usize, WriteKeys)>,
     /// The steps that wait for time to pass
-    ticks: Vec<(usize, Tick)>,
+    ticks: Vec<Task>,
     /// Where the next changed packet is written
     spare: Vec<u8>,
     buffers: Buffers,
@@ -55,6 +55,15 @@ const MAX_TEXTS: u8 = 8;
 
 /// What a step does in each tick of the game
 type Tick = fn(&mut Context<'_>) -> Result<(), Error>;
+
+#[derive(Clone, Copy)]
+struct Task {
+    step: usize,
+    tick: Tick,
+    /// It runs in the first of so many ticks
+    period: i32,
+    count: i32,
+}
 
 type WriteKeys = fn(&mut Wrapper<'_>, Vec<u8>, Vec<u8>);
 
@@ -149,9 +158,24 @@ impl Connection {
 
     /// As if login and configuration were over, to test steps that can't do these yet
     #[doc(hidden)]
-    pub fn play_at_once(&mut self) {
-        self.established = true;
+    pub fn play_at_once(&mut self) -> Result<(), Error> {
+        self.start_steps()?;
         (self.client_state, self.server_state) = (State::Play, State::Play);
+        Ok(())
+    }
+
+    /// From now on all steps take part, not only the first base protocol
+    fn start_steps(&mut self) -> Result<(), Error> {
+        self.established = true;
+        let route = Arc::clone(&self.route);
+        for position in 0..route.base() + route.len() {
+            if let Some((step, built)) = route.at(Direction::Serverbound, position)
+                && let Some(start) = built.registry.start
+            {
+                start(&mut Context { connection: self, step })?;
+            }
+        }
+        Ok(())
     }
 
     /// Lets a step know an entity, by the names of both in Java
@@ -197,12 +221,20 @@ impl Connection {
     }
 
     /// Has to be called once for each tick of the game, every 50 ms, as this library has no clock. It gives packets to send, and
-    /// does nothing for most connections: only a dialog that waits for the server counts for a client that doesn't know dialogs.
+    /// does nothing for most connections: only a dialog that waits for the server counts for a client that doesn't know dialogs, and
+    /// servers since 1.21.2 want to know the keys of players.
     pub fn tick(&mut self, output: &mut Vec<Output>) -> Result<(), Error> {
         if self.ticks.is_empty() || !self.active {
             return Ok(());
         }
-        let result = self.ticks.clone().into_iter().try_for_each(|(step, tick)| tick(&mut Context { connection: self, step }));
+        let mut now = Vec::new();
+        for task in &mut self.ticks {
+            if task.count == 0 {
+                now.push(*task);
+            }
+            task.count = (task.count + 1) % task.period.max(1);
+        }
+        let result = now.into_iter().try_for_each(|it| (it.tick)(&mut Context { connection: self, step: it.step }));
         output.append(&mut self.output);
         result
     }
@@ -342,7 +374,7 @@ impl Context<'_> {
 
     /// Takes a packet of the handshake through all steps, which only now take part. `false` if one of them cancels it.
     pub(crate) fn establish(&mut self, wrapper: &mut Wrapper<'_>) -> Result<bool, Error> {
-        self.connection.established = true;
+        self.connection.start_steps()?;
         wrapper.reset_reader();
         let mut state = State::Handshake;
         for position in 1..self.route().base() {
@@ -404,15 +436,15 @@ impl Context<'_> {
         self.output(Output::ExchangeKeys(Box::new(request)));
     }
 
-    /// From now on this step does something in each tick of the game
-    pub(crate) fn start_ticks(&mut self, tick: Tick) {
-        if !self.connection.ticks.iter().any(|it| it.0 == self.step) {
-            self.connection.ticks.push((self.step, tick));
+    /// From now on this step does something in the ticks of the game, in the next one and then in the first of so many
+    pub(crate) fn start_ticks(&mut self, tick: Tick, period: i32) {
+        if !self.connection.ticks.iter().any(|it| it.step == self.step) {
+            self.connection.ticks.push(Task { step: self.step, tick, period, count: 0 });
         }
     }
 
     pub(crate) fn stop_ticks(&mut self) {
-        self.connection.ticks.retain(|it| it.0 != self.step);
+        self.connection.ticks.retain(|it| it.step != self.step);
     }
 
     pub(crate) fn output(&mut self, output: Output) {
@@ -511,6 +543,11 @@ impl Context<'_> {
     /// `hasSentEntityData` and then `sentEntityData(true)`
     pub(crate) fn mark_sent(&mut self, entity: i32) -> bool {
         self.connection.entities.mark_sent(self.step, entity)
+    }
+
+    /// `sentEntityData(false)`: the next data are the first ones
+    pub(crate) fn forget_sent(&mut self, entity: i32) {
+        self.connection.entities.forget_sent(self.step, entity);
     }
 
     pub(crate) fn entities(&self) -> Vec<i32> {

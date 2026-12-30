@@ -3,6 +3,7 @@
 pub(crate) mod attribute;
 pub(crate) mod block;
 pub(crate) mod command;
+pub(crate) mod enchantments;
 pub(crate) mod entity;
 pub(crate) mod entity_data;
 pub(crate) mod item;
@@ -10,6 +11,7 @@ pub(crate) mod item_packets;
 pub(crate) mod nbt;
 pub(crate) mod particle;
 pub(crate) mod recipe;
+pub(crate) mod recipes;
 pub(crate) mod registry;
 pub(crate) mod sound;
 pub(crate) mod statistics;
@@ -41,7 +43,12 @@ pub(crate) trait Rewriters: Send + Sync {
     /// Whether the step belongs to ViaBackwards or ViaRewind
     fn is_backwards(&self) -> bool;
 
-    /// Whether the step has a rewriter of texts
+    /// `getRegistryDataRewriter() != null`
+    fn has_registries(&self) -> bool {
+        true
+    }
+
+    /// `getComponentRewriter() != null`: whether the step has a rewriter of texts
     fn has_texts(&self) -> bool {
         true
     }
@@ -231,8 +238,8 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// Keeps what the client doesn't know, `backupInconvertibleData`
-    fn back_up_item(&self, _: &mut Context<'_>, _: &mut Item, _backup: &mut Compound) -> Result<(), Error> {
-        Ok(())
+    fn back_up_item(&self, rules: Rules, context: &mut Context<'_>, item: &mut Item, _backup: &mut Compound) -> Result<(), Error> {
+        if rules.is_backwards() { item::back_up_mapped(rules, context, item) } else { Ok(()) }
     }
 
     /// Where a step doesn't do what all do with an item, `handleItemToClient`

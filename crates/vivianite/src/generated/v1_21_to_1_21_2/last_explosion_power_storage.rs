@@ -14,3 +14,23 @@ impl Default for LastExplosionPowerStorage {
         Self { power: Default::default(), affected_blocks: Default::default() }
     }
 }
+
+pub(crate) fn set_power(context: &mut Context<'_>, power: f32) -> Result<(), Error> {
+    context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .last_explosion_power_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .power = power;
+    Ok(())
+}
+
+pub(crate) fn set_affected_blocks(context: &mut Context<'_>, affected_blocks: i32) -> Result<(), Error> {
+    context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .last_explosion_power_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .affected_blocks = affected_blocks;
+    Ok(())
+}

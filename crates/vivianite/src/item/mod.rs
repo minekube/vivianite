@@ -293,6 +293,20 @@ impl Entries {
         Ok(())
     }
 
+    /// What an object of Java is after somebody has changed it, if it is still a part of the item
+    pub(crate) fn change_value<T: Type>(
+        &mut self,
+        kind: &'static Component,
+        of_type: &'static Named<T>,
+        value: &T::Value,
+    ) -> Result<(), Error> {
+        if let Some(Data::Bytes(bytes)) = self.get_mut(kind) {
+            bytes.clear();
+            of_type.write(bytes, value)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn put_compound(&mut self, kind: &'static Component, value: Compound) {
         self.set(kind, Data::Compound(value), self.1);
     }

@@ -29,6 +29,7 @@ pub(crate) mod prelude {
     pub(crate) use crate::protocol::{PacketSets, Protocol, Registry};
     pub(crate) use crate::rewriter::{Rewriters, Rules};
     pub(crate) use crate::text::{self, SerializerVersion};
+    pub(crate) use crate::types::effects;
     pub(crate) use crate::types::*;
     pub(crate) use crate::version_types::*;
     pub(crate) use crate::{Context, Error, ErrorKind, Input, Options, Output, PacketType, ProtocolVersion, State, Wrapper};
@@ -196,6 +197,16 @@ pub(crate) fn to_radians(degrees: f64) -> f64 {
     degrees * 0.017_453_292_519_943_295
 }
 
+/// `Math.sin`. With the bits of `StrictMath`, on all computers.
+pub(crate) fn sin(value: f64) -> f64 {
+    crate::sine::sin(value)
+}
+
+/// `Math.cos`
+pub(crate) fn cos(value: f64) -> f64 {
+    crate::sine::cos(value)
+}
+
 /// `Float.floatToIntBits`
 pub(crate) fn float_bits(value: f32) -> i32 {
     if value.is_nan() { 0x7fc0_0000 } else { value.to_bits() as i32 }
@@ -253,6 +264,38 @@ pub(crate) fn parse_uuid(text: &str) -> Result<u128, Error> {
         uuid = uuid << (digits * 4) | (value as u128 & ((1 << (digits * 4)) - 1));
     }
     Ok(uuid)
+}
+
+/// `UUIDUtil.parseUUID`
+pub(crate) fn uuid_of(text: &str) -> Option<u128> {
+    let is_one = text.len() == 36
+        && text.bytes().enumerate().all(|(place, it)| match place {
+            8 | 13 | 18 | 23 => it == b'-',
+            _ => it.is_ascii_hexdigit(),
+        });
+    if is_one { parse_uuid(text).ok() } else { None }
+}
+
+/// `UUID.nameUUIDFromBytes` of a text
+pub(crate) fn uuid_of_name(name: &str) -> u128 {
+    let hash = u128::from_be_bytes(crate::md5::hash(name.as_bytes()));
+    hash & !(0xF000_u128 << 64) & !(0xC000_u128 << 48) | 0x3000 << 64 | 0x8000 << 48
+}
+
+pub(crate) fn uuid_to_ints(uuid: u128) -> Vec<i32> {
+    [96, 64, 32, 0].iter().map(|by| (uuid >> by) as i32).collect()
+}
+
+pub(crate) fn uuid_of_ints(ints: &[i32]) -> Result<u128, Error> {
+    match ints {
+        &[a, b, c, d] => Ok([a, b, c, d].iter().fold(0, |all, it| all << 32 | u128::from(it.cast_unsigned()))),
+        _ => Err(ErrorKind::Malformed("a UUID").into()),
+    }
+}
+
+/// `List.indexOf`
+pub(crate) fn place_in(all: &[&str], one: &str) -> i32 {
+    all.iter().position(|it| *it == one).map_or(-1, |it| it as i32)
 }
 
 pub(crate) fn length(text: &str) -> i32 {
@@ -625,6 +668,7 @@ pub(crate) trait Tags {
     }
 
     fn int_tag(&self, name: &str) -> Option<i32>;
+    fn byte_tag(&self, name: &str) -> Option<i8>;
     fn float_tag(&self, name: &str) -> Option<f32>;
 
     getters! {
@@ -706,6 +750,10 @@ impl Tags for Compound {
         int_tag(self.get(name)?).ok()
     }
 
+    fn byte_tag(&self, name: &str) -> Option<i8> {
+        byte_tag(self.get(name)?).ok()
+    }
+
     fn float_tag(&self, name: &str) -> Option<f32> {
         float_tag(self.get(name)?).ok()
     }
@@ -764,6 +812,13 @@ pub(crate) fn holder_of<T>(id: i32) -> Result<Holder<T>, Error> {
 
 pub(crate) fn holder_id<T>(holder: &Holder<T>) -> Result<i32, Error> {
     if let Holder::Id(it) = holder { Ok(*it) } else { Err(NULL.into()) }
+}
+
+pub(crate) fn holder_value_mut<T>(holder: &mut Holder<T>) -> Result<&mut T, Error> {
+    match holder {
+        Holder::Id(_) => Err(ErrorKind::Malformed("a value of an id").into()),
+        Holder::Direct(value) => Ok(value),
+    }
 }
 
 pub(crate) fn holder_value<T>(holder: &Holder<T>) -> Result<&T, Error> {
@@ -1016,13 +1071,14 @@ data_values! {
     String: crate::types::STRING, Kind::String => Kind::String;
 }
 
-/// The variant of a wolf by its number, which is all that steps ask for or make of one
+/// The variant of a wolf or a painting by its number, which is all that steps ask for or make of one
 impl DataValue for crate::types::Holder<()> {
     fn of(data: &Data) -> Option<Self> {
-        let Data::Bytes(Kind::Shape(shape), bytes) = data else { return None };
-        if !std::ptr::eq(*shape, &WOLF1_21) {
-            return None;
-        }
+        let bytes = match data {
+            Data::Bytes(Kind::Shape(shape), bytes) if std::ptr::eq(*shape, &WOLF1_21) => bytes,
+            Data::Bytes(Kind::Painting | Kind::Painting1_21, bytes) => bytes,
+            _ => return None,
+        };
         let id = crate::types::VarInt::get(&mut crate::Input::new(bytes, 0)).ok()?;
         Some(if id == 0 { Self::Direct(()) } else { Self::Id(id.wrapping_sub(1)) })
     }
@@ -1158,6 +1214,34 @@ pub(crate) fn remove_if(from: &mut Compound, mut is: impl FnMut(&Tag) -> Result<
     result
 }
 
+/// `Collection.removeIf` of a set
+pub(crate) fn remove_from_set<T: Ord>(from: &mut Set<T>, mut is: impl FnMut(&T) -> Result<bool, Error>) -> Result<(), Error> {
+    let mut result = Ok(());
+    from.0.all.retain(|it, _| match is(it) {
+        Ok(is) => !is,
+        Err(error) => {
+            result = Err(error);
+            true
+        }
+    });
+    result
+}
+
+/// `Collection.removeIf` of the entries of a map or of its values, which asks in their order
+pub(crate) fn remove_from_map<K: Hash + Clone, V>(
+    from: &mut Map<K, V>,
+    mut is: impl FnMut(&K, &V) -> Result<bool, Error>,
+) -> Result<bool, Error> {
+    let mut removed = Vec::new();
+    for (key, value) in from.entries()? {
+        if is(key, value)? {
+            removed.push(key.clone());
+        }
+    }
+    removed.iter().for_each(|it| drop(from.remove(it)));
+    Ok(!removed.is_empty())
+}
+
 /// `loadNBTFromFile`
 pub(crate) fn file(bytes: &[u8]) -> Result<Option<Compound>, Error> {
     Ok(Compound::read_root(&mut crate::nbt::Reader::new(bytes), &mut crate::nbt::Limiter::new(i32::MAX), true)?)
@@ -1219,6 +1303,18 @@ impl Hash for i8 {
 impl Hash for i32 {
     fn hash(&self) -> u32 {
         self.cast_unsigned()
+    }
+}
+
+impl Hash for i64 {
+    fn hash(&self) -> u32 {
+        (*self ^ self.cast_unsigned().wrapping_shr(32).cast_signed()) as u32
+    }
+}
+
+impl Hash for crate::types::BlockPosition {
+    fn hash(&self) -> u32 {
+        [self.x, self.y, self.z].iter().fold(0_u32, |hash, it| hash.wrapping_mul(31).wrapping_add(it.cast_unsigned()))
     }
 }
 

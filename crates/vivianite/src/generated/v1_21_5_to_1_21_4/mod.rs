@@ -8,7 +8,6 @@ pub(crate) mod entity_packet_rewriter1_21_5;
 pub(crate) mod horse_data_storage;
 pub(crate) mod protocol1_21_5_to1_21_4;
 pub(crate) mod registry_data_rewriter1_21_5;
-pub(crate) mod sound_rewriter;
 
 use crate::java::prelude::*;
 
@@ -213,8 +212,8 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
-        crate::generated::v1_21_5_to_1_21_4::block_item_packet_rewriter1_21_5::backup_inconvertible_data(&*item, backup)?;
+    fn back_up_item(&self, _: Rules, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
+        crate::generated::v1_21_5_to_1_21_4::block_item_packet_rewriter1_21_5::backup_inconvertible_data(context, item, backup)?;
         Ok(())
     }
 

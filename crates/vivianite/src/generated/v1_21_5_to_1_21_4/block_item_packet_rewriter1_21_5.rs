@@ -147,14 +147,14 @@ pub(crate) fn holder_set_to_tag_of_backwards_structured_item_rewriter(set: &Hold
 pub(crate) fn restore_holder_set_of_backwards_structured_item_rewriter(tag: &Compound, key: &str) -> Result<HolderSet, Error> {
     let saved_tag = tag.get(key);
     let Some(saved_tag) = saved_tag else {
-        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()?));
+        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()));
     };
     if let Tag::String(tag_key) = saved_tag {
         return Ok(HolderSet::Tag(tag_key.to_utf8().into_owned()));
     } else if let Tag::IntArray(ids_tag) = saved_tag {
         return Ok(HolderSet::Ids(ids_tag.to_vec()));
     } else {
-        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()?));
+        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()));
     }
 }
 
@@ -494,7 +494,8 @@ pub(crate) fn save_sound_event_of_backwards_structured_item_rewriter(sound_event
     Ok(())
 }
 
-pub(crate) fn backup_inconvertible_data(item: &Item, backup_tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut Item, backup_tag: &mut Compound) -> Result<(), Error> {
+    rewriter::item::back_up_mapped(RULES, context, &mut *item)?;
     let tool_properties = item.components.value(&TOOL1_21_5, crate::generated::api::tool_properties::TYPE1_21_5)?;
     if let Some(tool_properties) = &tool_properties
         && !tool_properties.can_destroy_blocks_in_creative

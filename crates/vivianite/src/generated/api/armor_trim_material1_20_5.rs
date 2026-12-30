@@ -12,6 +12,12 @@ pub(crate) struct ArmorTrimMaterial1_20_5 {
     pub(crate) description: Option<Tag>,
 }
 
+pub(crate) const TYPE1_20_5: &Named<HolderOf<ArmorTrimMaterial1_20_5Type1_20_5>> = {
+    static IT: Named<HolderOf<ArmorTrimMaterial1_20_5Type1_20_5>> =
+        Named::new("ArmorTrimMaterial1_20_5.TYPE1_20_5", HolderOf(ArmorTrimMaterial1_20_5Type1_20_5));
+    &IT
+};
+
 pub(crate) const TYPE1_21_2: &Named<HolderOf<ArmorTrimMaterial1_20_5Type1_21_2>> = {
     static IT: Named<HolderOf<ArmorTrimMaterial1_20_5Type1_21_2>> =
         Named::new("ArmorTrimMaterial1_20_5.TYPE1_21_2", HolderOf(ArmorTrimMaterial1_20_5Type1_21_2));
@@ -57,6 +63,46 @@ pub(crate) fn new_2(
         override_armor_materials: override_armor_materials,
         description: description,
     })
+}
+
+pub(crate) struct ArmorTrimMaterial1_20_5Type1_20_5;
+
+impl Type for ArmorTrimMaterial1_20_5Type1_20_5 {
+    type Value = ArmorTrimMaterial1_20_5;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<ArmorTrimMaterial1_20_5, Error> {
+        let asset_name = STRING.read(input)?;
+        let item = VAR_INT.read(input)?;
+        let item_model_index = FLOAT.read(input)?;
+        let override_armor_materials_size = VAR_INT.read(input)?;
+        let mut override_armor_materials = java::Map::default();
+        for _ in 0..override_armor_materials_size {
+            let key = VAR_INT.read(input)?;
+            let value = STRING.read(input)?;
+            override_armor_materials.put(key.to_string(), String::from(value))?;
+        }
+        let description = TAG.read(input)?;
+        return Ok(ArmorTrimMaterial1_20_5 {
+            asset_name: String::from(asset_name),
+            item_id: item,
+            item_model_index: item_model_index,
+            override_armor_materials: override_armor_materials,
+            description: description,
+        });
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &ArmorTrimMaterial1_20_5) -> Result<(), Error> {
+        STRING.write(output, &value.asset_name.to_string())?;
+        VAR_INT.write(output, &value.item_id)?;
+        FLOAT.write(output, &value.item_model_index)?;
+        VAR_INT.write(output, &(value.override_armor_materials.len() as i32))?;
+        for (entry_key, entry_value) in value.override_armor_materials.entries()? {
+            VAR_INT.write(output, &java::parse_int(Some(entry_key.as_str()))?)?;
+            STRING.write(output, &String::from(entry_value.as_str()))?;
+        }
+        TAG.write(output, &value.description.clone())?;
+        Ok(())
+    }
 }
 
 pub(crate) struct ArmorTrimMaterial1_20_5Type1_21_2;

@@ -7,7 +7,6 @@ pub(crate) mod nbt_component_rewriter;
 pub(crate) mod particle_rewriter;
 pub(crate) mod protocol1_21_5_to1_21_6;
 pub(crate) mod sneak_storage;
-pub(crate) mod sound_rewriter;
 
 use crate::java::prelude::*;
 

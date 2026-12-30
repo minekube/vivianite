@@ -156,6 +156,7 @@ impl Rewriters for Own {
         &[rewriter::entity_data::Replacement {
             of: entity_type!(ENTITY_TYPES_26_2, "SULFUR_CUBE"),
             name: Some(("vb.entity.sulfur_cube", "Sulfur Cube")),
+            spawn: None,
         }]
     }
 

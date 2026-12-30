@@ -54,7 +54,10 @@ pub(crate) enum Kind {
     /// A boolean says whether so many bytes follow
     Optional(usize),
     OptionalGlobalPosition,
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PaintingVariant.java
     Painting,
+    /// It has neither a title nor an author
+    Painting1_21,
     Shape(&'static Shape),
 }
 
@@ -79,8 +82,9 @@ impl Kind {
                 one == *other
             }
             (Kind::Shape(one), Data::Bytes(Kind::Shape(other), _)) => is_compound(one) == is_compound(other),
-            (Kind::Shape(shape), Data::Bytes(Kind::Painting, _)) => !is_compound(shape),
-            (Kind::Painting, Data::Bytes(Kind::Shape(shape), _)) => !is_compound(shape),
+            (Kind::Shape(shape), Data::Bytes(Kind::Painting | Kind::Painting1_21, _)) => !is_compound(shape),
+            (Kind::Painting | Kind::Painting1_21, Data::Bytes(Kind::Shape(shape), _)) => !is_compound(shape),
+            (Kind::Painting | Kind::Painting1_21, Data::Bytes(Kind::Painting | Kind::Painting1_21, _)) => true,
             (one, Data::Bytes(other, _)) => std::mem::discriminant(&one) == std::mem::discriminant(other),
             _ => false,
         }
@@ -147,7 +151,7 @@ impl EntityDataType {
                     bytes.extend_from_slice(input.take(8)?);
                 }
             }
-            Kind::Painting => {
+            Kind::Painting | Kind::Painting1_21 => {
                 let id = VarInt::get(input)?;
                 if id < 0 {
                     return Err(ErrorKind::Malformed("an id").into());
@@ -158,7 +162,8 @@ impl EntityDataType {
                         VarInt::put(&mut bytes, VarInt::get(input)?); // Width and height
                     }
                     Text::MAX.write(&mut bytes, &Text::MAX.read(input)?)?; // Texture
-                    for _ in 0..2 {
+                    let texts = if matches!(kind, Kind::Painting) { 2 } else { 0 };
+                    for _ in 0..texts {
                         TRUSTED_OPTIONAL_TAG.write(&mut bytes, &TRUSTED_OPTIONAL_TAG.read(input)?)?; // Title and author
                     }
                 }
@@ -192,7 +197,20 @@ impl Type for EntityDataType {
         for data in value {
             output.push(data.index as u8);
             VarInt::put(output, data.kind);
+            let kind = usize::try_from(data.kind).ok().and_then(|it| self.kinds.get(it));
             match &data.value {
+                // One of its own has the texts, or none
+                Data::Bytes(Kind::Painting1_21, bytes) if matches!(kind, Some(Kind::Painting)) => {
+                    output.extend_from_slice(bytes);
+                    if bytes.first() == Some(&0) {
+                        output.extend_from_slice(&[0, 0]);
+                    }
+                }
+                Data::Bytes(Kind::Painting, bytes) if matches!(kind, Some(Kind::Painting1_21)) => {
+                    if let Data::Bytes(_, bytes) = self.value(Kind::Painting1_21, &mut Input::new(bytes, 0))? {
+                        output.extend_from_slice(&bytes);
+                    }
+                }
                 Data::Bytes(_, bytes) => output.extend_from_slice(bytes),
                 Data::Item(item) => self.item.write(output, item)?,
                 Data::OptionalVarInt(id) | Data::BlockState(id) | Data::OptionalBlockState(id) => VarInt::put(output, *id),
@@ -201,7 +219,7 @@ impl Type for EntityDataType {
                     VarInt::put_length(output, particles.len())?;
                     particles.iter().try_for_each(|it| self.particle.write(output, it))?;
                 }
-                Data::Text(text) => match usize::try_from(data.kind).ok().and_then(|it| self.kinds.get(it)) {
+                Data::Text(text) => match kind {
                     Some(Kind::OptionalText) => TRUSTED_OPTIONAL_TAG.write(output, text)?,
                     _ => TRUSTED_TAG.write(output, text)?,
                 },

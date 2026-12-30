@@ -9,9 +9,31 @@ use crate::types::{
     BOOLEAN, BYTE, DOUBLE, FLOAT, INT, LONG, LOW_PRECISION_VECTOR, STRING, STRING_ARRAY, UNSIGNED_BYTE, UUID, VAR_INT,
     VAR_INT_ARRAY_PRIMITIVE,
 };
-use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
+use crate::{Context, Direction, Error, ErrorKind, PacketType, Wrapper};
 
 const CREATIVE: i32 = 1;
+
+/// `defaultSpawnDataHandler`: data that an entity needs even if the server never sends any
+pub(crate) fn default_data_handler(
+    rules: Rules,
+    packet: PacketType,
+) -> impl Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static {
+    move |wrapper, context| {
+        let entity = *wrapper.get(VAR_INT, 0)?;
+        let mut data = Vec::new();
+        rules.handle_entity(rules, context, entity, &mut data)?;
+        if data.is_empty() {
+            return Ok(());
+        }
+        // The first ones of the server are still to come
+        context.forget_sent(entity);
+        context.send_now(wrapper, Direction::Clientbound)?;
+        let mut packet = Wrapper::new(packet);
+        packet.write(VAR_INT, entity);
+        packet.write(&super::item::types(rules)?.1.entity_data, data);
+        context.send(packet)
+    }
+}
 
 /// Types that the handlers ask for
 #[derive(Clone, Copy)]

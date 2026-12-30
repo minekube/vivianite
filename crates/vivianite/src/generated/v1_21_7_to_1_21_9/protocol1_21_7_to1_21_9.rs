@@ -47,7 +47,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.passthrough(DOUBLE)?;
         }
         rewriter::particle::passthrough(RULES, wrapper, context)?;
-        crate::generated::v1_21_7_to_1_21_9::sound_rewriter::handle_sound_holder(wrapper)?;
+        rewriter::sound::handle_sound(RULES, &mut *wrapper)?;
         wrapper.write(VAR_INT, 0);
         Ok(())
     });

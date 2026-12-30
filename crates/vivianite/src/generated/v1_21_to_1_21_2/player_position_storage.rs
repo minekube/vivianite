@@ -29,3 +29,181 @@ pub(crate) struct PlayerPositionStoragePlayerPosition {
     pub(crate) pitch: f32,
     pub(crate) on_ground: bool,
 }
+
+pub(crate) fn send_ping(context: &mut Context<'_>, id: i32) -> Result<(), Error> {
+    if !(context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .player_position_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .pending_pongs)
+        .add(id)?
+    {
+        return Err(java::thrown());
+    }
+    let mut ping = Wrapper::new(packets::clientbound_play_1_21_2::PING);
+    ping.write(INT, id);
+    context.send(ping)?;
+    Ok(())
+}
+
+pub(crate) fn check_pong(context: &mut Context<'_>, id: i32) -> Result<bool, Error> {
+    if (context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .player_position_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .pending_pongs)
+        .remove(&id)
+    {
+        reset(context)?;
+        context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .capture_next_player_position_packet = true;
+        return Ok(true);
+    } else {
+        return Ok(false);
+    }
+}
+
+pub(crate) fn check_capture_next_player_position_packet(context: &mut Context<'_>) -> Result<bool, Error> {
+    if context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .player_position_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .capture_next_player_position_packet
+    {
+        context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .capture_next_player_position_packet = false;
+        return Ok(true);
+    } else {
+        reset(context)?;
+        return Ok(false);
+    }
+}
+
+pub(crate) fn set_player_position(
+    context: &mut Context<'_>,
+    player_position: Option<PlayerPositionStoragePlayerPosition>,
+) -> Result<(), Error> {
+    context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .player_position_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .player_position = player_position;
+    Ok(())
+}
+
+pub(crate) fn check_has_player_position(context: &mut Context<'_>) -> Result<bool, Error> {
+    if (context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .player_position_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .player_position)
+        .is_some()
+    {
+        return Ok(true);
+    } else {
+        reset(context)?;
+        return Ok(false);
+    }
+}
+
+pub(crate) fn send_move_player_pos_rot(context: &mut Context<'_>) -> Result<(), Error> {
+    let mut move_player_pos_rot = Wrapper::new(packets::serverbound_play_1_20_5::MOVE_PLAYER_POS_ROT);
+    move_player_pos_rot.write(
+        DOUBLE,
+        (context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .player_position)
+            .ok_or(NULL)?
+            .x,
+    );
+    move_player_pos_rot.write(
+        DOUBLE,
+        (context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .player_position)
+            .ok_or(NULL)?
+            .y,
+    );
+    move_player_pos_rot.write(
+        DOUBLE,
+        (context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .player_position)
+            .ok_or(NULL)?
+            .z,
+    );
+    move_player_pos_rot.write(
+        FLOAT,
+        (context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .player_position)
+            .ok_or(NULL)?
+            .yaw,
+    );
+    move_player_pos_rot.write(
+        FLOAT,
+        (context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .player_position)
+            .ok_or(NULL)?
+            .pitch,
+    );
+    move_player_pos_rot.write(
+        BOOLEAN,
+        (context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .player_position_storage
+            .as_mut()
+            .ok_or(NULL)?
+            .player_position)
+            .ok_or(NULL)?
+            .on_ground,
+    );
+    context.send_to_server(move_player_pos_rot)?;
+    reset(context)?;
+    Ok(())
+}
+
+pub(crate) fn reset(context: &mut Context<'_>) -> Result<(), Error> {
+    context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .player_position_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .capture_next_player_position_packet = false;
+    context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .player_position_storage
+        .as_mut()
+        .ok_or(NULL)?
+        .player_position = None;
+    Ok(())
+}

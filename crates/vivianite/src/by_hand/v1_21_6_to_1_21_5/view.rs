@@ -69,7 +69,7 @@ impl<'a, 'b> Views<'a, 'b> {
         let Views { context, mut all, open } = views;
         let open = open.filter(|it| *it < all.len()).map(|it| Box::new(all.swap_remove(it)));
         if open.as_ref().is_some_and(|it| it.waits()) {
-            context.start_ticks(tick);
+            context.start_ticks(tick, TICKS);
         } else {
             context.stop_ticks();
         }
@@ -404,7 +404,7 @@ impl<'a, 'b> Views<'a, 'b> {
     }
 }
 
-/// Ticks in a second
+/// Java looks every second for dialogs that wait, but counts what it does as if that were every tick
 const TICKS: i32 = 20;
 const LAST_SECOND: i32 = 5;
 

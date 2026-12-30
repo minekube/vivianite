@@ -10,3 +10,29 @@ pub(crate) struct ClientVehicleStorage {
     pub(crate) forward_movement: f32,
     pub(crate) flags: i8,
 }
+
+pub(crate) fn new(vehicle_id: i32) -> Result<ClientVehicleStorage, Error> {
+    let this_vehicle_id: i32;
+    let mut this_sideways_movement: f32 = Default::default();
+    let mut this_forward_movement: f32 = Default::default();
+    let mut this_flags: i8 = Default::default();
+    this_vehicle_id = vehicle_id;
+    Ok(ClientVehicleStorage {
+        vehicle_id: this_vehicle_id,
+        sideways_movement: this_sideways_movement,
+        forward_movement: this_forward_movement,
+        flags: this_flags,
+    })
+}
+
+pub(crate) fn store_movement(
+    this: &mut ClientVehicleStorage,
+    sideways_movement: f32,
+    forward_movement: f32,
+    flags: i8,
+) -> Result<(), Error> {
+    this.sideways_movement = sideways_movement;
+    this.forward_movement = forward_movement;
+    this.flags = flags;
+    Ok(())
+}

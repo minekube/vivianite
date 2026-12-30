@@ -4,6 +4,7 @@ use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, Protoco
 use std::sync::Arc;
 
 /// What a step does with a packet
+pub(crate) type Start = fn(&mut Context<'_>) -> Result<(), Error>;
 pub(crate) type Handler = Arc<dyn Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync>;
 
 /// A step between two versions, with its own handlers and what it changes about the shared ones
@@ -105,6 +106,8 @@ pub(crate) struct Registry {
     pub(crate) versions: Option<(ProtocolVersion, ProtocolVersion)>,
     pub(crate) rules: Option<Rules>,
     pub(crate) entity_types: Option<&'static EntityTypes>,
+    /// `Protocol.init`: what a step does once for each connection, before its first packet
+    pub(crate) start: Option<Start>,
     clientbound: Mappings,
     serverbound: Mappings,
     pub(crate) problems: Vec<String>,
@@ -118,6 +121,7 @@ impl Registry {
             versions,
             rules: protocol.rewriters(),
             entity_types: protocol.entity_types(),
+            start: None,
             clientbound: Mappings::default(),
             serverbound: Mappings::default(),
             problems: Vec::new(),

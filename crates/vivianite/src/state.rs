@@ -63,6 +63,13 @@ impl Entities {
         was_sent
     }
 
+    /// `sentEntityData(false)`
+    pub(crate) fn forget_sent(&mut self, step: usize, id: i32) {
+        if let Some(place) = self.rows.get_mut(&id).and_then(|it| it.get_mut(step)) {
+            *place &= !SENT_DATA;
+        }
+    }
+
     /// A new entity, which takes the place of one with the same id
     pub(crate) fn add(&mut self, step: usize, id: i32, of_type: EntityType) -> Result<(), Error> {
         self.forget(step, id);

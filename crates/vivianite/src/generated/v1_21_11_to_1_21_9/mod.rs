@@ -179,18 +179,22 @@ impl Rewriters for Own {
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "NAUTILUS"),
                 name: Some(("vb.entity.nautilus", "Nautilus")),
+                spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "ZOMBIE_NAUTILUS"),
                 name: Some(("vb.entity.zombie_nautilus", "Zombie Nautilus")),
+                spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "CAMEL_HUSK"),
                 name: Some(("vb.entity.camel_husk", "Camel Husk")),
+                spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "PARCHED"),
                 name: Some(("vb.entity.parched", "Parched")),
+                spawn: None,
             },
         ]
     }
@@ -233,8 +237,8 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
-        crate::generated::v1_21_11_to_1_21_9::block_item_packet_rewriter1_21_11::backup_inconvertible_data(&*item, backup)?;
+    fn back_up_item(&self, _: Rules, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
+        crate::generated::v1_21_11_to_1_21_9::block_item_packet_rewriter1_21_11::backup_inconvertible_data(context, item, backup)?;
         Ok(())
     }
 

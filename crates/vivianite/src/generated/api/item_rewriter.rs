@@ -21,6 +21,42 @@ pub(crate) fn ignore1_20_5_click_items_with_hashed_structured_item_empty_and_has
     return Ok(true);
 }
 
+pub(crate) fn ignore1_20_5_click_items_with_structured_item_empty_and_types_1_21_2_item_and_item(
+    wrapper: &mut Wrapper<'_>,
+    context: &mut Context<'_>,
+) -> Result<bool, Error> {
+    if !should_ignore1_20_5_click_items(context)? {
+        return Ok(false);
+    }
+    wrapper.read(VAR_INT)?;
+    wrapper.write(VAR_INT, -1);
+    wrapper.passthrough(SHORT)?;
+    wrapper.passthrough(BYTE)?;
+    wrapper.passthrough(VAR_INT)?;
+    wrapper.clear_input();
+    wrapper.write(VAR_INT, 0);
+    wrapper.write(&TYPES_1_21_2.item, Item::default());
+    return Ok(true);
+}
+
+pub(crate) fn ignore1_20_5_click_items_with_structured_item_empty_and_types_1_21_item_and_item(
+    wrapper: &mut Wrapper<'_>,
+    context: &mut Context<'_>,
+) -> Result<bool, Error> {
+    if !should_ignore1_20_5_click_items(context)? {
+        return Ok(false);
+    }
+    wrapper.read(VAR_INT)?;
+    wrapper.write(VAR_INT, -1);
+    wrapper.passthrough(SHORT)?;
+    wrapper.passthrough(BYTE)?;
+    wrapper.passthrough(VAR_INT)?;
+    wrapper.clear_input();
+    wrapper.write(VAR_INT, 0);
+    wrapper.write(&TYPES_1_21.item, Item::default());
+    return Ok(true);
+}
+
 pub(crate) fn should_ignore1_20_5_click_items(context: &mut Context<'_>) -> Result<bool, Error> {
     return Ok(!context.route().settings().reads_1_20_5_click_items
         && context.route().client() >= ProtocolVersion::V1_20_5

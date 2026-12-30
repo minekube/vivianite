@@ -215,7 +215,8 @@ pub(crate) fn load_damage_condition(
     }));
 }
 
-pub(crate) fn backup_inconvertible_data(item: &Item, backup_tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut Item, backup_tag: &mut Compound) -> Result<(), Error> {
+    rewriter::item::back_up_mapped(RULES, context, &mut *item)?;
     let swing_animation = item.components.value(&SWING_ANIMATION, crate::generated::api::swing_animation::TYPE)?;
     if let Some(swing_animation) = swing_animation {
         let mut swing_tag = Compound::new();

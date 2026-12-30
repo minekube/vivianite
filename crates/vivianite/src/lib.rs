@@ -19,6 +19,7 @@ mod java;
 mod json;
 mod key;
 mod math;
+mod md5;
 mod packet;
 #[rustfmt::skip]
 pub mod packets;
@@ -29,6 +30,7 @@ mod protocols;
 mod rewriter;
 mod route;
 mod shared;
+mod sine;
 mod state;
 mod text;
 pub mod types;

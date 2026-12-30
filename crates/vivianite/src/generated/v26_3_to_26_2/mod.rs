@@ -140,7 +140,7 @@ impl Rewriters for Own {
     }
 
     fn entity_replacements(&self) -> &'static [rewriter::entity_data::Replacement] {
-        &[rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_26_3, "CUSHION"), name: None }]
+        &[rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_26_3, "CUSHION"), name: None, spawn: None }]
     }
 
     fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {
@@ -181,8 +181,8 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
-        crate::generated::v26_3_to_26_2::block_item_packet_rewriter26_3::backup_inconvertible_data(item, backup)?;
+    fn back_up_item(&self, _: Rules, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
+        crate::generated::v26_3_to_26_2::block_item_packet_rewriter26_3::backup_inconvertible_data(context, item, backup)?;
         Ok(())
     }
 
@@ -270,6 +270,16 @@ impl Rewriters for Own {
     }
 }
 
+fn effect_1(effect: &mut Compound) -> Result<(), Error> {
+    crate::generated::v26_3_to_26_2::registry_data_rewriter26_3::replace_block_state_provider(effect)?;
+    Ok(())
+}
+
+fn effect_2(effect: &mut Compound) -> Result<(), Error> {
+    crate::generated::v26_3_to_26_2::registry_data_rewriter26_3::replace_block_state_provider(effect)?;
+    Ok(())
+}
+
 fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
     rewriter::entity_data::map_type(RULES, event, &[], &[43], &[])
 }
@@ -332,15 +342,5 @@ fn registry_entry_4(key: &str, tag: &mut Compound) -> Result<(), Error> {
             }))
         })?;
     }
-    Ok(())
-}
-
-fn effect_1(effect: &mut Compound) -> Result<(), Error> {
-    crate::generated::v26_3_to_26_2::registry_data_rewriter26_3::replace_block_state_provider(effect)?;
-    Ok(())
-}
-
-fn effect_2(effect: &mut Compound) -> Result<(), Error> {
-    crate::generated::v26_3_to_26_2::registry_data_rewriter26_3::replace_block_state_provider(effect)?;
     Ok(())
 }

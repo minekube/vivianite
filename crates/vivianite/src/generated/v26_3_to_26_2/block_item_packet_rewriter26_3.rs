@@ -5,8 +5,8 @@
 use super::RULES;
 use crate::java::prelude::*;
 
-pub(crate) fn silent_sound() -> Result<Holder<SoundEvent>, Error> {
-    Ok(Holder::Direct(SoundEvent { identifier: String::from("intentionally_empty"), fixed_range: None }))
+pub(crate) fn silent_sound() -> Holder<SoundEvent> {
+    Holder::Direct(SoundEvent { identifier: String::from("intentionally_empty"), fixed_range: None })
 }
 
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
@@ -150,7 +150,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.append(packets::clientbound_play_26_3::EXPLODE, |wrapper, context| {
         if !wrapper.read(BOOLEAN)? {
-            wrapper.set(SOUND_EVENT, 0, silent_sound()?)?;
+            wrapper.set(SOUND_EVENT, 0, silent_sound())?;
         }
         Ok(())
     });
@@ -257,14 +257,14 @@ pub(crate) fn holder_set_to_tag_of_backwards_structured_item_rewriter(set: &Hold
 pub(crate) fn restore_holder_set_of_backwards_structured_item_rewriter(tag: &Compound, key: &str) -> Result<HolderSet, Error> {
     let saved_tag = tag.get(key);
     let Some(saved_tag) = saved_tag else {
-        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()?));
+        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()));
     };
     if let Tag::String(tag_key) = saved_tag {
         return Ok(HolderSet::Tag(tag_key.to_utf8().into_owned()));
     } else if let Tag::IntArray(ids_tag) = saved_tag {
         return Ok(HolderSet::Ids(ids_tag.to_vec()));
     } else {
-        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()?));
+        return Ok(HolderSet::Ids(crate::generated::api::backwards_structured_item_rewriter::empty_int_array()));
     }
 }
 
@@ -432,7 +432,8 @@ pub(crate) fn restore_backup_data(item: &mut Item, custom_data: &mut Compound) -
     Ok(())
 }
 
-pub(crate) fn backup_inconvertible_data(item: &mut Item, backup_tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut Item, backup_tag: &mut Compound) -> Result<(), Error> {
+    rewriter::item::back_up_mapped(RULES, context, &mut *item)?;
     let map_tint = crate::by_hand::v26_3_to_26_2::map_tint(item.id);
     if map_tint != (-1) && !item.components.has(&MAP_COLOR) {
         item.components.put_value(&MAP_COLOR, INT, &map_tint)?;

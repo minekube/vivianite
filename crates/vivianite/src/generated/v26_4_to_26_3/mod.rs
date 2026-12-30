@@ -173,8 +173,8 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
-        crate::by_hand::v26_4_to_26_3::items::back_up(context, &*item, backup)?;
+    fn back_up_item(&self, _: Rules, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
+        crate::by_hand::v26_4_to_26_3::items::back_up(context, item, backup)?;
         Ok(())
     }
 

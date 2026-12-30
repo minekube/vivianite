@@ -13,7 +13,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(DOUBLE)?;
         wrapper.passthrough(DOUBLE)?;
         wrapper.passthrough(DOUBLE)?;
-        wrapper.write(LOW_PRECISION_VECTOR, crate::generated::api::vector3d::zero()?);
+        wrapper.write(LOW_PRECISION_VECTOR, crate::generated::api::vector3d::zero());
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BYTE)?;

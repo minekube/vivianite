@@ -8,7 +8,6 @@ pub(crate) mod entity_packet_rewriter1_21_4;
 pub(crate) mod particle_rewriter1_21_4;
 pub(crate) mod pick_item_provider;
 pub(crate) mod protocol1_21_2_to1_21_4;
-pub(crate) mod sound_rewriter;
 
 use crate::java::prelude::*;
 

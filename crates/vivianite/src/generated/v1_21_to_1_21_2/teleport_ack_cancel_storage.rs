@@ -14,3 +14,43 @@ impl Default for TeleportAckCancelStorage {
         Self { cancel_teleport_ids: java::Set::in_line(), cancel_next_player_position_packet: Default::default() }
     }
 }
+
+pub(crate) fn check_should_cancel_teleport_ack(context: &mut Context<'_>, teleport_id: i32) -> Result<bool, Error> {
+    let should_cancel = (context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .teleport_ack_cancel_storage
+        .cancel_teleport_ids)
+        .remove(&teleport_id);
+    if should_cancel {
+        context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .teleport_ack_cancel_storage
+            .cancel_next_player_position_packet = true;
+    }
+    return Ok(should_cancel);
+}
+
+pub(crate) fn check_should_cancel_player_position_packet(context: &mut Context<'_>) -> Result<bool, Error> {
+    if context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .teleport_ack_cancel_storage
+        .cancel_next_player_position_packet
+    {
+        context
+            .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+            .teleport_ack_cancel_storage
+            .cancel_next_player_position_packet = false;
+        return Ok(true);
+    } else {
+        return Ok(false);
+    }
+}
+
+pub(crate) fn cancel_teleport_id(context: &mut Context<'_>, teleport_id: i32) -> Result<(), Error> {
+    (context
+        .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
+        .teleport_ack_cancel_storage
+        .cancel_teleport_ids)
+        .add(teleport_id)?;
+    Ok(())
+}

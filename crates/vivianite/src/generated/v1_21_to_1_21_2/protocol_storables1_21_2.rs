@@ -29,3 +29,11 @@ impl Default for ProtocolStorables1_21_2 {
         }
     }
 }
+
+pub(crate) fn set_client_vehicle_storage(
+    context: &mut Context<'_>,
+    client_vehicle_storage: Option<&crate::generated::v1_21_to_1_21_2::client_vehicle_storage::ClientVehicleStorage>,
+) -> Result<(), Error> {
+    context.storage::<ProtocolStorables1_21_2>()?.client_vehicle_storage = client_vehicle_storage.map(|it| it.clone());
+    Ok(())
+}

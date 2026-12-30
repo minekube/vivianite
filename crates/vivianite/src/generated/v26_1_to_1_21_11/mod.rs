@@ -196,8 +196,8 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
-        crate::generated::v26_1_to_1_21_11::block_item_packet_rewriter26_1::backup_inconvertible_data(&*item, backup)?;
+    fn back_up_item(&self, _: Rules, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
+        crate::generated::v26_1_to_1_21_11::block_item_packet_rewriter26_1::backup_inconvertible_data(context, item, backup)?;
         Ok(())
     }
 

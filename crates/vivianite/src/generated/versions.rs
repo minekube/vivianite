@@ -226,7 +226,7 @@ pub(crate) static TYPES_1_21: VersionTypes = VersionTypes::new(
         Kind::Shape(&WOLF1_21),
         Kind::VarInt,
         Kind::OptionalGlobalPosition,
-        Kind::Shape(&PAINTING1_21),
+        Kind::Painting1_21,
         Kind::VarInt,
         Kind::VarInt,
         Kind::Fixed(12),

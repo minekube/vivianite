@@ -234,7 +234,7 @@ pub(crate) fn configuration_state_switching(registry: &mut Registry) {
         Ok(())
     });
     always(registry, Configuration, Clientbound, "FINISH_CONFIGURATION", move |_, context| {
-        if let (Some(rules), Some(registry_data)) = (rules, registry_data) {
+        if let (Some(rules), Some(registry_data)) = (rules.filter(|it| it.has_registries()), registry_data) {
             registry::send_missing(rules, context, registry_data)?;
         }
         context.connection.server_state = Play;

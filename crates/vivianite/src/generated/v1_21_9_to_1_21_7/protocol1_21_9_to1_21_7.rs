@@ -21,7 +21,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.passthrough(DOUBLE)?;
         }
         rewriter::particle::passthrough(RULES, wrapper, context)?;
-        crate::generated::v1_21_9_to_1_21_7::sound_rewriter::handle_sound_holder(wrapper)?;
+        rewriter::sound::handle_sound(RULES, &mut *wrapper)?;
         let block_particles = wrapper.read(VAR_INT)?;
         for _ in 0..block_particles {
             wrapper.read(&TYPES_1_21_9.particle)?;

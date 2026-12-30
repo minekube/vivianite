@@ -57,8 +57,11 @@ pub(crate) fn handle_item_to_server(context: &mut Context<'_>, item: &mut Item) 
     rewriter::item::base_to_server(RULES, context, &mut *item)?;
 
     if item.components.compound(&CUSTOM_DATA)?.is_some() {
-        if let Some(Tag::Int(custom_model_data)) =
-            item.components.compound(&CUSTOM_DATA)?.ok_or(NULL)?.remove(&*rewriter::item::backup_name(RULES, "custom_model_data"))
+        if let Some(Tag::Int(custom_model_data)) = item
+            .components
+            .compound(&CUSTOM_DATA)?
+            .unwrap_or(&mut Compound::new())
+            .remove(&*rewriter::item::backup_name(RULES, "custom_model_data"))
         {
             item.components.put_value(&CUSTOM_MODEL_DATA1_20_5, VAR_INT, &custom_model_data)?;
             rewriter::item::remove_if_ours(&mut item.components)?;

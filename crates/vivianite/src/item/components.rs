@@ -834,9 +834,6 @@ static SIGN_TEXT: Shape = Record(&[
     always("has_glowing_text", &Bool),
 ]);
 
-// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PaintingVariant.java
-pub(crate) static PAINTING1_21: Shape =
-    Holder { of: &Record(&[unhashed(&VarInt), unhashed(&VarInt), unhashed(&Text)]), registry: Registry::Synced("painting_variant") };
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/WolfVariant.java
 pub(crate) static WOLF1_21: Shape = Holder {
     of: &Record(&[unhashed(&Text), unhashed(&Text), unhashed(&Text), unhashed(&HolderSet(Registry::Synced("worldgen/biome")))]),

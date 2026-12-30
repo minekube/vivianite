@@ -19,7 +19,7 @@ use crate::{Context, Error, ErrorKind, Input, ProtocolVersion};
 use std::cell::RefCell;
 
 /// Whether the custom data are ours alone
-const MARKER: &str = "VV|custom_data";
+pub(crate) const MARKER: &str = "VV|custom_data";
 const ORIGINAL_HASHES: &str = "VV|original_hashes";
 /// Whether a step has already told the resource pack which item it was
 const MODEL_DATA_MARKER: &str = "VB|injected_cmd";
@@ -117,10 +117,7 @@ pub(crate) fn base_to_client(rules: Rules, context: &mut Context<'_>, item: &mut
     update_ids(rules, item, true);
 
     let mut backup = Compound::new();
-    if rules.is_backwards() {
-        back_up_mapped(rules, context, item)?;
-    }
-    rules.back_up_item(context, item, &mut backup)?;
+    rules.back_up_item(rules, context, item, &mut backup)?;
     if !backup.is_empty() {
         save(rules, item, "backup", Tag::Compound(backup))?;
     }
@@ -211,16 +208,48 @@ pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, 
 
 /// `handleItemDataComponentsToClient`
 pub(crate) fn data_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    let is_shared = has_shared_name(item)?;
     for (kind, name) in [(&ITEM_NAME, "item_name"), (&CUSTOM_NAME, "custom_name")] {
         if let Some(before) = change_texts(rules, context, item, kind)?
             && let Some(before) = read_tag(&before)?
         {
             save(rules, item, name, before)?;
         }
+        if is_shared && kind.name == ITEM_NAME.name {
+            let shared = bytes_of(item, &ITEM_NAME).and_then(around_name);
+            if let (Some(shared), Some(Data::Bytes(custom))) = (shared, item.components.get_mut(&CUSTOM_NAME)) {
+                *custom = shared;
+            }
+        }
     }
     change_texts(rules, context, item, &LORE)?;
     change_texts(rules, context, item, &WRITTEN_BOOK_CONTENT)?;
     move_keys(rules, item, true)
+}
+
+fn bytes_of<'a>(item: &'a Item, kind: &'static Component) -> Option<&'a [u8]> {
+    match item.components.get(kind)? {
+        Data::Bytes(bytes) => Some(bytes),
+        _ => None,
+    }
+}
+
+/// What 1.21 to 1.21.2 makes of the name of an item so that its client shows it: `{italic: false, text: "", extra: [name]}`
+fn around_name(name: &[u8]) -> Option<Vec<u8>> {
+    let (kind, value) = name.split_first()?;
+    let before: &[u8] = b"\x0a\x01\0\x06italic\0\x08\0\x04text\0\0\x09\0\x05extra";
+    Some([before, &[*kind], &1_i32.to_be_bytes(), value, &[0]].concat())
+}
+
+/// Whether both names are the same object in Java. A step that changes the first has changed the second too then, and so there
+/// is nothing that it would have to save of the second.
+fn has_shared_name(item: &mut Item) -> Result<bool, Error> {
+    let (Some(name), Some(custom)) = (bytes_of(item, &ITEM_NAME), bytes_of(item, &CUSTOM_NAME)) else { return Ok(false) };
+    if custom.len() <= name.len() || around_name(name).as_deref() != Some(custom) {
+        return Ok(false);
+    }
+    let data = item.components.compound(&CUSTOM_DATA)?;
+    Ok(data.is_some_and(|it| it.get("VV|Protocol1_21To1_21_2|remove_custom_name").is_some()))
 }
 
 /// `handleItemDataComponentsToServer`
@@ -254,7 +283,7 @@ fn move_keys(rules: Rules, item: &mut Item, to_client: bool) -> Result<(), Error
 }
 
 /// The part of `BackwardsStructuredItemRewriter.backupInconvertibleData` for items that the client doesn't have
-fn back_up_mapped(rules: Rules, context: &Context<'_>, item: &mut Item) -> Result<(), Error> {
+pub(crate) fn back_up_mapped(rules: Rules, context: &Context<'_>, item: &mut Item) -> Result<(), Error> {
     let Some(model) = rules.data().custom_models.as_ref().and_then(|it| it.get(item.id)) else { return Ok(()) };
     let ids = lookup(rules, true);
     let name = rules.data().items.as_ref().and_then(|it| it.name(item.id)).ok_or(NO_ITEMS)?;

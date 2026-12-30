@@ -11,7 +11,6 @@ pub(crate) mod player_rotation_storage;
 pub(crate) mod protocol1_21_9_to1_21_7;
 pub(crate) mod protocol_storables1_21_9;
 pub(crate) mod registry_data_rewriter1_21_9;
-pub(crate) mod sound_rewriter;
 
 use crate::java::prelude::*;
 
@@ -179,8 +178,9 @@ impl Rewriters for Own {
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_9, "COPPER_GOLEM"),
                 name: Some(("vb.entity.copper_golem", "Copper Golem")),
+                spawn: None,
             },
-            rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_21_9, "MANNEQUIN"), name: None },
+            rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_21_9, "MANNEQUIN"), name: None, spawn: None },
         ]
     }
 
@@ -227,8 +227,8 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
-        crate::generated::v1_21_9_to_1_21_7::block_item_packet_rewriter1_21_9::backup_inconvertible_data(&*item, backup)?;
+    fn back_up_item(&self, _: Rules, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {
+        crate::generated::v1_21_9_to_1_21_7::block_item_packet_rewriter1_21_9::backup_inconvertible_data(context, item, backup)?;
         Ok(())
     }
 

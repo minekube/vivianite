@@ -3,6 +3,6 @@
 
 use crate::java::prelude::*;
 
-pub(crate) fn empty_int_array() -> Result<Vec<i32>, Error> {
-    Ok(Vec::new())
+pub(crate) fn empty_int_array() -> Vec<i32> {
+    Vec::new()
 }

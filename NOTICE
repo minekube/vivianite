@@ -22,6 +22,9 @@ Vivianite is a port of the work of others, who found out how all these versions 
   MCStructs      https://github.com/Lenni0451/MCStructs
                  Copyright (c) 2022 Lenni0451
                  MIT, the parts that read, change and write texts and SNBT, for all versions up to 1.21.6
+  libm           https://github.com/rust-lang/compiler-builtins
+                 Copyright (c) 2018 Jorge Aparicio, (c) 2005-2020 Rich Felker et al., (c) 1993, 2004 Sun Microsystems and others
+                 MIT and the notice in crates/vivianite/src/sine.rs, a part of how sines are calculated
   Mappings       https://github.com/ViaVersion/Mappings
                  the files under "mappings" are free to copy, use and expand upon
 

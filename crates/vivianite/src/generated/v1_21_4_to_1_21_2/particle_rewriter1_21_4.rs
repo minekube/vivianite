@@ -44,7 +44,7 @@ pub(crate) fn register_explode1_21_2_of_particle_rewriter(registry: &mut Registr
             wrapper.passthrough(DOUBLE)?;
         }
         rewriter::particle::passthrough(RULES, wrapper, context)?;
-        crate::generated::v1_21_4_to_1_21_2::sound_rewriter::handle_sound_holder(wrapper)?;
+        rewriter::sound::handle_sound(RULES, &mut *wrapper)?;
         Ok(())
     });
     Ok(())

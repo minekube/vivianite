@@ -30,7 +30,8 @@ pub(crate) fn restore_backup_data(item: &mut Item, custom_data: &mut Compound) -
     Ok(())
 }
 
-pub(crate) fn backup_inconvertible_data(item: &Item, backup_tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut Item, backup_tag: &mut Compound) -> Result<(), Error> {
+    rewriter::item::back_up_mapped(RULES, context, &mut *item)?;
     save_int_data_of_backwards_structured_item_rewriter((&ADDITIONAL_TRADE_COST, VAR_INT), &item.components, &mut *backup_tag)?;
     save_int_data_of_backwards_structured_item_rewriter((&DYE, VAR_INT), &item.components, &mut *backup_tag)?;
     save_int_data_of_backwards_structured_item_rewriter((&CAT_SOUND_VARIANT, VAR_INT), &item.components, &mut *backup_tag)?;
