@@ -956,8 +956,12 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
   }
 
   /** What `register` of the registry wants: a function or a closure */
-  handler(body: Body, node: Node, packet: string): string {
-    const own = this.known.byHand.get(`${body.around.step?.name} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
+  handler(body: Body, node: Node, of: Node | string): string {
+    const known = (packet: string) => this.known.byHand.get(`${body.around.step?.name} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
+    // The same name can be in two states
+    const isConfiguration = typeof of !== "string" && /Configuration/.test(simple(String(of.o ?? of.t ?? "")));
+    const packet = typeof of === "string" ? of : of.n ?? "";
+    const own = (isConfiguration ? known(`CONFIGURATION/${packet}`) : undefined) ?? known(packet);
     if (own) {
       this.usedByHand.set(own, node);
       return `${own.path}::${own.name}`;

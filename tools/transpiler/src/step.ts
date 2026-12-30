@@ -212,7 +212,8 @@ serverbound_to: &[${server}],
     const args = it.given.map((value): Node => ({ k: "given", l: found.node.l, t: value.type, value }));
     const call: Node = { k: "call", l: found.node.l, n: found.name, sig: found.sig, args, o: known.name, t: found.node.t!, of: { k: "given", l: found.node.l, t: rewriter.type, value: rewriter } };
     try {
-      const { code } = this.body.expression(call);
+      // A function by hand gets what it gives back
+      const code = this.body.expression(call).code.replace(/^(crate::by_hand::.*)&entries\b/, it.gives ? "$1entries" : "$&");
       const hasContext = it.rust.includes("context:");
       if (!hasContext && /\bcontext\b/.test(code)) refuse(found.node, "a connection that the shared code doesn't give");
       if (it.gives) return `fn ${it.rust} -> Result<${it.gives}, Error> {\n${code.endsWith("?") ? code.slice(0, -1) : `Ok(${code})`}\n}`;
@@ -386,7 +387,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     for (const name of this.made()) for (const of of world.program.family(name)) {
       if (!stepOf(of.file) || of.simple in RECIPES || world.life(of) !== "one" || isOfCommands(of) || world.program.is(of.name, `${VIA}api.platform.providers.Provider`)) continue;
       const it = of.methods.find((one) => one.name === "<init>" && one.node.body);
-      if (!it || !world.program.is(of.name, `${VIA}api.rewriter.Rewriter`)) continue;
+      if (!it || !["Rewriter", "RegistryDataRewriter"].some((one) => world.program.is(of.name, `${VIA}api.rewriter.${one}`))) continue;
       const body = new Body(world, { of, step, dynamic: name, self: null, context: null, isRegistering: true, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
       body.prepare(it.node.body, it.node.params).forEach((one, index) => {
         const type = it.sig[index]!;

@@ -152,16 +152,16 @@ const register = (kind: string): Entry => (body, node) => {
     if (kind !== "register" || node.args.length !== 3) return refuse(node, `${kind} with a state`);
     const packet = node.args[1]!;
     if (!body.program.is(packet.t!, "com.viaversion.viaversion.api.protocol.packet.PacketType")) return refuse(node, "a packet that is only a number");
-    return nothing(`registry.register_same(${body.copy(packet)}, ${body.world.handler(body, node.args[2]!, packet.n ?? "")})`);
+    return nothing(`registry.register_same(${body.copy(packet)}, ${body.world.handler(body, node.args[2]!, packet)})`);
   }
   const [from, second, third] = node.args as [Node, Node, Node | undefined];
   const packet = body.copy(from);
   if (kind === "cancel") return nothing(`registry.cancel(${packet})`);
-  const name = from.n ?? "";
   const isPacket = (it: Node) => body.program.is(it.t!, "com.viaversion.viaversion.api.protocol.packet.PacketType");
   const none = "|_, _| Ok(())";
   const isNone = (it: Node | undefined): it is undefined => !it || (it.k === "lit" && it.c === undefined);
-  const handler = (it: Node | undefined) => (isNone(it) ? none : body.world.handler(body, it, name));
+  const handler = (it: Node | undefined) => (isNone(it) ? none : body.world.handler(body, it, from));
+  if (kind === "register" && isNone(second) && !isNone(third)) return nothing(`registry.register_nothing(${packet}, ${body.world.handler(body, third, from)})`);
   if (!isPacket(second)) return nothing(`registry.${TO[kind]}(${packet}, ${handler(second)})`);
   if (kind === "register" && isNone(third)) return nothing(`registry.rename(${packet}, ${body.copy(second)})`);
   return kind === "register" ? nothing(`registry.register_to(${packet}, ${body.copy(second)}, ${handler(third)})`) : refuse(node, `${kind} with another packet`);
@@ -364,6 +364,14 @@ export const API: Record<string, Entry> = {
   "EntityDataFilter.Builder.dataType/1": filter((body, node) => ({ kind: body.copy(node.args[0]!) })),
   "EntityDataFilter.Builder.handler/1": filtered((body, node, name) => dataHandler(body, node.args[0]!, name)),
   "EntityDataFilter.Builder.cancel/1": filtered((_, __, name) => `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.cancel();\nOk(())\n}`, (body, node) => ({ index: body.copy(node.args[0]!) })),
+  "new EntityScaleHelper/2": (body, node) => symbol("scale helper", node.t!, body.copy(node.args[1]!)),
+  "EntityScaleHelper.addBabyScale/3": (body, node) => {
+    const helper = body.expression(node.of!);
+    if (helper.symbol !== "scale helper") return refuse(node, "a helper that isn't made here");
+    const [type, scale, index] = [body.copy(node.args[0]!), body.copy(node.args[1]!, "float"), body.copy(node.args[2]!, "int")];
+    return body.world.configure(body, node, "filter", `event.is_a(${type}) && event.data.index == ${index}`, (name) =>
+      `fn ${name}(${EVENT}) -> Result<(), Error> {\nrewriter::entity_data::scale_baby(RULES, event, ${helper.code}, ${scale})\n}`);
+  },
   "EntityDataFilter.Builder.toIndex/1": simpleFilter((it) => `event.data.index = ${it};`),
   "EntityDataFilter.Builder.addIndex/1": simpleFilter((it) => `event.add_index(${it});`),
   "EntityDataFilter.Builder.removeIndex/1": simpleFilter((it) => `event.remove_index(${it});`),

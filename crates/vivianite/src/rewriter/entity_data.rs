@@ -4,11 +4,11 @@
 use super::{Rules, item, text};
 use crate::data::EntityType;
 use crate::entity_data::{Data, EntityData, Kind};
-use crate::java::Event;
+use crate::java::{self, Event};
 use crate::nbt::{Compound, Tag};
 use crate::protocol::Registry;
-use crate::types::VAR_INT;
-use crate::{Context, Error, ErrorKind, PacketType};
+use crate::types::{DOUBLE, VAR_INT};
+use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 
 pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType) {
     registry.register(packet, move |wrapper, context| {
@@ -49,6 +49,38 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
         }
     }
     Ok(())
+}
+
+/// Whether an entity is small, and so has another size than the client thinks
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/EntityScaleData.java
+struct IsBaby(bool);
+
+/// Makes the babies of an entity small that the client doesn't know as babies
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/EntityScaleHelper.java
+pub(crate) fn scale_baby(rules: Rules, event: &mut Event<'_, '_>, packet: PacketType, scale: f32) -> Result<(), Error> {
+    if event.of_type.is_none() {
+        return Ok(());
+    }
+    let is_baby = java::data::<bool>(&event.data.value)?;
+    let context = &mut *event.context;
+    if context.note::<IsBaby>(event.entity).is_some_and(|it| it.0) == is_baby {
+        return Ok(());
+    }
+    context.set_note(event.entity, IsBaby(is_baby));
+
+    let attributes = rules.data().attributes.as_ref();
+    let mut id = java::mapped_id_of(attributes, "scale")?;
+    if id == -1 {
+        id = java::mapped_id_of(attributes, "generic.scale")?;
+        java::check(id != -1)?;
+    }
+    let mut attribute = Wrapper::new(packet);
+    attribute.write(VAR_INT, event.entity);
+    attribute.write(VAR_INT, 1);
+    attribute.write(VAR_INT, id);
+    attribute.write(DOUBLE, f64::from(if is_baby { scale } else { 1.0 }));
+    attribute.write(VAR_INT, 0); // Modifiers
+    context.send(attribute)
 }
 
 /// Another entity that stands for one that the client doesn't know, `EntityReplacement`
