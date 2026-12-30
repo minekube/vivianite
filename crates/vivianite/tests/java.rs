@@ -543,6 +543,10 @@ fn convert_text(line: &[String]) -> Result<Made, Error> {
         "olditem" => Made::Tag(Tag::Compound(read_old_item(&json()?, from)?)),
         "showitem" => Made::Tag(Tag::Compound(read_shown_item(&tag(), from)?)),
         "plain" => Made::Text(from.read_json(&json()?)?.ok_or_else(broken)?.to_plain()?),
+        "split" if from < SerializerVersion::V1_20_3 => {
+            let lines = from.read_json(&json()?)?.ok_or_else(broken)?.split("a")?;
+            Made::Tag(Tag::List(List::from_tags(lines.iter().map(|it| from.to_text(it).map(Tag::String)).collect::<Result<_, _>>()?)))
+        }
         "split" => {
             let lines = from.read_tag(&tag())?.split("a")?;
             let lines = lines.iter().map(|it| Ok(Tag::Compound([(Text::from(""), from.to_tag(it)?)].into_iter().collect())));
