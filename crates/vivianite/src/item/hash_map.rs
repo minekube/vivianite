@@ -1,4 +1,4 @@
-//! The order in which a `HashMap<String, String>` of Java gives back what was put into it.
+//! The order in which a `HashMap` of Java with texts as its keys gives back what was put into it.
 //!
 //! Java writes some components in this order, and it doesn't depend on chance: `String.hashCode` is part of its specification.
 
@@ -8,8 +8,31 @@ const LOAD: (usize, usize) = (3, 4);
 const LONG_CHAIN: usize = 8;
 const SMALL_TABLE: usize = 64;
 
-fn hash(text: &str) -> u32 {
-    let hash = text.encode_utf16().fold(0_u32, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()));
+/// A text of Java
+pub(crate) trait Key: Clone + Eq + std::hash::Hash {
+    fn units(&self) -> impl Iterator<Item = u16>;
+}
+
+impl Key for String {
+    fn units(&self) -> impl Iterator<Item = u16> {
+        self.encode_utf16()
+    }
+}
+
+impl Key for &str {
+    fn units(&self) -> impl Iterator<Item = u16> {
+        self.encode_utf16()
+    }
+}
+
+impl Key for crate::nbt::Text {
+    fn units(&self) -> impl Iterator<Item = u16> {
+        self.units()
+    }
+}
+
+fn hash(key: &impl Key) -> u32 {
+    let hash = key.units().fold(0_u32, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()));
     hash ^ (hash >> 16)
 }
 
@@ -17,9 +40,9 @@ fn hash(text: &str) -> u32 {
 ///
 /// Chains that are longer than eight in a table of 64 or more become trees in Java, whose order this doesn't know. That needs
 /// eight names that somebody has chosen for it.
-pub(super) fn in_order(entries: Vec<(String, String)>) -> Vec<(String, String)> {
-    let mut kept = Vec::<(u32, String, String)>::with_capacity(entries.len());
-    let mut places = std::collections::HashMap::<String, usize>::with_capacity(entries.len());
+pub(crate) fn in_order<K: Key, V>(entries: Vec<(K, V)>) -> Vec<(K, V)> {
+    let mut kept = Vec::<(u32, K, V)>::with_capacity(entries.len());
+    let mut places = std::collections::HashMap::<K, usize>::with_capacity(entries.len());
     let mut buckets = 16_usize;
     let mut chains = vec![0_usize; buckets];
     let bucket = |hash: u32, buckets: usize| hash as usize & (buckets - 1);

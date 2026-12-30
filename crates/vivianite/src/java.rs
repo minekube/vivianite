@@ -219,6 +219,21 @@ pub(crate) fn uuid(uuid: u128) -> String {
     [part(0, 8), part(8, 12), part(12, 16), part(16, 20), part(20, 32)].join("-")
 }
 
+/// `UUID.fromString`, which also takes parts that are too short or too long
+pub(crate) fn parse_uuid(text: &str) -> Result<u128, Error> {
+    let malformed = || Error::from(ErrorKind::Malformed("a UUID"));
+    let parts = text.split('-').collect::<Vec<_>>();
+    if text.len() > 36 || parts.len() != 5 {
+        return Err(malformed());
+    }
+    let mut uuid = 0;
+    for (part, digits) in parts.into_iter().zip([8, 4, 4, 4, 12]) {
+        let value = i64::from_str_radix(part, 16).map_err(|_| malformed())?;
+        uuid = uuid << (digits * 4) | (value as u128 & ((1 << (digits * 4)) - 1));
+    }
+    Ok(uuid)
+}
+
 pub(crate) fn length(text: &str) -> i32 {
     text.encode_utf16().count() as i32
 }
