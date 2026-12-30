@@ -7,8 +7,8 @@ use crate::java;
 use crate::nbt::{List, Tag, Text};
 
 const MAX_DEPTH: usize = 512;
-/// How many bytes are looked at. Java looks through all that is left for each part.
-const MAX_WORK: usize = 1 << 26;
+/// How many bytes are looked at. Java can look through all that is left for each part.
+const MAX_WORK: usize = 1 << 25;
 
 /// `String.trim`
 fn trim(mut text: &[u8]) -> &[u8] {
@@ -61,11 +61,12 @@ impl Reader {
         if !is_compound && !self.is_older || self.count(text)? != 1 {
             return Err(Fault::Snbt);
         }
-        if is_compound { self.tag(text, 0) } else { self.tag(self.split(text)?.1, 0) }
+        let value = if is_compound { text } else { self.split(text)?.1 };
+        self.tag(value, 0)
     }
 
-    fn work(&mut self, text: &[u8]) -> Part<()> {
-        self.left = self.left.checked_sub(text.len()).ok_or(Fault::Limit)?;
+    fn work(&mut self, bytes: usize) -> Part<()> {
+        self.left = self.left.checked_sub(bytes).ok_or(Fault::Limit)?;
         Ok(())
     }
 
@@ -77,7 +78,7 @@ impl Reader {
 
     /// `getTagCount`, which mostly checks the brackets
     fn count(&mut self, text: &[u8]) -> Part<usize> {
-        self.work(text)?;
+        self.work(text.len())?;
         let (mut brackets, mut is_quoted, mut count) = (Vec::new(), false, 0);
         for (at, byte) in text.iter().enumerate() {
             match byte {
@@ -102,26 +103,29 @@ impl Reader {
     }
 
     /// `getCharIndex`: outside of quotes, and in front of the first bracket
-    fn find(&self, text: &[u8], wanted: u8) -> Option<usize> {
-        let mut is_quoted = false;
+    fn find(&mut self, text: &[u8], wanted: u8) -> Part<Option<usize>> {
+        let (mut is_quoted, mut found, mut length) = (false, None, text.len());
         for (at, byte) in text.iter().enumerate() {
             match byte {
                 b'"' if !self.is_escaped(text, at) => is_quoted = !is_quoted,
                 b'"' => {}
                 _ if is_quoted => {}
-                it if *it == wanted => return Some(at),
-                b'{' | b'[' => return None,
+                it if *it == wanted || matches!(it, b'{' | b'[') => {
+                    found = (*it == wanted).then_some(at);
+                    length = at;
+                    break;
+                }
                 _ => {}
             }
         }
-        None
+        self.work(length)?;
+        Ok(found)
     }
 
     /// `findPair`: the first one in front of a comma
     fn pair<'a>(&mut self, text: &'a [u8], is_array: bool) -> Part<&'a [u8]> {
-        self.work(text)?;
-        let mut colon = self.find(text, b':');
-        let comma = self.find(text, b',');
+        let mut colon = self.find(text, b':')?;
+        let comma = self.find(text, b',')?;
         if is_array {
             colon = colon.filter(|colon| comma.is_some_and(|comma| *colon <= comma));
         } else if colon.is_none() || comma.is_some_and(|comma| Some(comma) < colon) {
@@ -131,6 +135,7 @@ impl Reader {
         let (mut quote_end, mut is_quoted, mut has_content, mut is_string) = (0, false, false, false);
         let mut at = colon.map_or(0, |it| it + 1);
         while let Some(byte) = text.get(at) {
+            self.work(1)?;
             match byte {
                 b'"' if self.is_escaped(text, at) => {
                     if !is_quoted {
@@ -162,8 +167,8 @@ impl Reader {
     }
 
     /// `find`: the name and the value
-    fn split<'a>(&self, text: &'a [u8]) -> Part<(&'a [u8], &'a [u8])> {
-        let colon = if self.is_older { text.iter().position(|it| *it == b':') } else { self.find(text, b':') };
+    fn split<'a>(&mut self, text: &'a [u8]) -> Part<(&'a [u8], &'a [u8])> {
+        let colon = if self.is_older { text.iter().position(|it| *it == b':') } else { self.find(text, b':')? };
         let (name, value) = colon.and_then(|it| text.split_at_checked(it)).ok_or(Fault::Snbt)?;
         Ok((trim(name), trim(value.get(1..).unwrap_or_default())))
     }
