@@ -186,7 +186,7 @@ pub(crate) fn handle_hover_event(context: &mut Context<'_>, hover_event_tag: &mu
             update_show_entity_hover(context, &mut *hover_event_tag)?;
         }
         "show_item" => {
-            update_show_item_hover(context, &mut *hover_event_tag)?;
+            crate::by_hand::v1_21_4_to_1_21_5::texts::update_show_item_hover(context, &mut *hover_event_tag)?;
         }
         _ => {}
     }
@@ -247,57 +247,6 @@ pub(crate) fn update_show_text_hover(context: &mut Context<'_>, hover_event_tag:
     Ok(())
 }
 
-pub(crate) fn update_show_item_hover(context: &mut Context<'_>, hover_event_tag: &mut Compound) -> Result<(), Error> {
-    convert_legacy_item_contents_of_json_nbt_component_rewriter(&mut *hover_event_tag)?;
-    let mut contents_tag = hover_event_tag.remove("contents");
-    if let Some(Tag::Compound(compound_contents)) = &mut contents_tag {
-        let count_tag = compound_contents.get("count");
-        if let Some(count_tag) = count_tag {
-            hover_event_tag.put("count", count_tag.clone());
-        }
-        let id_tag = compound_contents.get("id");
-        if let Some(id_tag) = id_tag {
-            hover_event_tag.put("id", id_tag.clone());
-        }
-        let mut components_tag = compound_contents.compound_mut("components").map(std::mem::take);
-        handle_show_item(context, &mut *compound_contents, components_tag.as_mut())?;
-        if let Some(components_tag) = &mut components_tag {
-            hover_event_tag.put("components", Tag::Compound(components_tag.clone()));
-        }
-    } else if let Some(Tag::String(inlined_contents)) = &contents_tag {
-        hover_event_tag.put("id", Tag::String(inlined_contents.clone()));
-    }
-    Ok(())
-}
-
-pub(crate) fn output_serializer_version_of_json_nbt_component_rewriter() -> Result<Option<SerializerVersion>, Error> {
-    return Ok(Some(input_serializer_version()?));
-}
-
-pub(crate) fn convert_legacy_entity_contents_of_json_nbt_component_rewriter(hover_event: &mut Compound) -> Result<(), Error> {
-    if false {
-        return Ok(());
-    }
-    let value_tag = hover_event.remove("value");
-    if let Some(value_tag) = &value_tag {
-        let tag = crate::generated::api::component_util::deserialize_show_item(value_tag, input_serializer_version()?)?;
-        let mut contents_tag = Compound::new();
-        contents_tag.put("type", Tag::String(tag.text_tag("type").ok_or(NULL)?.clone()));
-        contents_tag.put("id", Tag::String(tag.text_tag("id").ok_or(NULL)?.clone()));
-        contents_tag.put(
-            "name",
-            output_serializer_version_of_json_nbt_component_rewriter()?.ok_or(NULL)?.to_tag(
-                &output_serializer_version_of_json_nbt_component_rewriter()?
-                    .ok_or(NULL)?
-                    .read_text(&NbtText::from(&*tag.text("name").ok_or(NULL)?))?
-                    .ok_or(NULL)?,
-            )?,
-        );
-        hover_event.put("contents", Tag::Compound(contents_tag));
-    }
-    Ok(())
-}
-
 pub(crate) fn update_ugly_json(context: &mut Context<'_>, components_tag: &mut Compound) -> Result<(), Error> {
     update_ugly_json_2(context, &mut *components_tag, "item_name")?;
     update_ugly_json_2(context, &mut *components_tag, "custom_name")?;
@@ -308,34 +257,6 @@ pub(crate) fn update_ugly_json(context: &mut Context<'_>, components_tag: &mut C
             let given = Tag::List(update_component_list(context, lore, false)?);
             components_tag.put(&*lore_key, given);
         };
-    }
-    Ok(())
-}
-
-pub(crate) fn convert_legacy_item_contents_of_json_nbt_component_rewriter(hover_event: &mut Compound) -> Result<(), Error> {
-    if false {
-        return Ok(());
-    }
-    let value_tag = hover_event.remove("value");
-    if let Some(value_tag) = &value_tag {
-        let tag = crate::generated::api::component_util::deserialize_show_item(value_tag, input_serializer_version()?)?;
-        let mut contents_tag = Compound::new();
-        contents_tag.put("id", Tag::String(tag.text_tag("id").ok_or(NULL)?.clone()));
-        contents_tag.put("count", Tag::Int(tag.int_tag("count").ok_or(NULL)?));
-        if let Some(Tag::Compound(_)) = tag.get("tag") {
-            contents_tag.put(
-                "tag",
-                Tag::String(
-                    output_serializer_version_of_json_nbt_component_rewriter()?
-                        .ok_or(NULL)?
-                        .to_snbt(&Tag::Compound(tag.compound("tag").ok_or(NULL)?.clone()))?
-                        .to_utf8()
-                        .into_owned()
-                        .into(),
-                ),
-            );
-        }
-        hover_event.put("contents", Tag::Compound(contents_tag));
     }
     Ok(())
 }
@@ -379,7 +300,7 @@ pub(crate) fn update_ugly_json_2(context: &mut Context<'_>, components_tag: &mut
 }
 
 pub(crate) fn update_show_entity_hover(context: &mut Context<'_>, hover_event_tag: &mut Compound) -> Result<(), Error> {
-    convert_legacy_entity_contents_of_json_nbt_component_rewriter(&mut *hover_event_tag)?;
+    rewriter::text::convert_legacy_entity(RULES, &mut *hover_event_tag)?;
     let Some(Tag::Compound(mut contents)) = hover_event_tag.remove("contents") else {
         return Ok(());
     };
@@ -439,8 +360,4 @@ pub(crate) fn handle_written_book_contents(context: &mut Context<'_>, tag: &mut 
         }
     }
     Ok(())
-}
-
-pub(crate) fn input_serializer_version() -> Result<SerializerVersion, Error> {
-    return Ok(SerializerVersion::V1_21_4);
 }

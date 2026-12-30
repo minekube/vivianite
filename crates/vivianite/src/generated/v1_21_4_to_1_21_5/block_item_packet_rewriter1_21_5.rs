@@ -497,6 +497,38 @@ pub(crate) fn downgrade_bucket_variant(data_container: &mut Entries) -> Result<(
     Ok(())
 }
 
+pub(crate) fn append_item_data_fix_components(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    let server_version = context.route().server();
+    if server_version <= ProtocolVersion::V1_8 {
+        if (item.id == 858 || item.id == 863 || item.id == 873 || item.id == 868 || item.id == 878) {
+            item.components.remove(&CONSUMABLE1_21_5);
+            item.components.put_value(
+                &BLOCKS_ATTACKS1_21_5,
+                crate::generated::api::blocks_attacks::TYPE1_21_5,
+                &(crate::generated::api::blocks_attacks::BlocksAttacks {
+                    block_delay_seconds: 0.0_f32,
+                    disable_cooldown_scale: 0.0_f32,
+                    damage_reductions: vec![crate::generated::api::blocks_attacks::BlocksAttacksDamageReduction {
+                        horizontal_blocking_angle: 90.0_f32,
+                        type_: None,
+                        base: -0.5_f32,
+                        factor: 0.5_f32,
+                    }],
+                    item_damage: crate::generated::api::blocks_attacks::BlocksAttacksItemDamageFunction {
+                        threshold: 0.0_f32,
+                        base: 0.0_f32,
+                        factor: 0.0_f32,
+                    },
+                    bypassed_by: None,
+                    block_sound: None,
+                    disable_sound: None,
+                }),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn update_show_in_tooltip_with_function_10_and_jukebox_playable(
     container: &mut Entries,
     display: Option<&crate::generated::api::tooltip_display::TooltipDisplay>,

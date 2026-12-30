@@ -990,10 +990,15 @@ data_values! {
     String: crate::types::STRING, Kind::String => Kind::String;
 }
 
-/// The variant of a wolf by its number, which is all that steps make of one
+/// The variant of a wolf by its number, which is all that steps ask for or make of one
 impl DataValue for crate::types::Holder<()> {
-    fn of(_: &Data) -> Option<Self> {
-        None
+    fn of(data: &Data) -> Option<Self> {
+        let Data::Bytes(Kind::Shape(shape), bytes) = data else { return None };
+        if !std::ptr::eq(*shape, &WOLF1_21) {
+            return None;
+        }
+        let id = crate::types::VarInt::get(&mut crate::Input::new(bytes, 0)).ok()?;
+        Some(if id == 0 { Self::Direct(()) } else { Self::Id(id.wrapping_sub(1)) })
     }
 
     fn into_data(self) -> Data {

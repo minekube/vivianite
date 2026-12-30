@@ -183,6 +183,10 @@ impl Rewriters for Own {
         "1.21.4"
     }
 
+    fn old_texts(&self) -> Option<rewriter::text::OldTexts> {
+        Some(rewriter::text::OldTexts { input: Some(SerializerVersion::V1_21_4), output: Some(SerializerVersion::V1_21_4) })
+    }
+
     fn recipes(&self) -> rewriter::recipe::Format {
         crate::by_hand::v1_21_4_to_1_21_5::recipes()
     }

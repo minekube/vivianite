@@ -2,6 +2,8 @@
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/ComponentRewriterBase.java
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/text/NBTComponentRewriter.java
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/JsonNBTComponentRewriter.java
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/text/JsonNBTComponentRewriter.java
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/data/TranslatableMappings.java
 
 use super::nbt::{self, MISSING};
@@ -10,7 +12,20 @@ use crate::data::Mapped;
 use crate::json::{Json, Object};
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
 use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
-use crate::{Context, Error, Wrapper};
+use crate::text::SerializerVersion;
+use crate::{Context, Error, ErrorKind, Wrapper};
+
+/// How texts are written before 1.21.5, `JsonNBTComponentRewriter`: an event has its `contents`, and the texts in an item are JSON in a
+/// string. A few steps change how that is written. Without a version they leave alone what needs one.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OldTexts {
+    pub(crate) input: Option<SerializerVersion>,
+    pub(crate) output: Option<SerializerVersion>,
+}
+
+fn hover_event_key(rules: Rules) -> &'static str {
+    if rules.old_texts().is_some() { "hoverEvent" } else { "hover_event" }
+}
 
 /// `processTag`. A tag can't be nested deeper than it was read.
 pub(crate) fn process(rules: Rules, context: &mut Context<'_>, tag: Option<&mut Tag>) -> Result<(), Error> {
@@ -39,10 +54,12 @@ pub(crate) fn process_compound(rules: Rules, context: &mut Context<'_>, tag: &mu
     if let Some(Tag::List(extra)) = tag.get_mut("extra") {
         process_list(rules, context, extra)?;
     }
-    if let Some(event) = nbt::compound(tag, "hover_event") {
+    if let Some(event) = nbt::compound(tag, hover_event_key(rules)) {
         rules.handle_hover_event(rules, context, event)?;
     }
-    if let Some(event) = nbt::compound(tag, "click_event") {
+    if rules.old_texts().is_none()
+        && let Some(event) = nbt::compound(tag, "click_event")
+    {
         rules.handle_click_event(rules, context, event)?;
     }
     Ok(())
@@ -68,7 +85,88 @@ pub(crate) fn handle_click_event(rules: Rules, context: &mut Context<'_>, event:
     Ok(())
 }
 
+/// `handleNestedComponent`: a text in an item, which old versions write as JSON into a string
+fn process_nested(rules: Rules, context: &mut Context<'_>, tag: Option<&mut Tag>) -> Result<(), Error> {
+    let Some(old) = rules.old_texts() else { return process(rules, context, tag) };
+    let Some(Tag::String(text)) = tag else { return Ok(()) };
+    let (Some(input), Some(output)) = (old.input, old.output) else { return Err(MISSING.into()) };
+    let mut tag = input.to_tag(&input.read_text(text)?.ok_or(MISSING)?)?;
+    context.in_text(|context| process(rules, context, Some(&mut tag)))?;
+    *text = output.to_text(&output.read_tag(&tag)?)?;
+    Ok(())
+}
+
+/// What an event has in its `value` in very old versions, `ComponentUtil.deserializeShowItem`
+fn legacy_value(event: &mut Compound, old: OldTexts) -> Result<Option<(Compound, SerializerVersion)>, Error> {
+    let Some(input) = old.input else { return Ok(None) };
+    let Some(value) = event.remove("value") else { return Ok(None) };
+    match input.read_snbt(&input.read_tag(&value)?.plain_text(None)?)? {
+        Tag::Compound(tag) => Ok(Some((tag, old.output.ok_or(MISSING)?))),
+        _ => Err(ErrorKind::Malformed("an event of a text").into()),
+    }
+}
+
+fn move_text(from: &mut Compound, to: &mut Compound, name: &str) -> Result<(), Error> {
+    let text = from.remove(name).filter(|it| it.as_text().is_some()).ok_or(MISSING)?;
+    to.put(name, text);
+    Ok(())
+}
+
+/// `convertLegacyEntityContents`
+pub(crate) fn convert_legacy_entity(rules: Rules, event: &mut Compound) -> Result<(), Error> {
+    let Some(old) = rules.old_texts() else { return Ok(()) };
+    let Some((mut tag, output)) = legacy_value(event, old)? else { return Ok(()) };
+    let mut contents = Compound::new();
+    move_text(&mut tag, &mut contents, "type")?;
+    move_text(&mut tag, &mut contents, "id")?;
+    let name = tag.get("name").and_then(Tag::as_text).ok_or(MISSING)?;
+    contents.put("name", output.to_tag(&output.read_text(name)?.ok_or(MISSING)?)?);
+    event.put("contents", Tag::Compound(contents));
+    Ok(())
+}
+
+/// `convertLegacyItemContents`
+pub(crate) fn convert_legacy_item(rules: Rules, event: &mut Compound) -> Result<(), Error> {
+    let Some(old) = rules.old_texts() else { return Ok(()) };
+    let Some((mut tag, output)) = legacy_value(event, old)? else { return Ok(()) };
+    let mut contents = Compound::new();
+    move_text(&mut tag, &mut contents, "id")?;
+    contents.put("count", tag.remove("count").filter(|it| matches!(it, Tag::Int(_))).ok_or(MISSING)?);
+    if let Some(of_item @ Tag::Compound(_)) = tag.get("tag") {
+        contents.put("tag", Tag::String(output.to_snbt(of_item)?));
+    }
+    event.put("contents", Tag::Compound(contents));
+    Ok(())
+}
+
+fn handle_old_hover_event(rules: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
+    match nbt::text(event, "action").as_deref() {
+        Some("show_text") => {
+            let key = if event.contains("value") { "value" } else { "contents" };
+            process(rules, context, event.get_mut(key))
+        }
+        Some("show_entity") => {
+            convert_legacy_entity(rules, event)?;
+            let Some(contents) = nbt::compound(event, "contents") else { return Ok(()) };
+            process(rules, context, contents.get_mut("name"))?;
+            // `mappedEntityIdentifier`
+            if changes(&rules.data().entities) {
+                rename(contents.get_mut("type"), &rules.data().entities);
+            }
+            Ok(())
+        }
+        Some("show_item") => {
+            convert_legacy_item(rules, event)?;
+            nbt::compound(event, "contents").map_or(Ok(()), |it| handle_show_item(rules, context, it))
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(crate) fn handle_hover_event(rules: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
+    if rules.old_texts().is_some() {
+        return handle_old_hover_event(rules, context, event);
+    }
     match nbt::text(event, "action").as_deref() {
         Some("show_text") => process(rules, context, event.get_mut("value")),
         Some("show_entity") => {
@@ -109,10 +207,13 @@ pub(crate) fn handle_show_item(rules: Rules, context: &mut Context<'_>, item: &m
 }
 
 pub(crate) fn handle_book(rules: Rules, context: &mut Context<'_>, components: &mut Compound) -> Result<(), Error> {
+    if rules.old_texts().is_some_and(|it| it.input.is_none()) {
+        return Ok(());
+    }
     if let Some(book) = nbt::find_compound(components, "written_book_content") {
         for page in nbt::compounds(book, "pages").into_iter().flatten() {
-            process(rules, context, page.get_mut("raw"))?;
-            process(rules, context, page.get_mut("filtered"))?;
+            process_nested(rules, context, page.get_mut("raw"))?;
+            process_nested(rules, context, page.get_mut("filtered"))?;
         }
     }
     Ok(())
@@ -130,10 +231,10 @@ pub(crate) fn show_item(
     rename(Some(id), &data.items);
     let Some(components) = components else { return Ok(()) };
 
-    process(rules, context, nbt::find(components, "item_name"))?;
-    process(rules, context, nbt::find(components, "custom_name"))?;
+    process_nested(rules, context, nbt::find(components, "item_name"))?;
+    process_nested(rules, context, nbt::find(components, "custom_name"))?;
     if let Some(lore) = nbt::find_list(components, "lore") {
-        process_list(rules, context, lore)?;
+        lore.iter_mut().try_for_each(|it| process_nested(rules, context, Some(it)))?;
     }
     rules.handle_book(rules, context, components)?;
     if changes(&data.attributes)
@@ -220,40 +321,57 @@ pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>, cont
 }
 
 /// `processText`. JSON can't be nested deeper than it was read.
-fn process_json(rules: Rules, json: Option<&mut Json>) {
+fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
     match json {
-        Some(Json::Array(all)) => all.iter_mut().for_each(|it| process_json(rules, Some(it))),
+        Some(Json::Array(all)) => all.iter_mut().try_for_each(|it| process_json(rules, Some(it))),
         Some(Json::Object(object)) => process_json_object(rules, object),
-        _ => {}
+        _ => Ok(()),
     }
 }
 
-fn process_json_object(rules: Rules, object: &mut Object) {
-    let all = |json: Option<&mut Json>| {
-        if let Some(Json::Array(_)) = json {
-            process_json(rules, json);
-        }
-    };
+fn process_json_object(rules: Rules, object: &mut Object) -> Result<(), Error> {
+    let all = |json: Option<&mut Json>| if let Some(Json::Array(_)) = json { process_json(rules, json) } else { Ok(()) };
     if let Some(translate) = object.get_mut("translate")
         && let Some(key) = translate.as_text()
     {
         if let Some(new) = rules.translations().and_then(|it| it.get(&key)) {
             *translate = Json::Text(new.into());
         }
-        all(object.get_mut("with"));
+        all(object.get_mut("with"))?;
     }
-    all(object.get_mut("extra"));
-    if let Some(Json::Object(event)) = object.get_mut("hover_event") {
-        handle_json_hover_event(rules, event);
+    all(object.get_mut("extra"))?;
+    match object.get_mut(hover_event_key(rules)) {
+        Some(Json::Object(event)) if rules.old_texts().is_some() => handle_old_json_hover_event(rules, event),
+        Some(Json::Object(event)) => handle_json_hover_event(rules, event),
+        _ => Ok(()),
     }
 }
 
-fn handle_json_hover_event(rules: Rules, event: &mut Object) {
-    let Some(action) = event.get_mut("action").and_then(|it| it.as_text().map(|it| it.into_owned())) else { return };
+fn handle_old_json_hover_event(rules: Rules, event: &mut Object) -> Result<(), Error> {
+    let action = match event.get("action") {
+        Some(Json::Text(action)) => action.to_utf8().into_owned(),
+        Some(Json::Bool(_) | Json::Number(_)) => return Ok(()),
+        _ => return Err(MISSING.into()),
+    };
     match action.as_str() {
-        "show_text" => process_json(rules, event.get_mut("value")),
+        "show_text" => {
+            let key = if event.get("value").is_some() { "value" } else { "contents" };
+            process_json(rules, event.get_mut(key))
+        }
+        "show_entity" => match event.get_mut("contents") {
+            Some(Json::Object(contents)) => process_json(rules, contents.get_mut("name")),
+            _ => Ok(()),
+        },
+        _ => Ok(()),
+    }
+}
+
+fn handle_json_hover_event(rules: Rules, event: &mut Object) -> Result<(), Error> {
+    let Some(action) = event.get_mut("action").and_then(|it| it.as_text().map(|it| it.into_owned())) else { return Ok(()) };
+    match action.as_str() {
+        "show_text" => process_json(rules, event.get_mut("value"))?,
         "show_entity" => {
-            process_json(rules, event.get_mut("name"));
+            process_json(rules, event.get_mut("name"))?;
             // `mappedEntityIdentifier`
             if changes(&rules.data().entities) {
                 rename_json(event, &rules.data().entities);
@@ -271,6 +389,7 @@ fn handle_json_hover_event(rules: Rules, event: &mut Object) {
         }
         _ => {}
     }
+    Ok(())
 }
 
 fn rename_json(event: &mut Object, registry: &Option<Mapped>) {
@@ -283,6 +402,5 @@ fn rename_json(event: &mut Object, registry: &Option<Mapped>) {
 
 /// In a login texts are JSON in every version
 pub(crate) fn passthrough_json(rules: Rules, wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
-    process_json(rules, Some(wrapper.passthrough(COMPONENT)?));
-    Ok(())
+    process_json(rules, Some(wrapper.passthrough(COMPONENT)?))
 }

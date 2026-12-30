@@ -31,7 +31,7 @@ pub(crate) fn handle_hover_event(context: &mut Context<'_>, hover_event_tag: &mu
             update_show_entity_hover(&mut *hover_event_tag)?;
         }
         "show_item" => {
-            update_show_item_hover(context, &mut *hover_event_tag)?;
+            crate::by_hand::v1_21_5_to_1_21_4::texts::update_show_item_hover(context, &mut *hover_event_tag)?;
         }
         _ => {}
     }
@@ -79,30 +79,6 @@ pub(crate) fn update_click_event(click_event_tag: &mut Compound) -> Result<(), E
 pub(crate) fn update_show_text_hover(hover_event_tag: &mut Compound) -> Result<(), Error> {
     let text = hover_event_tag.remove("value");
     hover_event_tag.put("contents", text.as_ref().ok_or(NULL)?.clone());
-    Ok(())
-}
-
-pub(crate) fn update_show_item_hover(context: &mut Context<'_>, hover_event_tag: &mut Compound) -> Result<(), Error> {
-    let mut contents = Compound::new();
-    hover_event_tag.put("contents", Tag::Compound(contents));
-    if let Some(count_tag) = hover_event_tag.get("count").filter(|it| java::is_number(it)).cloned() {
-        hover_event_tag.compound_mut("contents").ok_or(NULL)?.put("count", count_tag);
-    }
-    if let Some(Tag::String(id_tag)) = hover_event_tag.get("id") {
-        {
-            let given = Tag::String(id_tag.clone());
-            hover_event_tag.compound_mut("contents").ok_or(NULL)?.put("id", given);
-        };
-    }
-    let mut components_tag = hover_event_tag.compound_mut("components").map(std::mem::take);
-    handle_show_item(context, hover_event_tag.compound_mut("contents").ok_or(NULL)?, components_tag.as_mut())?;
-    if let Some(components_tag) = &mut components_tag {
-        let _ = hover_event_tag.remove("components");
-        {
-            let given = Tag::Compound(components_tag.clone());
-            hover_event_tag.compound_mut("contents").ok_or(NULL)?.put("components", given);
-        };
-    }
     Ok(())
 }
 

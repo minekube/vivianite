@@ -1,5 +1,7 @@
 //! Chunks with their maps of heights in a tag, and clients that send whole items where the server wants hashes
 
+pub(crate) mod texts;
+
 use crate::by_hand::v1_21_4_to_1_21_5::HEIGHTMAPS;
 use crate::chunk::{Chunk, ChunkBiomesType, ceil_log2};
 use crate::generated::v1_21_5_to_1_21_4::RULES;

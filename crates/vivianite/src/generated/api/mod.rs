@@ -14,7 +14,6 @@ pub(crate) mod blocks_attacks;
 pub(crate) mod break_sound;
 pub(crate) mod brewing_fuel;
 pub(crate) mod chat_type;
-pub(crate) mod component_util;
 pub(crate) mod compostable;
 pub(crate) mod cooking_fuel;
 pub(crate) mod damage_resistant1_21_2;

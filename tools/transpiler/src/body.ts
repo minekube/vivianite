@@ -73,6 +73,8 @@ export interface Variable {
   mutated: boolean;
   /** Whether more is changed than which tags it has */
   isDeep?: boolean;
+  /** Where something in it is changed by itself, not by what was taken from it */
+  inside?: Set<Node>;
   /** Where it is changed, or something that was taken from it */
   changes?: Set<Node>;
   /** How many lambdas and loops are around it */
@@ -354,7 +356,9 @@ export class Body {
       for (const it of this.roots(node)) {
         it.mutated = true;
         (it.changes ??= new Set()).add(this.rootNode(node!));
-        if (!isShallow) it.isDeep = true;
+        if (isShallow) continue;
+        it.isDeep = true;
+        (it.inside ??= new Set()).add(this.rootNode(node!));
       }
     };
     const derive = (node: Node, source: Node | undefined) => {
@@ -1680,6 +1684,7 @@ export class Body {
       const value = this.expression(node.init, true);
       if (value.mode === "mut" && value.optional) {
         this.bind(of, { code: name, type, mode: "place", of, optional: true });
+        this.takenOut.add(of);
         return `let ${of.mutated ? "mut " : ""}${name} = ${value.code}.map(std::mem::take);`;
       }
     }
@@ -1753,12 +1758,27 @@ export class Body {
       return !!other && other.key.c !== undefined && tag.uses.every((one, at) => at === index || this.lookups.get(one)?.key.c !== other.key.c) && it.loops.length === tag.loops.length;
     };
     const isRemoved = (it: Variable) => this.removed.has(it) && it.assigned.length === 0;
-    const isOwn = isRemoved(tag) || (this.sources.get(tag) ?? [tag]).every((it) => isRemoved(it) && it.uses.every((one) => this.tested.has(one)));
+    const isOwn = isRemoved(tag) || (!!this.sources.get(tag)?.length && this.sources.get(tag)!.every((it) => isRemoved(it) && it.uses.every((one) => this.tested.has(one))));
     if (isOwn && tag.uses.every(isParted) && of.mutated) return true;
     const statements = this.blocks.at(-1)?.all as Node[] | undefined;
     const at = statements?.indexOf(node) ?? -1;
     return at >= 0 && this.isReplaced(statements!.slice(at + 1), of, tag, parts.key) === true;
   }
+
+  /**
+   * Whether a part of a tag that is put into another one, too, can be changed later in one of both. In Java that is seen in the other one,
+   * as both have the same object.
+   */
+  isShared(node: Node, holder: Node): boolean {
+    const of = node.k === "id" ? this.variables.get(node) : undefined;
+    const sources = of ? (this.sources.get(of) ?? []) : [];
+    const place = this.order.get(this.rootNode(node));
+    if (!of || sources.length === 0 || this.takenOut.has(of) || place === undefined || !/^((Compound|List|String)?Tag)$/.test(simple(of.node.t!))) return false;
+    const end = this.endAfter(place);
+    return [...sources, ...this.roots(holder)].some((it) => [...(it.inside ?? [])].some((change) => (this.order.get(change) ?? 0) > place && (this.order.get(change) ?? 0) < end));
+  }
+
+  private readonly takenOut = new Set<Variable>();
 
   /** The tag and the name in `tag.getCompoundTag("name")` and the like */
   private lookedUp(node: Node | undefined): { tag: Node; key: Node } | null {

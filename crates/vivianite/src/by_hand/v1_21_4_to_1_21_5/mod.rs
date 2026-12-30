@@ -1,6 +1,7 @@
 //! Chunks with their maps of heights in a list, recipes, predicates of blocks, and items of which the client only sends hashes
 
 pub(crate) mod items;
+pub(crate) mod texts;
 
 use crate::chunk::{Chunk, ChunkBiomesType, Heightmap, ceil_log2};
 use crate::generated::v1_21_4_to_1_21_5::RULES;

@@ -83,13 +83,17 @@ fn track(context: &mut Context<'_>, item: &Item) -> Result<(), Error> {
 
 // Instead of: BlockItemPacketRewriter1_21_5.handleItemToClient/2 #b6cee164
 // Needs: BlockItemPacketRewriter1_21_5.backupHiddenAttributeModifiers/1
+// Needs: BlockItemPacketRewriter1_21_5.updateItemData/1
+// Needs: BlockItemPacketRewriter1_21_5.appendItemDataFixComponents/2
 pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
     remove_foreign_backup(RULES, item)?;
     item.set_id(RULES.new_item(item.id).unwrap_or(-1))?;
     update_ids(RULES, item, true);
     crate::generated::v1_21_4_to_1_21_5::block_item_packet_rewriter1_21_5::backup_hidden_attribute_modifiers(item)?;
     rewrite(RULES, context, item, true)?;
+    crate::generated::v1_21_4_to_1_21_5::block_item_packet_rewriter1_21_5::update_item_data(item)?;
     RULES.item_to_client(RULES, context, item)?;
+    crate::generated::v1_21_4_to_1_21_5::block_item_packet_rewriter1_21_5::append_item_data_fix_components(context, item)?;
     if is_tracked { track(context, item) } else { Ok(()) }
 }
 

@@ -40,6 +40,8 @@ pub struct Connection {
     plain: bool,
     entities: Entities,
     pub(crate) original_items: OriginalItems,
+    /// How many texts the one that is changed right now is in, each of them as JSON
+    texts: u8,
     /// For each step, the base protocols too
     steps: Box<[StepState]>,
     random: Random,
@@ -47,6 +49,9 @@ pub struct Connection {
 
 /// A connection doesn't keep the memory of a chunk for its next packet, most are far smaller
 const KEPT_BYTES: usize = 4096;
+
+/// Somebody can look at an item in a chest, on whose text an item is shown that has a text
+const MAX_TEXTS: u8 = 8;
 
 /// What a step does in each tick of the game
 type Tick = fn(&mut Context<'_>) -> Result<(), Error>;
@@ -115,6 +120,7 @@ impl Connection {
         Self {
             entities: Entities::new(steps),
             original_items: OriginalItems::default(),
+            texts: 0,
             steps: (0..steps).map(|_| StepState::default()).collect(),
             random,
             route,
@@ -406,6 +412,17 @@ impl Context<'_> {
 
     pub(crate) fn output(&mut self, output: Output) {
         self.connection.output.push(output);
+    }
+
+    /// For a text that stands as JSON in another one. Java has no limit but its stack.
+    pub(crate) fn in_text(&mut self, run: impl FnOnce(&mut Self) -> Result<(), Error>) -> Result<(), Error> {
+        if self.connection.texts >= MAX_TEXTS {
+            return Err(ErrorKind::Limit("texts in texts").into());
+        }
+        self.connection.texts += 1;
+        let result = run(self);
+        self.connection.texts -= 1;
+        result
     }
 
     /// The step that has this name in the backups of items, if it works with hashes

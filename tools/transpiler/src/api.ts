@@ -635,6 +635,8 @@ export const API: Record<string, Entry> = {
   "SoundRewriter.rewriteOptionalSoundEvent/1": (body, node) => own(`rewriter::sound::rewrite_optional(RULES, ${body.owned(body.expression(node.args[0]!), node.args[0]!)})`, node.args[0]!.t!, true),
   "ComponentRewriterBase.passthroughAndProcess/1": (body, node) =>
     nothing(`rewriter::text::passthrough${isJson(body, body.expression(node.of!)) ? "_json" : ""}(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
+  "JsonNBTComponentRewriter.convertLegacyEntityContents/1": "*rewriter::text::convert_legacy_entity(RULES, $1m)?",
+  "JsonNBTComponentRewriter.convertLegacyItemContents/1": "*rewriter::text::convert_legacy_item(RULES, $1m)?",
   "ComponentRewriterBase.passthroughAndProcessOptional/1": (body, node) =>
     isJson(body, body.expression(node.of!)) ? refuse(node, "an optional text as JSON") : nothing(`rewriter::text::passthrough_optional(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
   "ComponentRewriterBase.removeDataComponents/2": (body, node) => {
@@ -937,6 +939,7 @@ export const API: Record<string, Entry> = {
     const [key, given] = [node.args[0]!, pending ?? node.args[1]!];
     const holder = paren(body.present(body.expression(node.of!, true), node, true).code);
     const name = body.text(body.expression(key), key);
+    if (body.isShared(given, node.of!)) return refuse(node, "a tag that two places have, of which one changes it");
     const kind = tagKind(given.t!);
     const method: Record<string, string> = { Compound: "compound_mut", List: "list_mut", String: "text_tag_mut", IntArray: "int_array_mut", ByteArray: "byte_array_mut" };
     const it = body.expression(given);

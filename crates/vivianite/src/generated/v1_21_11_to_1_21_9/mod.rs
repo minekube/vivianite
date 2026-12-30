@@ -386,8 +386,8 @@ use crate::by_hand::v1_21_11_to_1_21_9::handle_dimension as registry_entry_1;
 use crate::by_hand::v1_21_11_to_1_21_9::handle_biome as registry_entry_2;
 
 fn registry_entry_3(key: &str, tag: &mut Compound) -> Result<(), Error> {
-    let mut effects = tag.compound_mut("effects").map(std::mem::take);
-    if let Some(effects) = &mut effects {
+    let mut effects = tag.compound_mut("effects");
+    if let Some(effects) = effects.as_deref_mut() {
         let _ = rewriter::nbt::remove(&mut *effects, "post_piercing_attack");
     }
     Ok(())

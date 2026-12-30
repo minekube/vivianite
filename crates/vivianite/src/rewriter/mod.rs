@@ -46,6 +46,11 @@ pub(crate) trait Rewriters: Send + Sync {
         true
     }
 
+    /// How the texts are written, `None` since 1.21.5
+    fn old_texts(&self) -> Option<text::OldTexts> {
+        None
+    }
+
     /// The types that `typeFromId` of the step gives
     fn entity_types(&self) -> &'static EntityTypes {
         const { &EntityTypes::NONE }
