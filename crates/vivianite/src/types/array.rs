@@ -109,7 +109,7 @@ where
     }
 }
 
-boxed!(Vec<String>, Vec<i32>);
+boxed!(Vec<String>, Vec<i32>, Vec<f32>, Vec<bool>);
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/VarIntArrayType.java
 #[derive(Debug, Clone, Copy)]

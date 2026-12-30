@@ -25,7 +25,7 @@ const WORK = join(ROOT, "target/transpiler/generated");
 const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v26_4_1to26_4", "v26_4to26_3",
   "v1_21_5to1_21_6", "v1_21_6to1_21_7", "v1_21_7to1_21_6", "v1_21_7to1_21_9",
   "v1_21_9to1_21_11", "v1_21_11to1_21_9", "v1_21_11to26_1", "v26_1to1_21_11",
-  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5"];
+  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2"];
 
 const USAGE = `bun run transpile <command>
   read              reads the Java again, after the pins have moved

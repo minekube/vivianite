@@ -172,6 +172,12 @@ impl From<&str> for Text {
     }
 }
 
+impl From<&String> for Text {
+    fn from(value: &String) -> Self {
+        Self(value.as_bytes().into())
+    }
+}
+
 impl From<String> for Text {
     fn from(value: String) -> Self {
         Self(value.into_bytes().into())

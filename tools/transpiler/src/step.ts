@@ -1,6 +1,6 @@
 /** Puts the files of a step together: what it tells the shared parts, and everything that is reached from there */
 
-import { Body, refuse, Refused, type Value } from "./body.ts";
+import { asStatement, Body, refuse, Refused, type Value } from "./body.ts";
 import { string } from "./names.ts";
 import { type Class, erased, type Method, type Node, simple, walk } from "./tree.ts";
 import { type Step, type Vivianite, stepOf, WRAPPER } from "./world.ts";
@@ -68,7 +68,14 @@ const BY_HAND = [
   { getter: "getRecipeRewriter", method: "handleSmithingTrimSlotDisplay", rust: "recipes(&self) -> rewriter::recipe::Format", given: "" },
   { getter: "getItemRewriter", method: "storeOriginalHashedItemIfNeeded", rust: "stores_all_hashes(&self) -> bool", given: "" },
   { getter: "getItemRewriter", method: "handleItemToClient", rust: "own_item_to_client(&self) -> Option<rewriter::item::ItemToClient>", given: null },
+  { getter: "getItemRewriter", method: "handleItemToServer", rust: "own_item_to_server(&self) -> Option<rewriter::item::ItemToServer>", given: null },
   { getter: "getItemRewriter", method: "isFirstServerbound", rust: "is_first_serverbound(&self) -> bool", given: "" },
+];
+
+/** What a step does around what all do with an item */
+const OWN_ITEMS: { hook: Hook; rust: string; parameters: string }[] = [
+  { hook: { getter: "getItemRewriter", method: "handleItemToClient", rust: "own(context: &mut Context<'_>)", given: [user, changing("item", ITEM)] }, rust: "own_item_to_client(&self) -> Option<rewriter::item::ItemToClient>", parameters: "context, item, _" },
+  { hook: { getter: "getItemRewriter", method: "handleItemToServer", rust: "own(context: &mut Context<'_>)", given: [user, changing("item", ITEM)] }, rust: "own_item_to_server(&self) -> Option<rewriter::item::ItemToServer>", parameters: "context, item" },
 ];
 
 /** Chunks have another shape here, so a step changes them by hand */
@@ -250,6 +257,7 @@ serverbound_to: &[${server}],
     if (!found || found.of.simple in RECIPES || (!stepOf(found.of.file) && found.of.simple !== "BlockRewriter1_21_5")) return null;
     const args = it.given.map((value): Node => ({ k: "given", l: found.node.l, t: value.type, value }));
     const call: Node = { k: "call", l: found.node.l, n: found.name, sig: found.sig, args, o: known.name, t: found.node.t!, of: { k: "given", l: found.node.l, t: rewriter.type, value: rewriter } };
+    if (!it.gives) asStatement(call);
     try {
       // A function by hand gets what it gives back
       const code = this.body.expression(call).code.replace(/^(crate::by_hand::.*)&entries\b/, it.gives ? "$1entries" : "$&");
@@ -261,6 +269,14 @@ serverbound_to: &[${server}],
       if (!(error instanceof Refused)) throw error;
       return `fn ${it.rust.replace(/(mut )?\b\w+: /g, "_: ")} -> Result<${it.gives ?? "()"}, Error> {\nErr(ErrorKind::NotPorted(${string(this.note(error, found.of))}).into())\n}`;
     }
+  }
+
+  private ownItem(it: (typeof OWN_ITEMS)[number]): string | null {
+    const rewriter = this.attempt(() => this.rewriter(it.hook.getter));
+    const method = rewriter && this.world.program.method(erased(rewriter.type), it.hook.method, it.hook.given.map((one) => one!.type));
+    if (!method || !stepOf(method.of.file) || this.world.known.byHand.has(`${this.step.name} ${method.of.simple}.${method.name}/2`)) return null;
+    const code = this.hook(it.hook);
+    return code && `fn ${it.rust} {\nSome(|${it.parameters}| ${code.slice(code.indexOf("{"))})\n}`;
   }
 
   /** What the tracker of a step does by itself, which is written by hand */
@@ -378,9 +394,11 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     });
     if (before && after) parts.push(`fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {\nSome((&${before}, &${after}))\n}`);
     const init = protocol.methods.find((it) => it.name === "init" && it.node.body);
-    if (init && [...walk(init.node.body)].some((it) => it.k === "call" && (it.n === "addItemHasher" || it.n === "setItemHasher"))) parts.push("fn hashes_items(&self) -> bool {\ntrue\n}");
+    if (init && [...walk(init.node.body)].some((it) => (it.k === "call" && it.n === "addItemHasher") || (it.k === "new" && simple(it.o ?? it.t!) === "ItemHasherBase"))) parts.push("fn hashes_items(&self) -> bool {\ntrue\n}");
     if (this.own("getItemRewriter")) {
       parts.push(`fn backup_name(&self) -> &'static str {\n${string(`${protocol.file.startsWith("ViaVersion/") ? "VV" : "VB"}|${protocol.simple}`)}\n}`);
+      const items = this.attempt(() => this.rewriter("getItemRewriter"));
+      if (items && [...world.program.family(items.type)].some((it) => it.simple === "BackwardsFullStructuredItemRewriter")) parts.push("fn keeps_hashes(&self) -> bool {\ntrue\n}");
       if (step.versions) parts.push(`fn server_version(&self) -> &'static str {\n${string(step.versions[0])}\n}`);
     }
     const recipes = this.attempt(() => this.rewriter("getRecipeRewriter"));
@@ -412,6 +430,10 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const own = method && stepOf(method.of.file) ? world.known.byHand.get(`${step.name} ${method.of.simple}.${it.method}/${method.sig.length}`) : undefined;
       if (own) world.usedByHand.set(own, method!.node.body);
       if (own) parts.push(`fn ${it.rust} {\n${it.given === null ? `Some(${own.path}::${own.name})` : `${own.path}::${own.name}(${it.given})`}\n}`);
+    }
+    for (const it of OWN_ITEMS) {
+      const code = this.ownItem(it);
+      if (code) parts.push(code);
     }
     for (const it of HOOKS) {
       const code = this.hook(it);

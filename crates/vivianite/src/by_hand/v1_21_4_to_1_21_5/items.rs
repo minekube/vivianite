@@ -163,7 +163,7 @@ fn hide(item: &mut Item, hidden: Vec<i32>, components: &'static Components) -> R
         let id = components.iter().position(|it| it.is_some_and(|it| std::ptr::eq(it, kind))).ok_or(ErrorKind::Malformed("a component"))?;
         let mut bytes = Vec::new();
         tooltip_display::TYPE1_21_5.write(&mut bytes, &tooltip)?;
-        item.components.put(Entry { kind, id: id as i32, data: Data::Bytes(bytes.into()) });
+        item.components.put(Entry { kind, id: id as i32, data: Data::Bytes(bytes) });
     }
     Ok(())
 }

@@ -411,7 +411,9 @@ impl Data {
     pub(crate) fn digest(&self, kind: &super::Component, hashing: &Hashing<'_>) -> Result<Digest, Error> {
         match (self, &kind.content) {
             (Data::Bytes(bytes), super::Content::Value(shape)) => shape.digest(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH), hashing),
-            (Data::Compound(it), _) => Ok(map(compound(it, false).collect())),
+            (Data::Compound(it), super::Content::Value(shape)) => {
+                Ok(map(compound(it, matches!(shape, Shape::Nbt(Nbt::Text | Nbt::TrustedText))).collect()))
+            }
             (Data::Items(items), super::Content::Items(kind)) => kind.digest(items, hashing),
             _ => Err(nothing_there()),
         }

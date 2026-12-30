@@ -165,7 +165,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             return Ok(());
         }
         crate::generated::v26_4_to_26_3::protocol_storables26_4::set_pending_outbound_compression(context, false)?;
-        context.send_now(wrapper)?;
+        context.send_now(wrapper, Direction::Serverbound)?;
         wrapper.cancel();
 
         {

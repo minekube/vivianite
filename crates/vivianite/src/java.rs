@@ -32,7 +32,7 @@ pub(crate) mod prelude {
     pub(crate) use crate::types::*;
     pub(crate) use crate::version_types::*;
     pub(crate) use crate::{Context, Error, ErrorKind, Input, Options, Output, PacketType, ProtocolVersion, State, Wrapper};
-    pub(crate) use crate::{java, math, packets, rewriter};
+    pub(crate) use crate::{Direction, java, math, packets, rewriter};
 }
 
 /// Where Java fails because something is null
@@ -102,6 +102,12 @@ pub(crate) fn index(index: i32) -> Result<usize, Error> {
 
 pub(crate) fn at<T>(list: &[T], place: i32) -> Result<&T, Error> {
     list.get(index(place)?).ok_or_else(|| ErrorKind::Malformed("an index beyond the end").into())
+}
+
+/// `ArrayUtil.add`
+pub(crate) fn with<T>(mut list: Vec<T>, last: T) -> Vec<T> {
+    list.push(last);
+    list
 }
 
 pub(crate) fn text_at(list: &[&'static str], place: i32) -> Result<&'static str, Error> {
@@ -1029,7 +1035,7 @@ impl DataValue for crate::types::Holder<()> {
 }
 
 /// Whether the value is `null`, which every type can be asked for
-fn is_nothing(data: &Data) -> bool {
+pub(crate) fn is_nothing(data: &Data) -> bool {
     match data {
         Data::OptionalVarInt(0) | Data::Text(None) => true,
         Data::Bytes(Kind::Optional(_) | Kind::OptionalGlobalPosition | Kind::Shape(Shape::Nbt(_)), bytes) => bytes.first() == Some(&0),

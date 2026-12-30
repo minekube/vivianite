@@ -1,14 +1,17 @@
 //! Items with components: new ids, and in their custom data what the server has to get back
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/StructuredItemRewriter.java
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsStructuredItemRewriter.java
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsFullStructuredItemRewriter.java
 
 use super::{Rules, full_name};
-use crate::item::components::{CUSTOM_DATA, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT, move_value};
+use crate::item::components::{
+    CUSTOM_DATA, CUSTOM_MODEL_DATA1_20_5, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT, move_value,
+};
 use crate::item::hash::{self, Hashing};
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
 use crate::item::shape::{Copying, Nbt, fields};
-use crate::item::{Component, Components, Content, Data, Item, Lookup};
+use crate::item::{Component, Components, Content, Data, Entries, Item, Lookup};
 use crate::nbt::{Compound, Tag};
 use crate::types::{Text, Type, VarInt};
 use crate::version_types::VersionTypes;
@@ -84,6 +87,7 @@ pub(crate) fn number(item: &Item, kind: &'static Component) -> Result<Option<i32
 
 /// What a step does with an item for the client, with whether it is tracked
 pub(crate) type ItemToClient = fn(&mut Context<'_>, &mut Item, bool) -> Result<(), Error>;
+pub(crate) type ItemToServer = fn(&mut Context<'_>, &mut Item) -> Result<(), Error>;
 
 /// `removeServerBackupData`: somebody could have made up what we want to get back
 pub(crate) fn remove_foreign_backup(rules: Rules, item: &mut Item) -> Result<(), Error> {
@@ -97,11 +101,16 @@ pub(crate) fn remove_foreign_backup(rules: Rules, item: &mut Item) -> Result<(),
 /// `handleItemToClient`. An item in a container that the client can click on is tracked: it answers with hashes of what it got,
 /// and the server compares them with those of what it has sent.
 pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
+    match rules.own_item_to_client() {
+        Some(own) => own(context, item, is_tracked),
+        None => base_to_client(rules, context, item, is_tracked),
+    }
+}
+
+/// What all steps do, which one can do more around
+pub(crate) fn base_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
     if item.is_empty() {
         return Ok(());
-    }
-    if let Some(own) = rules.own_item_to_client() {
-        return own(context, item, is_tracked);
     }
     remove_foreign_backup(rules, item)?;
     let original = if is_tracked && rules.hashes_items() { hash_if_needed(rules, context, item)? } else { None };
@@ -129,8 +138,19 @@ pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item
 
 /// `handleItemToServer`
 pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    match rules.own_item_to_server() {
+        Some(own) => own(context, item),
+        None => base_to_server(rules, context, item),
+    }
+}
+
+/// What all steps do, which one can do more around
+pub(crate) fn base_to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     if item.is_empty() {
         return Ok(());
+    }
+    if rules.keeps_hashes() && context.route().server() >= ProtocolVersion::V1_21_5 && !context.world().insta_build {
+        only_hashes(item)?;
     }
     if rules.data().items.is_some() {
         item.set_id(Rewriting { rules, to_client: false }.id(Role::Item, item.id).unwrap_or(-1))?;
@@ -141,6 +161,17 @@ pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item
         restore(rules, item, custom)?;
     }
     rules.item_to_server(rules, context, item)
+}
+
+/// The server needs nothing but the amount, the id and the hashes of an item that a player can't make up
+fn only_hashes(item: &mut Item) -> Result<(), Error> {
+    let Some(custom) = item.components.compound(&CUSTOM_DATA)? else {
+        item.components.clear();
+        return Ok(());
+    };
+    custom.retain(|name, _| name.as_bytes() == ORIGINAL_HASHES.as_bytes());
+    item.components.retain(|it| std::ptr::eq(it.kind, &CUSTOM_DATA));
+    Ok(())
 }
 
 /// `updateItemDataComponentTypeIds`. A component without a new id keeps the old one.
@@ -229,10 +260,11 @@ fn back_up_mapped(rules: Rules, context: &Context<'_>, item: &mut Item) -> Resul
     let name = rules.data().items.as_ref().and_then(|it| it.name(item.id)).ok_or(NO_ITEMS)?;
     let id = item.id;
     custom_tag(item, ids)?.put(backup_name(rules, "id"), Tag::Int(id));
-    if context.route().client() < ProtocolVersion::V1_21_4 {
-        return Err(ErrorKind::NotPorted("custom models before 1.21.4").into());
+    if context.route().client() >= ProtocolVersion::V1_21_4 {
+        add_model_data(rules, item, model, &full_name(name))?;
+    } else if !item.components.has(&CUSTOM_MODEL_DATA1_20_5) {
+        item.components.set(&CUSTOM_MODEL_DATA1_20_5, number_data(model), ids);
     }
-    add_model_data(rules, item, model, &full_name(name))?;
     if !item.components.has(&CUSTOM_NAME) {
         let mut words = Vec::new();
         for word in name.split('_') {
@@ -297,10 +329,30 @@ fn change_strings(rules: Rules, data: &[u8], change: impl FnOnce(&mut Vec<String
     Ok(new)
 }
 
+/// Whether nothing but our mark is left of the custom data
+fn is_ours(custom: &Compound) -> bool {
+    custom.len() == 1 && custom.contains(MARKER)
+}
+
+/// `removeCustomTag`, for custom data that are in the item
+pub(crate) fn remove_if_ours(components: &mut Entries) -> Result<(), Error> {
+    if components.compound(&CUSTOM_DATA)?.is_some_and(|it| is_ours(it)) {
+        components.remove(&CUSTOM_DATA);
+    }
+    Ok(())
+}
+
+/// The same for custom data that are taken out of it meanwhile
+pub(crate) fn remove_custom(components: &mut Entries, custom: &Compound) {
+    if is_ours(custom) {
+        components.remove(&CUSTOM_DATA);
+    }
+}
+
 /// `restoreBackupData`. The custom data are not in the item meanwhile, only their place.
 fn restore(rules: Rules, item: &mut Item, mut custom: Compound) -> Result<(), Error> {
     let ids = lookup(rules, false);
-    custom.remove(ORIGINAL_HASHES);
+    let hashes = custom.remove(ORIGINAL_HASHES);
     if take(rules, &mut custom, "added_custom_name").is_some() {
         item.components.remove(&CUSTOM_NAME);
     } else if let Some(name) = take(rules, &mut custom, "custom_name") {
@@ -312,8 +364,15 @@ fn restore(rules: Rules, item: &mut Item, mut custom: Compound) -> Result<(), Er
     if rules.is_backwards() {
         restore_mapped(rules, item, &mut custom)?;
     }
+    if let Some(hashes) = hashes.filter(|_| rules.keeps_hashes()) {
+        custom.put(ORIGINAL_HASHES, hashes);
+        if !item.components.has(&CUSTOM_DATA) {
+            item.components.set(&CUSTOM_DATA, Data::Compound(Compound::new()), ids);
+            custom.put(MARKER, Tag::Byte(1));
+        }
+    }
     rules.restore_item(item, &mut custom)?;
-    if custom.len() == 1 && custom.contains(MARKER) {
+    if is_ours(&custom) {
         item.components.remove(&CUSTOM_DATA);
     } else if let Some(place) = item.components.compound(&CUSTOM_DATA)? {
         *place = custom;
@@ -325,6 +384,9 @@ fn restore(rules: Rules, item: &mut Item, mut custom: Compound) -> Result<(), Er
 fn restore_mapped(rules: Rules, item: &mut Item, custom: &mut Compound) -> Result<(), Error> {
     if let Some(Tag::Int(id)) = take(rules, custom, "id") {
         item.set_id(id)?;
+        if is_ours(custom) {
+            item.components.remove(&CUSTOM_DATA);
+        }
     }
     if let Some(Tag::String(injected)) = take(rules, custom, "injected_custom_model_data") {
         custom.remove(MODEL_DATA_MARKER);

@@ -156,7 +156,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         }
         wrapper.set(VAR_INT, 2, 12896)?;
         wrapper.set(LOW_PRECISION_VECTOR, 0, crate::generated::api::vector3d::zero()?)?;
-        context.send_now(wrapper)?;
+        context.send_now(wrapper, Direction::Clientbound)?;
         wrapper.cancel();
         let mut entity_data_list = Vec::new();
         entity_data_list.push(java::entity_data(5, 8, true));

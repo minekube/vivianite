@@ -59,10 +59,13 @@ pub enum MappedTo {
     /// It has no counterpart. A handler cancels it or makes another one of it.
     Nothing,
     Packet(PacketType),
+    /// Its id stays, and nobody says which packet it is from there on, `PacketIdMapping`
+    Same,
 }
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/protocol/packet/mapping/PacketMapping.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/protocol/packet/mapping/PacketTypeMapping.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/protocol/packet/mapping/PacketIdMapping.java
 #[derive(Clone)]
 pub(crate) struct Mapping {
     pub(crate) to: MappedTo,
@@ -209,7 +212,7 @@ impl Registry {
     where
         F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
     {
-        self.put(packet, MappedTo::Packet(packet), vec![Arc::new(handler)]);
+        self.put(packet, MappedTo::Same, vec![Arc::new(handler)]);
     }
 
     /// The step isn't whole without something that isn't ported

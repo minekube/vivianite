@@ -240,6 +240,16 @@ pub(crate) trait Rewriters: Send + Sync {
         None
     }
 
+    /// The same for `handleItemToServer`
+    fn own_item_to_server(&self) -> Option<item::ItemToServer> {
+        None
+    }
+
+    /// Whether the hashes of items are for a step that is nearer to the server, `BackwardsFullStructuredItemRewriter`
+    fn keeps_hashes(&self) -> bool {
+        false
+    }
+
     /// And gives it back to the server, `restoreBackupData`
     fn restore_item(&self, _: &mut Item, _custom: &mut Compound) -> Result<(), Error> {
         Ok(())

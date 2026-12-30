@@ -1,6 +1,6 @@
 /** Classes, methods and fields of Via as Rust: which ones there are, what they are called and in which file they stand */
 
-import { type Around, Body, refuse, Refused, type Value, type World } from "./body.ts";
+import { type Around, asStatement, Body, isStatement, refuse, Refused, type Value, type World } from "./body.ts";
 import { isUsed, API } from "./api.ts";
 import { snake, stepModule, string, variable } from "./names.ts";
 import { type Class, erased, type Method, type Node, type Program, simple, typeArguments, walk } from "./tree.ts";
@@ -349,6 +349,14 @@ export class Vivianite implements World {
     return index >= 0 && this.mutates(method, index) ? name : null;
   }
 
+  /** `item = handle(user, item)`, where the method changes what it is given and gives the same back */
+  givesBack(node: Node): boolean {
+    if (node.k !== "assign" || node.op || node.a.k !== "id" || node.b?.k !== "call") return false;
+    const method = this.program.method(node.b.o ?? "", node.b.n!, node.b.sig ?? []);
+    const index = (node.b.args as Node[]).findIndex((it) => it.k === "id" && it.n === node.a.n);
+    return !!method && index >= 0 && this.inPlace(method) === method.node.params[index]?.n;
+  }
+
   optionalResult(method: Method): boolean {
     if (method.node.nullable) return true;
     if (!method.node.body) return false;
@@ -358,6 +366,8 @@ export class Vivianite implements World {
 
   private optionalParameter(method: Method, index: number): boolean {
     const it = method.node.params[index] as Node;
+    // An item with components is empty instead
+    if (/^handleItemTo(Client|Server)$/.test(method.name) && this.program.family(method.of.name).some((one) => one.simple === "StructuredItemRewriter")) return false;
     if (it.nullable) return true;
     // A method that catches everything catches also that something isn't there
     const [only, ...others] = (method.node.body?.all ?? []) as Node[];
@@ -515,7 +525,34 @@ export class Vivianite implements World {
     return { code: "", type: "void", mode: "own" };
   }
 
+  /** A method that only makes a filter of what it is given does that where it is called */
+  private filters(body: Body, node: Node, method: Method): Value | null {
+    const all = method.node.body?.all as Node[] | undefined;
+    if (all?.length !== 1 || all[0]!.k !== "do" || method.sig.length === 0 || this.life(method.of) !== "one") return null;
+    let start = all[0]!.a as Node;
+    while (start.k === "call" && start.of?.k === "call") start = start.of;
+    if (start.k !== "call" || start.n !== "filter" || start.args.length > 0) return null;
+    const inner = new Body(this, { ...body.around, of: method.of });
+    const given = (node.args as Node[]).map((it) => body.expression(it));
+    inner.prepare(method.node.body, method.node.params).forEach((it, index) => inner.parameter(it, given[index]!));
+    return { code: inner.statements(all).replace(/;$/, ""), type: "void", mode: "own" };
+  }
+
   call(body: Body, node: Node, method: Method, receiver: Value | null): Value {
+    const filters = this.filters(body, node, method);
+    if (filters) return filters;
+    // Who wants the value gets the one that the method has changed
+    const changed = isStatement(node) ? null : this.inPlace(method);
+    if (changed) {
+      const index = (method.node.params as Node[]).findIndex((it) => it.n === changed);
+      const given = node.args[index] as Node;
+      const value = body.expression(given, true);
+      if (value.mode !== "own") return refuse(node, "a value that is changed where it is and asked for");
+      const args = (node.args as Node[]).map((it, at): Node => at === index ? { k: "given", l: it.l, t: it.t!, value: { code: "item", type: value.type, mode: "place" } } : it);
+      const inside: Node = { ...node, args };
+      asStatement(inside);
+      return { code: `{\nlet mut item = ${value.code};\n${this.call(body, inside, method, receiver).code};\nitem\n}`, type: node.t!, mode: "own", optional: value.optional };
+    }
     const life = this.life(method.of);
     const all = method.node.body?.all as Node[] | undefined;
     if (all?.length === 1 && all[0]!.k === "return" && method.sig.length === 0 && this.types.of(node.t!)?.kind === "symbol") {
@@ -797,7 +834,7 @@ export class Vivianite implements World {
             others.push(`mut ${code}: ${optional ? `Option<${rust.rust}>` : rust.rust}`);
             return void known.push({ code, type, mode: "place", optional });
           }
-          const isAssigned = [...walk(node.body)].some((one) => (one.k === "assign" || one.k === "un") && one.a?.k === "id" && one.a.n === it.n);
+          const isAssigned = [...walk(node.body)].some((one) => (one.k === "assign" || one.k === "un") && one.a?.k === "id" && one.a.n === it.n && !this.givesBack(one));
           if (isAssigned && rust.kind === "text") {
             others.push(`${code}: ${optional ? "Option<&str>" : "&str"}`);
             first.push(`let mut ${code} = ${code}${optional ? ".map(String::from)" : ".to_owned()"};`);

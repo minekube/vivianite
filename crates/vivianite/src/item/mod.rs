@@ -242,6 +242,10 @@ impl Entries {
         self.position(kind).map(|it| self.0.remove(it).data)
     }
 
+    pub(crate) fn retain(&mut self, keep: impl FnMut(&Entry) -> bool) {
+        self.0.retain(keep);
+    }
+
     pub(crate) fn clear(&mut self) {
         self.0.clear();
     }

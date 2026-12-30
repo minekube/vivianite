@@ -150,6 +150,7 @@ export interface World {
   hasVersion(name: string): boolean;
   life(of: Class): string;
   mutates(method: Method, parameter: number): boolean;
+  givesBack(node: Node): boolean;
   /** Which variable a name stands for, for a function that is written somewhere else than where its names are declared */
   readonly declared: WeakMap<Node, Node>;
   changesReceiver(method: Method): boolean;
@@ -192,6 +193,7 @@ const goesBack = (node: Node): boolean => {
 
 const statements = new WeakSet<Node>();
 /** Whether nobody looks at what a call gives back */
+export const asStatement = (node: Node) => void statements.add(node);
 export const isStatement = (node: Node): boolean => statements.has(node);
 
 /** An array of nothing but written texts, which is only looked at */
@@ -289,7 +291,7 @@ export class Body {
       if (kept) this.kept.add(kept);
       for (const all of [node.all as Node[] | undefined]) all?.forEach((it, index) => it.k === "do" && this.places.set(it.a, [all, index]));
       if (node.k === "assign" || (node.k === "un" && /[+-]{2}/.test(node.op))) {
-        if (node.a.k === "id") this.variables.get(node.a)?.assigned.push(node);
+        if (node.a.k === "id" && !this.world.givesBack(node)) this.variables.get(node.a)?.assigned.push(node);
       }
       this.end.set(node, count);
       if (goesBack(node)) this.leaving.push({ from: this.order.get(node)!, to: count });
@@ -424,6 +426,8 @@ export class Body {
 
   /** Whether something in what is taken from a variable is another one later. What a tag has can come and go without that. */
   private changesInside(of: Variable, at: Node): boolean {
+    // Nobody changes the bits that are in a packet, and what comes after them in it are other values
+    if (at.k === "call" && /^passthrough/.test(at.n!) && simple(at.t!) === "BitSet" && [...this.variables.values()].some((it) => it.node.init === at && !it.mutated)) return false;
     return (at.k === "id" || !!of.isDeep) && this.changesAfter(of, this.rootNode(at));
   }
 
@@ -1616,7 +1620,7 @@ export class Body {
   /** An expression whose result nobody wants */
   action(node: Node): string {
     statements.add(node);
-    if (node.k === "assign") return this.assignment(node);
+    if (node.k === "assign") return this.world.givesBack(node) ? this.action(node.b) : this.assignment(node);
     if (node.k === "un" && /[+-]{2}/.test(node.op)) {
       const one: Node = { k: "lit", l: node.l, t: "int", c: 1 };
       return this.assignment({ k: "assign", l: node.l, t: node.t, op: node.op.includes("+") ? "+" : "-", a: node.a, b: one });
@@ -1835,6 +1839,8 @@ export class Body {
     // What the connection has noted of an entity is found there again and again
     if (this.isNote(init) && of.assigned.length === 0) return { ...this.expression(init, of.mutated), path: true };
     if (init.k !== "call") return null;
+    const inItem = this.partOfItem(node, init, of);
+    if (inItem) return inItem;
     // `TagUtil` takes a name with a namespace before the one without
     const isUtil = simple(init.o ?? "") === "TagUtil" && init.n === "getNamespacedCompoundTag";
     if (!isUtil && (!/^get(Compound|List|IntArray|ByteArray|LongArray|String)Tag$/.test(init.n!) || simple(init.o ?? "") !== "CompoundTag" || !init.of)) return null;
@@ -1866,6 +1872,24 @@ export class Body {
     if (holder.mode === "ref") return null;
     const value = this.expression(init, of.mutated);
     return { ...value, path: true };
+  }
+
+  /** The components of an item, and the custom data among them, are used together with what they are in */
+  private partOfItem(node: Node, init: Node, of: Variable): Value | null {
+    const name = `${simple(init.o ?? "")}.${init.n}`;
+    if ((name !== "Item.dataContainer" && name !== "StructuredDataContainer.get") || init.of?.k !== "id" || of.assigned.length > 0) return null;
+    const source = this.variables.get(init.of);
+    if (!source || source.assigned.some((it) => this.order.get(it)! > this.order.get(node)!)) return null;
+    const holder = this.expression(init.of, true);
+    if (holder.optional || holder.mode === "own" || holder.mode === "symbol") return null;
+    if (name === "Item.dataContainer") return /^\w+$/.test(holder.code) ? { code: `${holder.code}.components`, type: init.t!, mode: "place" } : null;
+    if (init.args[0].n !== "CUSTOM_DATA" || !of.mutated) return null;
+    const last = of.uses.at(-1);
+    const isMeanwhile = (it: Node) => this.order.get(it)! >= this.end.get(init)! && !!last && this.order.get(it)! < this.order.get(last)!;
+    if (!source.uses.some(isMeanwhile)) return null;
+    // It has to stay where it is
+    if (this.calls.some((it) => isMeanwhile(it) && it.of && this.root(it.of) === source && /^(remove|replace|set|clear|put)/.test(it.n!) && (it.args as Node[]).some((one) => one.n === "CUSTOM_DATA"))) return null;
+    return { ...this.expression(init, true), path: true };
   }
 
   /** Statements that `alias` has made a part of the ones that follow them */
@@ -1986,6 +2010,7 @@ export class Body {
     if (target.inPlace !== null) {
       const it = node.a.k === "id" ? this.variables.get(node.a)?.name : null;
       if (node.a.k === "call" && (node.a.args as Node[]).some((one) => one.k === "id" && this.variables.get(one)?.name === target.inPlace)) {
+        statements.add(node.a);
         const { code, type } = this.expression(node.a);
         if (type === "void") return `${code};\nreturn Ok(());`;
       }

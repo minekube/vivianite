@@ -12,7 +12,6 @@ mod text;
 mod uuid;
 
 pub use array::{Array, ByteArray, IntArray, LongArray, RemainingBytes, VarIntArray};
-pub(crate) use chat::CHAT_TYPE;
 pub use chat::{BitSet, KeyOfProfile, ProfileKey};
 pub use holder_set::{HolderSet, Holders};
 pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, LengthPrefixedTag, OptionalTag, RegistryEntry};
@@ -228,6 +227,8 @@ types! {
     STRING_ARRAY: Array<Text> = Array(Text::MAX);
     VAR_INT_ARRAY_PRIMITIVE: VarIntArray = VarIntArray;
     INT_ARRAY_PRIMITIVE: IntArray = IntArray;
+    FLOAT_ARRAY_PRIMITIVE: Array<Float> = Array(Float);
+    BOOLEAN_ARRAY_PRIMITIVE: Array<Boolean> = Array(Boolean);
     LONG_ARRAY_PRIMITIVE: LongArray = LongArray;
     BLOCK_POSITION1_14: BlockPosition1_14 = BlockPosition1_14;
     GLOBAL_POSITION: GlobalPosition = GlobalPosition;
@@ -251,6 +252,8 @@ types! {
     OPTIONAL_SOUND_EVENT: Optional<Sound> = Optional(Sound);
     BIT_SET: BitSet = BitSet { bits: None };
     ACKNOWLEDGED_BIT_SET: BitSet = BitSet { bits: Some(20) };
+    PROFILE_ACTIONS_ENUM1_19_3: BitSet = BitSet { bits: Some(6) };
+    PROFILE_ACTIONS_ENUM1_21_2: BitSet = BitSet { bits: Some(7) };
     PROFILE_ACTIONS_ENUM1_21_4: BitSet = BitSet { bits: Some(8) };
     PROFILE_KEY: KeyOfProfile = KeyOfProfile;
     KEY_SIGNATURE_BYTES: ByteArray = ByteArray::fixed(32);

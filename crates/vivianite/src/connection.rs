@@ -5,7 +5,7 @@ use crate::rewriter::Rules;
 use crate::state::{Entities, Registries, StepState, World};
 use crate::types::VarInt;
 use crate::wrapper::Buffers;
-use crate::{Direction, Error, ErrorKind, Input, ProtocolVersion, Route, State, Wrapper};
+use crate::{Direction, Error, ErrorKind, Input, MappedTo, ProtocolVersion, Route, State, Wrapper};
 use std::sync::Arc;
 
 /// A player's connection to a server of another version.
@@ -233,7 +233,11 @@ impl Connection {
         // They can have others behind them
         while !self.later.is_empty() {
             for (step, wrapper) in std::mem::take(&mut self.later) {
-                Context { connection: self, step }.send(wrapper)?;
+                let mut context = Context { connection: self, step };
+                match wrapper.packet_type().map(|it| it.direction) {
+                    Some(Direction::Serverbound) => context.send_to_server(wrapper)?,
+                    _ => context.send(wrapper)?,
+                }
                 output.append(&mut self.output);
             }
         }
@@ -303,8 +307,10 @@ impl Connection {
         let Some((step, built)) = self.route.at(direction, position) else { return Ok(true) };
         let id = wrapper.id();
         if let Some(mapping) = built.registry.mappings(direction).get(*state, id) {
-            if let crate::MappedTo::Packet(packet_type) = mapping.to {
-                wrapper.set_packet_type(packet_type);
+            match mapping.to {
+                MappedTo::Packet(packet_type) => wrapper.set_packet_type(packet_type),
+                MappedTo::Same => wrapper.set_id(id),
+                MappedTo::Nothing => {}
             }
             for handler in &mapping.handlers {
                 let mut context = Context { connection: self, step };
@@ -369,7 +375,7 @@ impl Context<'_> {
         self.output(Output::Disconnect(crate::java::with_colors(reason)));
     }
 
-    /// Sends another packet to the client that arrives after the one that is handled right now, `scheduleSend`
+    /// Sends another packet that arrives after the one that is handled right now, `scheduleSend` and `scheduleSendToServer`
     pub(crate) fn send_later(&mut self, wrapper: Wrapper<'static>) {
         self.connection.later.push((self.step, wrapper));
     }
@@ -382,14 +388,13 @@ impl Context<'_> {
     }
 
     /// Sends the packet itself, before everything that the handler sends after it
-    pub(crate) fn send_now(&mut self, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+    pub(crate) fn send_now(&mut self, wrapper: &mut Wrapper<'_>, direction: Direction) -> Result<(), Error> {
         let mut cancelled = Wrapper::from_input(wrapper.id(), Input::new(&[], Input::CLIENTBOUND_DEPTH));
         cancelled.cancel();
-        let direction = wrapper.packet_type().map(|it| it.direction);
         let packet = std::mem::replace(wrapper, cancelled);
         match direction {
-            Some(Direction::Serverbound) => self.send_to_server(packet),
-            _ => self.send(packet),
+            Direction::Serverbound => self.send_to_server(packet),
+            Direction::Clientbound => self.send(packet),
         }
     }
 

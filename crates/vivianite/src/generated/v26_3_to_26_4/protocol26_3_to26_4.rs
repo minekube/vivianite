@@ -92,7 +92,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register_same(packets::serverbound_login::OPTIONS_APPLIED, crate::by_hand::v26_3_to_26_4::handle_applied_options);
     registry.register_same(packets::clientbound_login::SETUP_COMPRESSION, |wrapper, context| {
-        context.send_now(wrapper)?;
+        context.send_now(wrapper, Direction::Clientbound)?;
         wrapper.cancel();
         let mut apply_options = Wrapper::new(packets::clientbound_login::APPLY_OPTIONS);
         apply_options.write(BYTE, 2);

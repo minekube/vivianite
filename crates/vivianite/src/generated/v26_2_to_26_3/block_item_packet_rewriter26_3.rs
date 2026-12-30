@@ -58,7 +58,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let container_id = *wrapper.passthrough(VAR_INT)?;
         let menu_type = *wrapper.passthrough(VAR_INT)?;
         if menu_type == 11 {
-            context.send_now(wrapper)?;
+            context.send_now(wrapper, Direction::Clientbound)?;
             wrapper.cancel();
             send_container_data(wrapper, context, container_id, 2, 400)?;
             send_container_data(wrapper, context, container_id, 3, 20)?;

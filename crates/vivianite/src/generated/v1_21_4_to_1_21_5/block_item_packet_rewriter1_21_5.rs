@@ -224,136 +224,135 @@ pub(crate) fn restore_backup_data(item: &mut Item, custom_data: &mut Compound) -
 }
 
 pub(crate) fn update_item_data(item: &mut Item) -> Result<(), Error> {
-    let data_container = &mut item.components;
-    data_container.replace_value(
+    item.components.replace_value(
         (&TOOL1_20_5, crate::generated::api::tool_properties::TYPE1_20_5),
         (&TOOL1_21_5, crate::generated::api::tool_properties::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&EQUIPPABLE1_21_2, crate::generated::api::equippable::TYPE1_21_2),
         (&EQUIPPABLE1_21_5, crate::generated::api::equippable::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_key(&CONSUMABLE1_21_2, &CONSUMABLE1_21_5)?;
-    data_container.replace_value(
+    item.components.replace_key(&CONSUMABLE1_21_2, &CONSUMABLE1_21_5)?;
+    item.components.replace_value(
         (&INSTRUMENT1_21_2, crate::generated::api::instrument1_21_2::TYPE1_21_2),
         (&INSTRUMENT1_21_5, crate::generated::api::instrument1_21_2::EITHER_HOLDER_TYPE),
         |value| Ok(Some(java::Either::Left(value.clone()))),
     )?;
     let mut hidden_components = java::Set::in_line();
-    let hide_tooltip = data_container.get(&HIDE_TOOLTIP).is_some();
-    if data_container.get(&HIDE_ADDITIONAL_TOOLTIP).is_some() {
+    let hide_tooltip = item.components.get(&HIDE_TOOLTIP).is_some();
+    if item.components.get(&HIDE_ADDITIONAL_TOOLTIP).is_some() {
         for key in (&HIDE_ADDITIONAL_KEYS).iter().copied() {
             hidden_components.add(java::mapped_id_of((&tables::V1_21_4_TO_1_21_5).data_components.as_ref(), key.name)?)?;
         }
     }
-    let unbreakable_data = data_container.valued(&UNBREAKABLE1_20_5, crate::generated::api::unbreakable::TYPE)?;
+    let unbreakable_data = item.components.valued(&UNBREAKABLE1_20_5, crate::generated::api::unbreakable::TYPE)?;
     if let Some(unbreakable_data) = &unbreakable_data
         && !unbreakable_data.value.show_in_tooltip
     {
         hidden_components.add(unbreakable_data.id)?;
     }
-    let can_place_on_data = data_container.valued(&CAN_PLACE_ON1_20_5, ADVENTURE1_20_5)?;
+    let can_place_on_data = item.components.valued(&CAN_PLACE_ON1_20_5, ADVENTURE1_20_5)?;
     if let Some(can_place_on_data) = &can_place_on_data
         && !can_place_on_data.value.show_in_tooltip
     {
         hidden_components.add(can_place_on_data.id)?;
     }
-    let can_break = data_container.valued(&CAN_BREAK1_20_5, ADVENTURE1_20_5)?;
+    let can_break = item.components.valued(&CAN_BREAK1_20_5, ADVENTURE1_20_5)?;
     if let Some(can_break) = &can_break
         && !can_break.value.show_in_tooltip
     {
         hidden_components.add(can_break.id)?;
     }
-    let dyed_color_data = data_container.valued(&DYED_COLOR1_20_5, crate::generated::api::dyed_color::TYPE1_20_5)?;
+    let dyed_color_data = item.components.valued(&DYED_COLOR1_20_5, crate::generated::api::dyed_color::TYPE1_20_5)?;
     if let Some(dyed_color_data) = &dyed_color_data
         && !dyed_color_data.value.show_in_tooltip
     {
         hidden_components.add(dyed_color_data.id)?;
     }
     let attribute_modifiers_data =
-        data_container.valued(&ATTRIBUTE_MODIFIERS1_21, crate::generated::api::attribute_modifiers1_21::TYPE1_21)?;
+        item.components.valued(&ATTRIBUTE_MODIFIERS1_21, crate::generated::api::attribute_modifiers1_21::TYPE1_21)?;
     if let Some(attribute_modifiers_data) = &attribute_modifiers_data
         && !attribute_modifiers_data.value.show_in_tooltip
     {
         hidden_components.add(attribute_modifiers_data.id)?;
     }
-    let armor_trim_data = data_container.valued(&TRIM1_21_4, crate::generated::api::armor_trim1_20_5::TYPE1_21_4)?;
+    let armor_trim_data = item.components.valued(&TRIM1_21_4, crate::generated::api::armor_trim1_20_5::TYPE1_21_4)?;
     if let Some(armor_trim_data) = &armor_trim_data
         && !armor_trim_data.value.show_in_tooltip
     {
         hidden_components.add(armor_trim_data.id)?;
     }
-    let enchantments_data = data_container.valued(&ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5)?;
+    let enchantments_data = item.components.valued(&ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5)?;
     if let Some(enchantments_data) = &enchantments_data
         && !enchantments_data.value.show_in_tooltip
     {
         hidden_components.add(enchantments_data.id)?;
     }
-    let stored_enchantments_data = data_container.valued(&STORED_ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5)?;
+    let stored_enchantments_data = item.components.valued(&STORED_ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5)?;
     if let Some(stored_enchantments_data) = &stored_enchantments_data
         && !stored_enchantments_data.value.show_in_tooltip
     {
         hidden_components.add(stored_enchantments_data.id)?;
     }
-    let jukebox_playable = data_container.valued(&JUKEBOX_PLAYABLE1_21, crate::generated::api::jukebox_playable::TYPE1_21)?;
+    let jukebox_playable = item.components.valued(&JUKEBOX_PLAYABLE1_21, crate::generated::api::jukebox_playable::TYPE1_21)?;
     if let Some(jukebox_playable) = &jukebox_playable
         && !jukebox_playable.value.show_in_tooltip
     {
         hidden_components.add(jukebox_playable.id)?;
     }
-    if (hide_tooltip || !hidden_components.is_empty()) && !data_container.has(&TOOLTIP_DISPLAY1_21_5) {
-        data_container.put_value(
+    if (hide_tooltip || !hidden_components.is_empty()) && !item.components.has(&TOOLTIP_DISPLAY1_21_5) {
+        item.components.put_value(
             &TOOLTIP_DISPLAY1_21_5,
             crate::generated::api::tooltip_display::TYPE1_21_5,
             &crate::generated::api::tooltip_display::new(hide_tooltip, hidden_components)?,
         )?;
     }
-    update_bucket_variant(&mut *data_container)?;
-    data_container.replace_value(
+    update_bucket_variant(&mut item.components)?;
+    item.components.replace_value(
         (&UNBREAKABLE1_20_5, crate::generated::api::unbreakable::TYPE),
         (&UNBREAKABLE1_21_5, crate::generated::api::types::EMPTY),
         |value| Ok(Some(())),
     )?;
-    data_container.replace_value((&CAN_PLACE_ON1_20_5, ADVENTURE1_20_5), (&CAN_PLACE_ON1_21_5, ADVENTURE1_21_5), |value| {
+    item.components.replace_value((&CAN_PLACE_ON1_20_5, ADVENTURE1_20_5), (&CAN_PLACE_ON1_21_5, ADVENTURE1_21_5), |value| {
         Ok(Some(crate::by_hand::v1_21_4_to_1_21_5::update_predicate(&value)?))
     })?;
-    data_container.replace_value((&CAN_BREAK1_20_5, ADVENTURE1_20_5), (&CAN_BREAK1_21_5, ADVENTURE1_21_5), |value| {
+    item.components.replace_value((&CAN_BREAK1_20_5, ADVENTURE1_20_5), (&CAN_BREAK1_21_5, ADVENTURE1_21_5), |value| {
         Ok(Some(crate::by_hand::v1_21_4_to_1_21_5::update_predicate(&value)?))
     })?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&JUKEBOX_PLAYABLE1_21, crate::generated::api::jukebox_playable::TYPE1_21),
         (&JUKEBOX_PLAYABLE1_21_5, crate::generated::api::jukebox_playable::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&DYED_COLOR1_20_5, crate::generated::api::dyed_color::TYPE1_20_5),
         (&DYED_COLOR1_21_5, crate::generated::api::dyed_color::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&ATTRIBUTE_MODIFIERS1_21, crate::generated::api::attribute_modifiers1_21::TYPE1_21),
         (&ATTRIBUTE_MODIFIERS1_21_5, crate::generated::api::attribute_modifiers1_21::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&TRIM1_21_4, crate::generated::api::armor_trim1_20_5::TYPE1_21_4),
         (&TRIM1_21_5, crate::generated::api::armor_trim1_20_5::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5),
         (&ENCHANTMENTS1_21_5, crate::generated::api::enchantments::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&STORED_ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5),
         (&STORED_ENCHANTMENTS1_21_5, crate::generated::api::enchantments::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.remove(&HIDE_TOOLTIP);
-    data_container.remove(&HIDE_ADDITIONAL_TOOLTIP);
+    item.components.remove(&HIDE_TOOLTIP);
+    item.components.remove(&HIDE_ADDITIONAL_TOOLTIP);
     Ok(())
 }
 
@@ -378,27 +377,26 @@ pub(crate) fn update_bucket_variant(data_container: &mut Entries) -> Result<(), 
 }
 
 pub(crate) fn downgrade_item_data(item: &mut Item) -> Result<(), Error> {
-    let data_container = &mut item.components;
-    data_container.replace_value(
+    item.components.replace_value(
         (&TOOL1_21_5, crate::generated::api::tool_properties::TYPE1_21_5),
         (&TOOL1_20_5, crate::generated::api::tool_properties::TYPE1_20_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&EQUIPPABLE1_21_5, crate::generated::api::equippable::TYPE1_21_5),
         (&EQUIPPABLE1_21_2, crate::generated::api::equippable::TYPE1_21_2),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_key(&CONSUMABLE1_21_5, &CONSUMABLE1_21_2)?;
-    data_container.replace_value(
+    item.components.replace_key(&CONSUMABLE1_21_5, &CONSUMABLE1_21_2)?;
+    item.components.replace_value(
         (&INSTRUMENT1_21_5, crate::generated::api::instrument1_21_2::EITHER_HOLDER_TYPE),
         (&INSTRUMENT1_21_2, crate::generated::api::instrument1_21_2::TYPE1_21_2),
         |value| Ok((if matches!(value, java::Either::Left(_)) { Some(value.left()?.clone()) } else { None })),
     )?;
-    let tooltip_display = data_container.value(&TOOLTIP_DISPLAY1_21_5, crate::generated::api::tooltip_display::TYPE1_21_5)?;
+    let tooltip_display = item.components.value(&TOOLTIP_DISPLAY1_21_5, crate::generated::api::tooltip_display::TYPE1_21_5)?;
     if let Some(tooltip_display) = &tooltip_display {
         if tooltip_display.hide_tooltip {
-            data_container.put_value(&HIDE_TOOLTIP, EMPTY, &())?;
+            item.components.put_value(&HIDE_TOOLTIP, EMPTY, &())?;
         }
 
         if {
@@ -415,11 +413,11 @@ pub(crate) fn downgrade_item_data(item: &mut Item) -> Result<(), Error> {
         .iter()
         .all(|it| tooltip_display.hidden_components.contains(it))
         {
-            data_container.put_value(&HIDE_ADDITIONAL_TOOLTIP, EMPTY, &())?;
+            item.components.put_value(&HIDE_ADDITIONAL_TOOLTIP, EMPTY, &())?;
         }
     }
-    downgrade_bucket_variant(&mut *data_container)?;
-    data_container.replace_value(
+    downgrade_bucket_variant(&mut item.components)?;
+    item.components.replace_value(
         (&UNBREAKABLE1_21_5, crate::generated::api::types::EMPTY),
         (&UNBREAKABLE1_20_5, crate::generated::api::unbreakable::TYPE),
         |value| {
@@ -429,55 +427,55 @@ pub(crate) fn downgrade_item_data(item: &mut Item) -> Result<(), Error> {
         },
     )?;
     update_show_in_tooltip_with_function_3_and_dyed_color(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&DYED_COLOR1_21_5, crate::generated::api::dyed_color::TYPE1_21_5),
         (&DYED_COLOR1_20_5, crate::generated::api::dyed_color::TYPE1_20_5),
     )?;
     update_show_in_tooltip_with_function_4_and_attribute_modifiers1_21(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&ATTRIBUTE_MODIFIERS1_21_5, crate::generated::api::attribute_modifiers1_21::TYPE1_21_5),
         (&ATTRIBUTE_MODIFIERS1_21, crate::generated::api::attribute_modifiers1_21::TYPE1_21),
     )?;
     update_show_in_tooltip_with_function_5_and_armor_trim1_20_5(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&TRIM1_21_5, crate::generated::api::armor_trim1_20_5::TYPE1_21_5),
         (&TRIM1_21_4, crate::generated::api::armor_trim1_20_5::TYPE1_21_4),
     )?;
     update_show_in_tooltip_with_function_6_and_enchantments(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&ENCHANTMENTS1_21_5, crate::generated::api::enchantments::TYPE1_21_5),
         (&ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5),
     )?;
     update_show_in_tooltip_with_function_7_and_enchantments(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&STORED_ENCHANTMENTS1_21_5, crate::generated::api::enchantments::TYPE1_21_5),
         (&STORED_ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5),
     )?;
     update_show_in_tooltip_with_function_8_and_adventure_mode_predicate(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&CAN_PLACE_ON1_21_5, ADVENTURE1_21_5),
         (&CAN_PLACE_ON1_20_5, ADVENTURE1_20_5),
     )?;
     update_show_in_tooltip_with_function_9_and_adventure_mode_predicate(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&CAN_BREAK1_21_5, ADVENTURE1_21_5),
         (&CAN_BREAK1_20_5, ADVENTURE1_20_5),
     )?;
     update_show_in_tooltip_with_function_10_and_jukebox_playable(
-        &mut *data_container,
+        &mut item.components,
         tooltip_display.as_ref(),
         (&JUKEBOX_PLAYABLE1_21_5, crate::generated::api::jukebox_playable::TYPE1_21_5),
         (&JUKEBOX_PLAYABLE1_21, crate::generated::api::jukebox_playable::TYPE1_21),
     )?;
     for it in (&NEW_DATA_TO_REMOVE).iter() {
-        data_container.remove(it);
+        item.components.remove(it);
     }
     Ok(())
 }

@@ -1,6 +1,6 @@
 //! What the client is told about an entity besides its place
 
-use crate::item::shape::{Copying, Shape};
+use crate::item::shape::{Copying, Nbt, Shape};
 use crate::item::{Item, ItemType};
 use crate::nbt::Tag;
 use crate::particle::{Particle, ParticleType};
@@ -56,6 +56,35 @@ pub(crate) enum Kind {
     OptionalGlobalPosition,
     Painting,
     Shape(&'static Shape),
+}
+
+impl Kind {
+    /// Whether a value of it would have the same class in Java, `EntityData.checkValue`. What holds an id or the thing itself is one class
+    /// there, and other shapes and the two kinds of three numbers never come into the place of each other.
+    pub(crate) fn fits(self, value: &Data) -> bool {
+        let is_compound = |shape: &Shape| matches!(shape, Shape::Nbt(Nbt::Compound));
+        match (self, value) {
+            (Kind::VarInt | Kind::OptionalVarInt | Kind::BlockState | Kind::OptionalBlockState, value) => {
+                matches!(value, Data::Bytes(Kind::VarInt, _) | Data::OptionalVarInt(_) | Data::BlockState(_) | Data::OptionalBlockState(_))
+            }
+            (Kind::Text | Kind::OptionalText, value) => match value {
+                Data::Text(_) => true,
+                Data::Bytes(Kind::Shape(shape), _) => is_compound(shape),
+                _ => false,
+            },
+            (Kind::Shape(shape), Data::Text(Some(Tag::Compound(_)))) => is_compound(shape),
+            (Kind::Item, Data::Item(_)) | (Kind::Particle, Data::Particle(_)) | (Kind::Particles, Data::Particles(_)) => true,
+            (Kind::Fixed(8) | Kind::Optional(8), Data::Bytes(Kind::Fixed(8) | Kind::Optional(8), _)) => true,
+            (Kind::Fixed(one), Data::Bytes(Kind::Fixed(other), _)) | (Kind::Optional(one), Data::Bytes(Kind::Optional(other), _)) => {
+                one == *other
+            }
+            (Kind::Shape(one), Data::Bytes(Kind::Shape(other), _)) => is_compound(one) == is_compound(other),
+            (Kind::Shape(shape), Data::Bytes(Kind::Painting, _)) => !is_compound(shape),
+            (Kind::Painting, Data::Bytes(Kind::Shape(shape), _)) => !is_compound(shape),
+            (one, Data::Bytes(other, _)) => std::mem::discriminant(&one) == std::mem::discriminant(other),
+            _ => false,
+        }
+    }
 }
 
 impl std::fmt::Debug for Kind {

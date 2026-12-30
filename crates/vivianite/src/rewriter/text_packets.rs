@@ -3,9 +3,10 @@
 
 use super::Rules;
 use super::text::{passthrough as text, passthrough_json, passthrough_optional as optional_text};
+use crate::generated::api::chat_type;
 use crate::protocol::Registry;
 use crate::types::{
-    BIT_SET, BOOL_OPTIONAL_VAR_INT, BOOLEAN, BYTE, CHAT_TYPE, LONG, OPTIONAL_SIGNATURE_BYTES, PROFILE_ACTIONS_ENUM1_21_4, PROFILE_KEY,
+    BIT_SET, BOOL_OPTIONAL_VAR_INT, BOOLEAN, BYTE, LONG, OPTIONAL_SIGNATURE_BYTES, PROFILE_ACTIONS_ENUM1_21_4, PROFILE_KEY,
     PROFILE_PROPERTY_ARRAY, SIGNATURE_BYTES, STRING, UUID, VAR_INT,
 };
 use crate::{Context, Error, PacketType, Wrapper};
@@ -112,7 +113,7 @@ packets! {
     };
     register_disguised_chat: |rules, wrapper, context| {
         text(rules, wrapper, context)?;
-        wrapper.passthrough(CHAT_TYPE)?;
+        wrapper.passthrough(chat_type::TYPE)?;
         text(rules, wrapper, context)?; // Name
         optional_text(rules, wrapper, context) // Name of the target
     };
@@ -135,7 +136,7 @@ packets! {
         if *wrapper.passthrough(VAR_INT)? == 2 {
             wrapper.passthrough(BIT_SET)?; // Which characters are hidden
         }
-        wrapper.passthrough(CHAT_TYPE)?;
+        wrapper.passthrough(chat_type::TYPE)?;
         text(rules, wrapper, context)?; // Name
         optional_text(rules, wrapper, context) // Name of the target
     };

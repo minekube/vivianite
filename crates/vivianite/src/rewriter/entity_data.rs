@@ -132,11 +132,11 @@ pub(crate) fn map_type(rules: Rules, event: &mut Event<'_, '_>, added: &[i32], r
     // Java begins with the highest removed one and with the lowest added one, and so do the lists
     let new = removed.iter().fold(old, |it, removed| if it > *removed { it - 1 } else { it });
     let new = added.iter().fold(new, |it, added| if it >= *added { it + 1 } else { it });
-    if usize::try_from(new).is_ok_and(|it| it < item::types(rules).map_or(0, |it| it.1.entity_data.kinds.len())) {
-        event.data.kind = new;
-        return Ok(());
-    }
-    Err(ErrorKind::Malformed("the type of a value").into())
+    // It can still have the type of a version before this one, which is another one here
+    let kind = usize::try_from(new).ok().and_then(|it| item::types(rules).ok()?.1.entity_data.kinds.get(it));
+    java::check(kind.is_some_and(|it| java::is_nothing(&event.data.value) || it.fits(&event.data.value)))?;
+    event.data.kind = new;
+    Ok(())
 }
 
 /// The types that `registerEntityDataTypeHandler` is given, in the order in which it asks for them
@@ -152,25 +152,29 @@ pub(crate) struct Changing {
 
 /// `registerEntityDataTypeHandler`
 pub(crate) fn change(rules: Rules, event: &mut Event<'_, '_>, types: &Changing) -> Result<(), Error> {
+    // The type of the version before is another one, even with the same number
+    if event.keeps_type {
+        return Ok(());
+    }
     let kind = Some(event.data.kind);
     let context = &mut *event.context;
+    // A step before this one can have written a number of its own there
+    if kind == types.block_state || kind == types.optional_block_state {
+        let id = java::data_number(&event.data.value)?.ok_or(java::NULL)?;
+        if id != 0 || kind == types.block_state {
+            java::set_number(event.data, Some(rules.new_block_state(id)))?;
+        }
+        return Ok(());
+    }
     match &mut event.data.value {
         Data::Item(item) if kind == types.item => item::to_client(rules, context, item, false),
-        Data::BlockState(id) if kind == types.block_state => {
-            *id = rules.new_block_state(*id);
-            Ok(())
-        }
-        Data::OptionalBlockState(0) if kind == types.optional_block_state => Ok(()),
-        Data::OptionalBlockState(id) if kind == types.optional_block_state => {
-            *id = rules.new_block_state(*id);
-            Ok(())
-        }
         Data::Particle(particle) if kind == types.particle => rules.rewrite_particle(rules, context, particle),
         Data::Particles(particles) if kind == types.particles => {
             particles.iter_mut().try_for_each(|it| rules.rewrite_particle(rules, context, it))
         }
         Data::Text(text) if kind == types.text || kind == types.optional_text => text::process(rules, context, text.as_mut()),
-        // Something else can have such a number only if it has kept its old type, which the new version doesn't have
+        // Nothing, which had a type that this version doesn't have
+        _ if kind == types.particle || kind == types.particles => Err(java::NULL.into()),
         _ => Ok(()),
     }
 }

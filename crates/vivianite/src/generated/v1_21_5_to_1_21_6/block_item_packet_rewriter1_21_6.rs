@@ -17,13 +17,12 @@ pub(crate) fn handle_item_data_components_to_server(item: &mut Item) -> Result<(
 }
 
 pub(crate) fn upgrade_item_data(item: &mut Item) -> Result<(), Error> {
-    let data_container = &mut item.components;
-    data_container.replace_value(
+    item.components.replace_value(
         (&EQUIPPABLE1_21_5, crate::generated::api::equippable::TYPE1_21_5),
         (&EQUIPPABLE1_21_6, crate::generated::api::equippable::TYPE1_21_6),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&ATTRIBUTE_MODIFIERS1_21_5, crate::generated::api::attribute_modifiers1_21::TYPE1_21_5),
         (&ATTRIBUTE_MODIFIERS1_21_6, crate::generated::api::attribute_modifiers1_21::TYPE1_21_6),
         |it| Ok(Some(it)),
@@ -32,13 +31,12 @@ pub(crate) fn upgrade_item_data(item: &mut Item) -> Result<(), Error> {
 }
 
 pub(crate) fn downgrade_item_data(item: &mut Item) -> Result<(), Error> {
-    let data_container = &mut item.components;
-    data_container.replace_value(
+    item.components.replace_value(
         (&EQUIPPABLE1_21_6, crate::generated::api::equippable::TYPE1_21_6),
         (&EQUIPPABLE1_21_5, crate::generated::api::equippable::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    data_container.replace_value(
+    item.components.replace_value(
         (&ATTRIBUTE_MODIFIERS1_21_6, crate::generated::api::attribute_modifiers1_21::TYPE1_21_6),
         (&ATTRIBUTE_MODIFIERS1_21_5, crate::generated::api::attribute_modifiers1_21::TYPE1_21_5),
         |it| Ok(Some(it)),

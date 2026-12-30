@@ -46,7 +46,7 @@ const send = (how: string) => (body: Body, node: Call): Value => {
   const it = packet(body, node);
   const context = body.around.context ?? refuse(node, "a connection while a step is registered");
   if (!isOwnPacket(it)) return nothing(`${context}.${how}(${it.code})${how === "send_later" ? "" : "?"}`);
-  return how === "send_later" ? refuse(node, "sending the packet itself later") : nothing(`${context}.send_now(${it.code})?`);
+  return how === "send_later" ? refuse(node, "sending the packet itself later") : nothing(`${context}.send_now(${it.code}, Direction::${how === "send_to_server" ? "Serverbound" : "Clientbound"})?`);
 };
 
 /** The type of a value in a packet: how it is written in Rust, and whether its value is an `Option` */
@@ -275,7 +275,9 @@ const mapGet: Entry = (body, node, change) => {
 };
 
 /** An item that is changed and given back: the same one where somebody has it, or one that only goes through this */
-const changedItem = (code: (context: string, item: string) => string): Entry => (body, node) => {
+const changedItem = (direction: "client" | "server"): Entry => (body, node) => {
+  const how = node.of?.n === "super" ? "base_to" : "to";
+  const code = (context: string, item: string) => `rewriter::item::${how}_${direction}(RULES, ${context}, ${item}${direction === "client" ? ", false" : ""})?`;
   const it = body.expression(node.args[1]!, true);
   const change = context(body, node);
   if (it.mode !== "own" && isStatement(node)) return nothing(code(change, body.changeable(it, node.args[1]!)));
@@ -622,6 +624,12 @@ export const API: Record<string, Entry> = {
     const item = body.changeable(body.expression(custom.args[0], true), custom.args[0]);
     return nothing(`rewriter::item::save(RULES, ${item}, ${body.text(body.expression(node.args[2]!), node.args[2]!)}, ${body.owned(body.expression(node.args[1]!), node.args[1]!, node.sig[1]!)})?`);
   },
+  "StructuredItemRewriter.removeCustomTag/2": (body, node) => {
+    const [data, custom] = node.args as [Node, Node];
+    const components = body.changeable(body.expression(data, true), data);
+    const tag = body.expression(custom);
+    return nothing(tag.path ? `rewriter::item::remove_if_ours(${components})?` : `rewriter::item::remove_custom(${components}, ${body.shared(tag, custom)})`);
+  },
   "StructuredItemRewriter.removeBackupTag/2": "rewriter::item::take(RULES, $1m, $2) -> own?",
   "ItemRewriter.nbtTagName/0": (_, node) => ({ code: "RULES.backup_name()", type: node.t!, mode: "ref" }),
   "ItemRewriter.nbtTagName/1": "rewriter::item::backup_name(RULES, $1)",
@@ -630,8 +638,9 @@ export const API: Record<string, Entry> = {
   "ItemRewriter.passthroughClientboundItem/1": (body, node) => nothing(`rewriter::item_packets::item(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)}, false)?`),
   "ItemRewriter.passthroughClientboundItemAndTrackHash/1": (body, node) => nothing(`rewriter::item_packets::item(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)}, true)?`),
   "ItemRewriter.passthroughClientboundItemTemplate/1": (body, node) => nothing(`rewriter::item_packets::template(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
-  "StructuredItemRewriter.handleItemToClient/2": changedItem((context, item) => `rewriter::item::to_client(RULES, ${context}, ${item}, false)?`),
-  "StructuredItemRewriter.handleItemToServer/2": changedItem((context, item) => `rewriter::item::to_server(RULES, ${context}, ${item})?`),
+  "StructuredItemRewriter.handleItemToClient/2": changedItem("client"),
+  "StructuredItemRewriter.handleItemToServer/2": changedItem("server"),
+  "BackwardsFullStructuredItemRewriter.handleItemToServer/2": changedItem("server"),
   "SoundRewriter.rewriteOptionalSoundEvent/1": (body, node) => own(`rewriter::sound::rewrite_optional(RULES, ${body.owned(body.expression(node.args[0]!), node.args[0]!)})`, node.args[0]!.t!, true),
   "ComponentRewriterBase.passthroughAndProcess/1": (body, node) =>
     nothing(`rewriter::text::passthrough${isJson(body, body.expression(node.of!)) ? "_json" : ""}(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
@@ -738,6 +747,7 @@ export const API: Record<string, Entry> = {
   },
   "PacketWrapper.sendToServer/1": send("send_to_server"),
   "PacketWrapper.scheduleSend/1": send("send_later"),
+  "PacketWrapper.scheduleSendToServer/1": send("send_later"),
 
   // What a class of handlers does, one after the other
   "PacketHandlers.map/1": (body, node) => {
@@ -912,6 +922,7 @@ export const API: Record<string, Entry> = {
   "Integer.byteValue/0": "$0 as i8",
   "Integer.shortValue/0": "$0 as i16",
   "Integer.intValue/0": "$0",
+  "Integer.floatValue/0": "$0 as f32",
   "Number.intValue/0": "$0",
   "VelocityUtil.toLegacyVelocity/1": "math::to_legacy_velocity($1)",
   "Via.getConfig/0": (body, node) => symbol("config", node.t!, context(body, node)),
@@ -1008,6 +1019,13 @@ export const API: Record<string, Entry> = {
   },
   "StringTag.setValue/1": (body, node) => nothing(`*${paren(body.changeable(body.expression(node.of!, true), node))} = (${body.text(body.expression(node.args[0]!), node.args[0]!)}).into()`),
   "IntArrayTag.getValue/0": "$0.to_vec()",
+  "IntArrayTag.get/1": "(*java::at(&$0, $1)?)",
+  "ByteArrayTag.get/1": "(*java::at(&$0, $1)? as i8)",
+  "ArrayUtil.add/2": (body, node) => {
+    const [all, one] = node.args as [Node, Node];
+    if (node.args.length !== 2 || one.t!.endsWith("[]")) return refuse(node, "more than one thing at the end of an array");
+    return own(`java::with(${body.owned(body.expression(all), all)}, ${body.owned(body.expression(one), one)})`, all.t!);
+  },
   "ByteArrayTag.getValue/0": "$0.to_vec()",
   "ListTag.remove/1": (body, node) => own(`java::remove_at(${body.changeable(body.expression(node.of!, true), node.of!)}, ${body.copy(node.args[0]!, "int")})?`, node.t!),
   "ListTag.size/0": "$0.tags().len() as i32",

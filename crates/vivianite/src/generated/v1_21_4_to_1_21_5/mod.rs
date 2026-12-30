@@ -171,10 +171,6 @@ impl Rewriters for Own {
         Some((&TYPES_1_21_4, &TYPES_1_21_5))
     }
 
-    fn hashes_items(&self) -> bool {
-        true
-    }
-
     fn backup_name(&self) -> &'static str {
         "VV|Protocol1_21_4To1_21_5"
     }

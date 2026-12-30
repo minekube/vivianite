@@ -1,5 +1,4 @@
-use super::{AnyTag, ByteArray, Holder, Named, Text, Type, VarInt};
-use crate::nbt::Tag;
+use super::{ByteArray, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 
@@ -71,57 +70,4 @@ impl Type for KeyOfProfile {
     }
 }
 
-/// How a message is shown and how it is read aloud
-// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/ChatType.java
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ChatType([Decoration; 2]);
-
-#[derive(Debug, Clone, PartialEq)]
-struct Decoration {
-    translation_key: String,
-    parameters: Vec<i32>,
-    style: Option<Tag>,
-}
-
-boxed!(ProfileKey, Holder<ChatType>);
-
-#[derive(Debug)]
-pub(crate) struct ChatTypes;
-
-pub(crate) const CHAT_TYPE: &Named<ChatTypes> = {
-    static TYPE: Named<ChatTypes> = Named::new("ChatType.TYPE", ChatTypes);
-    &TYPE
-};
-
-const STYLE: AnyTag = AnyTag { is_trusted: true };
-
-impl Decoration {
-    fn read(input: &mut Input<'_>) -> Result<Self, Error> {
-        let translation_key = Text::MAX.read(input)?;
-        let length = VarInt::get_length(input)?;
-        if length > input.remaining() / 4 {
-            return Err(ErrorKind::Limit("an array of numbers").into());
-        }
-        let parameters = (0..length).map(|_| input.i32()).collect::<Result<_, _>>()?;
-        Ok(Self { translation_key, parameters, style: STYLE.read(input)? })
-    }
-
-    fn write(&self, output: &mut Vec<u8>) -> Result<(), Error> {
-        Text::MAX.write(output, &self.translation_key)?;
-        VarInt::put_length(output, self.parameters.len())?;
-        output.extend(self.parameters.iter().flat_map(|it| it.to_be_bytes()));
-        STYLE.write(output, &self.style)
-    }
-}
-
-impl Type for ChatTypes {
-    type Value = Holder<ChatType>;
-
-    fn read(&self, input: &mut Input<'_>) -> Result<Holder<ChatType>, Error> {
-        Holder::read(input, |input| Ok(ChatType([Decoration::read(input)?, Decoration::read(input)?])))
-    }
-
-    fn write(&self, output: &mut Vec<u8>, value: &Holder<ChatType>) -> Result<(), Error> {
-        value.write(output, |output, it| it.0.iter().try_for_each(|it| it.write(output)))
-    }
-}
+boxed!(ProfileKey);

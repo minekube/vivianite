@@ -13,7 +13,7 @@ use crate::json::{Json, Object};
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
 use crate::text::SerializerVersion;
 use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
-use crate::{Context, Error, ErrorKind, Wrapper};
+use crate::{Context, Error, ErrorKind, ProtocolVersion, Wrapper};
 
 /// How texts are written before 1.21.5, `JsonNBTComponentRewriter`: an event has its `contents`, and the texts in an item are JSON in a
 /// string. A few steps change how that is written. Without a version they leave alone what needs one.
@@ -157,7 +157,15 @@ fn handle_old_hover_event(rules: Rules, context: &mut Context<'_>, event: &mut C
         }
         Some("show_item") => {
             convert_legacy_item(rules, event)?;
-            nbt::compound(event, "contents").map_or(Ok(()), |it| handle_show_item(rules, context, it))
+            // The step from 1.21.5 leaves the id beside the contents too, as one object that is in two places
+            let outside = event.get("id").filter(|_| context.route().server() >= ProtocolVersion::V1_21_5).cloned();
+            let Some(contents) = nbt::compound(event, "contents") else { return Ok(()) };
+            let is_same = outside.is_some() && contents.get("id") == outside.as_ref();
+            handle_show_item(rules, context, contents)?;
+            if let Some(id) = contents.get("id").filter(|_| is_same).cloned() {
+                event.put("id", id);
+            }
+            Ok(())
         }
         _ => Ok(()),
     }

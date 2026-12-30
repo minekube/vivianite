@@ -98,7 +98,11 @@ fn handlers() {
         for (step, direction, state, id, to, is_read) in route.mappings() {
             let direction = if direction == Direction::Clientbound { "to-client" } else { "to-server" };
             let state = format!("{state:?}").to_uppercase();
-            let to = if let MappedTo::Packet(to) = to { to.id.to_string() } else { "-".into() };
+            let to = match to {
+                MappedTo::Packet(to) => to.id.to_string(),
+                MappedTo::Same => id.to_string(),
+                MappedTo::Nothing => "-".into(),
+            };
             let action = if is_read { "read" } else { "renumber" };
             ported.entry(step).or_default().insert(format!("{direction} {state} {id} {to} {action}"));
         }

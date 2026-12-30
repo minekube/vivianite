@@ -81,7 +81,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let z = wrapper.read(DOUBLE)?;
         let y_rot = wrapper.read(FLOAT)?;
         let x_rot = wrapper.read(FLOAT)?;
-        context.send_now(wrapper)?;
+        context.send_now(wrapper, Direction::Serverbound)?;
         wrapper.cancel();
         let mut move_player = Wrapper::new(packets::serverbound_play_26_1::MOVE_PLAYER_POS_ROT);
         move_player.write(DOUBLE, x);
