@@ -13,7 +13,7 @@ pub(crate) struct PlayerPositionStorage {
 impl Default for PlayerPositionStorage {
     fn default() -> Self {
         Self {
-            pending_pongs: java::Set::without_order(),
+            pending_pongs: java::Set::in_line(),
             capture_next_player_position_packet: Default::default(),
             player_position: Default::default(),
         }

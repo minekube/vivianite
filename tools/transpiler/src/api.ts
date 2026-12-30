@@ -1079,9 +1079,10 @@ export const API: Record<string, Entry> = {
   "new LinkedHashMap/0": "java::Map::in_line()",
   "new LinkedHashSet/0": "java::Set::in_line()",
   "new HashSet/0": "java::Set::default()",
-  "new IntOpenHashSet/0": "java::Set::without_order()",
+  "new IntOpenHashSet/0": "java::Set::in_line()",
   "new IntLinkedOpenHashSet/1": (body, node) => (node.sig[0] === "int" ? own("java::Set::in_line()", node.t!) : own(`java::Set::of_line(${body.expression(node.args[0]!).code}.iter().copied())?`, node.t!)),
-  "new Int2IntOpenHashMap/0": "java::Map::without_order()",
+  // The order of the library depends on what was removed, so it is the one in which they came, decision 16
+  "new Int2IntOpenHashMap/0": "java::Map::in_line()",
   "new Int2ObjectOpenHashMap/0": "java::Map::without_order()",
   "List.get/1": (body, node) => {
     const [list, type] = [body.present(body.expression(node.of!), node, false), element(node.of!.t!)];

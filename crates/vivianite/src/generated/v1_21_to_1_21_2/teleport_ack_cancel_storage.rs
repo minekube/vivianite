@@ -11,6 +11,6 @@ pub(crate) struct TeleportAckCancelStorage {
 
 impl Default for TeleportAckCancelStorage {
     fn default() -> Self {
-        Self { cancel_teleport_ids: java::Set::without_order(), cancel_next_player_position_packet: Default::default() }
+        Self { cancel_teleport_ids: java::Set::in_line(), cancel_next_player_position_packet: Default::default() }
     }
 }

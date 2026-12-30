@@ -29,7 +29,7 @@ impl Type for EnchantmentsType1_20_5 {
     type Value = Enchantments;
 
     fn read(&self, input: &mut Input<'_>) -> Result<Enchantments, Error> {
-        let mut enchantments = java::Map::without_order();
+        let mut enchantments = java::Map::in_line();
         let size = java::limit(VAR_INT.read(input)?, 256)?;
         for _ in 0..size {
             let id = VAR_INT.read(input)?;
@@ -56,7 +56,7 @@ impl Type for EnchantmentsType1_21_5 {
     type Value = Enchantments;
 
     fn read(&self, input: &mut Input<'_>) -> Result<Enchantments, Error> {
-        let mut enchantments = java::Map::without_order();
+        let mut enchantments = java::Map::in_line();
         let size = java::limit(VAR_INT.read(input)?, 256)?;
         for _ in 0..size {
             let id = VAR_INT.read(input)?;
