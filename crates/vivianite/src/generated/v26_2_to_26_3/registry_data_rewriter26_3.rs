@@ -10,7 +10,7 @@ pub(crate) fn update_enchantments(context: &mut Context<'_>, entries: &mut Vec<R
     for entry in entries.iter() {
         if entry.tag.is_some() {
             collect_damage_type_tags(
-                entry.tag.as_ref().ok_or(NULL)?,
+                entry.tag.as_ref(),
                 &mut (context
                     .storage::<crate::generated::v26_2_to_26_3::protocol_storables26_3::ProtocolStorables26_3>()?
                     .referenced_damage_type_tags),
@@ -20,14 +20,14 @@ pub(crate) fn update_enchantments(context: &mut Context<'_>, entries: &mut Vec<R
     Ok(())
 }
 
-pub(crate) fn collect_damage_type_tags(tag: &Tag, tag_keys: &mut java::Set<String>) -> Result<(), Error> {
-    if let Tag::List(list_tag) = tag {
+pub(crate) fn collect_damage_type_tags(tag: Option<&Tag>, tag_keys: &mut java::Set<String>) -> Result<(), Error> {
+    if let Some(Tag::List(list_tag)) = tag {
         for element in list_tag.tags().iter() {
-            collect_damage_type_tags(element, &mut *tag_keys)?;
+            collect_damage_type_tags(Some(element), &mut *tag_keys)?;
         }
         return Ok(());
     }
-    let Tag::Compound(compound_tag) = tag else {
+    let Some(Tag::Compound(compound_tag)) = tag else {
         return Ok(());
     };
     if java::is_key(compound_tag.text("type").as_deref(), "damage_source_properties")? {
@@ -45,7 +45,7 @@ pub(crate) fn collect_damage_type_tags(tag: &Tag, tag_keys: &mut java::Set<Strin
         }
     }
     for (entry_key, entry_value) in compound_tag.iter() {
-        collect_damage_type_tags(entry_value, &mut *tag_keys)?;
+        collect_damage_type_tags(Some(entry_value), &mut *tag_keys)?;
     }
     Ok(())
 }

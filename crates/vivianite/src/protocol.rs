@@ -233,6 +233,15 @@ impl Registry {
         self.add(packet, MappedTo::Nothing, vec![Arc::new(cancel)]);
     }
 
+    /// The same for one that Java only knows by its number, which it keeps
+    pub(crate) fn cancel_number(&mut self, packet: PacketType) {
+        let cancel = |wrapper: &mut Wrapper<'_>, _: &mut Context<'_>| {
+            wrapper.cancel();
+            Ok(())
+        };
+        self.add(packet, MappedTo::Same, vec![Arc::new(cancel)]);
+    }
+
     /// Registers a packet that becomes nothing: its handler cancels it
     pub(crate) fn register_nothing<F>(&mut self, packet: PacketType, handler: F)
     where

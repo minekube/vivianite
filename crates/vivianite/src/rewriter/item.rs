@@ -183,6 +183,9 @@ pub(crate) fn update_ids(rules: Rules, item: &mut Item, to_client: bool) {
 
 /// `handleRewritables`
 pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, to_client: bool) -> Result<(), Error> {
+    if !rules.rewrites_components() {
+        return Ok(());
+    }
     let (before, after) = types(rules)?;
     let components: &Components = if to_client { before } else { after }.components;
     let rewriting = Rewriting { rules, to_client };
@@ -208,6 +211,13 @@ pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, 
 
 /// `handleItemDataComponentsToClient`
 pub(crate) fn data_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    texts_to_client(rules, context, item)?;
+    change_texts(rules, context, item, &WRITTEN_BOOK_CONTENT)?;
+    move_keys(rules, item, true)
+}
+
+/// The names and the lore
+pub(crate) fn texts_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     let is_shared = has_shared_name(item)?;
     for (kind, name) in [(&ITEM_NAME, "item_name"), (&CUSTOM_NAME, "custom_name")] {
         if let Some(before) = change_texts(rules, context, item, kind)?
@@ -223,8 +233,7 @@ pub(crate) fn data_to_client(rules: Rules, context: &mut Context<'_>, item: &mut
         }
     }
     change_texts(rules, context, item, &LORE)?;
-    change_texts(rules, context, item, &WRITTEN_BOOK_CONTENT)?;
-    move_keys(rules, item, true)
+    Ok(())
 }
 
 fn bytes_of<'a>(item: &'a Item, kind: &'static Component) -> Option<&'a [u8]> {

@@ -153,6 +153,15 @@ pub fn legacy_to_json_text(message: &Text, is_of_item: bool) -> Result<Text, Err
     V1_12.to_text(&component)
 }
 
+/// `ChatUtil.legacyToJsonString` with a text behind it that the client translates, for an item
+pub fn legacy_to_json_with(message: &Text, translation: &str) -> Result<Text, Error> {
+    let mut component = Component::of_legacy(message);
+    component.siblings.push(Content::Text(" ".into()).into());
+    component.siblings.push(Content::translation(translation.into(), Vec::new()).into());
+    component.style.italic = component.style.italic.or(Some(false));
+    V1_12.to_text(&component)
+}
+
 /// `jsonToLegacy` of a string
 pub fn json_text_to_legacy(json: &Text) -> Result<Text, Error> {
     V1_12.read_text(json)?.ok_or(Fault::Thrown)?.to_legacy(&|_| None)

@@ -88,7 +88,7 @@ fn table(rules: Rules, of: RegistryType) -> Option<&'static TagTable> {
 }
 
 pub(crate) fn register_generic(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, context| handle_generic(rules, wrapper, context));
+    registry.register(packet, move |wrapper, context| rules.handle_all_tags(rules, wrapper, context));
 }
 
 pub(crate) fn handle_generic(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {

@@ -10,3 +10,16 @@ pub(crate) fn namespace_2(identifier: &str) -> Result<String, Error> {
     }
     return Ok(java::substring(identifier, 0, Some(index))?);
 }
+
+pub(crate) fn is_valid(identifier: &str) -> Result<bool, Error> {
+    let separator_index = java::index_of(identifier, ":");
+    if separator_index == (-1) {
+        return Ok(crate::generated::api::minecraft_key::is_valid_path(identifier)?);
+    } else if separator_index == 0 {
+        return Ok(crate::generated::api::minecraft_key::is_valid_path(&*java::substring(identifier, 1, None)?)?);
+    }
+    let namespace = java::substring(identifier, 0, Some(separator_index))?;
+    let path = java::substring(identifier, separator_index.wrapping_add(1), None)?;
+    return Ok(crate::generated::api::minecraft_key::is_valid_namespace(&*namespace)?
+        && crate::generated::api::minecraft_key::is_valid_path(&*path)?);
+}

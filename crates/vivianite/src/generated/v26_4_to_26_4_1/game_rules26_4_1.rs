@@ -3,7 +3,7 @@
 
 use crate::java::prelude::*;
 
-pub(crate) static GAME_RULES: KeyMappings = KeyMappings(&[
+pub(crate) static GAME_RULES: KeyMappings = KeyMappings::Known(&[
     "advance_time",
     "advance_weather",
     "allow_entering_nether_using_portals",

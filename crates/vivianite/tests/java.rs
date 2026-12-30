@@ -160,9 +160,10 @@ fn components() {
     let mut different = BTreeMap::<String, (usize, String)>::new();
     let mut names = BTreeMap::new();
     for line in answers("components.txt").into_iter().skip(1) {
-        let is_after = matches!(line[3].as_str(), "to" | "to-server");
+        let is_tag = line[0].ends_with("tag");
+        let is_after = is_tag || matches!(line[3].as_str(), "to" | "to-server");
         let tester = inside::ComponentTester::new(named(&line[1]), named(&line[2]), is_after).unwrap();
-        let id = line[4].parse().unwrap();
+        let id = line[if is_tag { 3 } else { 4 }].parse().unwrap();
         let mut check = |what: &str, ours: String, expected: &str| {
             *counts.entry(what.into()).or_default() += 1;
             if ours != expected {
@@ -172,7 +173,17 @@ fn components() {
             }
         };
         let show = |result: Result<Vec<u8>, vivianite::Error>| result.map_or_else(|_| "error".into(), |it| hex(&it));
-        if line[0] == "value" {
+        if line[0] == "totag" {
+            let input = (line[4] != "removed").then(|| bytes(&line[4]));
+            let tag = tester.to_tag(id, input.as_deref()).and_then(|it| {
+                let mut bytes = Vec::new();
+                it.write(&mut bytes)?;
+                Ok(bytes)
+            });
+            check("to tags", show(tag), &line[5]);
+        } else if line[0] == "fromtag" {
+            check("from tags", show(tester.from_tag(&tag_of(&line[4]))), &line[5]);
+        } else if line[0] == "value" {
             names.insert((line[1].clone(), line[2].clone(), is_after, id), line[5].clone());
             let data = bytes(&line[6]);
             check("values", show(tester.again(id, &mut Input::new(&data, 512))), &line[7]);
@@ -294,6 +305,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
             .map(|it| match it {
                 Output::ExchangeKeys(it) => format!("+exchange-keys {} {answer}", authenticates(it)),
                 Output::Disconnect(it) => format!("+disconnect {}", hex(it.as_bytes())),
+                Output::Transfer { host, port } => format!("+transfer {} {port}", hex(host.as_bytes())),
                 Output::ToClient(it) => format!("+to-client {}", hex(it)),
                 Output::ToServer(it) => format!("+to-server {}", hex(it)),
                 Output::ReadFromServer(it) => format!("+read-from-server {} {}", it.bits, it.compression_threshold),

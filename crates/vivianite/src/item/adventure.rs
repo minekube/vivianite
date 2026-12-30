@@ -3,7 +3,9 @@
 use super::LazyComponents;
 use super::components::{BLOCKS_OF_PREDICATE, COMPONENT_MATCHERS1_21_5, OPTIONAL_COMPOUND, STATE_MATCHERS};
 use super::shape::{Copying, read_length};
-use crate::types::{BOOLEAN, Named, Type, VarInt};
+use crate::java::Either;
+use crate::nbt::Compound;
+use crate::types::{BOOLEAN, HOLDER_SET, HolderSet, Named, OPTIONAL_COMPOUND_TAG, OPTIONAL_STRING, STRING, Type, VarInt};
 use crate::value::boxed;
 use crate::version_types::TYPES_1_21_5;
 use crate::{Error, Input};
@@ -28,6 +30,85 @@ impl BlockPredicate {
     /// The same without anything about components
     pub(crate) fn without_components(&self) -> Self {
         Self { block: self.block.clone(), components: vec![0, 0] }
+    }
+}
+
+/// Which value a property of a block must have
+#[derive(Debug, Clone)]
+pub(crate) struct StatePropertyMatcher {
+    pub(crate) name: String,
+    pub(crate) matcher: Either<String, RangedMatcher>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct RangedMatcher {
+    pub(crate) min_value: Option<String>,
+    pub(crate) max_value: Option<String>,
+}
+
+impl BlockPredicate {
+    pub(crate) fn new(
+        blocks: Option<HolderSet>,
+        matchers: Option<Vec<StatePropertyMatcher>>,
+        tag: Option<Compound>,
+    ) -> Result<Self, Error> {
+        let mut block = Vec::new();
+        BOOLEAN.write(&mut block, &blocks.is_some())?;
+        if let Some(blocks) = blocks {
+            HOLDER_SET.write(&mut block, &blocks)?;
+        }
+        BOOLEAN.write(&mut block, &matchers.is_some())?;
+        if let Some(matchers) = matchers {
+            VarInt::put_length(&mut block, matchers.len())?;
+            for it in matchers {
+                STRING.write(&mut block, &it.name)?;
+                BOOLEAN.write(&mut block, &matches!(it.matcher, Either::Left(_)))?;
+                match &it.matcher {
+                    Either::Left(value) => STRING.write(&mut block, value)?,
+                    Either::Right(range) => {
+                        OPTIONAL_STRING.write(&mut block, &range.min_value)?;
+                        OPTIONAL_STRING.write(&mut block, &range.max_value)?;
+                    }
+                }
+            }
+        }
+        OPTIONAL_COMPOUND_TAG.write(&mut block, &tag)?;
+        Ok(Self { block, components: vec![0, 0] })
+    }
+
+    /// What the bytes say, one after the other
+    #[allow(clippy::type_complexity)] // Three getters of Java, each of which takes one of them
+    fn parts(&self) -> Result<(Option<HolderSet>, Option<Vec<StatePropertyMatcher>>, Option<Compound>), Error> {
+        let input = &mut Input::new(&self.block, Input::CLIENTBOUND_DEPTH);
+        let blocks = if BOOLEAN.read(input)? { Some(HOLDER_SET.read(input)?) } else { None };
+        let matchers = if BOOLEAN.read(input)? {
+            let count = read_length(input, usize::MAX)?;
+            let matcher = |_| {
+                let name = STRING.read(input)?;
+                let matcher = if BOOLEAN.read(input)? {
+                    Either::Left(STRING.read(input)?)
+                } else {
+                    Either::Right(RangedMatcher { min_value: OPTIONAL_STRING.read(input)?, max_value: OPTIONAL_STRING.read(input)? })
+                };
+                Ok(StatePropertyMatcher { name, matcher })
+            };
+            Some((0..count).map(matcher).collect::<Result<_, Error>>()?)
+        } else {
+            None
+        };
+        Ok((blocks, matchers, OPTIONAL_COMPOUND_TAG.read(input)?))
+    }
+
+    pub(crate) fn blocks(&self) -> Result<Option<HolderSet>, Error> {
+        Ok(self.parts()?.0)
+    }
+
+    pub(crate) fn matchers(&self) -> Result<Option<Vec<StatePropertyMatcher>>, Error> {
+        Ok(self.parts()?.1)
+    }
+
+    pub(crate) fn tag(&self) -> Result<Option<Compound>, Error> {
+        Ok(self.parts()?.2)
     }
 }
 

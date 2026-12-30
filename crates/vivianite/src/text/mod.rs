@@ -158,6 +158,11 @@ impl SerializerVersion {
     }
 }
 
+/// `toString` of a tag of ViaNBT
+pub(crate) fn tag_text(tag: &Compound) -> Result<Text, Error> {
+    Ok(Dialect::Via.write(&Tag::Compound(tag.clone()))?)
+}
+
 /// `Gson.fromJson` of a string. It only looks at what comes after the JSON if there is a text in it.
 fn read_leniently(json: &Text, read: impl FnOnce(&Json) -> Part<Option<Component>>) -> Part<Option<Component>> {
     let Some((json, is_all)) = Json::parse_first(json.as_bytes()).map_err(|_| Fault::Syntax)? else { return Ok(None) };

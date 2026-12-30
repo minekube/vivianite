@@ -38,7 +38,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
 
             if context.world().client_entity.is_some() {
                 let mut add_entity_motion = Wrapper::new(packets::clientbound_play_26_4::ADD_ENTITY_MOTION);
-                add_entity_motion.write(VAR_INT, context.world().client_entity.unwrap_or(-1));
+                add_entity_motion.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
                 add_entity_motion.write(LOW_PRECISION_VECTOR, Vector { x: knockback_x, y: knockback_y, z: knockback_z });
                 context.send(add_entity_motion)?;
             }

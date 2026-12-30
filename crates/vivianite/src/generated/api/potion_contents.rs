@@ -21,6 +21,14 @@ pub(crate) const TYPE1_21_2: &Named<PotionContentsType1_21_2> = {
     &IT
 };
 
+pub(crate) fn new(
+    potion: Option<i32>,
+    custom_color: Option<i32>,
+    custom_effects: Vec<effects::PotionEffect>,
+) -> Result<PotionContents, Error> {
+    Ok(PotionContents { potion: potion, custom_color: custom_color, custom_effects: custom_effects, custom_name: None })
+}
+
 pub(crate) struct PotionContentsType1_20_5;
 
 impl Type for PotionContentsType1_20_5 {
@@ -46,6 +54,8 @@ impl Type for PotionContentsType1_20_5 {
         Ok(())
     }
 }
+
+crate::value::boxed!(PotionContents, Vec<PotionContents>);
 
 pub(crate) struct PotionContentsType1_21_2;
 
@@ -79,5 +89,3 @@ impl Type for PotionContentsType1_21_2 {
         Ok(())
     }
 }
-
-crate::value::boxed!(PotionContents, Vec<PotionContents>);

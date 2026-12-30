@@ -115,7 +115,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 59. **What several packets share in Java.** Java often hands on the same object, and a later step changes it where it lies. Where that decides what one packet looks like, we do
     the same: the id of an item in a hover event stands twice in its tag and is changed for both. Where it carries over from one packet to the next, we don't: 26.3 to 26.2 sends
     up to three packets with one particle object, each later step maps its id once per packet, so the second and third particle are other ones than the first. We send the same
-    one each time. The oracle gives Java a copy there (`Patches.java`). Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
+    one each time. The oracle gives Java a copy there (`Patches.java`). The same goes for the explosion of 1.21.2 to 1.21, which writes one particle as the small and as the large
+    one: every later step maps it twice, so a client of 1.20.3 gets another particle than the explosion. We map each of them once. Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
     server and the other way round, besides the pairs of neighbours.
 60. **Texts of all versions are one model with one description** (`text/`), as in MCStructs: what a version does differently is a comparison with the version where it stands,
     not a copy of the rest. There are two readers and writers, as in Java: codecs since 1.20.3 for JSON and NBT (`codec.rs`), and JSON before that (`json.rs`). Only what Via
@@ -137,3 +138,13 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 69. **An item whose two names are one object in Java is known by its look.** 1.21 to 1.21.2 puts the name of an item into its custom name. A later step that changes one has then
     changed both, and saves only one of them. Items inside of others are bytes for us, so there is no place for a mark: the form of the name together with what that step has
     noted in the item says it (`has_shared_name`). An item that a server sends in this form itself misses a second backup of the same name.
+70. **A tag that isn't there is an error where a step makes a text or a tag of it.** The names of an item, its lore or the state of a debug stick can say "no tag" with the id 0.
+    No server sends that. Java writes the word `null` for some of them, and fails for others. What only goes through stays as it is.
+71. **What Java keeps in a `static {}` block is translated too, or refused.** The generator left such blocks out without a word until 1.20.5. Maps that are filled there with
+    constants become tables. Where a step goes through all of such a `HashMap`, a second table has the order that Java has.
+72. **A type of a data of an entity is one of the version before until its step has handled it** (`EntityData::is_new`). Java compares the types as objects. A step that looks at
+    a data further behind sees the old one, so a comparison with a type of the new version says no, even if both have the same number.
+73. **A null in a list of items is a hole** (`Item::hole`), another thing than air: nobody can write it, but it can become `{id:"air"}` in a tag of 1.20.3.
+74. **Errors know their place in debug builds only** (`Error`, `track_caller`). In a release an error stays as small as it was.
+75. **A text that Java would cut inside of a surrogate pair is an error.** Java keeps half of the pair, which our texts can't have at runtime and which a client can't show.
+76. **Cookies of a server for a client before 1.20.5 have 1 MiB together.** Via keeps them for as long as the connection lasts, and has a limit for each but none for all.

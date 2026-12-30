@@ -3,7 +3,7 @@
 
 use crate::java::prelude::*;
 
-pub(crate) static ENCHANTMENTS: KeyMappings = KeyMappings(&[
+pub(crate) static ENCHANTMENTS: KeyMappings = KeyMappings::Known(&[
     "protection",
     "fire_protection",
     "feather_falling",
@@ -47,3 +47,11 @@ pub(crate) static ENCHANTMENTS: KeyMappings = KeyMappings(&[
     "mending",
     "vanishing_curse",
 ]);
+
+pub(crate) fn id_to_key(id: i32) -> Result<Option<String>, Error> {
+    return Ok((&ENCHANTMENTS).id_to_key(id).map(String::from));
+}
+
+pub(crate) fn key_to_id(enchantment: &str) -> Result<i32, Error> {
+    return Ok((&ENCHANTMENTS).key_to_id(enchantment).unwrap_or(-1));
+}

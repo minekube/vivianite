@@ -324,7 +324,7 @@ fn recipes<'a>(context: &'a mut Context<'_>) -> Result<Option<&'a Recipes>, Erro
     Ok(Some(&*context.storage::<Recipes>()?).filter(|it| it.was_sent))
 }
 
-// Instead of: BlockItemPacketRewriter1_21_2.registerPackets/0 RECIPE #eb2a0e62
+// Instead of: BlockItemPacketRewriter1_21_2.registerPackets/0 RECIPE #74b92c6d
 pub(crate) fn recipe(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     const INIT: i32 = 0;
     const ADD: i32 = 1;

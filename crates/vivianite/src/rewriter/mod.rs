@@ -73,6 +73,11 @@ pub(crate) trait Rewriters: Send + Sync {
         (0, 0)
     }
 
+    /// `handleGeneric`: all tags of a packet
+    fn handle_all_tags(&self, rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+        tag::handle_generic(rules, wrapper, context)
+    }
+
     /// Handles the tags of a registry
     fn handle_tags(&self, rules: Rules, wrapper: &mut Wrapper<'_>, _: &mut Context<'_>, of: tag::RegistryType) -> Result<(), Error> {
         tag::handle(rules, wrapper, Some(of))
@@ -255,6 +260,11 @@ pub(crate) trait Rewriters: Send + Sync {
     /// Whether the hashes of items are for a step that is nearer to the server, `BackwardsFullStructuredItemRewriter`
     fn keeps_hashes(&self) -> bool {
         false
+    }
+
+    /// Whether the ids within the components of an item change, `handleRewritablesToClient` and `handleRewritablesToServer`
+    fn rewrites_components(&self) -> bool {
+        true
     }
 
     /// And gives it back to the server, `restoreBackupData`

@@ -83,8 +83,24 @@ impl Type for RemainingBytes {
     }
 }
 
+/// Something that could be missing, where nobody can handle that. Java fails later, when it looks at it.
+#[derive(Debug, Clone, Copy)]
+pub struct Present<T>(pub T);
+
+impl<V: Clone + Stored, T: Type<Value = Option<V>>> Type for Present<T> {
+    type Value = V;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<V, Error> {
+        self.0.read(input)?.ok_or_else(|| ErrorKind::Malformed("something that isn't there").into())
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &V) -> Result<(), Error> {
+        self.0.write(output, &Some(value.clone()))
+    }
+}
+
 /// A number of values and then the values. There can't be more of them than bytes, as each needs at least one.
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ArrayType.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ArrayType.java
 #[derive(Debug, Clone, Copy)]
 pub struct Array<T>(pub T);
 
@@ -101,6 +117,30 @@ where
             all.push(self.0.read(input)?);
         }
         Ok(all)
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Vec<T::Value>) -> Result<(), Error> {
+        VarInt::put_length(output, value.len())?;
+        value.iter().try_for_each(|it| self.0.write(output, it))
+    }
+}
+
+/// One that can't have more than so many when it is read
+#[derive(Debug, Clone, Copy)]
+pub struct ShortArray<T>(pub T, pub usize);
+
+impl<T: Type> Type for ShortArray<T>
+where
+    Vec<T::Value>: Stored,
+{
+    type Value = Vec<T::Value>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Vec<T::Value>, Error> {
+        let length = VarInt::get_length(input)?;
+        if length > self.1 {
+            return Err(ErrorKind::Limit("an array").into());
+        }
+        (0..length).map(|_| self.0.read(input)).collect()
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Vec<T::Value>) -> Result<(), Error> {

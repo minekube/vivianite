@@ -172,6 +172,18 @@ impl From<&str> for Text {
     }
 }
 
+impl From<std::borrow::Cow<'_, str>> for Text {
+    fn from(value: std::borrow::Cow<'_, str>) -> Self {
+        Self(value.as_bytes().into())
+    }
+}
+
+impl From<&&str> for Text {
+    fn from(value: &&str) -> Self {
+        Self::from(*value)
+    }
+}
+
 impl From<&String> for Text {
     fn from(value: &String) -> Self {
         Self(value.as_bytes().into())

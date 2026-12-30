@@ -354,6 +354,19 @@ impl CustomModels {
     }
 }
 
+/// What things are called that the client doesn't have
+#[derive(Debug)]
+pub struct NamesById {
+    pub ids: IdSet,
+    pub names: Texts,
+}
+
+impl NamesById {
+    pub fn get(&self, id: i32) -> Option<&'static str> {
+        self.names.get(self.ids.position(id)?)
+    }
+}
+
 /// Everything that a step knows about ids and names
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/MappingDataBase.java
 #[derive(Debug)]
@@ -381,6 +394,8 @@ pub struct StepData {
     pub changed_blocks: Option<IdSet>,
     pub changed_environment_attributes: Option<Texts>,
     pub custom_models: Option<CustomModels>,
+    /// `mappedEnchantmentName`
+    pub enchantment_names: Option<NamesById>,
 }
 
 pub const EMPTY: StepData = StepData {
@@ -407,4 +422,5 @@ pub const EMPTY: StepData = StepData {
     changed_blocks: None,
     changed_environment_attributes: None,
     custom_models: None,
+    enchantment_names: None,
 };

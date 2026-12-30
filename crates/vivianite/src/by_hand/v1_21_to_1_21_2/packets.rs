@@ -42,7 +42,7 @@ pub(crate) fn client_tick_end(wrapper: &mut Wrapper<'_>, context: &mut Context<'
 pub(crate) fn update_attributes(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     wrapper.reset_reader();
     let entity = *wrapper.passthrough(VAR_INT)?;
-    if context.world().client_entity.unwrap_or(-1) != entity {
+    if context.world().client_entity.ok_or(NULL)? != entity {
         return Ok(());
     }
     for _ in 0..*wrapper.passthrough(VAR_INT)? {

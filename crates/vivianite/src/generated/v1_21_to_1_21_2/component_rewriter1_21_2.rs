@@ -37,7 +37,7 @@ pub(crate) fn handle_show_item(
     let mut enchantments = rewriter::nbt::find_compound(&mut *components_tag, "enchantments");
     if let Some(enchantments) = enchantments.as_deref_mut() {
         let mut levels = enchantments.compound_mut("levels");
-        java::remove_if(levels.as_deref_mut().ok_or(NULL)?, |entry_value| Ok(java::tag_to_int(entry_value) == 0))?;
+        java::remove_if(levels.as_deref_mut().ok_or(NULL)?, |entry_value| Ok(java::tag_to_int(java::number_tag(entry_value)?) == 0))?;
     }
     rewriter::text::remove_component(&mut *components_tag, FIRE_RESISTANT.name);
     rewriter::text::remove_component(&mut *components_tag, LOCK1_20_5.name);

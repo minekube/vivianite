@@ -1,9 +1,9 @@
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/ParticleRewriter.java
 
 use super::{Rules, item, sound};
-use crate::particle::{Particle, Reader};
+use crate::particle::{Argument, Particle, Reader};
 use crate::protocol::Registry;
-use crate::types::{BOOLEAN, DOUBLE, FLOAT, INT, OPTIONAL_SOUND_EVENT, VAR_INT};
+use crate::types::{BLOCK_POSITION1_14, BOOLEAN, DOUBLE, FLOAT, INT, OPTIONAL_SOUND_EVENT, STRING, VAR_INT};
 use crate::{Context, Error, PacketType, Wrapper};
 
 /// `ParticleRewriter.rewriteParticle` without what is particular about a step
@@ -45,6 +45,28 @@ pub(crate) fn register_explode_1_21_9(registry: &mut Registry, rules: Rules, pac
         sound::handle_sound(rules, wrapper)?;
         block_particles(rules, wrapper, context)
     });
+}
+
+/// Whether the argument of a particle is a block, or an item
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/data/ParticleMappings.java
+pub(crate) fn is_of(rules: Rules, id: i32, names: &[&str]) -> bool {
+    rules.data().particles.as_ref().and_then(|it| it.name(id)).is_some_and(|it| names.contains(&it))
+}
+
+pub(crate) const BLOCKS: [&str; 5] = ["block", "falling_dust", "block_marker", "dust_pillar", "block_crumble"];
+
+/// `ParticleData.write` of a particle that the step has rewritten: a value of the packet
+pub(crate) fn put(rules: Rules, wrapper: &mut Wrapper<'_>, argument: &Argument) -> Result<(), Error> {
+    match argument {
+        Argument::VarInt(it) => wrapper.write(VAR_INT, *it),
+        Argument::Int(it) => wrapper.write(INT, *it),
+        Argument::Float(it) => wrapper.write(FLOAT, *it),
+        Argument::Double(it) => wrapper.write(DOUBLE, *it),
+        Argument::Text(it) => wrapper.write(STRING, it.clone()),
+        Argument::Position(it) => wrapper.write(BLOCK_POSITION1_14, *it),
+        Argument::Item(it) => wrapper.write(&item::types(rules)?.1.item, it.clone()),
+    }
+    Ok(())
 }
 
 pub(crate) fn register_explode_26_4(registry: &mut Registry, rules: Rules, packet: PacketType) {

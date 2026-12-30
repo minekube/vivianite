@@ -5,6 +5,7 @@
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys1_21_5.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys26_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys26_3.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_20_3.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_20_5.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_21.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes1_21_11.java
@@ -23,6 +24,42 @@ use crate::item::{Components, ItemFormat, LazyComponents};
 use crate::particle::*;
 use crate::version_types::VersionTypes;
 use std::sync::LazyLock;
+
+static READERS_1_20_3: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_20_3, PARTICLES_1_20_3));
+pub(crate) static TYPES_1_20_3: VersionTypes = VersionTypes::tagged(
+    &READERS_1_20_3,
+    &[
+        Kind::Fixed(1),
+        Kind::VarInt,
+        Kind::VarLong,
+        Kind::Fixed(4),
+        Kind::String,
+        Kind::Text,
+        Kind::OptionalText,
+        Kind::Item,
+        Kind::Boolean,
+        Kind::Fixed(12),
+        Kind::Fixed(8),
+        Kind::Optional(8),
+        Kind::VarInt,
+        Kind::Optional(16),
+        Kind::BlockState,
+        Kind::OptionalBlockState,
+        Kind::Shape(&COMPOUND),
+        Kind::Particle,
+        Kind::VarInts(3),
+        Kind::OptionalVarInt,
+        Kind::VarInt,
+        Kind::VarInt,
+        Kind::VarInt,
+        Kind::OptionalGlobalPosition,
+        Kind::VarInt,
+        Kind::VarInt,
+        Kind::Fixed(12),
+        Kind::Fixed(16),
+    ],
+    CHUNK_1_20_2,
+);
 
 pub(crate) static COMPONENTS_1_20_5: LazyComponents = LazyLock::new(|| {
     Components::new(

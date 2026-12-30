@@ -3,33 +3,61 @@
 
 use super::{Rules, item, text};
 use crate::data::EntityType;
-use crate::entity_data::{Data, EntityData, Kind};
-use crate::java::{self, Event};
+use crate::entity_data::{Data, EntityData, EntityDataType, Kind};
+use crate::java::{self, Event, Others};
 use crate::nbt::{Compound, Tag};
 use crate::protocol::Registry;
-use crate::types::{DOUBLE, VAR_INT};
+use crate::types::{DOUBLE, Named, VAR_INT};
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 
 pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType) {
     registry.register(packet, move |wrapper, context| {
-        let entity = *wrapper.passthrough(VAR_INT)?;
         let (before, after) = item::types(rules)?;
-        let mut all = wrapper.read(&before.entity_data)?;
-        rules.handle_entity(rules, context, entity, &mut all)?;
-        wrapper.write(&after.entity_data, all);
-        Ok(())
+        pass(rules, wrapper, context, &before.entity_data, &after.entity_data)
     });
 }
+
+pub(crate) fn register_between(
+    registry: &mut Registry,
+    rules: Rules,
+    packet: PacketType,
+    before: &'static Named<EntityDataType>,
+    after: &'static Named<EntityDataType>,
+) {
+    registry.register(packet, move |wrapper, context| pass(rules, wrapper, context, before, after));
+}
+
+fn pass(
+    rules: Rules,
+    wrapper: &mut Wrapper<'_>,
+    context: &mut Context<'_>,
+    before: &'static Named<EntityDataType>,
+    after: &'static Named<EntityDataType>,
+) -> Result<(), Error> {
+    let entity = *wrapper.passthrough(VAR_INT)?;
+    let mut all = wrapper.read(before)?;
+    rules.handle_entity(rules, context, entity, &mut all)?;
+    wrapper.write(after, all);
+    Ok(())
+}
+
+/// Stands where data were that a handler has in its hands, or that are left out
+const NOTHING: EntityData = EntityData { index: -1, kind: 0, is_new: false, value: Data::BlockState(0) };
 
 /// `handleEntityData`
 pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: &mut Vec<EntityData>) -> Result<(), Error> {
     let of_type = context.entity(entity);
     let mut failed = None;
     let mut extra = Vec::new();
-    all.retain_mut(|data| {
-        let types = rules.entity_types();
-        let mut event = Event { context, types, entity, of_type, data, extra: &mut extra, is_cancelled: false, keeps_type: false };
-        match rules.handle_entity_data(&mut event) {
+    let types = rules.entity_types();
+    let mut kept = 0;
+    for place in 0..all.len() {
+        // Those that are left can be seen by a handler, also in the places where they are now
+        let Some(mut data) = all.get_mut(place).map(|it| std::mem::replace(it, NOTHING)) else { break };
+        let others = Others { extra_before: extra.len(), all };
+        let mut event =
+            Event { context, types, entity, of_type, data: &mut data, others, extra: &mut extra, is_cancelled: false, keeps_type: false };
+        let is_kept = match rules.handle_entity_data(&mut event) {
             Ok(()) => !event.is_cancelled,
             Err(error) => {
                 // Java leaves out what makes trouble
@@ -38,8 +66,15 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
                 }
                 false
             }
+        };
+        let keeps_type = event.keeps_type;
+        if let Some(it) = all.get_mut(kept).filter(|_| is_kept) {
+            data.is_new = !keeps_type;
+            *it = data;
+            kept += 1;
         }
-    });
+    }
+    all.truncate(kept);
     all.append(&mut extra);
     failed.map_or(Ok(()), Err)?;
     if let Some(of_type) = of_type {
@@ -116,12 +151,12 @@ impl Replacement {
         let name = Data::Text(Some(Tag::Compound(name)));
         let (kind, visible) = rules.entity_name_types();
         match all.iter_mut().find(|it| it.index == NAME) {
-            None => all.push(EntityData { index: NAME, kind, value: name }),
+            None => all.push(EntityData { index: NAME, kind, is_new: true, value: name }),
             Some(it) if matches!(it.value, Data::Text(None)) => it.value = name,
             Some(_) => return,
         }
         all.retain(|it| it.index != IS_NAME_VISIBLE);
-        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, value: Data::Bytes(Kind::Boolean, vec![1]) });
+        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, is_new: true, value: Data::Bytes(Kind::Boolean, vec![1]) });
     }
 }
 
@@ -145,6 +180,13 @@ pub(crate) fn map_type(rules: Rules, event: &mut Event<'_, '_>, added: &[i32], r
     java::check(kind.is_some_and(|it| java::is_nothing(&event.data.value) || it.fits(&event.data.value)))?;
     event.data.kind = new;
     Ok(())
+}
+
+/// `byId` of the types after the step
+pub(crate) fn known_kind(rules: Rules, kind: i32) -> Result<i32, Error> {
+    let kinds = &item::types(rules)?.1.entity_data.kinds;
+    java::check(usize::try_from(kind).is_ok_and(|it| it < kinds.len()))?;
+    Ok(kind)
 }
 
 /// The types that `registerEntityDataTypeHandler` is given, in the order in which it asks for them

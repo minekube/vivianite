@@ -387,7 +387,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             crate::generated::v1_21_2_to_1_21::backwards_storables1_21_2::set_client_vehicle_storage(context, None)?;
             send_sneaking_player_command(wrapper, context, false)?;
         }
-        let client_entity_id = context.world().client_entity.unwrap_or(-1);
+        let client_entity_id = context.world().client_entity.ok_or(NULL)?;
         for passenger in passenger_ids.iter().copied() {
             if passenger == client_entity_id {
                 crate::generated::v1_21_2_to_1_21::backwards_storables1_21_2::set_client_vehicle_storage(
@@ -563,7 +563,7 @@ pub(crate) fn handle_relative_arguments(
     crate::generated::v1_21_2_to_1_21::player_storage::set_rotation(context, yaw, pitch)?;
     if relative_delta_x && relative_delta_y && relative_delta_z {
         if let Some(entity_id) = entity_id
-            && entity_id != context.world().client_entity.unwrap_or(-1)
+            && entity_id != context.world().client_entity.ok_or(NULL)?
         {
             return Ok(());
         }
@@ -585,7 +585,7 @@ pub(crate) fn handle_relative_arguments(
     } else if !relative_delta_x && !relative_delta_y && !relative_delta_z {
         let mut entity_motion_packet = Wrapper::new(packets::clientbound_play_1_21::SET_ENTITY_MOTION);
         entity_motion_packet
-            .write(VAR_INT, (if let Some(entity_id) = entity_id { entity_id } else { context.world().client_entity.unwrap_or(-1) }));
+            .write(VAR_INT, (if let Some(entity_id) = entity_id { entity_id } else { context.world().client_entity.ok_or(NULL)? }));
         entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_x));
         entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_y));
         entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_z));
@@ -625,7 +625,7 @@ pub(crate) fn register_login1_20_5_of_entity_rewriter_2_with_byte(registry: &mut
 pub(crate) fn send_sneaking_player_command(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, sneaking: bool) -> Result<(), Error> {
     if crate::generated::v1_21_2_to_1_21::player_storage::set_sneaking(context, sneaking)? {
         let mut player_command_packet = Wrapper::new(packets::serverbound_play_1_21_2::PLAYER_COMMAND);
-        player_command_packet.write(VAR_INT, context.world().client_entity.unwrap_or(-1));
+        player_command_packet.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
         player_command_packet.write(VAR_INT, (if sneaking { 0 } else { 1 }));
         player_command_packet.write(VAR_INT, 0);
         context.send_to_server(player_command_packet)?;

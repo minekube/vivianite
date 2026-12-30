@@ -30,7 +30,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(VAR_INT)?;
         let mut items = wrapper.read(&TYPES_1_21.items)?;
         for i in 0..(items.len() as i32) {
-            handle_item_to_client(context, java::at_mut(&mut items, i)?)?;
+            rewriter::item::to_client(RULES, context, java::at_mut(&mut items, i)?, false)?;
         }
         wrapper.write(&TYPES_1_21_2.items, items);
         rewriter::item_packets::item(RULES, wrapper, context, false)?;
@@ -95,7 +95,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             {
                 let value = {
                     let mut item = wrapper.read(&TYPES_1_21_2.item)?;
-                    handle_item_to_server(context, &mut item)?;
+                    rewriter::item::to_server(RULES, context, &mut item)?;
                     item
                 };
                 wrapper.write(&TYPES_1_21.item, value)
@@ -104,7 +104,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         {
             let value = {
                 let mut item = wrapper.read(&TYPES_1_21_2.item)?;
-                handle_item_to_server(context, &mut item)?;
+                rewriter::item::to_server(RULES, context, &mut item)?;
                 item
             };
             wrapper.write(&TYPES_1_21.item, value)
@@ -235,7 +235,7 @@ pub(crate) fn register_set_creative_mode_slot1_20_5_of_item_rewriter(
         {
             let value = {
                 let mut item = wrapper.read(&TYPES_1_21_2.item)?;
-                handle_item_to_server(context, &mut item)?;
+                rewriter::item::to_server(RULES, context, &mut item)?;
                 item
             };
             wrapper.write(&TYPES_1_21.item, value)

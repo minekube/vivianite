@@ -10,7 +10,9 @@ boxed!(
     Option<Compound>,
     Option<Option<Compound>>,
     RegistryEntry,
-    Vec<RegistryEntry>
+    Vec<RegistryEntry>,
+    Tag,
+    Vec<Tag>
 );
 
 /// What a server may send as text or as data of a block has no limit in size, everything else has one
@@ -60,6 +62,23 @@ impl Type for CompoundTag {
             None => output.push(0),
         }
         Ok(())
+    }
+}
+
+/// A boolean first, that says if there is a compound
+#[derive(Debug, Clone, Copy)]
+pub struct OptionalCompoundTag(pub CompoundTag);
+
+impl Type for OptionalCompoundTag {
+    type Value = Option<Compound>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Option<Compound>, Error> {
+        if input.i8()? != 0 { self.0.read(input) } else { Ok(None) }
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Option<Compound>) -> Result<(), Error> {
+        output.push(value.is_some().into());
+        if value.is_some() { self.0.write(output, value) } else { Ok(()) }
     }
 }
 

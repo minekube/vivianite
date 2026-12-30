@@ -100,7 +100,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         crate::generated::v1_21_2_to_1_21::inventory_state_id_storage::set_state_id(context, state_id)?;
         let mut items = wrapper.read(&TYPES_1_21_2.items)?;
         for i in 0..(items.len() as i32) {
-            handle_item_to_client(context, java::at_mut(&mut items, i)?)?;
+            rewriter::item::to_client(RULES, context, java::at_mut(&mut items, i)?, false)?;
         }
         wrapper.write(&TYPES_1_21.items, items);
         rewriter::item_packets::item(RULES, wrapper, context, false)?;
@@ -114,14 +114,14 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let slot_id = *wrapper.passthrough(SHORT)?;
         let item = {
             let mut item = wrapper.read(&TYPES_1_21_2.item)?;
-            handle_item_to_client(context, &mut item)?;
+            rewriter::item::to_client(RULES, context, &mut item, false)?;
             item
         };
         if container_id == 0 && (slot_id as i32) >= 5 && (slot_id as i32) <= 8 {
             wrapper.write(&TYPES_1_21.item, item.clone());
 
             let mut equipment = Wrapper::new(packets::clientbound_play_1_21::SET_EQUIPMENT);
-            equipment.write(VAR_INT, context.world().client_entity.unwrap_or(-1));
+            equipment.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
             equipment.write(BYTE, 10_i32.wrapping_sub(slot_id as i32) as i8);
             equipment.write(&TYPES_1_21.item, item);
             context.send(equipment)?;
@@ -173,7 +173,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             {
                 let value = {
                     let mut item = wrapper.read(&TYPES_1_21.item)?;
-                    handle_item_to_server(context, &mut item)?;
+                    rewriter::item::to_server(RULES, context, &mut item)?;
                     item
                 };
                 wrapper.write(&TYPES_1_21_2.item, value)
@@ -182,7 +182,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         {
             let value = {
                 let mut item = wrapper.read(&TYPES_1_21.item)?;
-                handle_item_to_server(context, &mut item)?;
+                rewriter::item::to_server(RULES, context, &mut item)?;
                 item
             };
             wrapper.write(&TYPES_1_21_2.item, value)
@@ -221,8 +221,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             )?;
         }
         wrapper.write(&TYPES_1_21_2.item, {
-            let mut item = item;
-            handle_item_to_server(context, &mut item)?;
+            rewriter::item::to_server(RULES, context, &mut item)?;
             item
         });
         Ok(())
@@ -374,7 +373,7 @@ pub(crate) fn register_set_creative_mode_slot1_20_5_of_item_rewriter(
         {
             let value = {
                 let mut item = wrapper.read(&TYPES_1_21.item)?;
-                handle_item_to_server(context, &mut item)?;
+                rewriter::item::to_server(RULES, context, &mut item)?;
                 item
             };
             wrapper.write(&TYPES_1_21_2.item, value)

@@ -19,7 +19,7 @@ pub(crate) mod prelude {
     pub(crate) use crate::chunk::{BlockEntity, Chunk, Palette, Section, ceil_log2};
     pub(crate) use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap, tables};
     pub(crate) use crate::entity_data::EntityData;
-    pub(crate) use crate::item::adventure::{ADVENTURE1_20_5, ADVENTURE1_21_5, AdventureModePredicate};
+    pub(crate) use crate::item::adventure::{ADVENTURE1_20_5, ADVENTURE1_21_5, AdventureModePredicate, BlockPredicate};
     pub(crate) use crate::item::components::*;
     pub(crate) use crate::item::hashed::{HASHED_ITEM, HashedItem};
     pub(crate) use crate::item::{self, Component, Entries, Item};
@@ -29,8 +29,8 @@ pub(crate) mod prelude {
     pub(crate) use crate::protocol::{PacketSets, Protocol, Registry};
     pub(crate) use crate::rewriter::{Rewriters, Rules};
     pub(crate) use crate::text::{self, SerializerVersion};
-    pub(crate) use crate::types::effects;
     pub(crate) use crate::types::*;
+    pub(crate) use crate::types::{effects, filterable};
     pub(crate) use crate::version_types::*;
     pub(crate) use crate::{Context, Error, ErrorKind, Input, Options, Output, PacketType, ProtocolVersion, State, Wrapper};
     pub(crate) use crate::{Direction, java, math, packets, rewriter};
@@ -326,6 +326,22 @@ pub(crate) fn index_of(text: &str, part: &str) -> i32 {
     text.find(part).and_then(|it| text.get(..it)).map_or(-1, length)
 }
 
+/// The same from some place on
+pub(crate) fn index_from(text: &str, part: &str, from: i32) -> i32 {
+    let skipped = place(text, Ord::max(from, 0)).and_then(|it| text.split_at_checked(it));
+    let found = skipped.and_then(|(before, rest)| Some(length(before) + length(rest.get(..rest.find(part)?)?)));
+    found.unwrap_or(-1)
+}
+
+/// `String.split` by one character, without the empty parts at the end. A text without it is its only part.
+pub(crate) fn split(text: &str, by: &str) -> Vec<String> {
+    if !text.contains(by) {
+        return vec![text.into()];
+    }
+    let text = text.trim_end_matches(by);
+    if text.is_empty() { Vec::new() } else { text.split(by).map(String::from).collect() }
+}
+
 pub(crate) fn last_index_of(text: &str, part: &str) -> i32 {
     text.rfind(part).and_then(|it| text.get(..it)).map_or(-1, length)
 }
@@ -352,7 +368,30 @@ pub(crate) fn equals_ignore_case(a: &str, b: Option<&str>) -> bool {
 
 /// `Integer.parseInt`, for which nothing is a text that is no number too
 pub(crate) fn parse_int(text: Option<&str>) -> Result<i32, Error> {
-    text.unwrap_or_default().parse().map_err(|_| ErrorKind::Malformed("text that is no number").into())
+    let wrong = || Error::from(ErrorKind::Malformed("text that is no number"));
+    let text = text.unwrap_or_default();
+    if text.is_ascii() {
+        return text.parse().map_err(|_| wrong());
+    }
+    let digits = text.chars().map(|it| if it.is_ascii() { Some(it) } else { digit(it).and_then(|it| char::from_digit(it, 10)) });
+    digits.collect::<Option<String>>().and_then(|it| it.parse().ok()).ok_or_else(wrong)
+}
+
+/// The zeros of all scripts in the first plane, which are those that Java takes for one
+const ZEROS: [u32; 37] = [
+    0x0030, 0x0660, 0x06f0, 0x07c0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0b66, 0x0be6, 0x0c66, 0x0ce6, 0x0d66, 0x0de6, 0x0e50, 0x0ed0, 0x0f20,
+    0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0,
+    0xaa50, 0xabf0, 0xff10,
+];
+
+/// `Character.digit` with ten of them
+fn digit(of: char) -> Option<u32> {
+    ZEROS.iter().find_map(|zero| u32::from(of).checked_sub(*zero).filter(|it| *it < 10))
+}
+
+/// `Character.isDigit`
+pub(crate) fn is_digit(of: u16) -> bool {
+    char::from_u32(of.into()).is_some_and(|it| digit(it).is_some())
 }
 
 /// `Key`, an identifier that is valid, as somebody wrote it
@@ -587,6 +626,11 @@ fn whole(tag: &Tag) -> i64 {
     }
 }
 
+/// `(NumberTag) tag`
+pub(crate) fn number_tag(tag: &Tag) -> Result<&Tag, Error> {
+    if is_number(tag) { Ok(tag) } else { Err(NO_SUCH_TAG.into()) }
+}
+
 pub(crate) fn is_number(tag: &Tag) -> bool {
     tag.as_i32().is_some()
 }
@@ -770,6 +814,11 @@ fn mapped(mappings: Mappings) -> Result<&'static Mapped, Error> {
 /// `Mappings.getNewId`, -1 if there is none
 pub(crate) fn new_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
     Ok(mapped(mappings)?.ids.get(id).unwrap_or(-1))
+}
+
+/// `MappingDataBase.getOldItemId`, which only ViaVersion asks: a stone if there is none
+pub(crate) fn old_item_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
+    Ok(mapped(mappings)?.back.as_ref().and_then(|it| it.get(id)).unwrap_or(1))
 }
 
 /// `MappingDataBase.checkValidity` with it, as in `getNewBlockStateId`: 0 if there is none
@@ -998,12 +1047,33 @@ pub(crate) struct Event<'a, 'b> {
     pub(crate) entity: i32,
     pub(crate) of_type: Option<crate::data::EntityType>,
     pub(crate) data: &'a mut EntityData,
+    pub(crate) others: Others<'a>,
     /// What the client is told in addition
     pub(crate) extra: &'a mut Vec<EntityData>,
     pub(crate) is_cancelled: bool,
     /// Whether the type is still one of the version before, although the others have been changed. Java compares the types themselves,
     /// so the number alone doesn't say which one it is.
     pub(crate) keeps_type: bool,
+}
+
+/// All data of the entity but the one that is handled
+pub(crate) struct Others<'a> {
+    pub(crate) all: &'a mut [EntityData],
+    /// How many were made before, which stand behind the others. A handler doesn't see its own yet.
+    pub(crate) extra_before: usize,
+}
+
+/// An entity has at most some dozens. Without an end each of them could look through all.
+const MAX_SEARCHED: usize = 1024;
+
+impl Others<'_> {
+    /// `dataAtIndex`
+    pub(crate) fn at<'a>(&'a mut self, index: i32, extra: &'a mut [EntityData]) -> Result<Option<&'a mut EntityData>, Error> {
+        if self.all.len() > MAX_SEARCHED {
+            return Err(ErrorKind::Limit("the data of an entity").into());
+        }
+        Ok(self.all.iter_mut().chain(extra.iter_mut().take(self.extra_before)).find(|it| it.index == index))
+    }
 }
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/entitydata/EntityDataFilter.java
@@ -1121,6 +1191,35 @@ pub(crate) fn set_compound(data: &mut EntityData, value: Option<Compound>) -> Re
     Ok(())
 }
 
+macro_rules! parts_of_data {
+    ($($name:ident, $name_mut:ident, $kind:ident: $value:ty;)*) => {$(
+        pub(crate) fn $name(data: &Data) -> Result<&$value, Error> {
+            if let Data::$kind(it) = data { Ok(it) } else { Err(ErrorKind::Malformed("a value of another type").into()) }
+        }
+
+        pub(crate) fn $name_mut(data: &mut Data) -> Result<&mut $value, Error> {
+            if let Data::$kind(it) = data { Ok(it) } else { Err(ErrorKind::Malformed("a value of another type").into()) }
+        }
+
+        impl DataValue for $value {
+            fn of(data: &Data) -> Option<Self> {
+                $name(data).ok().cloned()
+            }
+
+            fn into_data(self) -> Data {
+                Data::$kind(self)
+            }
+        }
+    )*};
+}
+
+// `EntityData.value` as the object that is kept there
+parts_of_data! {
+    data_item, data_item_mut, Item: crate::item::Item;
+    data_particle, data_particle_mut, Particle: crate::particle::Particle;
+    data_particles, data_particles_mut, Particles: Vec<crate::particle::Particle>;
+}
+
 /// `EntityData.value`
 pub(crate) fn data<T: DataValue>(data: &Data) -> Result<T, Error> {
     T::of(data).ok_or_else(|| ErrorKind::Malformed("a value of another type").into())
@@ -1198,7 +1297,13 @@ fn new_name_of_any(mappings: Mappings, name: &str) -> Result<Option<String>, Err
 
 /// `EntityData` that a step makes itself
 pub(crate) fn entity_data<T: DataValue>(index: i32, kind: i32, value: T) -> EntityData {
-    EntityData { index, kind, value: value.into_data() }
+    EntityData { index, kind, is_new: true, value: value.into_data() }
+}
+
+/// The type of a data that is not the one that is handled, to compare it with one of the version after. Java has other objects for the types
+/// of the version before, so none of them is the same.
+pub(crate) fn new_kind(data: &EntityData) -> i32 {
+    if data.is_new { data.kind } else { -1 }
 }
 
 /// `Collection.removeIf` of the values of a tag
@@ -1240,6 +1345,16 @@ pub(crate) fn remove_from_map<K: Hash + Clone, V>(
     }
     removed.iter().for_each(|it| drop(from.remove(it)));
     Ok(!removed.is_empty())
+}
+
+/// `anyMatch`
+pub(crate) fn any<T>(all: impl Iterator<Item = T>, mut is: impl FnMut(T) -> Result<bool, Error>) -> Result<bool, Error> {
+    for it in all {
+        if is(it)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// `loadNBTFromFile`
@@ -1288,10 +1403,39 @@ pub(crate) trait Hash: Ord {
     fn hash(&self) -> u32;
 }
 
+fn hash_of_text(text: &str) -> u32 {
+    text.encode_utf16().fold(0, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()))
+}
+
 impl Hash for String {
     fn hash(&self) -> u32 {
-        self.encode_utf16().fold(0, |hash, unit| hash.wrapping_mul(31).wrapping_add(unit.into()))
+        hash_of_text(self)
     }
+}
+
+/// The places of texts in the order in which an `Object2ObjectOpenHashMap` gives them that got them one after the other
+// Ported from fastutil: Object2ObjectOpenHashMap, HashCommon
+pub(crate) fn fast_order<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<usize> {
+    let hash = |text: &str| {
+        let mixed = hash_of_text(text).wrapping_mul(0x9E37_79B9);
+        (mixed ^ mixed >> 16) as usize
+    };
+    fn put(table: &mut [Option<(usize, usize)>], hash: usize, index: usize) {
+        let (before, from) = table.split_at_mut(hash & (table.len() - 1));
+        if let Some(free) = from.iter_mut().chain(before).find(|it| it.is_none()) {
+            *free = Some((hash, index));
+        }
+    }
+    let mut table = vec![None; 32];
+    for (index, text) in texts.enumerate() {
+        put(&mut table, hash(text), index);
+        if index >= table.len() / 4 * 3 {
+            let mut larger = vec![None; ((index + 2) * 4).div_ceil(3).next_power_of_two()];
+            table.iter().rev().flatten().for_each(|(hash, index)| put(&mut larger, *hash, *index));
+            table = larger;
+        }
+    }
+    table.into_iter().rev().flatten().map(|it| it.1).collect()
 }
 
 impl Hash for i8 {
@@ -1401,6 +1545,11 @@ impl<K: Hash, V> Map<K, V> {
 
     pub(crate) fn clear(&mut self) {
         self.all.clear();
+    }
+
+    /// For what is the same in every order
+    pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
+        self.all.values_mut().map(|it| &mut it.1)
     }
 
     /// `entrySet`, in the order of Java

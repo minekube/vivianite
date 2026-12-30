@@ -21,7 +21,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let pressing_shift = ((flags as i32) & (1_i32 << 5)) != 0;
         if crate::generated::v1_21_5_to_1_21_6::sneak_storage::set_sneaking(context, pressing_shift)? {
             let mut player_command_packet = Wrapper::new(packets::serverbound_play_1_21_5::PLAYER_COMMAND);
-            player_command_packet.write(VAR_INT, context.world().client_entity.unwrap_or(-1));
+            player_command_packet.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
             player_command_packet.write(VAR_INT, (if pressing_shift { 0 } else { 1 }));
             player_command_packet.write(VAR_INT, 0);
             context.send_to_server(player_command_packet)?;

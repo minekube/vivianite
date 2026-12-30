@@ -114,7 +114,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             context.send_now(wrapper, Direction::Clientbound)?;
             wrapper.cancel();
             let mut entity_data_packet = Wrapper::new(packets::clientbound_play_1_21_2::SET_ENTITY_DATA);
-            entity_data_packet.write(VAR_INT, context.world().client_entity.unwrap_or(-1));
+            entity_data_packet.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
             let mut entity_data = Vec::new();
             entity_data.push(java::entity_data(6, 21, 0));
             entity_data.push(java::entity_data(
@@ -227,7 +227,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         if let Some(entity) = entity.as_deref_mut() {
             crate::generated::v1_21_to_1_21_2::entity_tracker1_21_2::boat_entity_set_passengers(&mut *entity, &passenger_ids)?;
         }
-        let client_entity_id = context.world().client_entity.unwrap_or(-1);
+        let client_entity_id = context.world().client_entity.ok_or(NULL)?;
         for passenger in passenger_ids.iter().copied() {
             if passenger == client_entity_id {
                 crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::set_client_vehicle_storage(

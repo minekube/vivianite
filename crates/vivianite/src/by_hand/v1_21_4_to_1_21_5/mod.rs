@@ -28,7 +28,7 @@ fn number_heightmaps(chunk: &mut Chunk) {
     }
 }
 
-// Instead of: BlockItemPacketRewriter1_21_5.registerPackets/0 LEVEL_CHUNK_WITH_LIGHT #66a1adac
+// Instead of: BlockItemPacketRewriter1_21_5.registerPackets/0 LEVEL_CHUNK_WITH_LIGHT #48c702ed
 pub(crate) fn handle_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let chunk = block::handle_chunk_1_18(RULES, wrapper, context)?;
     number_heightmaps(chunk);

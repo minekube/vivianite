@@ -48,7 +48,7 @@ const ONE_WAY = new Set(["blockstates", "statistics", "menus", "enchantments", "
 const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "fluids", enchantment: "enchantments" } as const;
 
 /** Registries that a step sends as a whole */
-const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "dispense-behavior-registry-26.4", "enchantments-1.21", "jukebox-songs-1.21", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
+const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "damage-types-1.20.3", "dispense-behavior-registry-26.4", "enchantments-1.21", "jukebox-songs-1.21", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
 
 const NONE = 0xffff;
 const u16 = (values: Iterable<number>) => {
@@ -306,6 +306,14 @@ const generate = Effect.gen(function* () {
         models: ${pool.add(u32(rows.map((it) => it[1])))},
     }),`);
         }
+        const names = data.get("enchantmentnames");
+        if (names instanceof Compound) {
+          const rows = [...names].map(([id, it]) => [Number(id), it as string] as const).sort((a, b) => a[0] - b[0]);
+          fields.push(`    enchantment_names: Some(NamesById {
+        ids: IdSet(${pool.add(u16(rows.map((it) => it[0])))}),
+        names: ${pool.texts(rows.map((it) => it[1]))},
+    }),`);
+        }
         const name = `V${constant(from)}_TO_${constant(to)}${suffix}`;
         steps.push(`    ("${folder === VERSION ? "ViaVersion" : folder === BACKWARDS ? "ViaBackwards" : "ViaRewind"}", "${from}", "${to}", &${name}),`);
         define(name, "StepData", `StepData {\n${fields.join("\n")}\n    ..EMPTY\n}`);
@@ -339,7 +347,7 @@ const generate = Effect.gen(function* () {
 //! SHA-256 of the sources: ${hash.digest("hex")}
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
-use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, Kind, Mapped, Names, StepData, TagTable, Tags, TextMap, Texts};
+use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, Kind, Mapped, Names, NamesById, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
 

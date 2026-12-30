@@ -3,7 +3,7 @@
 
 use crate::java::prelude::*;
 
-pub(crate) static ATTRIBUTES: KeyMappings = KeyMappings(&[
+pub(crate) static ATTRIBUTES: KeyMappings = KeyMappings::Known(&[
     "generic.armor",
     "generic.armor_toughness",
     "generic.attack_damage",
@@ -27,6 +27,10 @@ pub(crate) static ATTRIBUTES: KeyMappings = KeyMappings(&[
     "zombie.spawn_reinforcements",
     "generic.step_height",
 ]);
+
+pub(crate) fn id_to_key(id: i32) -> Result<Option<String>, Error> {
+    return Ok((&ATTRIBUTES).id_to_key(id).map(String::from));
+}
 
 pub(crate) fn key_to_id(attribute: &str) -> Result<i32, Error> {
     let mut attribute = attribute.to_owned();

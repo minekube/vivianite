@@ -2,9 +2,10 @@
 
 use crate::chunk::ChunkFormat;
 use crate::entity_data::EntityDataType;
-use crate::item::{Component, ItemFormat, ItemType, LazyComponents, OptionalItemType};
+use crate::item::{Component, Components, ItemFormat, ItemType, LazyComponents, OptionalItemType};
 use crate::particle::{LazyReaders, ParticleType};
 use crate::types::{Array, Named};
+use std::sync::LazyLock;
 
 pub(crate) use crate::generated::versions::*;
 
@@ -33,7 +34,18 @@ pub(crate) struct VersionTypes {
     pub(crate) chunk: ChunkFormat,
 }
 
+static NO_COMPONENTS: LazyComponents = LazyLock::new(Components::default);
+
 impl VersionTypes {
+    /// A version whose items have a tag, up to 1.20.3
+    pub(crate) const fn tagged(
+        particles: &'static LazyReaders,
+        entity_data: &'static [crate::entity_data::Kind],
+        chunk: ChunkFormat,
+    ) -> Self {
+        Self::of(ItemFormat::Tagged, ItemFormat::Tagged, &NO_COMPONENTS, &[], particles, entity_data, chunk)
+    }
+
     pub(crate) const fn new(
         template: ItemFormat,
         components: &'static LazyComponents,
@@ -42,7 +54,19 @@ impl VersionTypes {
         entity_data: &'static [crate::entity_data::Kind],
         chunk: ChunkFormat,
     ) -> Self {
-        let item = ItemType(ItemFormat::Full, components);
+        Self::of(ItemFormat::Full, template, components, keys, particles, entity_data, chunk)
+    }
+
+    const fn of(
+        item: ItemFormat,
+        template: ItemFormat,
+        components: &'static LazyComponents,
+        keys: &'static [&'static Component],
+        particles: &'static LazyReaders,
+        entity_data: &'static [crate::entity_data::Kind],
+        chunk: ChunkFormat,
+    ) -> Self {
+        let item = ItemType(item, components);
         let template = ItemType(template, components);
         let particle = ParticleType { item: template, readers: particles };
         Self {
@@ -64,3 +88,7 @@ impl VersionTypes {
         }
     }
 }
+
+/// Where Java can tell that it isn't there
+pub(crate) static OPTIONAL_ITEM1_20_2: Named<OptionalItemType> =
+    Named::new("ITEM1_20_2", OptionalItemType(ItemFormat::Tagged, &NO_COMPONENTS));

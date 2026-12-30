@@ -13,6 +13,9 @@ struct Details {
     of_type: Option<&'static str>,
     step: Option<&'static str>,
     packet: Option<(State, i32)>,
+    /// Where in this crate it was seen. Only in builds for tests, as each place would cost some bytes of the program.
+    #[cfg(debug_assertions)]
+    place: &'static std::panic::Location<'static>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,13 +68,22 @@ impl Error {
 
 impl From<ErrorKind> for Error {
     #[cold]
+    #[cfg_attr(debug_assertions, track_caller)]
     fn from(kind: ErrorKind) -> Self {
-        Self(Box::new(Details { kind, of_type: None, step: None, packet: None }))
+        Self(Box::new(Details {
+            kind,
+            of_type: None,
+            step: None,
+            packet: None,
+            #[cfg(debug_assertions)]
+            place: std::panic::Location::caller(),
+        }))
     }
 }
 
 impl From<nbt::Error> for Error {
     #[cold]
+    #[cfg_attr(debug_assertions, track_caller)]
     fn from(error: nbt::Error) -> Self {
         ErrorKind::Nbt(error).into()
     }
@@ -79,7 +91,7 @@ impl From<nbt::Error> for Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Details { kind, of_type, step, packet } = &*self.0;
+        let Details { kind, of_type, step, packet, .. } = &*self.0;
         match kind {
             ErrorKind::Nbt(error) => error.fmt(f)?,
             ErrorKind::Limit(what) => write!(f, "{what} is larger than allowed")?,

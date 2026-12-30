@@ -84,7 +84,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let entity_id = wrapper.read(VAR_INT)?;
         let impulse = wrapper.read(LOW_PRECISION_VECTOR)?;
 
-        if (!context.world().client_entity.is_some() || context.world().client_entity.unwrap_or(-1) != entity_id) {
+        if (!context.world().client_entity.is_some() || context.world().client_entity.ok_or(NULL)? != entity_id) {
             wrapper.cancel();
             return Ok(());
         }

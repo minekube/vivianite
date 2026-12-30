@@ -2,9 +2,14 @@
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/EntityRewriter.java
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/data/entity/EntityTrackerBase.java
 
+use super::nbt::{MISSING, compound, compounds, find_compound, list_of, text};
 use super::{Rules, changes_ids};
 use crate::data::EntityType;
+use crate::java;
+use crate::key::strip_minecraft_namespace;
+use crate::nbt::{Compound, Tag, TagKind};
 use crate::protocol::Registry;
+use crate::state::Dimension;
 use crate::types::{
     BOOLEAN, BYTE, DOUBLE, FLOAT, INT, LONG, LOW_PRECISION_VECTOR, STRING, STRING_ARRAY, UNSIGNED_BYTE, UUID, VAR_INT,
     VAR_INT_ARRAY_PRIMITIVE,
@@ -188,15 +193,74 @@ pub(crate) fn track_world(context: &mut Context<'_>, rules: Rules, dimension: i3
     enter_world(context, rules, Kinds::of(rules), dimension, name)
 }
 
-fn enter_world(context: &mut Context<'_>, rules: Rules, kinds: Kinds, dimension: i32, name: &str) -> Result<(), Error> {
+/// `trackWorldDataByKey`: before 1.20.5 a dimension had only a name, and nobody was told its number
+pub(crate) fn track_world_named(context: &mut Context<'_>, rules: Rules, dimension: &str, name: &str) -> Result<(), Error> {
+    use_heights(context, |it| it.name == strip_minecraft_namespace(dimension))?;
+    change_world(context, rules, Kinds::of(rules), name)
+}
+
+/// `dimensionData`
+pub(crate) fn dimension(context: &mut Context<'_>, name: &str) -> Option<Dimension> {
+    context.world().dimensions.iter().find(|it| it.name == strip_minecraft_namespace(name)).cloned()
+}
+
+/// `new DimensionDataImpl`, whose name is only known to the map that it is put in
+pub(crate) fn dimension_of(id: i32, tag: &Compound) -> Result<Dimension, Error> {
+    let number = |name| tag.get(name).and_then(Tag::as_i32).ok_or(MISSING);
+    Ok(Dimension { name: String::new(), id, min_y: number("min_y")?, height: number("height")? })
+}
+
+/// `setDimensions`
+pub(crate) fn set_dimensions(context: &mut Context<'_>, dimensions: java::Map<String, Dimension>) -> Result<(), Error> {
+    context.world().dimensions = dimensions.entries()?.map(|(name, it)| Dimension { name: name.clone(), ..it.clone() }).collect();
+    Ok(())
+}
+
+/// `trackBiomeSize`
+pub(crate) fn track_biomes(context: &mut Context<'_>, registry: &mut Compound) -> Result<(), Error> {
+    let biomes = find_compound(registry, "worldgen/biome").and_then(|it| list_of(it, "value", TagKind::Compound)).ok_or(MISSING)?;
+    context.world().biomes = i32::try_from(biomes.tags().len()).unwrap_or(i32::MAX);
+    Ok(())
+}
+
+/// `cacheDimensionData` of the tag that had all registries before 1.20.5
+pub(crate) fn cache_dimensions(context: &mut Context<'_>, registry: &mut Compound) -> Result<(), Error> {
+    let types = find_compound(registry, "dimension_type").and_then(|it| compounds(it, "value")).ok_or(MISSING)?;
+    let mut dimensions = Vec::<Dimension>::new();
+    for it in types {
+        let id = it.get("id").and_then(Tag::as_i32);
+        let name = text(it, "name").ok_or(MISSING)?;
+        let element = compound(it, "element").ok_or(MISSING)?;
+        let name = strip_minecraft_namespace(&name);
+        let dimension = Dimension { name: name.into(), ..dimension_of(id.ok_or(MISSING)?, element)? };
+        match dimensions.iter_mut().find(|it| it.name == name) {
+            Some(known) => *known = dimension,
+            None => dimensions.push(dimension),
+        }
+    }
+    context.world().dimensions = dimensions;
+    Ok(())
+}
+
+/// The heights of the dimension, or those of the overworld if nobody knows it
+fn use_heights(context: &mut Context<'_>, is: impl Fn(&Dimension) -> bool) -> Result<(), Error> {
     let world = context.world();
-    let by_id = world.dimensions.iter().find(|it| it.id == dimension);
-    let known = by_id.or_else(|| world.dimensions.iter().find(|it| it.name == "overworld"));
+    let known = world.dimensions.iter().find(|it| is(it));
+    let known = known.or_else(|| world.dimensions.iter().find(|it| it.name == "overworld"));
     let known = known.ok_or(ErrorKind::Malformed("a dimension"))?;
     (world.sections, world.min_y) = (known.height >> 4, known.min_y);
-    world.dimension = dimension;
+    Ok(())
+}
+
+fn enter_world(context: &mut Context<'_>, rules: Rules, kinds: Kinds, dimension: i32, name: &str) -> Result<(), Error> {
+    use_heights(context, |it| it.id == dimension)?;
+    context.world().dimension = dimension;
+    change_world(context, rules, kinds, name)
+}
+
+fn change_world(context: &mut Context<'_>, rules: Rules, kinds: Kinds, name: &str) -> Result<(), Error> {
     // Another world has other entities
-    if world.name.as_deref().is_some_and(|it| it != name) {
+    if context.world().name.as_deref().is_some_and(|it| it != name) {
         clear_entities(context, rules, kinds)?;
     }
     let world = context.world();

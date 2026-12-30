@@ -3,6 +3,7 @@
 mod array;
 mod chat;
 pub(crate) mod effects;
+pub(crate) mod filterable;
 mod holder_set;
 mod nbt;
 mod number;
@@ -12,10 +13,10 @@ mod sound;
 mod text;
 mod uuid;
 
-pub use array::{Array, ByteArray, IntArray, LongArray, RemainingBytes, VarIntArray};
+pub use array::{Array, ByteArray, IntArray, LongArray, Present, RemainingBytes, ShortArray, VarIntArray};
 pub use chat::{BitSet, KeyOfProfile, ProfileKey};
 pub use holder_set::{HolderSet, Holders};
-pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, LengthPrefixedTag, OptionalTag, RegistryEntry};
+pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, LengthPrefixedTag, OptionalCompoundTag, OptionalTag, RegistryEntry};
 pub use number::{
     Boolean, Byte, Double, Float, Int, Long, OptionalVarInt, Short, UnsignedByte, UnsignedInt, UnsignedShort, VarInt, VarLong,
 };
@@ -239,6 +240,7 @@ types! {
     VAR_LONG_BLOCK_CHANGE_ARRAY: Array<VarLongBlockChange> = Array(VarLongBlockChange);
     COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: false };
     TRUSTED_COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: true };
+    OPTIONAL_COMPOUND_TAG: OptionalCompoundTag = OptionalCompoundTag(CompoundTag { is_trusted: false });
     TAG: AnyTag = AnyTag { is_trusted: false };
     TRUSTED_TAG: AnyTag = AnyTag { is_trusted: true };
     OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: false });

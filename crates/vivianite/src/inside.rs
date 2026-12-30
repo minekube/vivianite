@@ -1,13 +1,16 @@
 //! What only the tests against Java look at
 
+use crate::by_hand::v1_20_3_to_1_20_5::texts;
 use crate::item::hash::Hashing;
 pub use crate::item::hash::SyncedNames;
 use crate::item::rewrite::Rewriting;
 use crate::item::shape::Copying;
-use crate::item::{Component, Components, Content, Data};
+use crate::item::{Component, Components, Content, Data, Entries, Entry, Item};
 pub use crate::json::Json;
+use crate::nbt::Tag;
 use crate::rewriter::Rules;
 pub use crate::text::{Component as Text, SerializerVersion, convert};
+use crate::types::VarInt;
 use crate::{Connection, Context, Direction, Error, ErrorKind, Input, ProtocolVersion, Route};
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -46,6 +49,38 @@ impl ComponentTester {
     /// What the step makes of a value
     pub fn change(&self, id: i32, input: &mut Input<'_>) -> Result<Vec<u8>, Error> {
         self.copy(id, input, Some(&Rewriting { rules: self.rules, to_client: !self.is_after }))
+    }
+
+    /// How the items in texts have a component, in a compound. `None` stands for a component that the item doesn't have.
+    pub fn to_tag(&self, id: i32, input: Option<&[u8]>) -> Result<Tag, Error> {
+        let kind = self.component(id)?;
+        let entry = match input {
+            Some(bytes) => {
+                let mut input = Vec::new();
+                VarInt::put(&mut input, id);
+                input.extend_from_slice(bytes);
+                Item::read_entry(&mut Input::new(&input, 512), self.components, false)?
+            }
+            None => Entry { kind, id, data: Data::Removed },
+        };
+        let mut entries = Entries::default();
+        entries.put(entry);
+        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0));
+        let mut context = Context { connection: &mut connection, step: self.route.base() };
+        texts::to_tag(&mut context, &mut entries).map(Tag::Compound)
+    }
+
+    /// The way back, without the id
+    pub fn from_tag(&self, tag: &Tag) -> Result<Vec<u8>, Error> {
+        let Tag::Compound(tag) = tag else { return Err(ErrorKind::Malformed("a compound").into()) };
+        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0));
+        let mut context = Context { connection: &mut connection, step: self.route.base() };
+        let entries = texts::to_data(&mut context, tag)?;
+        let mut output = Vec::new();
+        for entry in entries.iter().filter(|it| !matches!(it.data, Data::Removed)) {
+            entry.write(&mut output, self.components)?;
+        }
+        Ok(output)
     }
 
     fn copy(&self, id: i32, input: &mut Input<'_>, rewriting: Option<&Rewriting>) -> Result<Vec<u8>, Error> {

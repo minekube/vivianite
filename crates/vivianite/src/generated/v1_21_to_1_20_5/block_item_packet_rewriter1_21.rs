@@ -251,7 +251,7 @@ pub(crate) fn register_set_creative_mode_slot1_20_5_of_item_rewriter(
         {
             let value = {
                 let mut item = wrapper.read(&TYPES_1_20_5.item)?;
-                handle_item_to_server(context, &mut item)?;
+                rewriter::item::to_server(RULES, context, &mut item)?;
                 item
             };
             wrapper.write(&TYPES_1_21.item, value)

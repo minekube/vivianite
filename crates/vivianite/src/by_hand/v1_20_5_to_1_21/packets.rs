@@ -25,11 +25,11 @@ pub(crate) fn finish_configuration(_: &mut Wrapper<'_>, context: &mut Context<'_
 
     let mut file = java::file(tables::ENCHANTMENTS_1_21)?.ok_or(NULL)?;
     let Some(Tag::List(enchantments)) = file.remove("entries") else { return Err(NULL.into()) };
-    let names = crate::generated::v1_20_3_to_1_20_5::enchantments1_20_5::ENCHANTMENTS.0;
+    let names = &crate::generated::v1_20_3_to_1_20_5::enchantments1_20_5::ENCHANTMENTS;
     if enchantments.tags().len() < names.len() {
         return Err(NULL.into());
     }
-    send(context, "minecraft:enchantment", names.iter().map(|it| (*it).to_owned()).zip(enchantments.into_tags()))?;
+    send(context, "minecraft:enchantment", (0..).map_while(|id| names.id_to_key(id)).map(str::to_owned).zip(enchantments.into_tags()))?;
 
     let songs = java::file(tables::JUKEBOX_SONGS_1_21)?.ok_or(NULL)?;
     send(context, "minecraft:jukebox_song", songs.into_entries().map(|(name, tag)| (name.to_utf8().into_owned(), tag)))?;

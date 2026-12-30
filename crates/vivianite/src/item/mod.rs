@@ -9,7 +9,7 @@ pub(crate) mod rewrite;
 pub(crate) mod shape;
 
 use crate::data::{Mapped, Names};
-use crate::types::{Named, Type, VarInt};
+use crate::types::{COMPOUND_TAG, Named, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use shape::{Copying, Shape};
@@ -63,6 +63,8 @@ pub(crate) enum ItemFormat {
     /// A price, whose components can't be removed ones
     Cost,
     OptionalCost,
+    /// Before 1.20.5: a boolean, the id, the amount in one byte, and a tag instead of components. [`Item::default`] is the one that isn't there.
+    Tagged,
 }
 
 /// The components of a version by their ids
@@ -95,8 +97,10 @@ pub(crate) struct Item {
     pub(crate) id: i32,
     pub(crate) amount: i32,
     /// Such an item always has an id
-    is_template: bool,
+    pub(crate) is_template: bool,
     pub(crate) components: Entries,
+    /// Until 1.20.3 everything else about it
+    pub(crate) tag: Option<Compound>,
 }
 
 /// The components of an item, in the order in which they came
@@ -307,6 +311,21 @@ impl Entries {
         Ok(())
     }
 
+    /// The tag of a component of an item that nobody needs any more
+    pub(crate) fn take_compound(&mut self, kind: &'static Component) -> Result<Option<Compound>, Error> {
+        Ok(self.compound(kind)?.map(std::mem::take))
+    }
+
+    /// The items in a component
+    pub(crate) fn items(&self, kind: &'static Component) -> Option<Vec<Item>> {
+        let Data::Items(items) = self.get(kind)? else { return None };
+        Some(items.iter().map(|it| it.clone().unwrap_or_else(Item::hole)).collect())
+    }
+
+    pub(crate) fn put_items(&mut self, kind: &'static Component, items: Vec<Item>) {
+        self.set(kind, Data::Items(items.into_iter().map(|it| (!it.is_hole()).then_some(it)).collect()), self.1);
+    }
+
     pub(crate) fn put_compound(&mut self, kind: &'static Component, value: Compound) {
         self.set(kind, Data::Compound(value), self.1);
     }
@@ -359,7 +378,7 @@ impl Entries {
 }
 
 impl Entry {
-    fn write(&self, output: &mut Vec<u8>, components: &Components) -> Result<(), Error> {
+    pub(crate) fn write(&self, output: &mut Vec<u8>, components: &Components) -> Result<(), Error> {
         match (&self.data, &self.kind.content) {
             (Data::Bytes(it), _) => output.extend_from_slice(it),
             (Data::Compound(it), _) => it.write_root(output, false)?,
@@ -377,12 +396,31 @@ impl Item {
     }
 
     pub(crate) fn template(id: i32, amount: i32) -> Self {
-        Self { id, amount, is_template: true, components: Entries::default() }
+        Self { id, amount, is_template: true, ..Self::default() }
     }
 
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/ItemBase.java
     pub(crate) fn is_empty(&self) -> bool {
         self.id == 0 || self.amount <= 0
+    }
+
+    /// Whether Java has a null instead of it before 1.20.5
+    pub(crate) fn is_nothing(&self) -> bool {
+        self.id == 0 && self.amount == 0 && self.tag.is_none()
+    }
+
+    /// A null in a list of items since 1.20.5. It is empty for who asks, and nobody can write it.
+    pub(crate) fn hole() -> Self {
+        Self { amount: i32::MIN, ..Self::default() }
+    }
+
+    pub(crate) fn is_hole(&self) -> bool {
+        self.id == 0 && self.amount == i32::MIN
+    }
+
+    /// As Java has it before 1.20.5
+    pub(crate) fn or_nothing(self) -> Option<Self> {
+        (!self.is_nothing()).then_some(self)
     }
 
     pub(crate) fn set_id(&mut self, id: i32) -> Result<(), Error> {
@@ -436,6 +474,7 @@ impl Item {
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemTemplateType26_1.java
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemCostType1_20_5.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/LengthPrefixedStructuredDataType.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_20_2.java
 impl ItemFormat {
     fn is_optional(self) -> bool {
         matches!(self, ItemFormat::OptionalFull | ItemFormat::OptionalTemplate | ItemFormat::OptionalCost)
@@ -447,6 +486,13 @@ impl ItemFormat {
 
     /// `None` only for the optional ones
     pub(crate) fn read(self, input: &mut Input<'_>, components: &Components) -> Result<Option<Item>, Error> {
+        if self == ItemFormat::Tagged {
+            if input.i8()? == 0 {
+                return Ok(Some(Item::default()));
+            }
+            let (id, amount) = (VarInt::get(input)?, input.i8()?.into());
+            return Ok(Some(Item { id, amount, tag: COMPOUND_TAG.read(input)?, ..Item::default() }));
+        }
         if self.is_optional() && input.i8()? == 0 {
             return Ok(None);
         }
@@ -476,10 +522,20 @@ impl ItemFormat {
             entries.put(Entry { kind: components.get(id)?, id, data: Data::Removed });
         }
         let is_template = matches!(self, ItemFormat::Template | ItemFormat::OptionalTemplate);
-        Ok(Some(Item { id, amount, is_template, components: entries }))
+        Ok(Some(Item { id, amount, is_template, components: entries, tag: None }))
     }
 
     pub(crate) fn write(self, output: &mut Vec<u8>, item: Option<&Item>, components: &Components) -> Result<(), Error> {
+        if self == ItemFormat::Tagged {
+            let item = item.filter(|it| !it.is_nothing());
+            output.push(item.is_some().into());
+            if let Some(item) = item {
+                VarInt::put(output, item.id);
+                output.push(item.amount as u8);
+                COMPOUND_TAG.write(output, &item.tag)?;
+            }
+            return Ok(());
+        }
         let is_optional = self.is_optional();
         if is_optional {
             output.push(item.is_some().into());
@@ -595,7 +651,8 @@ impl Type for OptionalItemType {
     type Value = Option<Item>;
 
     fn read(&self, input: &mut Input<'_>) -> Result<Option<Item>, Error> {
-        self.0.read(input, self.1)
+        let item = self.0.read(input, self.1)?;
+        Ok(if self.0 == ItemFormat::Tagged { item.and_then(Item::or_nothing) } else { item })
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Option<Item>) -> Result<(), Error> {

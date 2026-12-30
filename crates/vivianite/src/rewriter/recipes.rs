@@ -7,6 +7,7 @@ use super::item::{to_client, types};
 use super::item_packets::item;
 use crate::item::Item;
 use crate::java::NULL;
+use crate::key::strip_minecraft_namespace;
 use crate::protocol::Registry;
 use crate::types::{BOOLEAN, FLOAT, STRING, VAR_INT};
 use crate::{Context, Error, PacketType, Wrapper};
@@ -28,55 +29,68 @@ pub(crate) fn register_1_20_5(registry: &mut Registry, rules: Rules, packet: Pac
                 wrapper.set(VAR_INT, 0, new_size)?;
             }
             // Without a new kind the rest of it is still there, as in Java
-            recipe(rules, wrapper, context, serializers.name(kind).ok_or(NULL)?)?;
+            recipe(rules, wrapper, context, serializers.name(kind).ok_or(NULL)?, false)?;
         }
         Ok(())
     });
 }
 
-/// `handleRecipeType`
-fn recipe(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, kind: &str) -> Result<(), Error> {
-    match kind {
+/// `handleRecipeType`. Old servers may have nothing in some places, which since 1.20.5 can't be (`RecipeRewriter1_20_5`).
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_20_3to1_20_5/rewriter/RecipeRewriter1_20_5.java
+pub(crate) fn recipe(
+    rules: Rules,
+    wrapper: &mut Wrapper<'_>,
+    context: &mut Context<'_>,
+    kind: &str,
+    may_be_nothing: bool,
+) -> Result<(), Error> {
+    let ingredients = |wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, count| {
+        if may_be_nothing { real_ingredients(rules, wrapper, context, count) } else { ingredients(rules, wrapper, context, count) }
+    };
+    let result = |wrapper: &mut Wrapper<'_>, context: &mut Context<'_>| {
+        if may_be_nothing { real_result(rules, wrapper, context) } else { item(rules, wrapper, context, false) }
+    };
+    match strip_minecraft_namespace(kind) {
         "crafting_shapeless" => {
             wrapper.passthrough(STRING)?; // Group
             wrapper.passthrough(VAR_INT)?; // Category in the book
             let count = *wrapper.passthrough(VAR_INT)?;
-            ingredients(rules, wrapper, context, count)?;
-            item(rules, wrapper, context, false)
+            ingredients(wrapper, context, count)?;
+            result(wrapper, context)
         }
         "crafting_shaped" => {
             wrapper.passthrough(STRING)?; // Group
             wrapper.passthrough(VAR_INT)?; // Category in the book
             let width = *wrapper.passthrough(VAR_INT)?;
             let count = width.wrapping_mul(*wrapper.passthrough(VAR_INT)?);
-            ingredients(rules, wrapper, context, count)?;
-            item(rules, wrapper, context, false)?;
+            ingredients(wrapper, context, count)?;
+            result(wrapper, context)?;
             wrapper.passthrough(BOOLEAN)?; // Shows a notification
             Ok(())
         }
         "smelting" | "blasting" | "smoking" | "campfire_cooking" => {
             wrapper.passthrough(STRING)?; // Group
             wrapper.passthrough(VAR_INT)?; // Category in the book
-            ingredients(rules, wrapper, context, 1)?;
-            item(rules, wrapper, context, false)?;
+            ingredients(wrapper, context, 1)?;
+            result(wrapper, context)?;
             wrapper.passthrough(FLOAT)?; // Experience
             wrapper.passthrough(VAR_INT)?; // Time
             Ok(())
         }
         "stonecutting" => {
             wrapper.passthrough(STRING)?; // Group
-            ingredients(rules, wrapper, context, 1)?;
-            item(rules, wrapper, context, false)
+            ingredients(wrapper, context, 1)?;
+            result(wrapper, context)
         }
         "smithing" => {
-            ingredients(rules, wrapper, context, 2)?;
-            item(rules, wrapper, context, false)
+            ingredients(wrapper, context, 2)?;
+            result(wrapper, context)
         }
         "smithing_transform" => {
-            ingredients(rules, wrapper, context, 3)?;
-            item(rules, wrapper, context, false)
+            ingredients(wrapper, context, 3)?;
+            result(wrapper, context)
         }
-        "smithing_trim" => ingredients(rules, wrapper, context, 3),
+        "smithing_trim" => ingredients(wrapper, context, 3),
         "crafting_decorated_pot"
         | "crafting_special_armordye"
         | "crafting_special_bookcloning"
@@ -105,5 +119,24 @@ fn ingredients(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_
         let items: &mut Vec<Item> = wrapper.passthrough_and_map(&before.items, &after.items)?;
         items.iter_mut().try_for_each(|it| to_client(rules, context, it, false))?;
     }
+    Ok(())
+}
+
+fn real_ingredients(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, count: i32) -> Result<(), Error> {
+    let (before, after) = types(rules)?;
+    for _ in 0..count {
+        let mut items = wrapper.read(&before.items)?;
+        items.retain(|it| !it.is_empty());
+        items.iter_mut().try_for_each(|it| to_client(rules, context, it, false))?;
+        wrapper.write(&after.items, items);
+    }
+    Ok(())
+}
+
+fn real_result(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    let (before, after) = types(rules)?;
+    let mut item = wrapper.read(&before.item)?;
+    to_client(rules, context, &mut item, false)?;
+    wrapper.write(&after.item, if item.is_empty() { Item::new(1, 1) } else { item });
     Ok(())
 }

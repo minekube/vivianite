@@ -13,6 +13,8 @@ use crate::{Error, ErrorKind, Input};
 pub(crate) struct EntityData {
     pub(crate) index: i32,
     pub(crate) kind: i32,
+    /// Whether a step has given it the types of the version after
+    pub(crate) is_new: bool,
     pub(crate) value: Data,
 }
 
@@ -189,7 +191,7 @@ impl Type for EntityDataType {
             let kind = VarInt::get(input)?;
             let known = usize::try_from(kind).ok().and_then(|it| self.kinds.get(it));
             let value = self.value(*known.ok_or(ErrorKind::Malformed("the type of a value"))?, input)?;
-            all.push(EntityData { index: index.into(), kind, value });
+            all.push(EntityData { index: index.into(), kind, is_new: false, value });
         }
     }
 

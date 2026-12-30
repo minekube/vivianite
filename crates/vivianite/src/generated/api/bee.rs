@@ -30,6 +30,14 @@ pub(crate) const TYPE1_21_9: &Named<BeeType1_21_9> = {
     &IT
 };
 
+pub(crate) fn new(entity_data: Option<Compound>, ticks_in_hive: i32, min_ticks_in_hive: i32) -> Result<Bee, Error> {
+    Ok(Bee {
+        entity_data: crate::generated::api::entity_data::EntityData { type_: -1, tag: entity_data },
+        ticks_in_hive: ticks_in_hive,
+        min_ticks_in_hive: min_ticks_in_hive,
+    })
+}
+
 pub(crate) struct BeeType1_20_5;
 
 impl Type for BeeType1_20_5 {

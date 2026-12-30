@@ -9,6 +9,8 @@ use crate::item::shape::Nbt;
 use crate::item::{Component, Data, Entries, Item};
 use crate::java::{NULL, Tags};
 use crate::nbt::{Compound, List, Tag, TagKind};
+use crate::text::SerializerVersion;
+use crate::text::convert::legacy_to_json_with;
 use crate::types::VarInt;
 use crate::{Error, Input};
 
@@ -116,6 +118,24 @@ pub(crate) fn to_client(
     }
     let ids = data.lookup();
     data.set(&LORE, write_lore(&lines)?, ids);
+    Ok(())
+}
+
+/// `handleToClient` of a step whose data say which enchantments the client has. The ids stay as they are, `setRewriteIds(false)`.
+pub(crate) fn hide_unknown(rules: Rules, item: &mut Item) -> Result<(), Error> {
+    let ids = rules.data().enchantments.as_ref().ok_or(NULL)?;
+    let names = rules.data().enchantment_names.as_ref();
+    let describe = |id: i32, level: i32| {
+        // Java writes `null` for one without a name
+        let name = names.and_then(|it| it.get(id)).unwrap_or("null");
+        let text = legacy_to_json_with(&format!("§7{name}").as_str().into(), &format!("enchantment.level.{level}"))?;
+        let text = SerializerVersion::V1_20_3.read_text(&text)?.ok_or(NULL)?;
+        SerializerVersion::V1_20_5.to_tag(&text).map(Some)
+    };
+    for (key, is_stored) in [(&ENCHANTMENTS1_20_5, false), (&STORED_ENCHANTMENTS1_20_5, true)] {
+        let new_id = |id| Ok(ids.ids.get(id).map_or(-1, |_| id));
+        to_client(rules, &mut item.components, key, is_stored, new_id, describe)?;
+    }
     Ok(())
 }
 

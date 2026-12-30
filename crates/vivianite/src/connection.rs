@@ -83,6 +83,13 @@ pub enum Output {
     ExchangeKeys(Box<KeyRequest>),
     /// A step ends the connection. The client should be told this reason, a text with the old colours, in the way of its version.
     Disconnect(String),
+    /// The server sends the player to another server, which clients before 1.20.5 can't do on their own
+    // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_20_5to1_20_3/provider/TransferProvider.java
+    // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_20_5to1_20_3/provider/NoopTransferProvider.java
+    Transfer {
+        host: String,
+        port: i32,
+    },
 }
 
 /// What a server asks for that wants to encrypt the connection. The client can't answer it, as another version does it in another
@@ -407,6 +414,10 @@ impl Context<'_> {
         self.output(Output::Disconnect(crate::java::with_colors(reason)));
     }
 
+    pub(crate) fn transfer(&mut self, host: &str, port: i32) {
+        self.output(Output::Transfer { host: host.to_owned(), port });
+    }
+
     /// Sends another packet that arrives after the one that is handled right now, `scheduleSend` and `scheduleSendToServer`
     pub(crate) fn send_later(&mut self, wrapper: Wrapper<'static>) {
         self.connection.later.push((self.step, wrapper));
@@ -518,6 +529,11 @@ impl Context<'_> {
     /// The same without making it, for packets that say nothing to most connections
     pub(crate) fn known_storage<T: 'static>(&mut self) -> Option<&mut T> {
         self.state().known_storage()
+    }
+
+    /// Whether the connection goes through a step, by the name of its class in Java
+    pub(crate) fn takes_part(&self, step: &str) -> bool {
+        self.route().place_of(step).is_some()
     }
 
     /// What another step of the way keeps for itself, by the name of its class in Java

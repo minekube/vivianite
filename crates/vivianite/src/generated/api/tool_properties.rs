@@ -21,6 +21,19 @@ pub(crate) const TYPE1_21_5: &Named<ToolPropertiesType1_21_5> = {
     &IT
 };
 
+pub(crate) fn new(
+    rules: Vec<crate::generated::api::tool_rule::ToolRule>,
+    default_mining_speed: f32,
+    damage_per_block: i32,
+) -> Result<ToolProperties, Error> {
+    Ok(ToolProperties {
+        rules: rules,
+        default_mining_speed: default_mining_speed,
+        damage_per_block: damage_per_block,
+        can_destroy_blocks_in_creative: false,
+    })
+}
+
 pub(crate) struct ToolPropertiesType1_20_5;
 
 impl Type for ToolPropertiesType1_20_5 {

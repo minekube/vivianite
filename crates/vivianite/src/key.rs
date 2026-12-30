@@ -40,15 +40,42 @@ impl<'a> Key<'a> {
 
 /// Names whose places are their ids
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/util/KeyMappings.java
-pub(crate) struct KeyMappings(pub(crate) &'static [&'static str]);
+#[derive(Debug, Clone)]
+pub(crate) enum KeyMappings {
+    /// Those of a version
+    Known(&'static [&'static str]),
+    /// Those that a server has sent, without the namespace if it is that of Minecraft
+    Sent(Box<[Box<str>]>),
+}
 
 impl KeyMappings {
-    pub(crate) fn id_to_key(&self, id: i32) -> Option<&'static str> {
-        self.0.get(usize::try_from(id).ok()?).copied()
+    pub(crate) fn sent(names: Vec<String>) -> Self {
+        let all: Box<[Box<str>]> = names.iter().map(|it| strip_minecraft_namespace(it).into()).collect();
+        Self::Sent(all)
     }
 
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::Known(all) => all.len(),
+            Self::Sent(all) => all.len(),
+        }
+    }
+
+    pub(crate) fn id_to_key(&self, id: i32) -> Option<&str> {
+        let place = usize::try_from(id).ok()?;
+        match self {
+            Self::Known(all) => all.get(place).copied(),
+            Self::Sent(all) => all.get(place).map(|it| &**it),
+        }
+    }
+
+    /// The last one if there are more, as each puts its id into the same map in Java
     pub(crate) fn key_to_id(&self, identifier: &str) -> Option<i32> {
         let name = strip_minecraft_namespace(identifier);
-        self.0.iter().position(|it| *it == name).and_then(|it| i32::try_from(it).ok())
+        let place = match self {
+            Self::Known(all) => all.iter().rposition(|it| *it == name),
+            Self::Sent(all) => all.iter().rposition(|it| **it == *name),
+        };
+        place.and_then(|it| i32::try_from(it).ok())
     }
 }

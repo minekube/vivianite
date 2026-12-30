@@ -1,4 +1,5 @@
 //! SNBT, which is NBT as a text. It is in the hover events of texts up to 1.20.4.
+// Ported from: ViaNBT/src/main/java/com/viaversion/nbt/stringified/TagStringWriter.java
 // Ported from MCStructs: snbt.SNbt, snbt.impl.v1_12.*, snbt.impl.v1_13.SNbtDeserializer_v1_13, snbt.impl.v1_14.*
 
 use super::{Fault, Part, old_snbt};
@@ -13,6 +14,8 @@ pub(super) enum Dialect {
     V1_12,
     /// Texts can also have single quotes
     V1_14,
+    /// `toString` of a tag of ViaNBT, which nobody reads
+    Via,
 }
 
 const MAX_DEPTH: usize = 512;
@@ -32,7 +35,7 @@ impl Dialect {
         let mut output = Vec::new();
         match self {
             Self::V1_7 | Self::V1_8 => old_snbt::write(tag, self == Self::V1_7, &mut output)?,
-            Self::V1_12 | Self::V1_14 => self.write_tag(tag, &mut output)?,
+            Self::V1_12 | Self::V1_14 | Self::Via => self.write_tag(tag, &mut output)?,
         }
         Ok(Text::from_bytes(output))
     }
@@ -40,9 +43,11 @@ impl Dialect {
     fn write_tag(self, tag: &Tag, output: &mut Vec<u8>) -> Part<()> {
         match tag {
             Tag::String(it) => self.write_quoted(it, output),
-            Tag::ByteArray(it) => write_array(it.iter().map(|it| i64::from(*it as i8)), "B;", "B", output),
+            Tag::ByteArray(it) => {
+                write_array(it.iter().map(|it| i64::from(*it as i8)), "B;", if self == Self::Via { "b" } else { "B" }, output)
+            }
             Tag::IntArray(it) => write_array(it.iter().map(|it| i64::from(*it)), "I;", "", output),
-            Tag::LongArray(it) => write_array(it.iter().copied(), "L;", "L", output),
+            Tag::LongArray(it) => write_array(it.iter().copied(), "L;", if self == Self::Via { "l" } else { "L" }, output),
             Tag::List(it) => {
                 output.push(b'[');
                 for (index, tag) in it.tags().iter().enumerate() {
@@ -59,7 +64,7 @@ impl Dialect {
                     if index > 0 {
                         output.push(b',');
                     }
-                    if !name.is_empty() && name.as_bytes().iter().all(|it| is_plain(*it)) {
+                    if (self == Self::Via || !name.is_empty()) && name.as_bytes().iter().all(|it| is_plain(*it)) {
                         output.extend_from_slice(name.as_bytes());
                     } else {
                         self.write_quoted(name, output);

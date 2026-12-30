@@ -24,7 +24,7 @@ fn name_heightmaps(chunk: &mut Chunk) {
     chunk.height_tag = Some(tag);
 }
 
-// Instead of: BlockItemPacketRewriter1_21_5.registerPackets/0 LEVEL_CHUNK_WITH_LIGHT #016f90c1
+// Instead of: BlockItemPacketRewriter1_21_5.registerPackets/0 LEVEL_CHUNK_WITH_LIGHT #38b48191
 pub(crate) fn handle_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let chunk = block::handle_chunk_1_18(RULES, wrapper, context)?;
     name_heightmaps(chunk);

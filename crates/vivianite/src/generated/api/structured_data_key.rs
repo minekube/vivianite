@@ -15,6 +15,11 @@ pub(crate) const DAMAGE_TYPE1_21_11: &Named<java::EitherOf<Of<VarInt>, Of<Text>>
     &IT
 };
 
+pub(crate) const LORE: &Named<ShortArray<Present<Of<AnyTag>>>> = {
+    static IT: Named<ShortArray<Present<Of<AnyTag>>>> = Named::new("StructuredDataKey.LORE", ShortArray(Present(Of(TAG)), 256));
+    &IT
+};
+
 pub(crate) const ZOMBIE_NAUTILUS_VARIANT1_21_11: &Named<java::EitherOf<Of<VarInt>, Of<Text>>> = {
     static IT: Named<java::EitherOf<Of<VarInt>, Of<Text>>> =
         Named::new("StructuredDataKey.ZOMBIE_NAUTILUS_VARIANT1_21_11", java::EitherOf(Of(VAR_INT), Of(STRING)));

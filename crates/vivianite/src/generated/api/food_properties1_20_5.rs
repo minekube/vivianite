@@ -72,6 +72,8 @@ impl Type for FoodProperties1_20_5Type1_20_5 {
     }
 }
 
+crate::value::boxed!(FoodProperties1_20_5, Vec<FoodProperties1_20_5>);
+
 pub(crate) struct FoodProperties1_20_5Type1_21;
 
 impl Type for FoodProperties1_20_5Type1_21 {
@@ -104,8 +106,6 @@ impl Type for FoodProperties1_20_5Type1_21 {
         Ok(())
     }
 }
-
-crate::value::boxed!(FoodProperties1_20_5, Vec<FoodProperties1_20_5>);
 
 pub(crate) struct FoodProperties1_20_5FoodEffectType;
 
