@@ -11,9 +11,12 @@ use crate::java;
 use crate::json::Json;
 use crate::nbt::{Compound, Tag, Text};
 use std::cell::Cell;
+use std::sync::Arc;
 
-/// How many bytes of texts in texts are read for one text. Each could have others in it several times.
+/// How many bytes of texts in texts are read for one text, as each could have others in it several times. A text with parts counts as
+/// [COST], as Java tries kinds of text one after the other: a separator can be read twice, and so can one in it.
 const MAX_NESTED: usize = 1 << 22;
+const COST: usize = 16;
 
 pub(super) fn read<D: Data>(data: &D, version: SerializerVersion) -> Part<Component> {
     let left = Cell::new(MAX_NESTED);
@@ -56,6 +59,7 @@ impl Reader<'_> {
         if let Ok(text) = data.as_text() {
             Ok(text.clone().into())
         } else if data.is_map() {
+            self.take(COST)?;
             inner.styled(data)
         } else {
             let mut texts = inner.texts(data)?.into_iter();
@@ -173,8 +177,8 @@ impl Reader<'_> {
             strikethrough: bool("strikethrough")?,
             underlined: bool("underlined")?,
             italic: bool("italic")?,
-            click: self.optional(map, if is_new { "click_event" } else { "clickEvent" }, |it| self.click(it).map(Box::new))?,
-            hover: self.optional(map, if is_new { "hover_event" } else { "hoverEvent" }, |it| self.hover(it).map(Box::new))?,
+            click: self.optional(map, if is_new { "click_event" } else { "clickEvent" }, |it| self.click(it).map(Arc::new))?,
+            hover: self.optional(map, if is_new { "hover_event" } else { "hoverEvent" }, |it| self.hover(it).map(Arc::new))?,
             insertion: self.optional(map, "insertion", |it| it.as_text().cloned())?,
             font: self.optional(map, "font", identifier)?,
         };
@@ -291,12 +295,12 @@ impl Reader<'_> {
     }
 
     fn snbt(&self, text: &Text) -> Part<Compound> {
-        self.take(text)?;
+        self.take(text.as_bytes().len())?;
         compound(Dialect::V1_14.read(text)?)
     }
 
-    fn take(&self, text: &Text) -> Part<()> {
-        self.left.set(self.left.get().checked_sub(text.as_bytes().len()).ok_or(Fault::Limit)?);
+    fn take(&self, size: usize) -> Part<()> {
+        self.left.set(self.left.get().checked_sub(size).ok_or(Fault::Limit)?);
         Ok(())
     }
 
@@ -319,7 +323,7 @@ impl Reader<'_> {
         let fork = count.get().map(|_| &count);
         let mode = Mode { is_lenient: fork.is_some() || self.mode.version < V1_20_5, ..self.mode };
         let name = text_or_empty(&map, "name");
-        self.take(&name)?;
+        self.take(name.as_bytes().len())?;
         let name = Json::parse_text(&name).map_err(|_| Fault::Refused)?;
         let name = Reader { mode, depth: self.depth, left: self.left, fork }.text(&name)?;
         Ok(Entity {

@@ -395,7 +395,7 @@ impl<'a, 'b> Views<'a, 'b> {
             view.can_close = second >= 1;
             view.close_label = Some(match second {
                 0 => translate(""),
-                1..=4 => translate_number("gui.waitingForResponse.button.inactive", LAST_SECOND - second),
+                1..=4 => translate_number("gui.waitingForResponse.button.inactive", LAST_SECOND - second)?,
                 _ => translate("gui.back"),
             });
             self.update(open)?;

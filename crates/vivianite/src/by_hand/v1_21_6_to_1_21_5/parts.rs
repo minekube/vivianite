@@ -4,7 +4,7 @@
 //! mouse: they stay the tag of the server. Java then changes them there, so whoever makes a text of the same source again finds them
 //! changed, and so does the second line of a text with two. Here a text has a number in their place while it is taken apart.
 
-use super::storage::{TextAt, size_of};
+use super::storage::TextAt;
 use crate::generated::v1_21_6_to_1_21_5::RULES;
 use crate::nbt::{Compound, Tag};
 use crate::{Context, Error, ErrorKind, rewriter};
@@ -57,7 +57,7 @@ impl Parts {
         for text in texts {
             walk(text, true, &mut |tag, _| {
                 if let Some(components) = self.of(tag) {
-                    left = left.checked_sub(size_of(components)).ok_or(ErrorKind::Limit("the items of a text"))?;
+                    left = left.checked_sub(components.size()).ok_or(ErrorKind::Limit("the items of a text"))?;
                     tag.clone_from(components);
                 }
                 Ok(())

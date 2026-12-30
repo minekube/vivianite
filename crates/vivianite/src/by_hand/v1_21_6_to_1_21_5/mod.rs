@@ -5,7 +5,6 @@ mod input;
 mod parts;
 pub(crate) mod storage;
 mod text;
-mod uri;
 mod view;
 
 use crate::generated::v1_21_6_to_1_21_5::RULES;

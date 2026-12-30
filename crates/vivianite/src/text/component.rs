@@ -8,6 +8,7 @@ use crate::java;
 use crate::nbt::{Compound, Tag, Text};
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::sync::Arc;
 
 /// `TextComponent`. A list of texts is its first one with the others as siblings.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -117,8 +118,9 @@ pub(crate) struct Style {
     pub(crate) strikethrough: Option<bool>,
     pub(crate) underlined: Option<bool>,
     pub(crate) italic: Option<bool>,
-    pub(crate) click: Option<Box<Click>>,
-    pub(crate) hover: Option<Box<Hover>>,
+    /// Parts of a split text share their events
+    pub(crate) click: Option<Arc<Click>>,
+    pub(crate) hover: Option<Arc<Hover>>,
     pub(crate) insertion: Option<Text>,
     pub(crate) font: Option<Identifier>,
 }

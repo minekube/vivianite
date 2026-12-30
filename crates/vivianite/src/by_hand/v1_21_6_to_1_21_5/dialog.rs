@@ -6,7 +6,7 @@
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_21_6to1_21_5/data/widget/TextWidget.java
 
 use super::input::{Input, Template};
-use super::storage::{Dialogs, Shared, Step, TextAt, at, lock, shared, size_of};
+use super::storage::{Dialogs, Shared, Step, TextAt, at, lock, shared};
 use crate::java::{self, NULL, Tags};
 use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Compound, Tag, TagKind, Text};
@@ -163,7 +163,7 @@ impl<'a> Builder<'a> {
         let (mut dialog, others) = {
             let whole = lock(source);
             let tag = at(&whole, path).ok_or(NULL)?;
-            self.left = self.left.checked_sub(size_of(tag)).ok_or(TOO_BIG)?;
+            self.left = self.left.checked_sub(tag.size()).ok_or(TOO_BIG)?;
             self.read_part(Part { source, path, tag: tag.as_compound().ok_or(NULL)? })?
         };
         for other in others {

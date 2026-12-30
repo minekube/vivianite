@@ -3,6 +3,7 @@
 //! All versions read into the same [Component] and write from it. Since 1.20.3 a text is described by a codec, for JSON and NBT, before
 //! it was JSON only.
 
+mod change;
 mod codec;
 mod component;
 mod data;
@@ -13,6 +14,7 @@ use crate::json::Json;
 use crate::nbt::{Compound, Tag, Text};
 use crate::{Error, ErrorKind};
 pub use component::Component;
+pub(crate) use component::{Argument, Color, Content};
 use snbt::Dialect;
 
 /// Why a text can't be read or written, as far as Java makes a difference
