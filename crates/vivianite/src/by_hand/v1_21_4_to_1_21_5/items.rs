@@ -7,12 +7,16 @@ use crate::generated::v1_21_4_to_1_21_5::RULES;
 use crate::item::components::*;
 use crate::item::hash::{self, Hashing};
 use crate::item::hashed::{HASHED_ITEM, HashedItem};
-use crate::item::{Component, Components, Data, Entry, Item};
+use crate::item::shape::Shape;
+use crate::item::{Component, Components, Content, Data, Entry, Item};
 use crate::rewriter::item::{remove_foreign_backup, rewrite, to_server, types, update_ids};
 use crate::types::{BYTE, SHORT, Type, VAR_INT};
 use crate::version_types::TYPES_1_21_5;
 use crate::{Context, Error, ErrorKind, Input, Wrapper};
 use std::collections::HashMap;
+
+/// One that the client has taken away and that doesn't exist. Java gives it to the server, but only the last one.
+static NAMELESS: Component = Component { name: "", content: Content::Value(&Shape::VarInt), is_rewritable: false, is_hashable: false };
 
 struct Kept {
     last_use: u64,
@@ -139,8 +143,7 @@ fn item_of(context: &mut Context<'_>, hashed: &HashedItem) -> Result<Item, Error
         }
     }
     for &id in hashed.removed() {
-        // Java has it without a name, until it finds no id of the server for it
-        let Ok(kind) = components.get(id) else { continue };
+        let kind = components.get(id).unwrap_or(&NAMELESS);
         item.components.put(Entry { kind, id, data: Data::Removed });
     }
     hide(&mut item, hidden, components)?;

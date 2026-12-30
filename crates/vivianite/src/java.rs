@@ -48,6 +48,16 @@ pub(crate) fn is_caught(error: &Error, all: bool) -> bool {
     matches!(error.kind(), ErrorKind::Malformed(_) | ErrorKind::Nbt(_)) && (all || *error.kind() != NULL)
 }
 
+/// `SerializerVersion.toComponent`, which makes nothing of nothing
+pub(crate) fn component_of(version: crate::text::SerializerVersion, tag: Option<&Tag>) -> Result<Option<crate::text::Component>, Error> {
+    tag.map(|it| version.read_tag(it)).transpose()
+}
+
+/// `SerializerVersion.toString`
+pub(crate) fn text_of(version: crate::text::SerializerVersion, component: Option<&crate::text::Component>) -> Result<String, Error> {
+    component.map_or_else(|| Ok("null".to_owned()), |it| Ok(version.to_text(it)?.to_utf8().into_owned()))
+}
+
 /// What is known of a link
 pub(crate) struct Uri {
     pub(crate) scheme: Option<String>,

@@ -372,12 +372,8 @@ final class Sessions {
             }
             final var put = packet(toServer.unmappedServerboundType(State.PLAY, "SET_CREATIVE_MODE_SLOT"));
             put.writeShort(1);
-            // Somebody in creative mode can take something away. A click has everything, or the flags are seen that only Java remembers.
-            final Item changed = item.isEmpty() ? item : item.copy();
-            if (random.nextInt(3) == 0 && !item.isEmpty()) {
-                final var known = List.copyOf(changed.dataContainer().data().keySet());
-                if (!known.isEmpty()) changed.dataContainer().data().remove(known.get(random.nextInt(known.size())));
-            }
+            // A click has everything, or the flags are seen that only Java remembers
+            final Item changed = items.changed(item);
             final boolean hasHashes = client.newerThanOrEqualTo(ProtocolVersion.v1_21_5);
             (hasHashes ? items.ofClientWithLengths() : items.ofClient()).write(put, changed);
             if (isWorth(played, Direction.SERVERBOUND, ByteBufUtil.getBytes(put)) && !record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(put)))) return false;
@@ -574,6 +570,12 @@ final class Sessions {
             Types.VAR_INT.writePrimitive(spawn, type);
             if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "ADD_ENTITY").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
             for (int i = 0; i < 2; i++) {
+                if (often.contains(type)) {
+                    final ByteBuf worn = Unpooled.buffer();
+                    Types.VAR_INT.writePrimitive(worn, entity);
+                    meant.equipment(worn);
+                    if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_EQUIPMENT").getId(), null, ByteBufUtil.getBytes(worn))) return false;
+                }
                 final ByteBuf data = Unpooled.buffer();
                 Types.VAR_INT.writePrimitive(data, entity);
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;

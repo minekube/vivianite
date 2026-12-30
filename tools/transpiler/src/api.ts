@@ -1313,13 +1313,18 @@ None => drop(${items}.remove(&${key.code})),
   "RegistryEntry.tag/0": (body, node, change) => ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.tag`, type: node.t!, mode: "place", optional: true }),
   "SerializerVersion.toComponent/1": (body, node) => {
     const [of, given, from] = [paren(body.present(body.expression(node.of!), node, false).code), node.args[0]!, node.sig![0]!];
-    if (simple(from) === "Tag") return own(`${of}.read_tag(${body.shared(body.present(body.expression(given), given, false), given)})?`, node.t!);
+    const tag = simple(from) === "Tag" ? body.expression(given) : null;
+    if (tag?.optional) return own(`java::component_of(${of}, ${body.argument(given, from, true, false)})?`, node.t!, true);
+    if (tag) return own(`${of}.read_tag(${body.shared(body.present(body.expression(given), given, false), given)})?`, node.t!);
     if (!isText(from)) return refuse(given, "a text from JSON");
     return { code: `${of}.read_text(&NbtText::from(${body.text(body.expression(given), given)}))?`, type: node.t!, mode: "own", optional: true };
   },
   "TextComponent.asUnformattedString/0": "$0.plain_text(None)?.to_utf8().into_owned()",
   "SerializerVersion.toTag/1": (body, node) => own(isText(node.sig![0]!) ? body.template("$0.read_snbt(&NbtText::from($1s))?", node, false).code : body.template("$0.to_tag($1r)?", node, false).code, node.t!),
-  "SerializerVersion.toString/1": "$0.to_text($1r)?.to_utf8().into_owned()",
+  "SerializerVersion.toString/1": (body, node) => {
+    if (!body.expression(node.args[0]!).optional) return body.template("$0.to_text($1r)?.to_utf8().into_owned()", node, false);
+    return own(`java::text_of(${paren(body.present(body.expression(node.of!), node, false).code)}, ${body.argument(node.args[0]!, node.sig![0]!, true, false)})?`, node.t!);
+  },
   "SerializerVersion.toSNBT/1": "$0.to_snbt($1r)?.to_utf8().into_owned()",
   "ProtocolVersion.betweenInclusive/2": "$0 >= $1 && $0 <= $2",
   "ProtocolVersion.olderThan/1": "$0 < $1",

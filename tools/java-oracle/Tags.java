@@ -32,6 +32,7 @@ final class Tags {
         "wolf_variant", "frog_variant", "cat_variant", "cow_variant", "pig_variant", "chicken_variant", "zombie_nautilus_variant", "banner_pattern", "test_environment");
     /** How many compounds a tag may have. Without it some would be larger than any packet. */
     private static final int BUDGET = 40;
+    private static final String[] VARIANTS = {"cold", "temperate", "warm", "tabby", "black", "red", "siamese", "british_shorthair", "calico", "persian", "ragdoll", "white", "jellie", "all_black"};
     private final RandomGenerator random;
     private int left;
     private boolean isOld;
@@ -182,6 +183,7 @@ final class Tags {
         }
         final var event = typed("action", plain("show_text", "show_entity", "show_item", "show_item"),
             "value", text(depth - 1), "name", text(depth - 1), "components", components(depth - 1));
+        if (oneIn(3)) event.put("uuid", new IntArrayTag(new int[]{1, 2, 3, 4}));
         if (!oneIn(12)) event.putString("id", name(random.nextInt(3) == 0 ? entities : items));
         if (oneIn(5)) {
             return compound("type", plain("object", "object", "text"), "sprite", plain("item/a", "minecraft:block/a", "trims/items/a", "a"), "atlas", word("items", "blocks"),
@@ -189,7 +191,8 @@ final class Tags {
         }
         return compound("text", plain("a"), "translate", of(translations), "with", list(text(depth - 1)), "extra", list(text(depth - 1)),
             "hover_event", (Supplier<Tag>) () -> event,
-            "click_event", (Supplier<Tag>) () -> typed("action", plain("show_dialog", "open_url", "custom"), "id", plain("test:a"), "dialog", dialog(depth - 2)));
+            "click_event", (Supplier<Tag>) () -> typed("action", plain("show_dialog", "show_dialog", "custom", "open_url", "change_page", "run_command", "suggest_command"), "id", plain("test:a"),
+                "dialog", dialog(depth - 2), "url", plain("https://example.com"), "page", (Supplier<Tag>) this::number, "command", plain("say a", "/say a")));
     }
 
     private Supplier<Tag> oldClick() {
@@ -282,7 +285,9 @@ final class Tags {
             "~lock", (Supplier<Tag>) CompoundTag::new, "~debug_stick_state", (Supplier<Tag>) CompoundTag::new, "~equippable", (Supplier<Tag>) CompoundTag::new,
             "~consumable", (Supplier<Tag>) CompoundTag::new, "~tool", (Supplier<Tag>) CompoundTag::new, "~block_transformer", plain("a"),
             "~note_block_sound", of(sounds), "~dispense_behavior", list(CompoundTag::new), "~damage", (Supplier<Tag>) this::number, "~damage", (Supplier<Tag>) this::number,
-            "~max_damage", (Supplier<Tag>) this::number, "~unbreakable", (Supplier<Tag>) CompoundTag::new,
+            "~max_damage", (Supplier<Tag>) this::number, "~unbreakable", (Supplier<Tag>) CompoundTag::new, "~dyed_color", (Supplier<Tag>) this::number,
+            "~can_place_on", list(() -> compound("blocks", of(blocks))), "~can_break", list(() -> compound("blocks", of(blocks))), "~trim", (Supplier<Tag>) () -> compound("material", plain("a")),
+            "~enchantments", (Supplier<Tag>) () -> compound("minecraft:sharpness", (Supplier<Tag>) this::number), "~stored_enchantments", (Supplier<Tag>) () -> compound("a", (Supplier<Tag>) this::number),
         };
         return () -> {
             final var tag = new CompoundTag();
@@ -415,7 +420,8 @@ final class Tags {
         };
         return switch (registry) {
             case "enchantment" -> {
-                final var tag = compound("description", text(1), "supported_items", either(list(of(items)), plain("#a")), "primary_items", list(of(items)));
+                final var tag = compound("description", text(1), "supported_items", either(list(of(items)), plain("#a")), "primary_items", list(of(items)),
+                    "slots", list(plain("saddle", "hand", "armor")));
                 left = BUDGET;
                 tag.put("effects", compound("a", nested, "b", list(nested), "c", nested, "d", list(nested), "e", nested, "f", list(nested), "~attributes", list(() -> compound("attribute", of(attributes)))));
                 yield tag;
@@ -472,7 +478,8 @@ final class Tags {
         final var entries = new RegistryEntry[random.nextInt(1, 5)];
         for (int i = 0; i < entries.length; i++) {
             left = BUDGET;
-            final String name = registry.equals("jukebox_song") ? any("flurry", "13", "cat") : registry.equals("dimension_type") ? any("overworld", "the_end", "test:flat") : "entry_" + i;
+            final String name = registry.equals("jukebox_song") ? any("flurry", "13", "cat") : registry.equals("dimension_type") ? any("overworld", "the_end", "test:flat")
+                : registry.equals("frog_variant") || registry.equals("cat_variant") ? any(VARIANTS) + (oneIn(4) ? "_" : "") : "entry_" + i;
             entries[i] = new RegistryEntry(oneIn(3) ? "minecraft:" + name.replace("test:", "") : name, oneIn(5) && !name.startsWith("test") ? null : tag(registry));
         }
         return entries;

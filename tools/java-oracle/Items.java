@@ -177,9 +177,15 @@ final class Items {
             // Half of the made up values fail
             for (int tries = 0; tries < 8; tries++) {
                 try {
-                    final Object value = key.type().readTrackingDepth(new Inventing(random, 1000, dictionaries, tags, depth > 2 ? null : this).withNamesFor(key.identifier()));
+                    final var input = new Inventing(random, 1000, dictionaries, tags, depth > 2 ? null : this).withNamesFor(key.identifier());
+                    // Without an id, which is rare otherwise
+                    if (oneIn(3) && (key.identifier().endsWith("variant") || key.identifier().equals("trim"))) input.writeByte(0);
+                    else if (oneIn(3) && key.identifier().equals("provides_trim_material")) input.writeBytes(new byte[]{1, 0});
+                    final Object value = key.type().readTrackingDepth(input);
                     put(container, key, id, value instanceof ArmorTrim1_20_5 trim ? withoutItems(trim) : value);
                     container.data().get(key).write(Unpooled.buffer());
+                    // Java fails for a bee that is nothing, but only where it copies it
+                    container.data().get(key).copy();
                     return;
                 } catch (final RuntimeException | StackOverflowError e) {
                     container.data().remove(key);
@@ -230,6 +236,26 @@ final class Items {
             tag.put("VV|original_hashes", hashes);
         }
         return tag;
+    }
+
+    /** Somebody in creative mode can take something away, also from what a step has left for itself */
+    Item changed(final Item item) {
+        if (item.isEmpty()) return item;
+        final Item changed = item.copy();
+        final var components = changed.dataContainer();
+        final var known = List.copyOf(components.data().keySet());
+        if (oneIn(3) && !known.isEmpty()) components.data().remove(known.get(random.nextInt(known.size())));
+        final CompoundTag custom = components.get(StructuredDataKey.CUSTOM_DATA);
+        if (oneIn(3) && custom != null) takeAway(custom);
+        return changed;
+    }
+
+    private void takeAway(final CompoundTag tag) {
+        if (tag.isEmpty()) return;
+        final String key = List.copyOf(tag.keySet()).get(random.nextInt(tag.size()));
+        if (tag.get(key) instanceof final CompoundTag inside && !oneIn(6)) takeAway(inside);
+        else if (oneIn(3)) tag.put(key, new ByteTag((byte) 1));
+        else tag.remove(key);
     }
 
     Type<Item> ofClient() {

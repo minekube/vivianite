@@ -202,7 +202,7 @@ final class Meant {
     }
 
     /** Of a saddle, which is data of the entity in older versions */
-    private void equipment(final ByteBuf packet) {
+    void equipment(final ByteBuf packet) {
         final var names = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getFullItemMappings();
         if (names == null || random.nextInt(3) == 0) return;
         final boolean isMore = random.nextBoolean();

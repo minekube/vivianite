@@ -16,7 +16,9 @@ pub(crate) fn handle_block_entity(context: &mut Context<'_>, block_entity: &mut 
     if let Some(custom_name) = &mut custom_name {
         tag.put(
             "CustomName",
-            Tag::String(crate::generated::v1_21_5_to_1_21_4::component_rewriter1_21_5::to_ugly_json(context, &mut *custom_name)?.into()),
+            Tag::String(
+                crate::generated::v1_21_5_to_1_21_4::component_rewriter1_21_5::to_ugly_json(context, Some(&mut *custom_name))?.into(),
+            ),
         );
     }
     Ok(())

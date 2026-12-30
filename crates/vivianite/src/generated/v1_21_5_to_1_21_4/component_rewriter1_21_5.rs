@@ -259,7 +259,7 @@ pub(crate) fn insert_ugly_json(context: &mut Context<'_>, components_tag: &mut C
 pub(crate) fn update_component_list(context: &mut Context<'_>, messages: &mut List) -> Result<List, Error> {
     let mut updated_messages = List::of(TagKind::String);
     for message in messages.iter_mut() {
-        java::add(&mut updated_messages, Tag::String(NbtText::from(&*to_ugly_json(context, &mut *message)?)))?;
+        java::add(&mut updated_messages, Tag::String(NbtText::from(&*to_ugly_json(context, Some(&mut *message))?)))?;
     }
     return Ok(updated_messages);
 }
@@ -270,7 +270,7 @@ pub(crate) fn insert_ugly_json_2(context: &mut Context<'_>, components_tag: &mut
     let Some(tag) = &mut tag else {
         return Ok(());
     };
-    components_tag.put(&*actual_key, Tag::String(to_ugly_json(context, &mut *tag)?.into()));
+    components_tag.put(&*actual_key, Tag::String(to_ugly_json(context, Some(&mut *tag))?.into()));
     Ok(())
 }
 
@@ -292,9 +292,9 @@ pub(crate) fn update_show_entity_hover(hover_event_tag: &mut Compound) -> Result
     Ok(())
 }
 
-pub(crate) fn to_ugly_json(context: &mut Context<'_>, value: &mut Tag) -> Result<String, Error> {
-    rewriter::text::process(RULES, context, Some(&mut *value))?;
-    return Ok(SerializerVersion::V1_21_4.to_text(&SerializerVersion::V1_21_4.read_tag(&*value)?)?.to_utf8().into_owned());
+pub(crate) fn to_ugly_json(context: &mut Context<'_>, mut value: Option<&mut Tag>) -> Result<String, Error> {
+    rewriter::text::process(RULES, context, value.as_deref_mut())?;
+    return Ok(java::text_of(SerializerVersion::V1_21_4, java::component_of(SerializerVersion::V1_21_4, value.as_deref())?.as_ref())?);
 }
 
 pub(crate) fn handle_written_book_contents(context: &mut Context<'_>, tag: &mut Compound) -> Result<(), Error> {
@@ -308,10 +308,10 @@ pub(crate) fn handle_written_book_contents(context: &mut Context<'_>, tag: &mut 
     };
     for compound_tag in java::compounds_mut(&mut *pages_tag) {
         let mut raw = compound_tag.get_mut("raw").map(std::mem::take);
-        compound_tag.put("raw", Tag::String(to_ugly_json(context, raw.as_mut().ok_or(NULL)?)?.into()));
+        compound_tag.put("raw", Tag::String(to_ugly_json(context, raw.as_mut())?.into()));
         let filtered = compound_tag.get_mut("filtered").map(std::mem::take);
         if let Some(filtered) = &filtered {
-            compound_tag.put("filtered", Tag::String(to_ugly_json(context, raw.as_mut().ok_or(NULL)?)?.into()));
+            compound_tag.put("filtered", Tag::String(to_ugly_json(context, raw.as_mut())?.into()));
         }
     }
     Ok(())

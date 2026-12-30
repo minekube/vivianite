@@ -370,8 +370,11 @@ export class Vivianite implements World {
       if (other?.node.params[index]?.nullable) return true;
     }
     const isIt = (node: Node) => node.k === "id" && node.n === it.n;
-    // What only becomes the value of a field that can be null can be null itself
     const uses = method.node.body ? [...walk(method.node.body)] : [];
+    // What only goes where nothing is something too
+    const accepting = uses.filter((node) => node.k === "call" && (node.n === "processTag" || (node.n === "toComponent" && /\.Tag$/.test(node.sig![0]!))) && isIt(node.args.at(-1)));
+    if (accepting.some((node) => node.n === "toComponent") && accepting.length === uses.filter(isIt).length) return true;
+    // What only becomes the value of a field that can be null can be null itself
     const field = uses.find((node) => node.k === "assign" && !node.op && node.a.k === "sel" && isIt(node.b))?.a.n;
     const isKept = field && uses.filter(isIt).length === 1 ? method.of.fields.get(field) : null;
     if (isKept && !method.sig[index]!.includes("[]") && this.isOptional(method.of, isKept)) return true;
