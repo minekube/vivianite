@@ -42,6 +42,24 @@ pub(crate) fn thrown() -> Error {
     ErrorKind::Malformed("something that a step refuses").into()
 }
 
+/// Whether a `catch` gets it. Not everything is an `IllegalArgumentException`: with `null` Java fails in another way.
+pub(crate) fn is_caught(error: &Error, all: bool) -> bool {
+    matches!(error.kind(), ErrorKind::Malformed(_) | ErrorKind::Nbt(_)) && (all || *error.kind() != NULL)
+}
+
+/// What is known of a link
+pub(crate) struct Uri {
+    pub(crate) scheme: Option<String>,
+}
+
+impl Uri {
+    /// `new URI(text)`
+    pub(crate) fn parse(text: &str) -> Result<Self, Error> {
+        let scheme = crate::text::uri::parse(text).ok_or(ErrorKind::Malformed("a link"))?;
+        Ok(Self { scheme: scheme.map(str::to_owned) })
+    }
+}
+
 /// The constant of an enum `EntityTypes..`, found when this is compiled
 macro_rules! entity_type {
     ($types:ident, $name:literal) => {

@@ -193,6 +193,14 @@ export class Vivianite implements World {
 
   // Classes
 
+  /** Whether the packets have texts as tags for a rewriter of texts. One that knows both says it itself: `super(protocol, ReadType.NBT)`. */
+  readsTags(rewriter: string): boolean {
+    const all = [...this.program.family(rewriter)];
+    const both = all.findIndex((it) => it.simple === "JsonNBTComponentRewriter");
+    if (both === -1) return all.some((it) => it.simple === "NBTComponentRewriter");
+    return all.slice(0, both).some((it) => it.methods.some((one) => one.name === "<init>" && one.node.body && [...walk(one.node.body)].some((node) => node.n === "NBT" && simple(node.o ?? node.t ?? "").includes("ReadType"))));
+  }
+
   life(of: Class): Life {
     if (of.node.kind === "enum") return "enum";
     const is = (it: string) => this.program.is(of.name, it);
@@ -465,7 +473,7 @@ export class Vivianite implements World {
     // Random numbers come from the connection
     const inside = method.node.body ? [...walk(method.node.body)] : [];
     const later = new Set(inside.filter((it) => it.k === "lambda").flatMap((it) => [...walk(it)]));
-    if (inside.some((it) => it.k === "call" && !later.has(it) && (simple(it.o ?? "") === "ThreadLocalRandom" || (it.n === "randomUUID" && simple(it.o ?? "") === "UUID")))) return true;
+    if (inside.some((it) => it.k === "call" && !later.has(it) && (simple(it.o ?? "") === "ThreadLocalRandom" || (it.n === "randomUUID" && /^UUID(Util)?$/.test(simple(it.o ?? "")))))) return true;
     return !method.node.static && this.life(method.of) === "stored";
   }
 

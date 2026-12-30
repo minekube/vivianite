@@ -230,6 +230,11 @@ pub(crate) trait Rewriters: Send + Sync {
         Ok(())
     }
 
+    /// Where a step doesn't do what all do with an item, `handleItemToClient`
+    fn own_item_to_client(&self) -> Option<item::ItemToClient> {
+        None
+    }
+
     /// And gives it back to the server, `restoreBackupData`
     fn restore_item(&self, _: &mut Item, _custom: &mut Compound) -> Result<(), Error> {
         Ok(())

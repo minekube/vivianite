@@ -354,6 +354,10 @@ impl Entry {
 
 impl Item {
     /// `new StructuredItemTemplate`
+    pub(crate) fn new(id: i32, amount: i32) -> Self {
+        Self { id, amount, ..Self::default() }
+    }
+
     pub(crate) fn template(id: i32, amount: i32) -> Self {
         Self { id, amount, is_template: true, components: Entries::default() }
     }
@@ -371,7 +375,7 @@ impl Item {
         Ok(())
     }
 
-    fn read_entry(input: &mut Input<'_>, components: &Components, has_length: bool) -> Result<Entry, Error> {
+    pub(crate) fn read_entry(input: &mut Input<'_>, components: &Components, has_length: bool) -> Result<Entry, Error> {
         let id = VarInt::get(input)?;
         let kind = components.get(id)?;
         let read = |input: &mut Input<'_>| {
@@ -396,7 +400,7 @@ impl Item {
         Ok(Entry { kind, id, data })
     }
 
-    fn write_entry(entry: &Entry, output: &mut Vec<u8>, components: &Components, has_length: bool) -> Result<(), Error> {
+    pub(crate) fn write_entry(entry: &Entry, output: &mut Vec<u8>, components: &Components, has_length: bool) -> Result<(), Error> {
         VarInt::put(output, entry.id);
         if !has_length {
             return entry.write(output, components);

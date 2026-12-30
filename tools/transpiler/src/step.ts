@@ -67,6 +67,7 @@ const BY_HAND = [
   { getter: "getRecipeRewriter", method: "handleSlotDisplay", rust: "slot_display(&self, wrapper: &mut Wrapper<'_>, name: &str) -> Result<bool, Error>", given: "wrapper, name" },
   { getter: "getRecipeRewriter", method: "handleSmithingTrimSlotDisplay", rust: "recipes(&self) -> rewriter::recipe::Format", given: "" },
   { getter: "getItemRewriter", method: "storeOriginalHashedItemIfNeeded", rust: "stores_all_hashes(&self) -> bool", given: "" },
+  { getter: "getItemRewriter", method: "handleItemToClient", rust: "own_item_to_client(&self) -> Option<rewriter::item::ItemToClient>", given: null },
   { getter: "getItemRewriter", method: "isFirstServerbound", rust: "is_first_serverbound(&self) -> bool", given: "" },
 ];
 
@@ -400,7 +401,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const method = found && [...world.program.family(found.type)].flatMap((of) => of.methods).find((one) => one.name === it.method && one.node.body);
       const own = method && stepOf(method.of.file) ? world.known.byHand.get(`${step.name} ${method.of.simple}.${it.method}/${method.sig.length}`) : undefined;
       if (own) world.usedByHand.set(own, method!.node.body);
-      if (own) parts.push(`fn ${it.rust} {\n${own.path}::${own.name}(${it.given})\n}`);
+      if (own) parts.push(`fn ${it.rust} {\n${it.given === null ? `Some(${own.path}::${own.name})` : `${own.path}::${own.name}(${it.given})`}\n}`);
     }
     for (const it of HOOKS) {
       const code = this.hook(it);

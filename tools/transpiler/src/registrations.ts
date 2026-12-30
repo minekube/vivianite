@@ -21,6 +21,7 @@ export const REGISTRATIONS: Record<string, { code: string; /** The class that a 
   "ItemRewriter.registerSetPlayerInventory/1": { code: "rewriter::item_packets::register_set_player_inventory(registry, RULES, $1)", needs: "StructuredItemRewriter" },
   "ItemRewriter.registerSetCursorItem/1": { code: "rewriter::item_packets::register_set_cursor_item(registry, RULES, $1)", needs: "StructuredItemRewriter" },
   "StructuredItemRewriter.registerSetCreativeModeSlot1_21_5/1": { code: "rewriter::item_packets::register_set_creative_mode_slot_1_21_5(registry, RULES, $1)" },
+  "ItemRewriter.registerContainerClick1_21_2/1": { code: "rewriter::item_packets::register_container_click(registry, RULES, $1, VAR_INT)", needs: "StructuredItemRewriter" },
   "ItemRewriter.registerContainerClick1_21_5/1": { code: "rewriter::item_packets::register_container_click_1_21_5(registry, RULES, $1)", needs: "StructuredItemRewriter" },
   "ItemRewriter.registerMerchantOffers1_20_5/1": { code: "rewriter::item_packets::register_merchant_offers_1_20_5(registry, RULES, $1)", needs: "StructuredItemRewriter" },
   "ItemRewriter.registerAdvancements26_3/1": { code: "rewriter::item_packets::register_advancements(registry, RULES, $1, false)", needs: "StructuredItemRewriter" },

@@ -50,6 +50,7 @@ const KNOWN: Record<string, RustType> = {
   [`${NBT}IntArrayTag`]: { kind: "object", rust: "Box<[i32]>" },
   [`${NBT}LongArrayTag`]: { kind: "object", rust: "Box<[i64]>" },
   [`${MINECRAFT}item.Item`]: { kind: "object", rust: "Item" },
+  "java.net.URI": { kind: "value", rust: "java::Uri" },
   [`${MINECRAFT}item.StructuredItem`]: { kind: "object", rust: "Item" },
   [`${MINECRAFT}item.HashedStructuredItem`]: { kind: "object", rust: "HashedItem" },
   [`${MINECRAFT}item.HashedItem`]: { kind: "object", rust: "HashedItem" },

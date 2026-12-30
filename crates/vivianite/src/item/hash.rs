@@ -423,6 +423,13 @@ pub(crate) fn custom_data(tag: &Compound) -> Digest {
     map(compound(tag, false).collect())
 }
 
+/// Whether Java can hash all of a component, and of those of the items in it
+pub(crate) fn is_known(entry: &super::Entry) -> bool {
+    let items = if let Data::Items(items) = &entry.data { items.as_slice() } else { &[] };
+    entry.kind.is_hashable
+        && items.iter().flatten().all(|it| it.components.iter().all(|one| matches!(one.data, Data::Removed) || is_known(one)))
+}
+
 /// The entry of a component of an inventory: Java can't hash some of them
 pub(crate) fn component(entry: &super::Entry, hashing: &Hashing<'_>) -> Result<Digest, Error> {
     if entry.kind.is_hashable { entry.data.digest(entry.kind, hashing) } else { Ok(UNKNOWN) }

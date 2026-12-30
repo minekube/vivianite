@@ -5,13 +5,14 @@
 use super::item::{hashed_to_server, to_client, to_server, types};
 use super::nbt::MISSING;
 use super::{Rules, changes, changes_ids, registry, text};
+use crate::generated::api::item_rewriter::should_ignore1_20_5_click_items;
 use crate::item::Item;
 use crate::item::hashed::HASHED_ITEM;
 use crate::item::rewrite::Rewriting;
 use crate::protocol::Registry;
 use crate::types::{
-    BOOLEAN, BYTE, FLOAT, Holder, INT, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG, TRUSTED_COMPOUND_TAG_HOLDER,
-    VAR_INT,
+    BOOLEAN, BYTE, FLOAT, Holder, INT, Named, OPTIONAL_STRING, SHORT, STRING, STRING_ARRAY, TRUSTED_COMPOUND_TAG, TRUSTED_COMPOUND_TAG_HOLDER,
+    Type, VAR_INT,
 };
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 
@@ -100,6 +101,44 @@ pub(crate) fn register_set_creative_mode_slot_1_21_5(registry: &mut Registry, ru
         to_server(rules, context, &mut item)?;
         wrapper.write(&before.length_prefixed, item);
         Ok(())
+    });
+}
+
+/// `registerContainerClick1_17_1`, which can throw the items away before anything of them is read
+pub(crate) fn register_container_click<T: Type>(registry: &mut Registry, rules: Rules, packet: PacketType, container: &'static Named<T>) {
+    registry.register(packet, move |wrapper, context| {
+        let (before, after) = types(rules)?;
+        wrapper.passthrough(container)?;
+        if should_ignore1_20_5_click_items(context)? {
+            wrapper.read(VAR_INT)?;
+            wrapper.write(VAR_INT, -1); // No state, so the server sends the whole container again
+            wrapper.passthrough(SHORT)?; // Slot
+            wrapper.passthrough(BYTE)?; // Button
+            wrapper.passthrough(VAR_INT)?; // Mode
+            wrapper.clear_input();
+            wrapper.write(VAR_INT, 0); // Slots that changed
+            wrapper.write(&before.item, Item::default());
+            return Ok(());
+        }
+        wrapper.passthrough(VAR_INT)?; // State
+        wrapper.passthrough(SHORT)?; // Slot
+        wrapper.passthrough(BYTE)?; // Button
+        wrapper.passthrough(VAR_INT)?; // Mode
+        let mut item = |wrapper: &mut Wrapper<'_>| -> Result<(), Error> {
+            let mut item = wrapper.read(&after.item)?;
+            to_server(rules, context, &mut item)?;
+            wrapper.write(&before.item, item);
+            Ok(())
+        };
+        let changed = *wrapper.passthrough(VAR_INT)?;
+        if changed > 128 {
+            return Err(ErrorKind::Limit("the slots that changed").into());
+        }
+        for _ in 0..changed {
+            wrapper.passthrough(SHORT)?; // Slot
+            item(wrapper)?;
+        }
+        item(wrapper) // On the cursor
     });
 }
 

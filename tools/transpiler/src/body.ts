@@ -113,6 +113,7 @@ export interface Around {
 export interface World {
   readonly program: Program;
   readonly types: Types;
+  readsTags(rewriter: string): boolean;
   readonly keptTypes: Map<Step, { ids: string[]; of: string }>;
   /** The Rust function of a method, which is translated too. `null` if it has no source. */
   call(body: Body, node: Node, method: Method, receiver: Value | null): Value;
@@ -377,7 +378,7 @@ export class Body {
       (node.args as Node[]).forEach((it, index) => {
         // Which function it is depends on who calls this
         if (APPLIES.test(key) || (index === 1 && /\.handleItemTo(Client|Server)\/2$/.test(key))) return change(it);
-        if (typeof api === "string" ? new RegExp(`\\$${index + 1}m`).test(api) : api ? CHANGED[key]?.includes(index) : method ? this.world.mutates(method, index) : false) change(it);
+        if (typeof api === "string" ? new RegExp(`\\$${index + 1}m`).test(api) : api ? CHANGED[key]?.includes(index) : method ? this.world.mutates(method, index) : false) change(it, key === "StructuredItemRewriter.removeBackupTag/2");
       });
     }
     for (let again = true; again;) {
@@ -1282,7 +1283,7 @@ export class Body {
     }
     if (this.isConfiguring(node, method)) return { code: this.unrolled(node, method!, receiver), type: "void", mode: "own" };
     const registration = REGISTRATIONS[key];
-    if (registration && receiver && (!registration.needs || [...this.program.family(receiver.type)].some((it) => it.simple === registration.needs))) {
+    if (registration && receiver && (!registration.needs || [...this.program.family(receiver.type)].some((it) => it.simple === registration.needs) || (registration.needs === "NBTComponentRewriter" && this.world.readsTags(receiver.type)))) {
       if (registration.isAboutData && !this.world.hasData(this.around.step ?? refuse(node, "a registration of an unknown step"))) return { code: "", type: "void", mode: "own" };
       return this.template(registration.code, node, false);
     }
@@ -1570,7 +1571,7 @@ export class Body {
       case "switch": return this.switches(node);
       case "nothing": return "";
       case "made": return node.make();
-      case "try": return refuse(node, "try");
+      case "try": return this.attempt(node);
       default: return refuse(node, `the statement ${node.k}`);
     }
   }
@@ -1818,6 +1819,40 @@ export class Body {
     const code = this.within(() => `if ${this.condition(isTurned ? this.negated(condition) : condition)} {\n${this.block(first)}\n}`);
     if (!second) return code;
     return `${code} else ${second.k === "if" ? this.ifs(second) : `{\n${this.block(second)}\n}`}`;
+  }
+
+  /**
+   * `try` with something that fails for bad values, and one `catch`. What Java can't catch, because it is a limit or isn't ported, is
+   * no reason to go on, so only {@link java::is_caught} is.
+   */
+  private attempt(node: Node): string {
+    const [one, ...others] = node.catches as Node[];
+    if (!one || others.length > 0 || node.finally || (node.with as Node[] | undefined)?.length) return refuse(node, "try");
+    const caught = (one.var.t as string).split("|").map((it) => simple(it.trim()));
+    const all = caught.includes("Exception");
+    if (!all && !caught.every((it) => /^(IllegalArgument|URISyntax|NumberFormat|JsonSyntax|RuntimeException)/.test(it))) return refuse(node, `a catch of ${caught.join(", ")}`);
+    const statements = node.body.all as Node[];
+    const [only] = statements;
+    const otherwise = (): string => this.within(() => this.statements(one.body.all));
+    const arms = () => `Err(error) if java::is_caught(&error, ${all}) => {\n${otherwise()}\n}\nErr(error) => return Err(error),`;
+    const target = this.targets.at(-1)!;
+    if (statements.length === 1 && only!.k === "return" && only!.a && target.inPlace === null && !target.label) {
+      const inner: Target = { label: null, used: false, type: target.type, optional: target.optional, inPlace: null };
+      this.targets.push(inner);
+      const code = this.within(() => this.returns(only!));
+      this.targets.pop();
+      return `match (|| -> Result<_, Error> {\n${code}\n})() {\nOk(it) => return Ok(it),\n${arms()}\n}`;
+    }
+    const assigned = only?.k === "do" && only.a.k === "assign" && only.a.a.k === "id" ? (only.a as Node) : null;
+    if (statements.length === 1 && assigned && leaves(one.body)) {
+      const to = this.variables.get(assigned.a) ?? refuse(node, "try");
+      const [name, type] = [to.rust, to.node.t!];
+      const value = this.within(() => this.owned(this.expression(assigned.b), assigned.b, type));
+      return `${name} = match (|| -> Result<_, Error> { Ok(${value}) })() {\nOk(it) => it,\n${arms()}\n};`;
+    }
+    if ([...walk(node.body)].some((it) => ["return", "break", "continue"].includes(it.k) || (it.k === "assign" && it.a.k === "id"))) return refuse(node, "try with a way out");
+    const code = this.within(() => this.statements(statements));
+    return `match (|| -> Result<(), Error> {\n${code}\nOk(())\n})() {\nOk(()) => {}\n${arms()}\n}`;
   }
 
   private returns(node: Node): string {

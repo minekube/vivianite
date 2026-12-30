@@ -82,17 +82,28 @@ pub(crate) fn number(item: &Item, kind: &'static Component) -> Result<Option<i32
     item.components.bytes(kind).map(|it| VarInt::get(&mut Input::new(it, 0))).transpose()
 }
 
+/// What a step does with an item for the client, with whether it is tracked
+pub(crate) type ItemToClient = fn(&mut Context<'_>, &mut Item, bool) -> Result<(), Error>;
+
+/// `removeServerBackupData`: somebody could have made up what we want to get back
+pub(crate) fn remove_foreign_backup(rules: Rules, item: &mut Item) -> Result<(), Error> {
+    if let Some(custom) = item.components.compound(&CUSTOM_DATA)? {
+        let own = backup_name(rules, "");
+        custom.retain(|name, _| !name.as_bytes().starts_with(own.as_bytes()));
+    }
+    Ok(())
+}
+
 /// `handleItemToClient`. An item in a container that the client can click on is tracked: it answers with hashes of what it got,
 /// and the server compares them with those of what it has sent.
 pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
     if item.is_empty() {
         return Ok(());
     }
-    if let Some(custom) = item.components.compound(&CUSTOM_DATA)? {
-        // Somebody could have made up what we want to get back
-        let own = backup_name(rules, "");
-        custom.retain(|name, _| !name.as_bytes().starts_with(own.as_bytes()));
+    if let Some(own) = rules.own_item_to_client() {
+        return own(context, item, is_tracked);
     }
+    remove_foreign_backup(rules, item)?;
     let original = if is_tracked && rules.hashes_items() { hash_if_needed(rules, context, item)? } else { None };
     update_ids(rules, item, true);
 
@@ -133,7 +144,7 @@ pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item
 }
 
 /// `updateItemDataComponentTypeIds`. A component without a new id keeps the old one.
-fn update_ids(rules: Rules, item: &mut Item, to_client: bool) {
+pub(crate) fn update_ids(rules: Rules, item: &mut Item, to_client: bool) {
     item.components.set_lookup(lookup(rules, to_client));
     let Some(components) = &rules.data().data_components else { return };
     let ids = if to_client { Some(&components.ids) } else { components.back.as_ref() };
@@ -143,7 +154,7 @@ fn update_ids(rules: Rules, item: &mut Item, to_client: bool) {
 }
 
 /// `handleRewritables`
-fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, to_client: bool) -> Result<(), Error> {
+pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, to_client: bool) -> Result<(), Error> {
     let (before, after) = types(rules)?;
     let components: &Components = if to_client { before } else { after }.components;
     let rewriting = Rewriting { rules, to_client };

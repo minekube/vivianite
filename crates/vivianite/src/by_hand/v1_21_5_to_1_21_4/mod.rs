@@ -1,5 +1,6 @@
 //! Chunks with their maps of heights in a tag, and clients that send whole items where the server wants hashes
 
+use crate::by_hand::v1_21_4_to_1_21_5::HEIGHTMAPS;
 use crate::chunk::{Chunk, ChunkBiomesType, ceil_log2};
 use crate::generated::v1_21_5_to_1_21_4::RULES;
 use crate::item::hashed::{HASHED_ITEM, HashedItem};
@@ -10,10 +11,6 @@ use crate::types::{CHUNK_POSITION, Named, VAR_INT};
 use crate::version_types::{TYPES_1_21_4, TYPES_1_21_5};
 use crate::{Context, Error, Wrapper};
 use std::sync::Arc;
-
-/// What the maps are called, by their numbers since 1.21.5
-const HEIGHTMAPS: [&str; 6] =
-    ["WORLD_SURFACE_WG", "WORLD_SURFACE", "OCEAN_FLOOR_WG", "OCEAN_FLOOR", "MOTION_BLOCKING", "MOTION_BLOCKING_NO_LEAVES"];
 
 fn name_heightmaps(chunk: &mut Chunk) {
     let mut tag = Compound::new();

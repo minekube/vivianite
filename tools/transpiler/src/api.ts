@@ -360,7 +360,7 @@ const typeMapper = (key: TypeList): Entry => (body, node) => {
 };
 
 /** The rewriter of texts of a step reads and writes them as JSON or as tags */
-const isJson = (body: Body, it: Value) => [...body.program.family(it.type)].some((one) => simple(one.name) === "JsonNBTComponentRewriter");
+const isJson = (body: Body, it: Value) => !body.world.readsTags(it.type);
 
 /** What a step says about tags while it registers its packets or after its data are there */
 const tagChange = (list: string, kinds: string[], more = "") => (body: Body, node: Call, _: boolean): Value => {
@@ -627,11 +627,13 @@ export const API: Record<string, Entry> = {
   "SoundRewriter.rewriteOptionalSoundEvent/1": (body, node) => own(`rewriter::sound::rewrite_optional(RULES, ${body.owned(body.expression(node.args[0]!), node.args[0]!)})`, node.args[0]!.t!, true),
   "ComponentRewriterBase.passthroughAndProcess/1": (body, node) =>
     nothing(`rewriter::text::passthrough${isJson(body, body.expression(node.of!)) ? "_json" : ""}(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
+  "ComponentRewriterBase.passthroughAndProcessOptional/1": (body, node) =>
+    isJson(body, body.expression(node.of!)) ? refuse(node, "an optional text as JSON") : nothing(`rewriter::text::passthrough_optional(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
   "ComponentRewriterBase.removeDataComponents/2": (body, node) => {
     const [tag, keys] = [node.args[0]!, node.args[1]!];
     if (isList(keys.t ?? "")) return nothing(`for it in ${paren(body.expression(keys).code)}.iter() {\nrewriter::text::remove_component(${body.changeable(body.expression(tag, true), tag)}, it.name);\n}`);
     if (keys.k !== "array") return refuse(node, "names of components that aren't written here");
-    const names = (keys.values as Node[]).map((it) => (typeof it.c === "string" ? `"${it.c}"` : `${component(body, it).code}.name`));
+    const names = (keys.values as Node[]).map((it) => (isText(it.t!) ? body.text(body.expression(it), it) : `${component(body, it).code}.name`));
     return nothing(names.map((it) => `rewriter::text::remove_component(${body.changeable(body.expression(tag, true), tag)}, ${it})`).join(";\n"));
   },
   "BlockRewriter1_21_5.handleBlockEntity/2": (body, node) => {
@@ -882,6 +884,7 @@ export const API: Record<string, Entry> = {
   "Key.namespaced/1": "java::namespaced($1)",
   "Key.equals/2": "java::is_key($1?, $2)?",
   "UUID.randomUUID/0": "java::random_uuid($context)",
+  "UUIDUtil.randomUUID/0": "java::random_uuid($context)",
 
   // Numbers
   "Math.sqrt/1": "($1).sqrt()",
@@ -1113,6 +1116,9 @@ export const API: Record<string, Entry> = {
     return { code: `${paren(it.code)}.components`, type: node.t!, mode: "place" };
   },
   "StructuredItem.empty/0": "Item::default()",
+  "new StructuredItem/2": "Item::new($1, $2)",
+  "new URI/1": "java::Uri::parse($1)?",
+  "URI.getScheme/0": (body, node) => ({ code: `${paren(body.expression(node.of!).code)}.scheme.as_deref()`, type: "java.lang.String", mode: "ref", optional: true }),
   "StructuredDataKey.identifier/0": (body, node) => ({ code: `${paren(component(body, node.of!).code)}.name`, type: "java.lang.String", mode: "ref" }),
   "StructuredDataContainer.get/1": getComponent,
   "StructuredDataContainer.set/2": setComponent,
