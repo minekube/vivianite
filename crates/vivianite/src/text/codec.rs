@@ -11,9 +11,12 @@ use crate::java;
 use crate::json::Json;
 use crate::nbt::{Compound, Tag, Text};
 use std::cell::Cell;
+use std::sync::Arc;
 
-/// How many bytes of texts in texts are read for one text. Each could have others in it several times.
-const MAX_NESTED: usize = 1 << 22;
+/// How many bytes of texts in texts are read for one text, as each could have others in it several times. A text with parts counts as
+/// [COST], as Java tries kinds of text one after the other: a separator can be read twice, and so can one in it.
+pub(super) const MAX_NESTED: usize = 1 << 22;
+pub(super) const COST: usize = 16;
 
 pub(super) fn read<D: Data>(data: &D, version: SerializerVersion) -> Part<Component> {
     let left = Cell::new(MAX_NESTED);
@@ -56,6 +59,7 @@ impl Reader<'_> {
         if let Ok(text) = data.as_text() {
             Ok(text.clone().into())
         } else if data.is_map() {
+            self.take(COST)?;
             inner.styled(data)
         } else {
             let mut texts = inner.texts(data)?.into_iter();
@@ -173,9 +177,9 @@ impl Reader<'_> {
             strikethrough: bool("strikethrough")?,
             underlined: bool("underlined")?,
             italic: bool("italic")?,
-            click: self.optional(map, if is_new { "click_event" } else { "clickEvent" }, |it| self.click(it).map(Box::new))?,
-            hover: self.optional(map, if is_new { "hover_event" } else { "hoverEvent" }, |it| self.hover(it).map(Box::new))?,
-            insertion: self.optional(map, "insertion", |it| it.as_text().cloned())?,
+            click: self.optional(map, if is_new { "click_event" } else { "clickEvent" }, |it| self.click(it).map(Arc::new))?,
+            hover: self.optional(map, if is_new { "hover_event" } else { "hoverEvent" }, |it| self.hover(it).map(Arc::new))?,
+            insertion: self.optional(map, "insertion", |it| it.as_text().cloned())?.map(Arc::new),
             font: self.optional(map, "font", identifier)?,
         };
         style.color = match color {
@@ -211,7 +215,7 @@ impl Reader<'_> {
         } else {
             let value = self.text_of(map, value_name(action))?;
             let is_right = match action {
-                ClickAction::OpenUrl => value.as_str().is_some_and(uri::is_web),
+                ClickAction::OpenUrl => uri::is_web(&value),
                 ClickAction::CopyToClipboard => true,
                 _ => is_chat(&value),
             };
@@ -227,14 +231,14 @@ impl Reader<'_> {
         let action = self.text_of(map, "action")?;
         if self.mode.version >= V1_21_6 {
             return match &*action.to_utf8() {
-                "show_text" => Ok(Hover::Text(self.required(map, "value", |it| self.text(it))?)),
+                "show_text" => Ok(Hover::Text(Some(self.required(map, "value", |it| self.text(it))?))),
                 "show_item" => Ok(Hover::Item(self.item(map)?)),
                 "show_entity" => Ok(Hover::Entity(self.entity(map, "id", "uuid")?)),
                 _ => Err(Fault::Refused),
             };
         }
         let new = self.required(map, "contents", |it| match &*action.to_utf8() {
-            "show_text" => Ok(Hover::Text(self.text(it)?)),
+            "show_text" => Ok(Hover::Text(Some(self.text(it)?))),
             "show_item" => Ok(Hover::Item(self.item_or_id(it)?)),
             "show_entity" => Ok(Hover::Entity(self.entity(it, "type", "id")?)),
             _ => Err(Fault::Refused),
@@ -247,7 +251,7 @@ impl Reader<'_> {
         }
         let value = self.required(map, "value", |it| self.text(it))?;
         match &*action.to_utf8() {
-            "show_text" => Ok(Hover::Text(value)),
+            "show_text" => Ok(Hover::Text(Some(value))),
             "show_item" => caught(self.old_item(&value)).map(Hover::Item),
             _ => caught(self.old_entity(&value)).map(Hover::Entity),
         }
@@ -291,12 +295,12 @@ impl Reader<'_> {
     }
 
     fn snbt(&self, text: &Text) -> Part<Compound> {
-        self.take(text)?;
+        self.take(text.as_bytes().len())?;
         compound(Dialect::V1_14.read(text)?)
     }
 
-    fn take(&self, text: &Text) -> Part<()> {
-        self.left.set(self.left.get().checked_sub(text.as_bytes().len()).ok_or(Fault::Limit)?);
+    fn take(&self, size: usize) -> Part<()> {
+        self.left.set(self.left.get().checked_sub(size).ok_or(Fault::Limit)?);
         Ok(())
     }
 
@@ -319,7 +323,7 @@ impl Reader<'_> {
         let fork = count.get().map(|_| &count);
         let mode = Mode { is_lenient: fork.is_some() || self.mode.version < V1_20_5, ..self.mode };
         let name = text_or_empty(&map, "name");
-        self.take(&name)?;
+        self.take(name.as_bytes().len())?;
         let name = Json::parse_text(&name).map_err(|_| Fault::Refused)?;
         let name = Reader { mode, depth: self.depth, left: self.left, fork }.text(&name)?;
         Ok(Entity {
@@ -450,7 +454,7 @@ fn write_style<D: Data>(style: &Style, version: SerializerVersion, map: &mut Ent
     put(if is_new { "click_event" } else { "clickEvent" }, click);
     let hover = style.hover.as_ref().map(|it| write_hover(it, version)).transpose()?;
     put(if is_new { "hover_event" } else { "hoverEvent" }, hover);
-    put("insertion", style.insertion.clone().map(D::of_text));
+    put("insertion", style.insertion.as_deref().cloned().map(D::of_text));
     put("font", style.font.as_ref().map(|it| D::of_text(it.as_str().into())));
     Ok(())
 }
@@ -458,7 +462,7 @@ fn write_style<D: Data>(style: &Style, version: SerializerVersion, map: &mut Ent
 fn write_click<D: Data>(click: &Click, version: SerializerVersion) -> Part<D> {
     let is_new = version >= V1_21_6;
     let value = match click.action {
-        ClickAction::OpenUrl if is_new && !click.value.as_str().is_some_and(uri::is_valid) => return Err(Fault::Thrown),
+        ClickAction::OpenUrl if is_new && !uri::is_valid(&click.value) => return Err(Fault::Thrown),
         ClickAction::RunCommand | ClickAction::SuggestCommand if is_new && !is_chat(&click.value) => return Err(Fault::Refused),
         ClickAction::ChangePage if is_new => {
             let number = click.value.as_str().and_then(|it| java::parse_int(Some(it)).ok());
@@ -474,8 +478,9 @@ fn write_click<D: Data>(click: &Click, version: SerializerVersion) -> Part<D> {
 fn write_hover<D: Data>(hover: &Hover, version: SerializerVersion) -> Part<D> {
     let is_new = version >= V1_21_6;
     let (action, mut map) = match hover {
-        Hover::Text(it) if is_new => ("show_text", vec![("value".into(), write(it, version)?)]),
-        Hover::Text(it) => ("show_text", vec![("contents".into(), write(it, version)?)]),
+        Hover::Text(None) => ("show_text", Vec::new()),
+        Hover::Text(Some(it)) if is_new => ("show_text", vec![("value".into(), write(it, version)?)]),
+        Hover::Text(Some(it)) => ("show_text", vec![("contents".into(), write(it, version)?)]),
         Hover::Item(it) if is_new => ("show_item", write_item(it, version)?),
         Hover::Item(it) => ("show_item", vec![("contents".into(), write_item_or_id(it, version)?)]),
         Hover::Entity(it) if is_new => ("show_entity", write_entity(it, "id", "uuid", version)?),

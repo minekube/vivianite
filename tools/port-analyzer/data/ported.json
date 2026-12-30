@@ -256,5 +256,7 @@
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/SoundRewriter.java": "c782dc2e1d055fbbf9a79c2a76feca53a2a61e6f",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/StatisticsRewriter.java": "957efee3de37a6a8d89ae9f40fda6b8d98dae02d",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/block/BlockRewriter1_21_5.java": "ecf92e6e3af71a9d720eab38dd9258d4aa2fd8c7",
-  "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java": "6bb278f49df1f827358542515a8ced27a94ae353"
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java": "6bb278f49df1f827358542515a8ced27a94ae353",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/util/ComponentUtil.java": "85e3a51a4076daf15dc03c6ee2ac8437db252373",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/util/SerializerVersion.java": "d554ade3e12952840f2c35659ba30ccbadd2e79f"
 }

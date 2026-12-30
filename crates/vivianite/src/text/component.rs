@@ -1,13 +1,13 @@
 //! What a text is made of, whatever version wrote it
 // Ported from MCStructs: text.TextComponent, text.Style, text.TextFormatting, text.components.*, text.events.*, core.Identifier
 
-#![allow(dead_code)] // The versions before 1.20.3 use the rest
-
 use super::{Fault, Part};
+use crate::Error;
 use crate::java;
 use crate::nbt::{Compound, Tag, Text};
 use std::borrow::Cow;
 use std::cell::Cell;
+use std::sync::Arc;
 
 /// `TextComponent`. A list of texts is its first one with the others as siblings.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -82,7 +82,7 @@ pub(crate) enum Source {
 
 /// `key:value`, with nothing in it that an identifier can't have
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Identifier(Box<str>);
+pub(crate) struct Identifier(Arc<str>);
 
 impl Identifier {
     pub(crate) fn of(text: &str) -> Part<Self> {
@@ -117,9 +117,10 @@ pub(crate) struct Style {
     pub(crate) strikethrough: Option<bool>,
     pub(crate) underlined: Option<bool>,
     pub(crate) italic: Option<bool>,
-    pub(crate) click: Option<Box<Click>>,
-    pub(crate) hover: Option<Box<Hover>>,
-    pub(crate) insertion: Option<Text>,
+    /// Texts share these with what is in them
+    pub(crate) click: Option<Arc<Click>>,
+    pub(crate) hover: Option<Arc<Hover>>,
+    pub(crate) insertion: Option<Arc<Text>>,
     pub(crate) font: Option<Identifier>,
 }
 
@@ -203,6 +204,19 @@ impl Style {
     pub(crate) fn is_empty(&self) -> bool {
         *self == Self::default()
     }
+
+    /// `equals`, which doesn't look into what is shared
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        fn is_shared<T>(one: &Option<Arc<T>>, other: &Option<Arc<T>>) -> bool {
+            matches!((one, other), (Some(one), Some(other)) if Arc::ptr_eq(one, other))
+        }
+        let plain = |it: &Self| (it.color, it.shadow_color, it.obfuscated, it.bold, it.strikethrough, it.underlined, it.italic);
+        plain(self) == plain(other)
+            && self.font == other.font
+            && self.insertion == other.insertion
+            && (is_shared(&self.click, &other.click) || self.click == other.click)
+            && (is_shared(&self.hover, &other.hover) || self.hover == other.hover)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -232,7 +246,7 @@ pub(crate) enum ClickAction {
 }
 
 impl ClickAction {
-    const ALL: [(&str, Self); 7] = [
+    pub(crate) const ALL: [(&str, Self); 7] = [
         ("open_url", Self::OpenUrl),
         ("open_file", Self::OpenFile),
         ("run_command", Self::RunCommand),
@@ -258,7 +272,8 @@ impl ClickAction {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Hover {
-    Text(Component),
+    /// Nothing if it came as an empty list or a null
+    Text(Option<Component>),
     Achievement(Text),
     Item(Item),
     /// SNBT
@@ -304,7 +319,12 @@ impl Component {
         }
     }
 
-    /// `asUnformattedString`. What has counted translations before can be given, and then counts on.
+    /// `asUnformattedString`
+    pub fn to_plain(&self) -> Result<Text, Error> {
+        Ok(self.plain_text(None)?)
+    }
+
+    /// What has counted translations before can be given, and then counts on.
     pub(crate) fn plain_text(&self, counter: Option<&Counter>) -> Part<Text> {
         let mut plain = Plain { bytes: Vec::new(), units: 0, counter };
         plain.visit(self, &mut counter.and_then(Cell::get))?;
@@ -366,7 +386,7 @@ impl Plain<'_> {
                 let mut own = Some(0);
                 let parts = if parts.is_some() { &mut *parts } else { &mut own };
                 self.count(*parts);
-                let pieces = translation.pieces(&|_| None)?;
+                let pieces = translation.pieces(translation.fallback.as_ref())?;
                 self.push(&Text::default(), parts)?;
                 for piece in pieces {
                     match piece {
@@ -387,13 +407,12 @@ pub(crate) enum Piece<'a> {
 }
 
 /// A text for a key, if there is one
-pub(crate) type Translator<'a> = dyn Fn(&Text) -> Option<Text> + 'a;
+pub type Translator<'a> = dyn Fn(&Text) -> Option<Text> + 'a;
 
 impl Translation {
-    /// `resolveIntoComponents`
-    pub(crate) fn pieces(&self, translator: &Translator<'_>) -> Part<Vec<Piece<'_>>> {
-        let translated = translator(&self.key);
-        let text = translated.as_ref().or(self.fallback.as_ref()).unwrap_or(&self.key).as_bytes();
+    /// `resolveIntoComponents`, of the key if there is no text for it
+    pub(crate) fn pieces(&self, text: Option<&Text>) -> Part<Vec<Piece<'_>>> {
+        let text = text.unwrap_or(&self.key).as_bytes();
         let mut pieces = Vec::new();
         let mut next_argument = 0;
         let (mut start, mut at) = (0, 0);

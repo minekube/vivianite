@@ -1,7 +1,7 @@
 //! SNBT, which is NBT as a text. It is in the hover events of texts up to 1.20.4.
 // Ported from MCStructs: snbt.SNbt, snbt.impl.v1_12.*, snbt.impl.v1_13.SNbtDeserializer_v1_13, snbt.impl.v1_14.*
 
-use super::{Fault, Part};
+use super::{Fault, Part, old_snbt};
 use crate::java;
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
 
@@ -19,6 +19,9 @@ const MAX_DEPTH: usize = 512;
 
 impl Dialect {
     pub(super) fn read(self, text: &Text) -> Part<Tag> {
+        if matches!(self, Self::V1_7 | Self::V1_8) {
+            return old_snbt::Reader::new(self == Self::V1_7).read(text);
+        }
         let mut reader = Reader { rest: text.as_bytes(), has_single_quotes: self == Self::V1_14 };
         let compound = reader.compound(0)?;
         reader.skip_spaces();
@@ -27,7 +30,10 @@ impl Dialect {
 
     pub(super) fn write(self, tag: &Tag) -> Part<Text> {
         let mut output = Vec::new();
-        self.write_tag(tag, &mut output)?;
+        match self {
+            Self::V1_7 | Self::V1_8 => old_snbt::write(tag, self == Self::V1_7, &mut output)?,
+            Self::V1_12 | Self::V1_14 => self.write_tag(tag, &mut output)?,
+        }
         Ok(Text::from_bytes(output))
     }
 
@@ -63,17 +69,7 @@ impl Dialect {
                 }
                 output.push(b'}');
             }
-            number => {
-                output.extend_from_slice(java::value_text(number).map_err(|_| Fault::Snbt)?.as_bytes());
-                output.extend_from_slice(match number.kind() {
-                    TagKind::Byte => b"b",
-                    TagKind::Short => b"s",
-                    TagKind::Long => b"L",
-                    TagKind::Float => b"f",
-                    TagKind::Double => b"d",
-                    _ => b"",
-                });
-            }
+            number => write_number(number, output)?,
         }
         Ok(())
     }
@@ -91,6 +87,19 @@ impl Dialect {
         }
         output.push(quote);
     }
+}
+
+pub(super) fn write_number(number: &Tag, output: &mut Vec<u8>) -> Part<()> {
+    output.extend_from_slice(java::value_text(number).map_err(|_| Fault::Snbt)?.as_bytes());
+    output.extend_from_slice(match number.kind() {
+        TagKind::Byte => b"b",
+        TagKind::Short => b"s",
+        TagKind::Long => b"L",
+        TagKind::Float => b"f",
+        TagKind::Double => b"d",
+        _ => b"",
+    });
+    Ok(())
 }
 
 fn write_array(numbers: impl Iterator<Item = i64>, start: &str, end: &str, output: &mut Vec<u8>) {
@@ -111,6 +120,17 @@ fn is_plain(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || b"._+-".contains(&byte)
 }
 
+/// How many bytes the first character has if it is a `Character.isWhitespace`
+pub(super) fn space_length(text: &[u8]) -> usize {
+    match text {
+        [b'\t'..=b'\r' | 0x1C..=b' ', ..] => 1,
+        // U+1680, U+2000 to U+200A without U+2007, U+2028, U+2029, U+205F and U+3000
+        [0xE1, 0x9A, 0x80, ..] | [0xE2, 0x80, 0x80..=0x86 | 0x88..=0x8A | 0xA8 | 0xA9, ..] => 3,
+        [0xE2, 0x81, 0x9F, ..] | [0xE3, 0x80, 0x80, ..] => 3,
+        _ => 0,
+    }
+}
+
 struct Reader<'a> {
     rest: &'a [u8],
     has_single_quotes: bool,
@@ -121,16 +141,8 @@ impl<'a> Reader<'a> {
         self.rest = self.rest.get(count..).unwrap_or_default();
     }
 
-    /// `Character.isWhitespace`
     fn skip_spaces(&mut self) {
-        loop {
-            let length = match self.rest {
-                [b'\t'..=b'\r' | 0x1C..=b' ', ..] => 1,
-                // U+1680, U+2000 to U+200A without U+2007, U+2028, U+2029, U+205F and U+3000
-                [0xE1, 0x9A, 0x80, ..] | [0xE2, 0x80, 0x80..=0x86 | 0x88..=0x8A | 0xA8 | 0xA9, ..] => 3,
-                [0xE2, 0x81, 0x9F, ..] | [0xE3, 0x80, 0x80, ..] => 3,
-                _ => return,
-            };
+        while let length @ 1.. = space_length(self.rest) {
             self.skip(length);
         }
     }

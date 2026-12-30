@@ -99,7 +99,7 @@ const cover = (folder: string) => Effect.gen(function* () {
   const profile = join(coverage, "all.profdata");
   const raw = [...new Bun.Glob("*.profraw").scanSync(join(coverage, "raw"))].map((it) => join(coverage, "raw", it));
   yield* text([join(found, "llvm-profdata"), "merge", "-sparse", ...raw, "-o", profile]);
-  const about = [binary, `-instr-profile=${profile}`, "--use-color=false", ...["generated", "by_hand", "rewriter"].map((it) => `crates/vivianite/src/${it}`)];
+  const about = [binary, `-instr-profile=${profile}`, "--use-color=false", ...["generated", "by_hand", "rewriter", "text", "json.rs"].map((it) => `crates/vivianite/src/${it}`)];
   const lines = yield* text([join(found, "llvm-cov"), "show", ...about]);
   const missed: string[] = [];
   let file = "", last = 0;

@@ -7,7 +7,7 @@ use crate::item::shape::Copying;
 use crate::item::{Component, Components, Content, Data};
 pub use crate::json::Json;
 use crate::rewriter::Rules;
-pub use crate::text::{Component as Text, SerializerVersion};
+pub use crate::text::{Component as Text, SerializerVersion, convert};
 use crate::{Connection, Context, Direction, Error, ErrorKind, Input, ProtocolVersion, Route};
 use std::cell::RefCell;
 use std::sync::Arc;

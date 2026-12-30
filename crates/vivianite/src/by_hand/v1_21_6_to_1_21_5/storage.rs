@@ -195,7 +195,7 @@ impl ClickEvents {
             id = id.wrapping_add(1);
         }
         let event = Tag::Compound(event.clone());
-        let size = size_of(&event);
+        let size = event.size();
         self.known.insert(id, (shared(event), size));
         self.order.push_back(id);
         self.size += size;
@@ -214,19 +214,6 @@ impl ClickEvents {
 }
 
 const PREFIX: &str = "vv_";
-
-/// About how much memory a tag takes. It isn't nested deeper than it was read.
-pub(super) fn size_of(tag: &Tag) -> usize {
-    32 + match tag {
-        Tag::ByteArray(it) => it.len(),
-        Tag::String(it) => it.as_bytes().len(),
-        Tag::List(it) => it.tags().iter().map(size_of).sum(),
-        Tag::Compound(it) => it.iter().map(|(name, tag)| 16 + name.as_bytes().len() + size_of(tag)).sum(),
-        Tag::IntArray(it) => 4 * it.len(),
-        Tag::LongArray(it) => 8 * it.len(),
-        _ => 0,
-    }
-}
 
 /// Java asks for another random number if one is taken. The next one does it as well, and doesn't need a caller whose numbers change.
 // Instead of: ClickEvents.storeClickEvent/1 #a2a04a68

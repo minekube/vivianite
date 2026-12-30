@@ -16,6 +16,8 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.libs.mcstructs.text.TextComponent;
 import com.viaversion.viaversion.libs.mcstructs.text.serializer.TextComponentSerializer;
+import com.viaversion.viaversion.libs.mcstructs.text.utils.TextUtils;
+import com.viaversion.viaversion.util.ComponentUtil;
 import com.viaversion.viaversion.util.SerializerVersion;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
@@ -31,12 +33,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.SplittableRandom;
 import java.util.random.RandomGenerator;
+import java.util.regex.Pattern;
 
 /**
  * What Via makes of texts in every version that it knows.
  *
  * {@code <operation> <version> <input>} and what comes out. A text begins with {@code =} and has a {@code %} and two digits for what isn't
- * plain, also for half of a surrogate pair. A tag is hexadecimal.
+ * plain, also for half of a surrogate pair. A tag is hexadecimal. What is done with two versions, or with none, has both in front of the input.
  */
 final class Texts {
     private static final SerializerVersion[] VERSIONS = SerializerVersion.values();
@@ -108,10 +111,15 @@ final class Texts {
 
     static void write(final Path file, final int effort) throws Exception {
         try (var out = new Answers(file)) {
+            tooLong(out);
+            for (int i = 0; i < effort * 200; i++) {
+                forget();
+                new Texts(new SplittableRandom(i * 104729L + 1)).convert(out);
+            }
             for (int i = 0; i < effort * 200; i++) {
                 final var random = new SplittableRandom(i * 7919L);
                 final var made = new Texts(random);
-                final SerializerVersion from = VERSIONS[random.nextInt(FIRST, VERSIONS.length)];
+                final SerializerVersion from = VERSIONS[random.nextInt(VERSIONS.length)];
                 // Mostly as the version writes it itself
                 made.isNew = made.oneIn(8) ? random.nextBoolean() : from.ordinal() >= SerializerVersion.V1_21_6.ordinal();
                 made.isOld = made.oneIn(3) ? random.nextBoolean() : from.ordinal() < SerializerVersion.V1_16.ordinal();
@@ -137,14 +145,194 @@ final class Texts {
                     out.line(operation, from, line.get(2), "null");
                     continue;
                 }
-                final SerializerVersion to = random.nextBoolean() ? from : VERSIONS[random.nextInt(FIRST, VERSIONS.length)];
+                final SerializerVersion to = random.nextBoolean() ? from : VERSIONS[random.nextInt(VERSIONS.length)];
                 line.addAll(List.of(to, answer(() -> to.toString(component)), answer(() -> to.toTag(component))));
                 out.line(line.toArray());
             }
         }
     }
 
-    private static final int FIRST = SerializerVersion.V1_20_3.ordinal();
+    /** Each of these has a limit in bytes or in UTF-16 units */
+    private static void tooLong(final Answers out) throws Exception {
+        for (final String unit : new String[]{"a", "é", "\u2028", "😀", "\uD83D"}) {
+            for (final int length : new int[]{21844, 32767, 65533, 65535, 65536, 98304}) {
+                final int count = length / unit.length();
+                final String text = unit.repeat(count);
+                final var json = new com.viaversion.viaversion.libs.gson.JsonObject();
+                json.addProperty("text", text);
+                json.addProperty("color", "red");
+                final var tag = new CompoundTag();
+                tag.put("a", new ListTag<>(List.of(new StringTag(text))));
+                final Map<String, Action> actions = new LinkedHashMap<>();
+                actions.put("trim", () -> ((CompoundTag) ComponentUtil.trimStrings(tag)).getListTag("a", StringTag.class).get(0).getValue());
+                actions.put("plain", () -> SerializerVersion.V1_12.toComponent(json).asUnformattedString());
+                actions.put("tolegacy", () -> ComponentUtil.jsonToLegacy(json));
+                for (final var it : actions.entrySet()) out.line("long", it.getKey(), "-", plain(unit) + "*" + count, answer(() -> ((String) it.getValue().run()).length()));
+            }
+        }
+    }
+
+    /** SNBT of 1.7 with a comma at the start of a list keeps Java busy for ever */
+    private static final Pattern ENDLESS = Pattern.compile("[\\[,\"{}\\]],");
+
+    static final Map<String, String> TRANSLATIONS = Map.of("a", "%s and %2$s", "text", "%1$s%1$s", "b c", "§c%s", "%s", "", "%s %s", "%s%%%s", "true", "%d");
+
+    /** What is done with texts besides reading and writing them */
+    private void convert(final Answers out) throws Exception {
+        final String operation = any("snbt", "snbt", "snbt", "tosnbt", "convert", "convert", "converttext", "convertorempty", "stringtotag", "tagtojson", "jsontotag", "tagtostring", "legacytojson", "legacytostring", "legacytoitem",
+            "stringtolegacy", "jsontolegacy", "translated", "olditem", "showitem", "plain", "split");
+        SerializerVersion from = any(VERSIONS), to = any(VERSIONS);
+        switch (operation) {
+            case "snbt", "tosnbt", "olditem" -> {
+                if (oneIn(2)) from = VERSIONS[random.nextInt(1, SerializerVersion.V1_14.ordinal())];
+            }
+            // Where the events change
+            case "convert", "converttext" -> {
+                if (oneIn(2)) from = VERSIONS[random.nextInt(SerializerVersion.V1_16.ordinal(), VERSIONS.length)];
+                if (oneIn(2)) to = VERSIONS[random.nextInt(SerializerVersion.V1_16.ordinal())];
+            }
+            case "stringtotag" -> {
+                if (oneIn(2)) from = SerializerVersion.V1_20_3;
+                if (!oneIn(8)) to = VERSIONS[random.nextInt(SerializerVersion.V1_20_3.ordinal(), VERSIONS.length)];
+            }
+            case "tagtojson" -> from = SerializerVersion.V1_20_3;
+            case "tagtostring" -> from = SerializerVersion.V1_20_5;
+            case "jsontotag" -> from = SerializerVersion.V1_19_4;
+            case "stringtolegacy", "jsontolegacy" -> from = SerializerVersion.V1_12;
+            // The others can have an event without a text, which setTranslator doesn't take
+            case "translated" -> {
+                if (from.ordinal() >= SerializerVersion.V1_16.ordinal() && from.ordinal() < SerializerVersion.V1_20_3.ordinal()) from = SerializerVersion.V1_12;
+            }
+            case "showitem" -> from = VERSIONS[random.nextInt(SerializerVersion.V1_20_3.ordinal(), VERSIONS.length)];
+            default -> {
+            }
+        }
+        final SerializerVersion one = from, other = to;
+        isNew = one.ordinal() >= SerializerVersion.V1_21_6.ordinal();
+        isOld = one.ordinal() < SerializerVersion.V1_16.ordinal();
+        final int depth = 1 + random.nextInt(3);
+        final Object input = switch (operation) {
+            case "snbt" -> oldSnbt(one);
+            case "tosnbt" -> sent(tag(some(depth, !oneIn(4))));
+            case "tagtojson", "tagtostring" -> sent(tag(text(depth)));
+            case "split" -> one.ordinal() < SerializerVersion.V1_20_3.ordinal() ? json(text(depth)) : sent(tag(text(depth)));
+            case "showitem" -> sent(tag(spread(oldSnbt(one))));
+            case "olditem" -> json(spread(oldSnbt(one)));
+            case "legacytojson", "legacytostring", "legacytoitem" -> legacy();
+            case "convert" -> json(oneIn(4) ? counted(2) : text(depth));
+            case "translated", "jsontolegacy", "plain" -> json(oneIn(8) ? manyParts() : text(depth));
+            default -> json(text(depth));
+        };
+        final String text = input instanceof final String it ? it : null;
+        final Tag tag = input instanceof final Tag it ? it : null;
+        final boolean isSnbt = operation.equals("snbt") || operation.equals("olditem");
+        if (one == SerializerVersion.V1_7 && isSnbt && ENDLESS.matcher(text).find()) return;
+        final String answer = answer(() -> switch (operation) {
+            case "snbt" -> one.toTag(text);
+            case "tosnbt" -> one.toSNBT(tag);
+            case "convert" -> ComponentUtil.convertJson(JsonParser.parseString(text), one, other);
+            case "converttext" -> ComponentUtil.convertJson(text, one, other);
+            case "convertorempty" -> ComponentUtil.convertJsonOrEmpty(text, one, other);
+            case "stringtotag" -> ComponentUtil.jsonStringToTag(text, one, other);
+            case "tagtojson" -> ComponentUtil.tagToJson(tag);
+            case "jsontotag" -> ComponentUtil.jsonToTag(JsonParser.parseString(text));
+            case "tagtostring" -> ComponentUtil.tagToJsonString(tag);
+            case "legacytojson" -> ComponentUtil.legacyToJson(text);
+            case "legacytostring" -> ComponentUtil.legacyToJsonString(text);
+            case "legacytoitem" -> ComponentUtil.legacyToJsonString(text, true);
+            case "stringtolegacy" -> ComponentUtil.jsonToLegacy(text);
+            case "jsontolegacy" -> ComponentUtil.jsonToLegacy(JsonParser.parseString(text));
+            case "translated" -> {
+                final TextComponent component = one.toComponent(JsonParser.parseString(text));
+                TextUtils.setTranslator(component, TRANSLATIONS::get);
+                yield component.asLegacyFormatString();
+            }
+            case "olditem" -> ComponentUtil.deserializeLegacyShowItem(JsonParser.parseString(text), one);
+            case "showitem" -> ComponentUtil.deserializeShowItem(tag, one);
+            case "plain" -> one.toComponent(JsonParser.parseString(text)).asUnformattedString();
+            default -> {
+                if (tag == null) {
+                    final var lines = new ListTag<>(StringTag.class);
+                    for (final TextComponent line : TextUtils.split(one.toComponent(JsonParser.parseString(text)), "a", false)) lines.add(new StringTag(one.toString(line)));
+                    yield lines;
+                }
+                final var lines = new ListTag<>(CompoundTag.class);
+                for (final TextComponent line : TextUtils.split(one.toComponent(tag), "a", false)) {
+                    final var map = new CompoundTag();
+                    map.put("", one.toTag(line));
+                    lines.add(map);
+                }
+                yield lines;
+            }
+        });
+        if (answer.equals("error") && !oneIn(3)) return;
+        out.line(operation, from, to, tag != null ? bytes(tag) : plain(text), answer);
+    }
+
+    /** With the order that it is written in, which Map.of has not */
+    private static Map<String, Object> map(final Object... entries) {
+        final Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i < entries.length; i += 2) map.put((String) entries[i], entries[i + 1]);
+        return map;
+    }
+
+    /** Around the limit for parts of translations */
+    private Object manyParts() {
+        final int first = random.nextInt(20), second = 30 - first + random.nextInt(5);
+        final Object inner = map("translate", "%%".repeat(second), "color", "red");
+        final Map<String, Object> outer = map("translate", "%s".repeat(first + 1), "with", List.of(inner));
+        return oneIn(2) ? outer : new ArrayList<>(List.of("a", outer));
+    }
+
+    /** Old entities with translations, whose parts are counted together */
+    private Object counted(final int depth) {
+        final List<Object> texts = new ArrayList<>();
+        for (int i = random.nextInt(1, 5); i > 0; i--) {
+            final String item = "{id:a,Count:2b,count:3,tag:" + snbt(some(1, true)) + ",components:" + snbt(some(1, true)) + "}";
+            final String name = depth > 0 && oneIn(2) ? json(counted(depth - 1))
+                : oneIn(3) ? json(map("text", "b", "hoverEvent", map("action", "show_item", "value", item))) : "b";
+            final String entity = "{type:a,id:'5f3a1b2c-0000-4000-8000-123456789abc',name:'" + name.replace("\\", "\\\\").replace("'", "\\'") + "'}";
+            final List<Object> parts = new ArrayList<>();
+            final int count = random.nextInt(1, 20);
+            for (int part = 0; part < count; part++) parts.add(entity.substring(entity.length() * part / count, entity.length() * (part + 1) / count));
+            final Object value = oneIn(4) ? entity : map("translate", "%s".repeat(count), "with", parts);
+            texts.add(map("text", "a", "hoverEvent", map("action", "show_entity", "value", value)));
+        }
+        return texts;
+    }
+
+    /** With codes of all kinds */
+    private String legacy() {
+        final var text = new StringBuilder();
+        for (int i = random.nextInt(8); i > 0; i--) {
+            text.append(oneIn(2) ? "§" + any("a", "c", "0", "f", "k", "l", "l", "m", "n", "o", "r", "K", "z", "§", "😀", "", " ") : word());
+        }
+        return text.toString();
+    }
+
+    /** SNBT as the version writes it, or parts of it in any order */
+    private String oldSnbt(final SerializerVersion version) {
+        if (oneIn(4)) return snbt(some(2, !oneIn(8)));
+        String text = null;
+        try {
+            if (oneIn(2)) text = version.toSNBT(tag(some(3, !oneIn(8))));
+        } catch (final RuntimeException e) {
+            // Not all can be written
+        }
+        if (text == null) {
+            final var parts = new StringBuilder();
+            for (int i = random.nextInt(10); i > 0; i--) {
+                parts.append(any("{", "}", "[", "]", "{}", "[]", ":", ",", ",", "\"", "\"", "\\", "\\\"", "\\\\", "\"a\\\\\"", "\"a\\\\\"b\"", "\"a\\\"b\"", "a:", "b:", "0:", "1:", "a", "1", "-2b", "+3", "1.5", "2.5f", "7|", "3s", "4L", ".5d", "300b", " ", "\u2003", "\"a\"", "\"b:c,d\"",
+                    "true", "FALSE", "[1,2,]", "[-1, 2]", "[+1,2]", "[1|2]", "[,1]", "[1,,2]", "[1]", "[ ]", "[99999999999,1]", "{a:1}", "é", "99999999999"));
+            }
+            text = oneIn(6) ? parts.toString() : any("{a:" + parts, "{a:" + parts + "}", "{a:[" + parts + "]}", "{" + parts + "}");
+        }
+        if (oneIn(5)) {
+            final int at = random.nextInt(text.length() + 1);
+            text = text.substring(0, at) + any("", "\\", "\"", "{", "}", "[", "]", ",", ":", " ", "a") + text.substring(Math.min(text.length(), at + random.nextInt(2)));
+        }
+        return text;
+    }
 
     private final RandomGenerator random;
     /** How many maps there can be */
@@ -218,12 +406,12 @@ final class Texts {
 
     private void content(final Map<String, Object> map, final int depth) {
         switch (any("text", "text", "translate", "translate", "keybind", "score", "selector", "nbt")) {
-            case "text" -> map.put("text", string());
+            case "text" -> map.put("text", oneIn(12) ? texts(depth - 1) : string());
             case "translate" -> {
                 map.put("translate", oneIn(3) ? string() : pattern());
                 put(map, 5, "fallback", () -> oneIn(3) ? string() : pattern());
                 put(map, 2, "with", () -> arguments(depth - 1));
-                put(map, 10, "using", () -> arguments(depth - 1));
+                put(map, 10, "using", () -> oneIn(4) ? string() : arguments(depth - 1));
             }
             case "keybind" -> map.put("keybind", string());
             case "score" -> put(map, 1, "score", () -> {
@@ -250,13 +438,13 @@ final class Texts {
     }
 
     private String pattern() {
-        return any("%s", "%s %s", "a %2$s b %1$s c", "%%", "100%", "%d", "%0$s", "%3$s", "%5%", "%-3%|", "%1$5%", "% s", "%s %1$s %s", "%99999999999$s", "%1$d", "%\n", "a%s%s%s%s%sb", "%$s", "§c%s§r!", "%5%%s");
+        return any("%s", "%s %s", "a %2$s b %1$s c", "%%", "100%", "%d", "%0$s", "%3$s", "%5%", "%-3%|", "%5%|", "%1$5%", "% s", "%s %1$s %s", "%99999999999$s", "%1$d", "%\n", "a%s%s%s%s%sb", "%$s", "§c%s§r!", "%5%%s");
     }
 
     private Object arguments(final int depth) {
         final List<Object> arguments = new ArrayList<>();
         for (int i = random.nextInt(4); i > 0; i--) arguments.add(oneIn(4) ? any(number(), bool()) : oneIn(20) ? List.of(1, 2) : text(depth));
-        return oneIn(20) ? new int[]{1, 2, 3} : arguments;
+        return oneIn(15) ? any(new int[]{1, 2, 3}, new long[]{4, 5}, new byte[]{6, -7}) : arguments;
     }
 
     private Object identifier() {
@@ -265,7 +453,7 @@ final class Texts {
 
     private void style(final Map<String, Object> map, final int depth) {
         put(map, 3, "color", () -> any("red", "red", "dark_blue", "white", "GOLD", "#ff0000", "#FF00aa", "#1", "#-1", "#+f", "#1234567", "#fffffffff", "#", "reset", "bold", "Red ", "", "§c", 5));
-        put(map, 8, "shadow_color", () -> oneIn(3) ? number() : any(List.of(1.0F, 0.5F, 0.25F, 1.0F), List.of(1, 0, 0.1, true), List.of(-1.0, 1e10, 0.999, 2.5), List.of(1.0F, 1.0F, 1.0F), new int[]{1, 0, 1, 0}, -1));
+        put(map, 8, "shadow_color", () -> oneIn(3) ? number() : any(List.of(1.0F, 0.5F, 0.25F, 1.0F), List.of(1, 0, 0.1, true), List.of(-1.0, 1e10, 0.999, 2.5), List.of(1L, 0L, 1L, 1L), List.of(1.0F, 1.0F, 1.0F), new int[]{1, 0, 1, 0}, -1));
         for (final String name : new String[]{"obfuscated", "bold", "strikethrough", "underlined", "italic"}) put(map, 6, name, this::bool);
         put(map, 4, (oneIn(20) != isNew) ? "click_event" : "clickEvent", this::click);
         put(map, 2, (oneIn(20) != isNew) ? "hover_event" : "hoverEvent", () -> hover(depth - 1));
@@ -312,7 +500,7 @@ final class Texts {
         if (oneIn(8)) return identifier();
         final Map<String, Object> item = new LinkedHashMap<>();
         put(item, 1, "id", this::identifier);
-        put(item, 2, "count", () -> oneIn(3) ? number() : any(1, 2, 99));
+        put(item, 2, "count", () -> oneIn(3) ? any(number(), bool()) : any(1, 2, 99));
         put(item, isOld || !isNew && oneIn(2) ? 1 : 6, "tag", () -> oneIn(10) ? string() : snbt(some(depth, true)));
         put(item, 2, "components", () -> some(depth, true));
         return item;
@@ -363,16 +551,18 @@ final class Texts {
                 }
                 default -> text(depth);
             };
-            if (oneIn(6) && value instanceof final String text && !text.isEmpty()) {
-                // The text is what is in all of these
-                final int half = text.length() / 2;
-                final Map<String, Object> first = new LinkedHashMap<>(Map.of("text", text.substring(0, half)));
-                first.put("extra", new ArrayList<>(List.of(any(text.substring(half), Map.of("translate", "%s", "with", List.of(text.substring(half)))))));
-                return first;
-            }
-            return value;
+            return value instanceof final String text ? spread(text) : value;
         });
         return event;
+    }
+
+    /** The text is what is in all of these */
+    private Object spread(final String text) {
+        if (text.isEmpty() || !oneIn(6)) return text;
+        final int half = text.length() / 2;
+        final Map<String, Object> first = new LinkedHashMap<>(Map.of("text", text.substring(0, half)));
+        first.put("extra", new ArrayList<>(List.of(any(text.substring(half), map("translate", "%s", "with", List.of(text.substring(half)))))));
+        return first;
     }
 
     @SuppressWarnings("unchecked")
@@ -500,7 +690,7 @@ final class Texts {
     }
 
     private void snbt(final Object value, final StringBuilder out) {
-        if (oneIn(20)) out.append(any(" ", "\n", "\u2003", "\u00a0"));
+        if (oneIn(20)) out.append(any(" ", "\n", "\u2003", "\u00a0", "\u205f", "\u3000"));
         switch (value) {
             case null -> out.append("null");
             case final String it -> {
@@ -554,9 +744,10 @@ final class Texts {
         out.append(']');
     }
 
-    /** {@code Texts <file> <effort>}, only these */
+    /** {@code Texts <folder for Via> <file> <effort>}, only these */
     public static void main(final String[] args) throws Exception {
-        write(Path.of(args[0]), Integer.parseInt(args[1]));
+        ViaHost.start(new java.io.File(args[0]));
+        write(Path.of(args[1]), Integer.parseInt(args[2]));
         System.exit(0);
     }
 }

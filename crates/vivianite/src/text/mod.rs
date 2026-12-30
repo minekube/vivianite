@@ -3,16 +3,24 @@
 //! All versions read into the same [Component] and write from it. Since 1.20.3 a text is described by a codec, for JSON and NBT, before
 //! it was JSON only.
 
+mod change;
 mod codec;
 mod component;
+pub mod convert;
 mod data;
+mod json;
+mod legacy;
+mod old_snbt;
 mod snbt;
 pub(crate) mod uri;
+
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/util/SerializerVersion.java
 
 use crate::json::Json;
 use crate::nbt::{Compound, Tag, Text};
 use crate::{Error, ErrorKind};
 pub use component::Component;
+pub(crate) use component::{Argument, Color, Content};
 use snbt::Dialect;
 
 /// Why a text can't be read or written, as far as Java makes a difference
@@ -22,6 +30,8 @@ pub(crate) enum Fault {
     Refused,
     /// `SNbtDeserializeException` and `SNbtSerializeException`
     Snbt,
+    /// `JsonSyntaxException`, and what Gson makes one of
+    Syntax,
     /// Any other exception
     Thrown,
     /// More than we want to do, or where the stack of Java overflows. Nothing else is tried then.
@@ -77,7 +87,7 @@ impl std::str::FromStr for SerializerVersion {
 
 impl SerializerVersion {
     fn has_codec(self) -> Result<(), Error> {
-        if self >= Self::V1_20_3 { Ok(()) } else { Err(ErrorKind::NotPorted("texts as NBT before 1.20.3").into()) }
+        if self >= Self::V1_20_3 { Ok(()) } else { Err(ErrorKind::Malformed("a text as NBT before 1.20.3").into()) }
     }
 
     fn snbt(self) -> Result<Dialect, Error> {
@@ -92,13 +102,13 @@ impl SerializerVersion {
 
     /// `toString`
     pub fn to_text(self, component: &Component) -> Result<Text, Error> {
-        Ok(self.to_json(component)?.to_text_without_nulls())
+        let json = self.to_json(component)?;
+        Ok(if self < Self::V1_14 { json.to_html() } else { json.to_text_without_nulls() })
     }
 
     /// `toJson`
     pub fn to_json(self, component: &Component) -> Result<Json, Error> {
-        self.has_codec()?;
-        Ok(codec::write(component, self)?)
+        Ok(if self >= Self::V1_20_3 { codec::write(component, self)? } else { json::write(component, self)? })
     }
 
     /// `toTag` of a component
@@ -109,13 +119,25 @@ impl SerializerVersion {
 
     /// `toComponent` of a string with JSON. Old versions make nothing of `null`.
     pub fn read_text(self, json: &Text) -> Result<Option<Component>, Error> {
-        self.has_codec()?;
+        if self < Self::V1_20_3 {
+            return Ok(json::read_text(json, self)?);
+        }
         Ok(Some(codec::read(&Json::parse_text(json)?, self)?))
+    }
+
+    /// `jsonSerializer.deserialize` of a string, which takes a bit more than JSON in every version
+    fn read_text_leniently(self, json: &Text) -> Result<Option<Component>, Error> {
+        if self < Self::V1_20_3 {
+            return Ok(json::read_text_leniently(json, self)?);
+        }
+        Ok(read_leniently(json, |it| codec::read(it, self).map(Some))?)
     }
 
     /// `toComponent` of JSON, which makes nothing of a null
     pub fn read_json(self, json: &Json) -> Result<Option<Component>, Error> {
-        self.has_codec()?;
+        if self < Self::V1_20_3 {
+            return Ok(json::read(json, self)?);
+        }
         if *json == Json::Null { Ok(None) } else { Ok(Some(codec::read(json, self)?)) }
     }
 
@@ -134,6 +156,13 @@ impl SerializerVersion {
     pub fn to_snbt(self, tag: &Tag) -> Result<Text, Error> {
         Ok(self.snbt()?.write(tag)?)
     }
+}
+
+/// `Gson.fromJson` of a string. It only looks at what comes after the JSON if there is a text in it.
+fn read_leniently(json: &Text, read: impl FnOnce(&Json) -> Part<Option<Component>>) -> Part<Option<Component>> {
+    let Some((json, is_all)) = Json::parse_first(json.as_bytes()).map_err(|_| Fault::Syntax)? else { return Ok(None) };
+    let component = if json == Json::Null { None } else { read(&json)? };
+    if component.is_some() && !is_all { Err(Fault::Syntax) } else { Ok(component) }
 }
 
 fn compound(tag: Tag) -> Part<Compound> {
@@ -174,6 +203,55 @@ mod tests {
             nest(move |tag| map([("text", Tag::String("a".into())), ("hoverEvent", hover(tag, "contents"))]), V1_21_4);
             nest(move |tag| map([("text", Tag::String("a".into())), ("hoverEvent", hover(tag, "value"))]), V1_20_3);
             nest(move |tag| map([("text", Tag::String("a".into())), ("hover_event", hover(tag, "value"))]), V1_21_6);
+        });
+    }
+
+    /// As many texts in each other as there can be, in JSON of old versions
+    #[test]
+    fn hostile_depth_of_old_json() {
+        in_small_stack(|| {
+            for (version, before, after) in [
+                (V1_8, "[", "]"),
+                (V1_6, r#"{"text":["#, "]}"),
+                (V1_6, r#"{"translate":"%s","using":["#, "]}"),
+                (V1_19_4, r#"{"text":"","extra":["#, "]}"),
+                (V1_12, r#"{"translate":"%s","with":["#, "]}"),
+                (V1_12, r#"{"text":"","hoverEvent":{"action":"show_text","value":"#, "}}"),
+                (V1_19_4, r#"{"text":"","hoverEvent":{"action":"show_text","contents":"#, "}}"),
+                (V1_19_4, r#"{"selector":"a","separator":"#, "}"),
+            ] {
+                let read = |depth: usize| {
+                    let json = format!("{}{{\"text\":\"a\"}}{}", before.repeat(depth), after.repeat(depth));
+                    version.read_text(&json.as_str().into())
+                };
+                // JSON has a limit too
+                let deepest = (1..MAX_DEPTH).rev().find_map(|it| read(it).ok()).flatten().unwrap();
+                version.to_text(&deepest).unwrap();
+                let _ = deepest.to_legacy(&|_| None);
+                let _ = deepest.to_plain();
+                deepest.split("a").unwrap();
+                assert!(read(MAX_DEPTH * 4).is_err());
+            }
+        });
+    }
+
+    /// Old SNBT is looked through again for each part and level
+    #[test]
+    fn hostile_snbt() {
+        in_small_stack(|| {
+            for version in [V1_7, V1_8, V1_12, V1_14] {
+                for (before, after) in [("{a:", "}"), ("[", "]"), ("[a:", "]"), ("[", ""), ("{\"a", ""), ("\\\"", "")] {
+                    for count in [100, 400, 20_000] {
+                        let snbt = format!("{{a:{}1{}}}", before.repeat(count), after.repeat(count));
+                        if let Ok(tag) = version.read_snbt(&snbt.as_str().into()) {
+                            let _ = version.to_snbt(&tag);
+                        }
+                    }
+                }
+                for part in ["1,", ",", "a:1,", "\"", "\\", "{},", "[],", "{a:1},"] {
+                    let _ = version.read_snbt(&format!("{{a:[{}]}}", part.repeat(20_000)).as_str().into());
+                }
+            }
         });
     }
 }

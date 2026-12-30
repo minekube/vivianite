@@ -181,6 +181,19 @@ impl Tag {
         Ok(())
     }
 
+    /// About how much memory it takes. It isn't nested deeper than it was read.
+    pub fn size(&self) -> usize {
+        32 + match self {
+            Tag::ByteArray(it) => it.len(),
+            Tag::String(it) => it.as_bytes().len(),
+            Tag::List(it) => it.tags().iter().map(Tag::size).sum(),
+            Tag::Compound(it) => it.iter().map(|(name, tag)| 16 + name.as_bytes().len() + tag.size()).sum(),
+            Tag::IntArray(it) => 4 * it.len(),
+            Tag::LongArray(it) => 8 * it.len(),
+            _ => 0,
+        }
+    }
+
     /// `NumberTag.asInt()`, `None` if it is no number
     pub fn as_i32(&self) -> Option<i32> {
         Some(match *self {

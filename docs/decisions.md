@@ -95,8 +95,7 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     A new id that is taken already is counted up, where Java asks for another random one.
 49. **A text that is shown is changed where it stands, as in Java.** A click in it becomes a command only once, so dialogs have places in what the server has sent
     (`TextAt`), not copies. The components of an item in a text stay the same ones even if the text is taken apart (`parts.rs`).
-50. **Texts are taken apart as MCStructs does it**, the library that Java has for that (MIT, see NOTICE). Only what `ChatUtil` needs is ported, from its sources of the
-    version in ViaVersion. Whether a letter may stand in a name of a template is up to the Unicode of Rust, not that of the Java that runs.
+50. **Texts are taken apart as MCStructs does it**, the library that Java has for that (MIT, see NOTICE). It is ported from its sources of the version in ViaVersion, see 60. Whether a letter may stand in a name of a template is up to the Unicode of Rust, not that of the Java that runs.
 51. **A tag that Java has in two protocols is only in one here.** In a chain of steps, a later one there can still change a dialog or a click that an earlier one has
     remembered. Here each step remembers what it has read itself.
 52. **Clients since 1.21.5 only send hashes of items**, and an older server wants the items. What a client got is kept as the bytes that it got (`SentComponents`), found by
@@ -117,3 +116,12 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     up to three packets with one particle object, each later step maps its id once per packet, so the second and third particle are other ones than the first. We send the same
     one each time. The oracle gives Java a copy there (`Patches.java`). Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
     server and the other way round, besides the pairs of neighbours.
+60. **Texts of all versions are one model with one description** (`text/`), as in MCStructs: what a version does differently is a comparison with the version where it stands,
+    not a copy of the rest. There are two readers and writers, as in Java: codecs since 1.20.3 for JSON and NBT (`codec.rs`), and JSON before that (`json.rs`). Only what Via
+    or a step calls is ported: no versions that `SerializerVersion` leaves out, no verifiers, no formats of Bungee, Adventure or terminals.
+61. **A text that is too much for us is an error, also where Java would show `<error>`** (`Fault::Limit`). At most 256 texts can be in each other, which fits into a stack
+    of 2 MiB, and SNBT, separators and events that are read several times take from one budget. Java overflows its stack there, or its check for 512 levels says no.
+62. **Every text counts the parts of its translations from the start.** From 1.16 to 1.19.4 Java goes on counting in the names of entities as long as it runs, until no old
+    event with a translation in it works any more. The oracle makes new serializers for each text, so all else about that count is compared.
+63. **SNBT of 1.7 with a comma at the start of a list is an error.** Java never comes to an end there. The oracle leaves such texts out, so nothing compares them.
+64. **A `%` that is filled up with more than 65,535 spaces is an error**, although Java makes it if the memory is enough. No text can show it.
