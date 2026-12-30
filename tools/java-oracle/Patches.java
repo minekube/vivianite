@@ -77,11 +77,48 @@ final class Patches {
         Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(Files.readAllBytes(file)), transform));
     }
 
+    /**
+     * The same within one packet: 1.21.2 to 1.21 writes one particle as both the small and the large explosion, so every later step gives it
+     * another id twice, and the client shows something else than an explosion. Here each of the two gets a copy.
+     */
+    private static void copyExplosionParticles(final JarFile jar, final Path classes) throws Exception {
+        final String name = "com/viaversion/viabackwards/protocol/v1_21_2to1_21/rewriter/BlockItemPacketRewriter1_21_2.class";
+        final Path file = classes.resolve(name);
+        final byte[] bytes = Files.exists(file) ? Files.readAllBytes(file) : jar.getInputStream(jar.getEntry(name)).readAllBytes();
+        final ClassDesc particle = ClassDesc.of("com.viaversion.viaversion.api.minecraft.Particle");
+        final int[] copies = {0};
+        final var transform = ClassTransform.transformingMethodBodies(CodeTransform.ofStateful(() -> new CodeTransform() {
+            private boolean cast;
+            private int slot = -1;
+            private boolean loaded;
+
+            @Override
+            public void accept(final CodeBuilder code, final CodeElement element) {
+                if (element instanceof java.lang.classfile.Instruction) {
+                    if (cast && element instanceof java.lang.classfile.instruction.StoreInstruction store) slot = store.slot();
+                    cast = element instanceof java.lang.classfile.instruction.TypeCheckInstruction check
+                        && check.opcode() == java.lang.classfile.Opcode.CHECKCAST && check.type().asSymbol().equals(particle);
+                    if (loaded && element instanceof java.lang.classfile.instruction.InvokeInstruction call && call.name().equalsString("write")) {
+                        code.invokevirtual(particle, "copy", MethodTypeDesc.of(particle));
+                        copies[0]++;
+                    }
+                    loaded = element instanceof java.lang.classfile.instruction.LoadInstruction load && load.slot() == slot;
+                }
+                code.with(element);
+            }
+        }));
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(bytes), transform);
+        if (copies[0] != 2) throw new IllegalStateException("the explosion of 1.21.2 to 1.21 has " + copies[0] + " particles, not 2");
+        Files.createDirectories(file.getParent());
+        Files.write(file, changed);
+    }
+
     /** Has to come before anything of Via is used. The jar lacks interfaces that javac wants, so this writes the classes itself. */
     static void write(final Path jarPath, final Path classes) throws Exception {
         try (var jar = new JarFile(jarPath.toFile())) {
             fixRandom(jar, classes);
             copyParticles(classes);
+            copyExplosionParticles(jar, classes);
             for (final String[] names : CLASSES) {
                 final var parent = ClassFile.of().parse(jar.getInputStream(jar.getEntry(PACKAGE + names[1] + ".class")).readAllBytes());
                 final var parentName = ClassDesc.ofInternalName(PACKAGE + names[1]);

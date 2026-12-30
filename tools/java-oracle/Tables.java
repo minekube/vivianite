@@ -94,7 +94,9 @@ final class Tables {
                             final PacketMapping mapping = mappings.mappedPacket(state, from);
                             if (mapping == null) continue;
                             final PacketType to = type.getDeclaringClass().isInstance(mapping) ? (PacketType) type.get(mapping) : null;
-                            final Object after = id.getDeclaringClass().isInstance(mapping) ? id.get(mapping) : to == null ? "-" : to.getId();
+                            final Object number = id.getDeclaringClass().isInstance(mapping) ? id.get(mapping) : to == null ? "-" : to.getId();
+                            // Some say it with a number that no packet has
+                            final Object after = number.equals(-1) ? "-" : number;
                             out.line(protocol.getKey(), direction == clientbound ? "to-client" : "to-server", state, from, after,
                                 mapping.handler() == null ? "renumber" : "read");
                         }

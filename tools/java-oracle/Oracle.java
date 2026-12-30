@@ -1,3 +1,4 @@
+import com.viaversion.viabackwards.protocol.v1_20_5to1_20_3.provider.TransferProvider;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
@@ -28,11 +29,11 @@ public final class Oracle {
         {"26.4.1", "26.4"}, {"26.4", "26.4.1"}, {"26.4", "26.3"}, {"26.3", "26.4"}, {"26.3", "26.2"}, {"26.2", "26.3"}, {"26.2", "26.1"}, {"26.1", "26.2"},
         {"26.1", "1.21.11"}, {"1.21.11", "26.1"}, {"1.21.11", "1.21.9"}, {"1.21.9", "1.21.11"},
         {"1.21.9", "1.21.7"}, {"1.21.7", "1.21.9"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"}, {"1.21.5", "1.21.6"}, {"1.21.4", "1.21.5"}, {"1.21.5", "1.21.4"},
-        {"1.21.2", "1.21.4"}, {"1.21.4", "1.21.2"}, {"1.21", "1.21.2"}, {"1.21.2", "1.21"}, {"1.20.5", "1.21"}, {"1.21", "1.20.5"},
+        {"1.21.2", "1.21.4"}, {"1.21.4", "1.21.2"}, {"1.21", "1.21.2"}, {"1.21.2", "1.21"}, {"1.20.5", "1.21"}, {"1.21", "1.20.5"}, {"1.20.3", "1.20.5"}, {"1.20.5", "1.20.3"},
         // The hashes of items go through steps that keep them for the one before 1.21.5
         {"1.21.2", "1.21.5"},
         // All steps there are, one after the other
-        {"1.20.5", "26.4.1"}, {"26.4.1", "1.20.5"},
+        {"1.20.3", "26.4.1"}, {"26.4.1", "1.20.3"},
     };
 
     /** Those of the ported steps that change the components of items */
@@ -41,7 +42,8 @@ public final class Oracle {
         {"26.1", "1.21.11"}, {"1.21.11", "26.1"}, {"1.21.11", "1.21.9"}, {"1.21.9", "1.21.11"},
         {"1.21.9", "1.21.7"}, {"1.21.7", "1.21.9"}, {"1.21.6", "1.21.7"}, {"1.21.7", "1.21.6"}, {"1.21.6", "1.21.5"}, {"1.21.5", "1.21.6"}, {"1.21.4", "1.21.5"}, {"1.21.5", "1.21.4"},
         {"1.21.2", "1.21.4"}, {"1.21.4", "1.21.2"},
-        {"1.21", "1.21.2"}, {"1.21.2", "1.21"}, {"1.20.5", "1.21"}, {"1.21", "1.20.5"}};
+        {"1.21", "1.21.2"}, {"1.21.2", "1.21"}, {"1.20.5", "1.21"}, {"1.21", "1.20.5"},
+        {"1.20.5", "1.20.3"}};
 
     public static void main(final String[] args) throws Exception {
         final Path answers = Path.of(args[1]);
@@ -50,11 +52,16 @@ public final class Oracle {
         try {
             Patches.write(Path.of("viaproxy.jar"), Path.of("classes"));
             final ProtocolManager manager = ViaHost.start(new File(args[0]));
+            if ("components".equals(only)) {
+                Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
+                System.exit(0);
+            }
             if (only == null) tables(answers, manager, effort);
             Via.getManager().getProviders().use(VersionProvider.class, new Session.Versions());
             Via.getManager().getProviders().use(ConnectionOptionsProvider.class, new Session.Options());
             Via.getManager().getProviders().use(KeyExchangeProvider.class, new Session.Keys());
             Via.getManager().getProviders().use(LegacyKeyExchangeProvider.class, new Session.LegacyKeys());
+            Via.getManager().getProviders().use(TransferProvider.class, new Session.Transfers());
             if (only == null) Chains.write(answers, manager, (effort + 1) / 2);
             // One that is asked for doesn't have to be among them
             for (final String[] pair : only == null ? PAIRS : new String[][]{only.split("-on-")}) {

@@ -16,6 +16,8 @@ import com.viaversion.viaversion.api.protocol.packet.PacketType;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viabackwards.protocol.v1_20_5to1_20_3.Protocol1_20_5To1_20_3;
+import com.viaversion.viaversion.protocols.v1_20_3to1_20_5.Protocol1_20_3To1_20_5;
 import com.viaversion.viaversion.protocols.v1_21to1_21_2.Protocol1_21To1_21_2;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.ServerboundLoginPackets;
@@ -72,6 +74,7 @@ final class Sessions {
     private final Random random;
     private final List<Dictionary> dictionaries;
     private final Tags tags;
+    private final Before1_20_5 before;
     private final Items items;
     private final Meant meant;
     /** Ids of the server, and those that a step mentions */
@@ -97,8 +100,12 @@ final class Sessions {
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         if (server.olderThan(ProtocolVersion.v1_21_5)) tags.before1_21_5();
+        this.before = new Before1_20_5(random, tags);
+        if (server.olderThan(ProtocolVersion.v1_20_5)) tags.before1_20_5(before);
         tags.addTranslations(dictionaries.getFirst().words());
-        this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags);
+        this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags, server.olderThan(ProtocolVersion.v1_20_5) ? before : null);
+        if (server.equalTo(ProtocolVersion.v1_20_5) && items != null) tags.wholeItems(() -> last == null ? null : items.shown(last));
+        if (items != null) items.knowsTrimItems = client.olderThan(ProtocolVersion.v1_21_5);
         this.dialogs = manager.getProtocolPath(client, server).getFirst().protocol() instanceof Protocol1_21_6To1_21_5 ? new Dialogs(random, tags) : null;
         this.meant = new Meant(random, dictionaries, tags, serverProtocol(), client, server, items);
         final var data = manager.getProtocolPath(client, server).getLast().protocol().getMappingData();
@@ -210,7 +217,7 @@ final class Sessions {
         if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null, meant.always("LOGIN"))) return;
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -270,44 +277,56 @@ final class Sessions {
     private List<byte[]> registries() {
         final PacketType type = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "REGISTRY_DATA");
         if (type == null) return List.of();
+        if (server.olderThan(ProtocolVersion.v1_20_5)) {
+            final ByteBuf packet = packet(type);
+            Types.COMPOUND_TAG.write(packet, before.registries());
+            return List.of(ByteBufUtil.getBytes(packet));
+        }
+        // An old client doesn't know the entries itself
+        final CompoundTag unknown = client.olderThan(ProtocolVersion.v1_20_5) ? new CompoundTag() : null;
         final var dimensions = new RegistryEntry[]{
-            new RegistryEntry("minecraft:overworld", random.nextBoolean() ? null : dimension(-64, 384)),
-            new RegistryEntry("the_nether", dimension(0, 256)),
-            new RegistryEntry("test:flat", dimension(16 * random.nextInt(-4, 4), 16 * random.nextInt(1, 5))),
+            new RegistryEntry("minecraft:overworld", random.nextBoolean() ? unknown : tags.dimensionWithLight(-64, 384)),
+            new RegistryEntry("the_nether", tags.dimensionWithLight(0, 256)),
+            new RegistryEntry("test:flat", tags.dimensionWithLight(16 * random.nextInt(-4, 4), 16 * random.nextInt(1, 5))),
         };
         final var biomes = new RegistryEntry[random.nextInt(1, 80)];
-        Arrays.setAll(biomes, it -> new RegistryEntry("test:biome_" + it, null));
+        Arrays.setAll(biomes, it -> new RegistryEntry("test:biome_" + it, unknown == null ? null : biome()));
         final List<byte[]> packets = new ArrayList<>(List.of(registry(type, "minecraft:dimension_type", dimensions), registry(type, "minecraft:worldgen/biome", biomes)));
-        packets.add(registry(type, "world_clock", new RegistryEntry[]{new RegistryEntry("minecraft:overworld", null), new RegistryEntry("the_end", null)}));
+        packets.add(registry(type, "world_clock", new RegistryEntry[]{new RegistryEntry("minecraft:overworld", unknown), new RegistryEntry("the_end", unknown)}));
         // Items have ids of these, and Via can only hash those that it knows
         if (random.nextInt(8) != 0) {
             for (final String name : Components.REGISTRIES) {
                 final var entries = new RegistryEntry[8];
                 final var known = random.nextBoolean() ? Components.KNOWN.getOrDefault(name, List.of()) : List.<String>of();
-                Arrays.setAll(entries, it -> new RegistryEntry(it < known.size() ? known.get(it) : name + "_" + it, null));
+                Arrays.setAll(entries, it -> new RegistryEntry(it < known.size() ? known.get(it) : name + "_" + it, unknown == null ? null : entry()));
                 packets.add(registry(type, name, entries));
             }
         }
         return packets;
     }
 
+    private CompoundTag biome() {
+        final var tag = new CompoundTag();
+        tag.put("effects", random.nextInt(4) == 0 ? tags.biomeEffects() : new CompoundTag());
+        return tag;
+    }
+
+    private static CompoundTag entry() {
+        final var tag = new CompoundTag();
+        tag.putString("template_item", "minecraft:stone");
+        return tag;
+    }
+
     /** One with entries as a server has them */
     private boolean meantRegistry(final List<Packet> played) {
         final PacketType type = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "REGISTRY_DATA");
-        if (type == null) return true;
+        if (type == null || server.olderThan(ProtocolVersion.v1_20_5)) return true;
         for (int i = 0; i < TRIES; i++) {
             final String name = random.nextInt(4) == 0 ? "enchantment" : Tags.REGISTRIES.get(random.nextInt(Tags.REGISTRIES.size()));
             final byte[] packet = registry(type, (random.nextBoolean() ? "minecraft:" : "") + name, tags.entries(name));
             if (isWorth(played, Direction.CLIENTBOUND, packet)) return record(played, new Packet(Direction.CLIENTBOUND, packet));
         }
         return true;
-    }
-
-    private CompoundTag dimension(final int minY, final int height) {
-        final var tag = new CompoundTag();
-        tag.putInt("height", height);
-        tag.putInt("min_y", minY);
-        return tag;
     }
 
     private static byte[] registry(final PacketType type, final String key, final RegistryEntry[] entries) {
@@ -385,7 +404,7 @@ final class Sessions {
             if (!hasHashes) {
                 final var click = click(toServer.unmappedServerboundType(State.PLAY, "CONTAINER_CLICK"));
                 items.ofClient().write(click, item);
-                items.ofClient().write(click, random.nextBoolean() ? item : StructuredItem.empty());
+                items.ofClient().write(click, random.nextBoolean() ? item : items.nothing());
                 if (isWorth(played, Direction.SERVERBOUND, ByteBufUtil.getBytes(click)) && !record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(click)))) return false;
                 continue;
             }
@@ -432,7 +451,7 @@ final class Sessions {
 
     /** Recipes, what the player knows of them, and clicks on them */
     private boolean recipes(final List<Packet> played) {
-        if (server.olderThan(ProtocolVersion.v1_20_5)) return true;
+        if (server.olderThan(ProtocolVersion.v1_20_3)) return true;
         final var toClient = serverProtocol().getPacketTypesProvider();
         final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
         final boolean hasDisplays = server.newerThanOrEqualTo(ProtocolVersion.v1_21_2);
@@ -534,6 +553,22 @@ final class Sessions {
         final List<ByteBuf> slots = new ArrayList<>();
         for (int slot = 1; slot <= 45; slot++) slots.add(packet(types.unmappedServerboundType(State.PLAY, "SET_CREATIVE_MODE_SLOT")).writeShort(slot).writeByte(0));
         return toServer(played, slots);
+    }
+
+    private boolean around1_20_5(final List<Packet> played) {
+        final var path = manager.getProtocolPath(client, server);
+        final boolean isOld = path.getLast().protocol() instanceof Protocol1_20_3To1_20_5;
+        if (!isOld && !(path.getLast().protocol() instanceof Protocol1_20_5To1_20_3) || items == null) return true;
+        final var around = new Around1_20_5(random, tags, items, path.getLast().protocol(), path.getFirst().protocol(), isOld);
+        for (int i = random.nextInt(4); i > 0; i--) {
+            final var info = session(played).getProtocolInfo();
+            if (info.getServerState() != State.PLAY || info.getClientState() != State.PLAY) return true;
+            final var tracker = last.getEntityTracker(serverProtocol().getClass());
+            for (final var it : around.packets(tracker == null || !tracker.hasClientEntityId() ? 5 : tracker.clientEntityId())) {
+                if (!all(played, it.direction(), List.of(it.packet()))) return false;
+            }
+        }
+        return true;
     }
 
     private boolean isBefore1_21_2() {
@@ -860,7 +895,8 @@ final class Sessions {
     }
 
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
-        return ((com.viaversion.viaversion.api.type.types.version.VersionedTypesHolder) ((com.viaversion.viaversion.api.protocol.AbstractProtocol<?, ?, ?, ?>) serverProtocol()).types()).entityDataTypes().values();
+        final var types = serverProtocol().types();
+        return types == null ? com.viaversion.viaversion.api.type.types.version.Types1_20_3.ENTITY_DATA_TYPES.values() : types.entityDataTypes().values();
     }
 
     /** The id of a type of data, more often one of those that steps change */

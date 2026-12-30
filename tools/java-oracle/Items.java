@@ -9,6 +9,7 @@ import com.viaversion.viaversion.api.minecraft.Holder;
 import com.viaversion.viaversion.api.minecraft.data.StructuredData;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataContainer;
 import com.viaversion.viaversion.api.minecraft.data.StructuredDataKey;
+import com.viaversion.viaversion.api.minecraft.item.DataItem;
 import com.viaversion.viaversion.api.minecraft.item.HashedItem;
 import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
@@ -20,6 +21,8 @@ import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypesHolder;
 import com.viaversion.viaversion.data.item.ItemHasherBase;
+import com.viaversion.viaversion.protocols.v1_20_3to1_20_5.Protocol1_20_3To1_20_5;
+import com.viaversion.viaversion.protocols.v1_20_3to1_20_5.rewriter.ComponentRewriter1_20_5;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
@@ -38,13 +41,16 @@ final class Items {
         "map_decorations", "sign_text_front", "sign_text_back", "pot_decorations", "swing_animation", "attack_animation", "interact_animation", "map_color",
         "mob_visibility", "compostable", "cooking_fuel", "brewing_fuel", "death_protection", "block_transformer",
         "damage_resistant", "damage_type", "provides_trim_material", "provides_banner_patterns", "blocks_attacks", "kinetic_weapon",
-        "tropical_fish_pattern", "stored_enchantments", "tool", "weapon", "dyed_color", "can_place_on", "hide_additional_tooltip", "hide_tooltip", "bucket_entity_data");
+        "tropical_fish_pattern", "stored_enchantments", "tool", "weapon", "dyed_color", "can_place_on", "food", "banner_patterns", "container_loot", "fireworks", "hide_additional_tooltip", "hide_tooltip", "bucket_entity_data");
     /** What some items can take before they break, and one less */
     private static final int[] DAMAGES = {58, 59, 130, 131, 249, 250, 1560, 1561, 2030, 2031, 64, 63, 336, 335};
     /** With the types that the client has */
     private final Protocol<?, ?, ?, ?> atClient;
     private final VersionedTypesHolder server;
     private final int count;
+    /** For servers whose items have no components */
+    private final Before1_20_5 before;
+    private final Type<Item> ofServer;
     private final RandomGenerator random;
     private final List<Dictionary> dictionaries;
     private final Tags tags;
@@ -57,9 +63,11 @@ final class Items {
     private int components;
     private int depth;
 
-    private Items(final Protocol<?, ?, ?, ?> atClient, final Protocol<?, ?, ?, ?> atServer, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags) {
+    private Items(final Protocol<?, ?, ?, ?> atClient, final Protocol<?, ?, ?, ?> atServer, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Before1_20_5 before) {
         this.atClient = atClient;
         this.server = atServer.types();
+        this.before = before;
+        this.ofServer = atServer.getItemRewriter().itemType();
         this.count = atServer.getMappingData().getItemMappings().size();
         this.random = random;
         this.dictionaries = dictionaries;
@@ -71,7 +79,7 @@ final class Items {
             maps.add(id);
             if (names.identifier(id).endsWith("abandoned_camp_map")) maps.addAll(Collections.nCopies(5, id));
         }
-        for (; server.structuredData().key(components) != null; components++) {
+        for (; before == null && server.structuredData().key(components) != null; components++) {
             final String name = server.structuredData().key(components).identifier();
             if (OFTEN.contains(name) || name.endsWith("variant")) often.add(server.structuredData().key(components));
             if (name.equals("attribute_modifiers") || name.equals("equippable")) often.addAll(Collections.nCopies(2, server.structuredData().key(components)));
@@ -80,10 +88,10 @@ final class Items {
     }
 
     /** {@code null} if no step has items with components */
-    static Items of(final List<? extends Protocol<?, ?, ?, ?>> path, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags) {
-        final var changing = path.stream().filter(it -> it.types() != null && it.mappedTypes() != null && it.getItemRewriter() != null).toList();
+    static Items of(final List<? extends Protocol<?, ?, ?, ?>> path, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Before1_20_5 before) {
+        final var changing = path.stream().filter(it -> it.getItemRewriter() != null && (it.types() != null && it.mappedTypes() != null || before != null && it.getItemRewriter().mappedItemType() != null)).toList();
         if (changing.isEmpty()) return null;
-        final var items = new Items(changing.getFirst(), changing.getLast(), random, dictionaries, tags);
+        final var items = new Items(changing.getFirst(), changing.getLast(), random, dictionaries, tags, before);
         changing.stream().map(it -> it.getClass().getSimpleName()).forEach(it -> {
             items.backups.add("VV|" + it);
             items.backups.add("VB|" + it);
@@ -96,6 +104,7 @@ final class Items {
     }
 
     Item any() {
+        if (before != null) return old();
         if (oneIn(10)) return StructuredItem.empty();
         final var container = new StructuredDataContainer();
         if (!maps.isEmpty() && oneIn(8)) return map(container);
@@ -109,6 +118,37 @@ final class Items {
         depth--;
         return new StructuredItem(id, oneIn(3) ? random.nextInt(1, 100) : 1, container);
     }
+
+    /** One in a text of 1.20.5, with the names that Via gives to components. {@code null} if there is none for something in it. */
+    CompoundTag shown(final UserConnection session) {
+        if (depth > 0) return null;
+        final var item = any();
+        final var names = com.viaversion.viaversion.api.Via.getManager().getProtocolManager().getProtocol(Protocol1_20_3To1_20_5.class);
+        final var name = names.getMappingData().getFullItemMappings().mappedIdentifier(item.identifier());
+        final var tag = new CompoundTag();
+        if (name == null) return null;
+        tag.putString("id", name);
+        tag.putInt("count", item.amount());
+        try {
+            tag.put("components", ((ComponentRewriter1_20_5<?>) names.getComponentRewriter()).toTag(session, item.dataContainer().data()));
+            com.viaversion.viaversion.api.type.Types.TRUSTED_COMPOUND_TAG.write(Unpooled.buffer(), tag); // Numbers without a name are null
+        } catch (final RuntimeException e) {
+            return null;
+        }
+        return tag;
+    }
+
+    /** With a tag that says what it is. Some ids are looked at. */
+    private Item old() {
+        if (oneIn(10)) return null;
+        final int id = oneIn(4) ? SEEN[random.nextInt(SEEN.length)] : random.nextInt(count);
+        tags.fill();
+        final var tag = oneIn(8) ? null : (CompoundTag) before.item(depth > 0 ? 1 : 3).get();
+        return new DataItem(id, (byte) (oneIn(3) ? random.nextInt(1, 100) : 1), tag);
+    }
+
+    /** A bundle, a book to write in, one that was written, and a potion */
+    private static final int[] SEEN = {927, 1085, 1086, 1086, 998};
 
     /** One of the many maps, with a name or not, which some steps give them */
     private Item map(final StructuredDataContainer container) {
@@ -130,7 +170,8 @@ final class Items {
     }
 
     void write(final ByteBuf output, final boolean isTemplate) {
-        (isTemplate ? server.itemTemplate() : server.item()).write(output, any());
+        if (before != null) ofServer.write(output, any());
+        else (isTemplate ? server.itemTemplate() : server.item()).write(output, any());
     }
 
     private void add(final StructuredDataContainer container) {
@@ -168,6 +209,17 @@ final class Items {
                 put(container, key, id, fish);
                 return;
             }
+            if (key.identifier().equals("pot_decorations") && kindOfSherds(key) && !oneIn(4)) {
+                put(container, key, id, new com.viaversion.viaversion.api.minecraft.item.data.PotDecorations1_20_5(random.ints(4, 1, oneIn(3) ? count + 200 : count).toArray()));
+                return;
+            }
+            if (key.identifier().equals("container_loot") && !oneIn(4)) {
+                final var loot = new CompoundTag();
+                if (!oneIn(4)) loot.putString("loot_table", "minecraft:chests/simple_dungeon");
+                if (!oneIn(4)) loot.putLong("loot_table_seed", random.nextInt(5));
+                put(container, key, id, loot);
+                return;
+            }
             final Class<?> kind = key.type().getOutputClass();
             if ((kind == Item.class || kind == Item[].class) && depth <= 2 && !oneIn(4)) {
                 final var inside = new Item[kind == Item.class ? 1 : random.nextInt(1, 4)];
@@ -188,7 +240,8 @@ final class Items {
                     if (oneIn(3) && (key.identifier().endsWith("variant") || key.identifier().equals("trim"))) input.writeByte(0);
                     else if (oneIn(3) && key.identifier().equals("provides_trim_material")) input.writeBytes(new byte[]{1, 0});
                     final Object value = key.type().readTrackingDepth(input);
-                    put(container, key, id, value instanceof ArmorTrim1_20_5 trim ? withoutItems(trim) : value);
+                    if (value == null) continue; // A tag that isn't there, which no server sends and we don't change into a text (decision 70)
+                    put(container, key, id, value instanceof ArmorTrim1_20_5 trim && !knowsTrimItems ? withoutItems(trim) : value);
                     container.data().get(key).write(Unpooled.buffer());
                     // Java fails for a bee that is nothing, but only where it copies it
                     container.data().get(key).copy();
@@ -199,6 +252,14 @@ final class Items {
             }
         }
     }
+
+    /** Whether they are ids and not whole items */
+    private static boolean kindOfSherds(final StructuredDataKey<?> key) {
+        return key.type().getOutputClass() == com.viaversion.viaversion.api.minecraft.item.data.PotDecorations1_20_5.class;
+    }
+
+    /** Clients before 1.21.5 get the items of a trim too */
+    boolean knowsTrimItems;
 
     /** The items of a trim, which clients since 1.21.5 don't get. Java still knows them when such a client clicks on it, we don't (decision 52). */
     private static ArmorTrim1_20_5 withoutItems(final ArmorTrim1_20_5 trim) {
@@ -246,8 +307,12 @@ final class Items {
 
     /** Somebody in creative mode can take something away, also from what a step has left for itself */
     Item changed(final Item item) {
-        if (item.isEmpty()) return item;
+        if (item == null || item.isEmpty()) return item;
         final Item changed = item.copy();
+        if (changed instanceof DataItem) {
+            if (oneIn(3) && changed.tag() != null) takeAway(changed.tag());
+            return changed;
+        }
         final var components = changed.dataContainer();
         final var known = List.copyOf(components.data().keySet());
         if (oneIn(3) && !known.isEmpty()) components.data().remove(known.get(random.nextInt(known.size())));
@@ -267,7 +332,12 @@ final class Items {
     }
 
     Type<Item> ofClient() {
-        return atClient.mappedTypes().item();
+        return atClient.getItemRewriter().mappedItemType();
+    }
+
+    /** What an empty slot is to the client */
+    Item nothing() {
+        return ofClient() == com.viaversion.viaversion.api.type.Types.ITEM1_20_2 ? null : StructuredItem.empty();
     }
 
     Type<Item> ofClientWithLengths() {

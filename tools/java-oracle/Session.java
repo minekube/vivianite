@@ -9,6 +9,7 @@ import java.lang.reflect.Field;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
+import com.viaversion.viabackwards.protocol.v1_20_5to1_20_3.provider.TransferProvider;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.data.entity.EntityTracker;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
@@ -139,6 +140,14 @@ final class Session extends UserConnectionImpl {
             final byte[] secret = {1, 2, 3}, challenge = {4, 5};
             ((Session) connection).events.add(new Object[]{"+exchange-keys", asked.shouldAuthenticate(), secret, challenge});
             new LegacyKeyExchange(connection, asked.serverHash(), asked.secretKey(), secret, challenge, asked.shouldAuthenticate()).sendResponse();
+        }
+    }
+
+    /** The platform would send the player there: {@code +transfer}, the host and the port */
+    static final class Transfers implements TransferProvider {
+        @Override
+        public void connectToServer(final UserConnection connection, final String host, final int port) {
+            ((Session) connection).events.add(new Object[]{"+transfer", host.getBytes(java.nio.charset.StandardCharsets.UTF_8), port});
         }
     }
 

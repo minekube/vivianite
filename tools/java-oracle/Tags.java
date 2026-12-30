@@ -37,11 +37,11 @@ final class Tags {
     private final RandomGenerator random;
     private int left;
     private boolean isOld;
-    private final Names items = new Names(), blocks = new Names(), entities = new Names(), sounds = new Names(), particles = new Names(),
+    final Names items = new Names(), blocks = new Names(), entities = new Names(), sounds = new Names(), particles = new Names(),
         attributes = new Names(), blockEntities = new Names(), components = new Names(), translations = new Names(), environment = new Names();
 
     /** What something can be called, and what of it changes */
-    private static final class Names {
+    static final class Names {
         final List<String> all = new ArrayList<>(), changed = new ArrayList<>();
 
         void add(final FullMappings mappings) {
@@ -83,12 +83,12 @@ final class Tags {
     /** Items that make up their name since 1.21.2, whatever {@code item_name} says */
     static final String[] OWN_NAMES = {"compass", "minecraft:player_head", "shield", "potion", "splash_potion", "lingering_potion", "tipped_arrow"};
 
-    private boolean oneIn(final int times) {
+    boolean oneIn(final int times) {
         return random.nextInt(times) == 0;
     }
 
     @SafeVarargs
-    private <T> T any(final T... all) {
+    final <T> T any(final T... all) {
         return all[random.nextInt(all.length)];
     }
 
@@ -99,25 +99,25 @@ final class Tags {
         return name.startsWith("minecraft:") && random.nextBoolean() ? name.substring("minecraft:".length()) : name;
     }
 
-    private Supplier<Tag> of(final Names names) {
+    Supplier<Tag> of(final Names names) {
         return () -> new StringTag(name(names));
     }
 
-    private Supplier<Tag> word(final String... words) {
+    Supplier<Tag> word(final String... words) {
         return () -> new StringTag((oneIn(4) ? "minecraft:" : "") + any(words));
     }
 
-    private Supplier<Tag> plain(final String... words) {
+    Supplier<Tag> plain(final String... words) {
         return () -> new StringTag(any(words));
     }
 
-    private Tag number() {
+    Tag number() {
         final int number = oneIn(4) ? random.nextInt(-10, 5000) : random.nextInt(0, 70);
         return any(new IntTag(number), new IntTag(number), new IntTag(number), new ByteTag((byte) number), new LongTag(number), new FloatTag(number / 2F), new DoubleTag(number));
     }
 
     /** Names and what they have. Most are there, and a name after {@code ~} has its namespace or not. */
-    private CompoundTag compound(final Object... entries) {
+    CompoundTag compound(final Object... entries) {
         final var tag = new CompoundTag();
         left--;
         for (int i = 0; i < entries.length; i += 2) {
@@ -128,7 +128,7 @@ final class Tags {
     }
 
     @SuppressWarnings("unchecked")
-    private void put(final CompoundTag tag, final String key, final Object value) {
+    void put(final CompoundTag tag, final String key, final Object value) {
         final Tag made = oneIn(80) ? any(number(), new StringTag("a"), new CompoundTag(), new ListTag<>(CompoundTag.class)) : ((Supplier<Tag>) value).get();
         if (!key.startsWith("~")) {
             tag.put(key, made);
@@ -148,7 +148,7 @@ final class Tags {
         return tag;
     }
 
-    private Supplier<Tag> list(final Supplier<Tag> of) {
+    Supplier<Tag> list(final Supplier<Tag> of) {
         return () -> {
             final List<Tag> tags = new ArrayList<>();
             for (int i = random.nextInt(3); i >= 0 && !oneIn(6); i--) {
@@ -160,7 +160,7 @@ final class Tags {
         };
     }
 
-    private Supplier<Tag> either(final Supplier<Tag> one, final Supplier<Tag> other) {
+    Supplier<Tag> either(final Supplier<Tag> one, final Supplier<Tag> other) {
         return () -> (random.nextBoolean() ? one : other).get();
     }
 
@@ -171,6 +171,67 @@ final class Tags {
     /** Texts have old names in them, and are JSON in some places */
     void before1_21_5() {
         isOld = true;
+    }
+
+    private Before1_20_5 before1_20_5;
+
+    /** Items in texts and in blocks have a tag instead of components */
+    void before1_20_5(final Before1_20_5 before) {
+        before1_20_5 = before;
+    }
+
+    private Supplier<CompoundTag> whole;
+
+    /** Items whose components are all right, as one that is wrong is enough for a step to leave them all */
+    void wholeItems(final Supplier<CompoundTag> items) {
+        whole = items;
+    }
+
+    /** Whether there is something left of what a tag can have */
+    boolean hasRoom() {
+        return left > 0;
+    }
+
+    void fill() {
+        left = BUDGET;
+    }
+
+    static CompoundTag dimension(final int minY, final int height) {
+        final var tag = new CompoundTag();
+        tag.putInt("height", height);
+        tag.putInt("min_y", minY);
+        return tag;
+    }
+
+    private static final String[] COLORS = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black", "a"};
+
+    /** Whether monsters come at a number, or somewhere between two */
+    CompoundTag dimensionWithLight(final int minY, final int height) {
+        final var tag = dimension(minY, height);
+        if (oneIn(2)) return tag;
+        final var light = new CompoundTag();
+        light.putString("type", "minecraft:uniform");
+        if (!oneIn(4)) light.putInt("min_inclusive", 0);
+        if (!oneIn(4)) light.putInt("max_inclusive", 7);
+        tag.put("monster_spawn_light_level", oneIn(4) ? new IntTag(7) : light);
+        return tag;
+    }
+
+    /** With a particle that flies around, which was written in another way before 1.20.5 */
+    CompoundTag biomeEffects() {
+        left = BUDGET;
+        final var options = new CompoundTag();
+        options.putString("type", any("minecraft:block", "block_marker", "falling_dust", "item", "dust_color_transition", "minecraft:entity_effect", "ash"));
+        final Supplier<Tag> color = either((Supplier<Tag>) this::number, () -> ListTag.of(List.of(new FloatTag(1), new FloatTag(0.5F), new FloatTag(0.25F), new FloatTag(random.nextFloat()))));
+        put(options, "block_state", either(plain("minecraft:stone"), () -> compound("Name", plain("minecraft:stone"))));
+        put(options, "item", either(plain("minecraft:stone"), () -> compound("id", plain("minecraft:stone"))));
+        for (final String name : new String[]{"color", "from_color", "to_color"}) put(options, name, color);
+        final var particle = new CompoundTag();
+        particle.put("options", options);
+        particle.putFloat("probability", 0.5F);
+        final var effects = new CompoundTag();
+        effects.put("particle", particle);
+        return effects;
     }
 
     /** Names of texts that a step looks for */
@@ -214,7 +275,7 @@ final class Tags {
             final String action = any("show_text", "show_entity", "show_entity", "show_item", "show_item", "show_item", "a");
             final Supplier<Tag> contents = switch (action) {
                 case "show_entity" -> () -> typed("type", of(entities), "id", id, "name", text(depth));
-                case "show_item" -> () -> oneIn(6) ? new StringTag(name(items)) : oldItem(depth).get();
+                case "show_item" -> () -> oneIn(6) ? new StringTag(name(items)) : before1_20_5 != null ? before1_20_5.shown(depth) : whole != null && !oneIn(4) ? wholeItem(depth) : oldItem(depth).get();
                 default -> text(depth);
             };
             final CompoundTag event = new CompoundTag();
@@ -227,12 +288,24 @@ final class Tags {
         };
     }
 
+    private CompoundTag wholeItem(final int depth) {
+        final var made = whole.get();
+        return made == null ? (CompoundTag) oldItem(depth).get() : made;
+    }
+
     /** As it was before contents */
     private CompoundTag legacy(final CompoundTag contents) {
         final Tag name = contents.remove("name");
         if (name != null) contents.putString("name", new Json(random).of(name));
         final Tag components = contents.remove("components");
         if (components != null) contents.put("tag", components);
+        if (contents.remove("tag") instanceof final StringTag tag && before1_20_5 != null) {
+            try {
+                contents.put("tag", SerializerVersion.V1_20_3.toTag(tag.getValue()));
+            } catch (final RuntimeException ignored) {
+                // Not all of them are right
+            }
+        }
         return contents;
     }
 
@@ -371,7 +444,7 @@ final class Tags {
         };
     }
 
-    private Supplier<Tag> bool() {
+    Supplier<Tag> bool() {
         return () -> new ByteTag((byte) random.nextInt(2));
     }
 
@@ -453,7 +526,11 @@ final class Tags {
                 yield tag;
             }
             case "jukebox_song" -> compound("description", text(2), "sound_event", sound());
-            case "trim_pattern", "instrument" -> compound("description", text(3));
+            case "trim_pattern", "instrument" -> {
+                final var tag = compound("description", text(3));
+                if (!oneIn(12)) tag.put("template_item", of(items).get()); // Not looked at if it isn't there, but by one step
+                yield tag;
+            }
             case "painting_variant" -> compound("title", text(3), "author", text(3));
             case "worldgen/biome" -> typed("effects", () -> compound("particle", (Supplier<Tag>) () -> {
                 final CompoundTag particle = typed("options", particle());
@@ -508,6 +585,7 @@ final class Tags {
     /** What a block has beside its state, by the name of its type */
     CompoundTag blockEntity(final String type) {
         left = BUDGET;
+        if (before1_20_5 != null && random.nextBoolean()) return (CompoundTag) before1_20_5.block(2).get();
         final Supplier<Tag> text = isOld ? () -> new StringTag(new Json(random).of(text(2).get())) : text(2);
         final var side = (Supplier<Tag>) () -> compound("messages", list(text), "filtered_messages", list(text), "color", word("black"));
         return switch (type.substring(type.indexOf(':') + 1)) {
@@ -515,6 +593,9 @@ final class Tags {
             case "decorated_pot" -> compound("sherds", either(list(of(items)), () -> compound("back", item(0), "left", item(0), "right", item(0), "front", item(0))));
             case "shelf", "campfire" -> compound("Items", list(item(2)));
             case "vault" -> compound("shared_data", (Supplier<Tag>) () -> compound("display_item", item(2)));
+            case "skull" -> compound("custom_name", text, "profile", either(plain("name"), () -> compound("name", plain("name"), "id", (Supplier<Tag>) () -> new IntArrayTag(new int[]{1, 2, 3, 4}),
+                "properties", list(() -> compound("name", plain("textures", "a"), "value", plain("dGV4dHVyZXM="), "signature", plain("signature"))))));
+            case "banner" -> compound("CustomName", text, "patterns", list(() -> compound("pattern", plain("minecraft:flower", "stripe_bottom", "flow", "a:b"), "color", plain(COLORS))));
             default -> compound("CustomName", text, "Items", list(item(2)), "item", item(2));
         };
     }

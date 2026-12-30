@@ -33,11 +33,13 @@ final class Meant {
     /** The event of a jukebox that begins to play */
     private static final int PLAYS_RECORD = 1010;
     /** Block entities in which steps change something */
-    private static final Set<String> WITH_CONTENT = Set.of("sign", "hanging_sign", "shelf", "campfire", "vault", "decorated_pot");
+    private static final Set<String> WITH_CONTENT = Set.of("sign", "hanging_sign", "shelf", "campfire", "vault", "decorated_pot", "skull", "banner");
     private static final List<String> HOSTS = List.of("localhost", "localhost", "localhost", "localhost?a=b", "localhost?a=b\0FML2\0", "localhost\0FML", "a///b?c", "a///b?c///d\0e", "?");
     private static final List<String> VISIBILITY = List.of("always", "never", "hideForOtherTeams", "hideForOwnTeam", "a");
     private static final List<String> COLLISION = List.of("always", "never", "pushOtherTeams", "pushOwnTeam", "a");
     private static final List<String> BACKGROUNDS = List.of("minecraft:textures/block/stone.png", "textures/a.png", "a:textures/b", "a", "textures/.png", "a:b:c");
+    /** With data that has changed */
+    private static final List<String> PARTICLES = List.of("entity_effect", "entity_effect", "entity_effect", "dust_color_transition", "dust", "block", "item", "vibration", "sculk_charge", "shriek");
     private final RandomGenerator random;
     private final List<Dictionary> dictionaries;
     private final Tags tags;
@@ -74,7 +76,14 @@ final class Meant {
             if (packet.equals("SET_EQUIPMENT")) equipment(made);
         } else {
             switch (packet) {
-                case "LOGIN" -> made.writeInt(any(0, 7, 101, 102, 103)); // Id 0 is a special one in some steps
+                case "LOGIN" -> {
+                    made.writeInt(any(0, 7, 101, 102, 103)); // Id 0 is a special one in some steps
+                    made.writeBoolean(random.nextBoolean());
+                    number(made, 0, 20, 10, 10);
+                    made.writeZero(3);
+                    world(made);
+                }
+                case "RESPAWN" -> world(made);
                 case "INTERACT" -> number(made, entity(), random.nextInt(3));
                 case "SPECTATE_ENTITY" -> number(made, any(0, entity(), entity() + 1));
                 case "DEBUG_ENTITY_VALUE" -> {
@@ -106,6 +115,16 @@ final class Meant {
                     if ((actions & 32) != 0) {
                         made.writeBoolean(true);
                         text(made);
+                    }
+                }
+                case "MERCHANT_OFFERS" -> {
+                    if (server.newerThanOrEqualTo(ProtocolVersion.v1_20_5)) break;
+                    final int count = random.nextInt(1, 4);
+                    number(made, 1, count);
+                    for (int i = 0; i < count; i++) {
+                        for (int one = 0; one < 3; one++) items.write(made, false);
+                        made.writeBoolean(random.nextBoolean());
+                        made.writeZero(4 * 6);
                     }
                 }
                 case "UPDATE_RECIPES" -> recipes(made);
@@ -201,7 +220,7 @@ final class Meant {
                     made.writeShort(random.nextInt(-1, 47));
                 }
                 case "EXPLODE" -> {
-                    if (server.olderThan(ProtocolVersion.v1_20_5) || server.newerThanOrEqualTo(ProtocolVersion.v1_21_2)) break;
+                    if (server.newerThanOrEqualTo(ProtocolVersion.v1_21_2)) break;
                     for (int i = 0; i < 3; i++) made.writeDouble(random.nextInt(-100, 100) / 4.0);
                     made.writeFloat(random.nextInt(5));
                     final int blocks = random.nextInt(4);
@@ -261,6 +280,15 @@ final class Meant {
         return ByteBufUtil.getBytes(made);
     }
 
+    /** Before 1.20.5 the kind of a world was sent by its name */
+    private void world(final ByteBuf packet) {
+        if (server.newerThanOrEqualTo(ProtocolVersion.v1_20_5)) number(packet, random.nextInt(20) == 0 ? 3 : random.nextInt(3));
+        else Types.STRING.write(packet, List.of("minecraft:overworld", "overworld", "minecraft:the_nether", "test:flat").get(random.nextInt(4)));
+        Types.STRING.write(packet, random.nextBoolean() ? "minecraft:overworld" : "a");
+        packet.writeLong(random.nextLong());
+        packet.writeByte(random.nextInt(4));
+    }
+
     String host() {
         return HOSTS.get(random.nextInt(HOSTS.size()));
     }
@@ -301,7 +329,16 @@ final class Meant {
     }
 
     private void items(final ByteBuf packet, final int count) {
-        for (int i = 0; i < count; i++) number(packet, random.nextInt(1, 3), item(), 0, 0);
+        for (int i = 0; i < count; i++) {
+            if (server.olderThan(ProtocolVersion.v1_20_5)) items.write(packet, false);
+            else number(packet, random.nextInt(1, 3), item(), 0, 0);
+        }
+    }
+
+    private String recipeType(final int id) {
+        final var names = ofServer.getMappingData().getRecipeSerializerMappings();
+        final String name = names.identifier(id);
+        return name == null ? "a" : name;
     }
 
     private void ingredient(final ByteBuf packet) {
@@ -312,13 +349,15 @@ final class Meant {
 
     /** As they are from 1.20.5 to 1.21 */
     private void recipes(final ByteBuf packet) {
-        if (!isBeforeDisplays() || server.olderThan(ProtocolVersion.v1_20_5)) return;
+        if (!isBeforeDisplays()) return;
+        final boolean hasNames = server.olderThan(ProtocolVersion.v1_20_5);
         final int count = random.nextInt(1, 12);
         number(packet, count);
         for (int i = 0; i < count; i++) {
-            Types.STRING.write(packet, recipe());
             final int type = random.nextInt(23);
-            number(packet, type);
+            if (hasNames) Types.STRING.write(packet, recipeType(type));
+            Types.STRING.write(packet, recipe());
+            if (!hasNames) number(packet, type);
             if (type < 2 || type >= 15 && type < 20) Types.STRING.write(packet, random.nextInt(3) == 0 ? "group" : "");
             if (type < 19 || type == 22) number(packet, random.nextInt(3)); // Its place in the book
             final int width = random.nextInt(1, 4);
@@ -389,6 +428,16 @@ final class Meant {
 
     /** With three speeds and a kind of randomness, as it is since 26.3. Some are sent one by one to a client without that. */
     private void particles(final ByteBuf packet) {
+        if (server.olderThan(ProtocolVersion.v1_20_5)) {
+            final var names = ofServer.getMappingData().getParticleMappings();
+            number(packet, random.nextBoolean() ? random.nextInt(names.size()) : names.id(PARTICLES.get(random.nextInt(PARTICLES.size()))));
+            packet.writeBoolean(false);
+            for (int i = 0; i < 3; i++) packet.writeDouble(random.nextInt(100));
+            for (int i = 0; i < 3; i++) packet.writeFloat(random.nextInt(5) / 4F);
+            packet.writeFloat(random.nextInt(2)); // The speed, and how many: both say whether the others are a color
+            packet.writeInt(random.nextInt(2));
+            return;
+        }
         if (!isSince26_3()) return;
         number(packet, ofServer.getMappingData().getParticleMappings().id("flame"), 0, 1);
         for (int i = 0; i < 3; i++) packet.writeDouble(random.nextInt(100));
@@ -509,6 +558,6 @@ final class Meant {
         packet.writeLong(random.nextLong());
         number(packet, id);
         final String type = types.identifier(id);
-        Types.TRUSTED_COMPOUND_TAG.write(packet, tags.blockEntity(type == null ? "" : type));
+        Types.TRUSTED_COMPOUND_TAG.write(packet, tags.blockEntity(type != null ? type : List.of("skull", "banner", "sign", "chest").get(random.nextInt(4))));
     }
 }

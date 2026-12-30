@@ -73,7 +73,7 @@ final class Inventing extends UnpooledHeapByteBuf {
         final String caller = CALLER.walk(frames -> frames.skip(2).map(it -> it.getDeclaringClass().getSimpleName()).filter(it -> !it.equals("VarIntType")).findFirst().orElseThrow());
         // A particle or a value for an entity of any type
         if (caller.equals("ParticleType") || caller.equals("ModernEntityDataType")) Types.VAR_INT.writePrimitive(this, random.nextInt(caller.equals("ParticleType") ? 130 : 45));
-        if (caller.equals("ItemType1_20_5") || caller.equals("ItemTemplateType26_1")) items.write(this, caller.equals("ItemTemplateType26_1"));
+        if (caller.equals("ItemType1_20_5") || caller.equals("ItemType1_20_2") || caller.equals("ItemTemplateType26_1")) items.write(this, caller.equals("ItemTemplateType26_1"));
     }
 
     /** The place of a value of an entity, or the end, without which there would never be one */
@@ -230,7 +230,7 @@ final class Inventing extends UnpooledHeapByteBuf {
     }
 
     @Override public byte readByte() { needId(); needItem(); needRoot(); needStart(); need(1); return super.readByte(); }
-    @Override public boolean readBoolean() { need(1); return super.readByte() != 0; }
+    @Override public boolean readBoolean() { needItem(); need(1); return super.readByte() != 0; }
     @Override public short readUnsignedByte() { needIndex(); need(1); return super.readUnsignedByte(); }
     @Override public short readShort() { needNumber(2); return super.readShort(); }
     @Override public int readUnsignedShort() { needTagText(); needNumber(2); return super.readUnsignedShort(); }
