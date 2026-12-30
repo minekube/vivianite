@@ -1,6 +1,5 @@
 //! What the client is told about an entity besides its place
 
-use crate::item::components::RESOLVABLE_PROFILE;
 use crate::item::shape::{Copying, Shape};
 use crate::item::{Item, ItemType};
 use crate::nbt::Tag;
@@ -55,55 +54,6 @@ pub(crate) enum Kind {
     Painting,
     Shape(&'static Shape),
 }
-
-/// `EntityDataTypes26_3`, by id
-// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/types/EntityDataTypes26_3.java
-pub(crate) static DATA_26_3: &[Kind] = &[
-    Kind::Fixed(1), // Byte
-    Kind::VarInt,
-    Kind::VarLong,
-    Kind::Fixed(4), // Float
-    Kind::String,
-    Kind::Text,
-    Kind::OptionalText,
-    Kind::Item,
-    Kind::Boolean,
-    Kind::Fixed(12), // Rotations
-    Kind::Fixed(8),  // Position of a block
-    Kind::Optional(8),
-    Kind::VarInt,       // Direction
-    Kind::Optional(16), // UUID
-    Kind::BlockState,
-    Kind::OptionalBlockState,
-    Kind::Particle,
-    Kind::Particles,
-    Kind::VarInts(3), // Villager: type, profession and level
-    Kind::VarInt,     // An optional number
-    Kind::VarInt,     // Pose
-    Kind::VarInt,     // Cat
-    Kind::VarInt,     // Its sounds
-    Kind::VarInt,     // Cow
-    Kind::VarInt,     // Its sounds
-    Kind::VarInt,     // Wolf
-    Kind::VarInt,     // Its sounds
-    Kind::VarInt,     // Frog
-    Kind::VarInt,     // Pig
-    Kind::VarInt,     // Its sounds
-    Kind::VarInt,     // Chicken
-    Kind::VarInt,     // Its sounds
-    Kind::VarInt,     // Zombie nautilus
-    Kind::OptionalGlobalPosition,
-    Kind::Painting,
-    Kind::VarInt,    // Sniffer
-    Kind::VarInt,    // Armadillo
-    Kind::VarInt,    // Copper golem
-    Kind::VarInt,    // Its copper
-    Kind::Fixed(12), // Vector
-    Kind::Fixed(16), // Quaternion
-    Kind::Shape(&RESOLVABLE_PROFILE),
-    Kind::VarInt, // Main hand
-    Kind::VarInt, // Dye
-];
 
 /// All data that are sent at once
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/entitydata/EntityDataType.java

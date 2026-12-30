@@ -161,11 +161,25 @@ const generate = Effect.gen(function* () {
     }));
   }
 
+  /** The replacements that ViaBackwards has for new entities, `mapEntityTypeWithData`, by the versions of the data of the step */
+  const replacements = new Map<string, [of: string, by: string][]>();
   const java = yield* Effect.tryPromise({
     try: async () => {
       const folder = join(ROOT, "upstream/ViaBackwards/common/src/main/java");
       const paths = [...new Bun.Glob("**/*.java").scanSync(folder)].sort();
-      return (await Promise.all(paths.map((it) => Bun.file(join(folder, it)).text()))).join("\n");
+      const texts = await Promise.all(paths.map((it) => Bun.file(join(folder, it)).text()));
+      const folderOf = (index: number) => /\/protocol\/(v[^/]+)\//.exec(paths[index]!)?.[1];
+      const versions = new Map<string, string>();
+      for (const [index, text] of texts.entries()) {
+        const [folder, data] = [folderOf(index), /(?:MappingData\w*|super)\(\s*"([\d.]+)",\s*"([\d.]+)"/.exec(text)];
+        if (folder && data) versions.set(folder, `${data[1]}to${data[2]}`);
+      }
+      for (const [index, text] of texts.entries()) {
+        const step = versions.get(folderOf(index) ?? "");
+        const all = [...text.matchAll(/^ +mapEntityTypeWithData\(EntityTypes\w+(?:\.EntityType)?\.(\w+), EntityTypes\w+(?:\.EntityType)?\.(\w+)\)/gm)];
+        if (step && all.length > 0) replacements.set(step, all.map(([, of, by]) => [of!.toLowerCase(), by!.toLowerCase()]));
+      }
+      return texts.join("\n");
     },
     catch: (error) => new DataError({ message: `The sources of ViaBackwards: ${error}` }),
   });
@@ -219,6 +233,20 @@ const generate = Effect.gen(function* () {
             back = forward.get(`${to}to${from}`);
             // Java wraps it, and then it no longer calls itself an identity
             if (back) ids ??= { ...identity(back.mappedSize, back.to.length), isIdentity: false };
+          }
+          if (registry === "entities" && folder === BACKWARDS && before) {
+            const sorted = [...global.get("entities")!.place.keys()];
+            for (const [of, by] of replacements.get(`${from}to${to}`) ?? []) {
+              const [id, other] = [of, by].map((name) => before.global.findIndex((it) => sorted[it] === name)) as [number, number];
+              if (id === -1 || other === -1) throw new Error(`${of} or ${by} is no entity`);
+              if (!ids) {
+                if (id !== other) throw new Error(`${of} is replaced, but there are no other ids`);
+                continue;
+              }
+              const mapped = ids.to[other]!;
+              ids = { ...ids, to: ids.to.with(id, mapped), isIdentity: false };
+              if (back && mapped >= 0) back = { ...back, to: back.to.with(mapped, id), isIdentity: false };
+            }
           }
           if (!ids && names) {
             ids = identity(before.global.length, after.global.length);

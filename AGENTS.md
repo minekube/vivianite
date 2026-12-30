@@ -22,6 +22,7 @@ Vivianite is a Rust port of ViaVersion, ViaBackwards and ViaRewind. Read [docs/p
 - All input is hostile. Every length, count and depth has a limit, and nothing panics: no `unwrap`, no indexing, no recursion without a depth.
 - The library has no sockets, threads, clock or random numbers of its own. They come from the caller.
 - No allocation for a packet that has only numbers. State exists once per connection, not once per step. Know the bytes of what you store.
+- Steps are generated (`tools/transpiler`, decisions 32 to 34). Close what it refuses in the generator or in `by_hand/`, never in `generated/`.
 - Data are generated tables that are read in place. No JSON and no maps of strings at runtime. Generated files are never edited by hand.
 - Tests check bytes and behaviour, not source text.
 
@@ -40,6 +41,7 @@ cargo test --workspace --locked          # also compares the stored answers of J
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo fmt --check
 cd tools/port-analyzer && bun test && bun run typecheck && bun run port check
+cd tools/transpiler && bun run typecheck && bun run transpile check   # after a new pin or in a new checkout: `transpile read` first, needs Java
 cd tools/data && bun run typecheck && bun run check
 cd tools/java-oracle && bun run typecheck && bun run oracle   # needs Java 24 or newer, asks the real Via
 ```

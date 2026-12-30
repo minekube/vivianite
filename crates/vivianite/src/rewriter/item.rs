@@ -32,7 +32,7 @@ pub(crate) fn lookup(rules: Rules, is_after: bool) -> Lookup {
 }
 
 /// `nbtTagName(String)`
-fn backup_name(rules: Rules, name: &str) -> String {
+pub(crate) fn backup_name(rules: Rules, name: &str) -> String {
     format!("{}|{name}", rules.backup_name())
 }
 
@@ -99,7 +99,7 @@ pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item
     if rules.is_backwards() {
         back_up_mapped(rules, context, item)?;
     }
-    rules.back_up_item(item, &mut backup)?;
+    rules.back_up_item(context, item, &mut backup)?;
     if !backup.is_empty() {
         save(rules, item, "backup", Tag::Compound(backup))?;
     }
@@ -108,7 +108,7 @@ pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item
         item.set_id(rules.new_item(item.id).unwrap_or(-1))?;
     }
     rewrite(rules, context, item, true)?;
-    rules.item_to_client(rules, item)?;
+    rules.item_to_client(rules, context, item)?;
     match original {
         Some(original) => store_original(rules, context, item, original),
         None => Ok(()),
@@ -128,11 +128,12 @@ pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item
     if let Some(custom) = item.components.compound(&CUSTOM_DATA)?.map(std::mem::take) {
         restore(rules, item, custom)?;
     }
-    rules.item_to_server(rules, item)
+    rules.item_to_server(rules, context, item)
 }
 
 /// `updateItemDataComponentTypeIds`. A component without a new id keeps the old one.
 fn update_ids(rules: Rules, item: &mut Item, to_client: bool) {
+    item.components.set_lookup(lookup(rules, to_client));
     let Some(components) = &rules.data().data_components else { return };
     let ids = if to_client { Some(&components.ids) } else { components.back.as_ref() };
     for entry in item.components.iter_mut() {
@@ -293,7 +294,7 @@ fn restore(rules: Rules, item: &mut Item, mut custom: Compound) -> Result<(), Er
     if rules.is_backwards() {
         restore_mapped(rules, item, &mut custom)?;
     }
-    rules.restore_item(rules, item, &mut custom)?;
+    rules.restore_item(item, &mut custom)?;
     if custom.len() == 1 && custom.contains(MARKER) {
         item.components.remove(&CUSTOM_DATA);
     } else if let Some(place) = item.components.compound(&CUSTOM_DATA)? {
@@ -421,15 +422,15 @@ fn store_original(rules: Rules, context: &mut Context<'_>, item: &mut Item, orig
 
 /// `handleHashedItem`: what the client says it has, as the server knows it
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/ItemRewriter.java
-pub(crate) fn hashed_to_server(rules: Rules, context: &mut Context<'_>, item: &mut HashedItem) {
+pub(crate) fn hashed_to_server(rules: Rules, context: &mut Context<'_>, item: &mut HashedItem) -> Result<(), Error> {
     let is_own = |it: &HashedItem| it.original_of == Some(rules.backup_name());
     if item.original_of.is_some() {
         if is_own(item) {
             item.original_of = None;
         }
-        return;
+        return Ok(());
     }
-    rules.handle_hashed_item(item);
+    rules.handle_hashed_item(context, item)?;
     let data = rules.data();
     if let Some(components) = &data.data_components {
         if let Some(back) = components.back.as_ref().filter(|_| !components.ids.is_identity()) {
@@ -442,10 +443,11 @@ pub(crate) fn hashed_to_server(rules: Rules, context: &mut Context<'_>, item: &m
                 original.original_of = None;
             }
             *item = original;
-            return;
+            return Ok(());
         }
     }
     if data.items.is_some() {
         item.id = Rewriting { rules, to_client: false }.id(Role::Item, item.id).unwrap_or(-1);
     }
+    Ok(())
 }

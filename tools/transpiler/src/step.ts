@@ -1,0 +1,530 @@
+/** Puts the files of a step together: what it tells the shared parts, and everything that is reached from there */
+
+import { Body, refuse, Refused, type Value } from "./body.ts";
+import { string } from "./names.ts";
+import { type Class, erased, type Method, type Node, simple, walk } from "./tree.ts";
+import { type Step, type Vivianite, stepOf, WRAPPER } from "./world.ts";
+
+const VIA = "com.viaversion.viaversion.";
+const USER = `${VIA}api.connection.UserConnection`;
+const ITEM = `${VIA}api.minecraft.item.Item`;
+const COMPONENTS = `${VIA}api.minecraft.data.StructuredDataContainer`;
+const COMPOUND = "com.viaversion.nbt.tag.CompoundTag";
+
+const NBT = "com.viaversion.nbt.tag.";
+const ENTRIES = `${VIA}api.minecraft.RegistryEntry[]`;
+
+const user: Value = { code: "context", type: USER, mode: "symbol", symbol: "user" };
+const changing = (code: string, type: string): Value => ({ code, type, mode: "mut" });
+
+/** A method that a step overrides, and the function of `Rewriters` that stands for it */
+interface Hook {
+  getter: string;
+  method: string;
+  /** Without `&self` */
+  rust: string;
+  given: Value[];
+  /** What it gives back in Rust, if it is something */
+  gives?: string;
+}
+
+const items = [changing("item", ITEM), { code: "item.components", type: COMPONENTS, mode: "place" as const }];
+
+const registryName: Value = { code: "name", type: "java.lang.String", mode: "ref" };
+
+const HOOKS: Hook[] = [
+  { getter: "getItemRewriter", method: "handleItemDataComponentsToClient", rust: "item_to_client(&self, _: Rules, context: &mut Context<'_>, item: &mut Item)", given: [user, ...items] },
+  { getter: "getItemRewriter", method: "handleItemDataComponentsToServer", rust: "item_to_server(&self, _: Rules, context: &mut Context<'_>, item: &mut Item)", given: [user, ...items] },
+  { getter: "getItemRewriter", method: "backupInconvertibleData", rust: "back_up_item(&self, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound)", given: [user, ...items, changing("backup", COMPOUND)] },
+  { getter: "getItemRewriter", method: "restoreBackupData", rust: "restore_item(&self, item: &mut Item, custom: &mut Compound)", given: [...items, changing("custom", COMPOUND)] },
+  { getter: "getItemRewriter", method: "handleHashedItem", rust: "handle_hashed_item(&self, context: &mut Context<'_>, item: &mut HashedItem)", given: [user, changing("item", `${VIA}api.minecraft.item.HashedItem`)] },
+  { getter: "getComponentRewriter", method: "handleShowItem", rust: "handle_show_item(&self, item: &mut Compound, components: &mut Compound)", given: [user, changing("item", COMPOUND), changing("components", COMPOUND)] },
+  { getter: "getParticleRewriter", method: "rewriteParticle", rust: "rewrite_particle(&self, _: Rules, context: &mut Context<'_>, particle: &mut Particle)", given: [user, changing("particle", `${VIA}api.minecraft.Particle`)] },
+  { getter: "getBlockRewriter", method: "handleBlockEntity", rust: "handle_block_entity(&self, context: &mut Context<'_>, entity: &mut BlockEntity)", given: [user, changing("entity", `${VIA}api.minecraft.blockentity.BlockEntity`)] },
+  { getter: "getTagRewriter", method: "handle", rust: "handle_tags(&self, _: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, of: rewriter::tag::RegistryType)", given: [changing("wrapper", WRAPPER), { code: "of", type: `${VIA}api.minecraft.RegistryType`, mode: "place" }] },
+  { getter: "getRegistryDataRewriter", method: "updateDialogBody", rust: "handle_dialog_body(&self, tag: &mut Compound)", given: [user, changing("tag", COMPOUND)] },
+  { getter: "getRegistryDataRewriter", method: "handle", rust: "handle_registry(&self, _: Rules, context: &mut Context<'_>, name: &str, mut entries: Vec<RegistryEntry>)", given: [user, registryName, { code: "entries", type: ENTRIES, mode: "place" }], gives: "Vec<RegistryEntry>" },
+  { getter: "getRegistryDataRewriter", method: "trackDimensionAndBiomes", rust: "track_dimensions(&self, context: &mut Context<'_>, name: &str, entries: &[RegistryEntry])", given: [user, registryName, { code: "entries", type: ENTRIES, mode: "ref" }] },
+  { getter: "getRegistryDataRewriter", method: "updateEnchantments", rust: "enchantments(&self, _: Rules, context: &mut Context<'_>, entries: &mut Vec<RegistryEntry>)", given: [user, changing("entries", ENTRIES)] },
+  { getter: "getRegistryDataRewriter", method: "updateEnchantmentTerm", rust: "enchantment_term(&self, _: Rules, term: &mut Compound)", given: [changing("term", COMPOUND)] },
+  { getter: "getRegistryDataRewriter", method: "updateBlockStateProvider", rust: "block_state_provider(&self, _: Rules, provider: &mut Compound)", given: [changing("provider", COMPOUND)], gives: "bool" },
+  { getter: "getRegistryDataRewriter", method: "updateBlockState", rust: "block_state(&self, _: Rules, state: &mut Tag)", given: [changing("state", `${NBT}Tag`)], gives: "bool" },
+  { getter: "getRegistryDataRewriter", method: "handleParticleData", rust: "registry_particle(&self, _: Rules, particle: &mut Compound)", given: [changing("particle", COMPOUND)] },
+];
+
+/** Chunks have another shape here, so a step changes them by hand */
+const CHUNK = "handle_chunk(&self, context: &mut Context<'_>, chunk: &mut Chunk)";
+
+/** Classes that only stand for how a version shows recipes, which the shared code has */
+const RECIPES: Record<string, string> = { RecipeDisplayRewriter: "V1_21_2", RecipeDisplayRewriter1_21_5: "V1_21_5", RecipeDisplayRewriter26_3: "V26_3" };
+
+/** What is looked at here without being translated */
+const READ = /^(registerPackets|registerRewrites|get\w*Rewriter|getMappingData|createPacketTypesProvider|types|mappedTypes|createStorables|init|typeFromId|equals|hashCode|toString)$/;
+
+const HEADER = "//! Generated by `bun run transpile generate` in tools/transpiler from the Java of the pinned upstreams. Do not edit.";
+
+export interface Refusal {
+  file: string;
+  line: number;
+  shape: string;
+  statements: number;
+}
+
+export interface Item {
+  module: string;
+  name: string;
+  code: string;
+  /** Where it stands in Java, so that it stands there in Rust too */
+  line: number;
+  file: string | null;
+}
+
+export interface StepFiles {
+  step: Step;
+  title: string;
+  /** The code of the module of the step itself */
+  root: string;
+  refusals: Refusal[];
+  /** How many statements of Java were translated, without those that are refused */
+  statements: number;
+  byHand: number;
+}
+
+const only = (method: Method | null | undefined): Node | null => {
+  const all = method?.node.body?.all as Node[] | undefined;
+  return all?.length === 1 && all[0]!.k === "return" ? (all[0]!.a as Node) : null;
+};
+
+export class StepWriter {
+  readonly refusals: Refusal[] = [];
+  private readonly body: Body;
+
+  constructor(private readonly world: Vivianite, private readonly step: Step) {
+    const target = { label: null, used: false, type: "void", optional: false, inPlace: null };
+    this.body = new Body(world, { of: step.protocol, step, dynamic: step.protocol.name, self: null, context: "context", target });
+  }
+
+  /** The method of the protocol that a step has itself */
+  private own(name: string, count = 0, of = this.step.protocol.name): Method | null {
+    for (const it of this.world.program.family(of)) {
+      const found = it.methods.find((one) => one.name === name && one.sig.length === count && one.node.body);
+      if (found) return /\.(AbstractProtocol|Protocol)$/.test(it.name) ? null : found;
+    }
+    return null;
+  }
+
+  private note(error: Refused, of: Class, statements = 1): string {
+    of = error.of ?? of;
+    const file = of.file.split("/").at(-1)!;
+    this.refusals.push({ file, line: error.at.l, shape: error.shape, statements });
+    return `${file}:${error.at.l} ${error.shape}`;
+  }
+
+  private attempt<T>(action: () => T, of: Class = this.step.protocol): T | null {
+    try {
+      return action();
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      this.problems.push(this.note(error, of));
+      return null;
+    }
+  }
+
+  /** What makes the whole step unfinished */
+  private readonly problems: string[] = [];
+
+  /** The class of a rewriter of the step, `null` if it has none */
+  private rewriter(getter: string): Value | null {
+    const method = this.own(getter);
+    if (!method || !method.node.body) return null;
+    const given = only(method);
+    if (given?.k === "lit" && given.c === undefined) return null;
+    return this.body.expression({ k: "call", l: method.node.l, n: getter, sig: [], args: [], o: this.step.protocol.name, t: method.node.t!, of: { k: "id", l: method.node.l, n: "this", t: this.step.protocol.name } });
+  }
+
+  /** The modules of the packets: from and to for the client, from and to for the server */
+  private packetSets(): string[][] {
+    const { protocol } = this.step;
+    const constructor = protocol.methods.find((it) => it.name === "<init>" && it.node.body);
+    const above = constructor?.node.body.all.find((it: Node) => it.k === "do" && it.a.k === "call" && (it.a.n === "super" || it.a.n === "<init>"))?.a as Node | undefined;
+    const provider = only(this.own("createPacketTypesProvider"));
+    const module = (it: Node): string => {
+      const name = simple(it.of?.o ?? it.of?.t ?? "");
+      return this.world.known.packets.get(name) ?? refuse(it, `the packets ${name}`);
+    };
+    const sets = provider?.args?.length === 4
+      ? (provider.args as Node[]).map((it) => (it.args as Node[]).slice(1).flatMap((one) => (one.k === "array" ? (one.values as Node[]) : [one])).map(module))
+      : (above?.args as Node[] | undefined)?.map((it) => (it.n === "class" ? [module(it)] : []));
+    // A base protocol and a few steps have no packets that change
+    const [from, to, server, client] = sets?.length === 4 ? sets : [[], [], [], []];
+    // Java finds these by their state. They are the same in all versions.
+    const login = (to: string) => (from!.length > 0 ? [`${to}_login`] : []);
+    return [[...from!, ...login("clientbound")], [...to!, ...login("clientbound")], [...client!, ...login("serverbound")], [...server!, ...login("serverbound")]];
+  }
+
+  private packets(): string {
+    const [from, to, client, server] = this.packetSets().map((all) => all.map((it) => `packets::${it}::ALL`).join(", "));
+    return `static PACKETS: PacketSets = PacketSets {
+clientbound_from: &[${from}],
+clientbound_to: &[${to}],
+serverbound_from: &[${client}],
+serverbound_to: &[${server}],
+};`;
+  }
+
+  /** What all steps between these versions register */
+  private shared(): string {
+    const sets = this.attempt(() => this.packetSets());
+    if (!sets) return "";
+    const body = new Body(this.world, { ...this.body.around, isRegistering: true, context: null });
+    const lines = this.world.shared.write(this.step.protocol, body, {
+      rewriter: (getter) => this.rewriter(getter),
+      packet: (name, state, direction) => {
+        const module = (direction === "Clientbound" ? sets[0]! : sets[2]!).find((it) => {
+          const set = this.world.known.sets.get(it)!;
+          return set.state === state && set.names.has(name);
+        });
+        return module ? `packets::${module}::${name}` : null;
+      },
+      note: (error, of) => this.note(error, of),
+      hasData: this.world.hasData(this.step),
+    });
+    return lines.length === 0 ? "" : `let result = (|| -> Result<(), Error> {\n${lines.join("\n")}\nOk(())\n})();\nif let Err(error) = result {\nregistry.refuse(&error.to_string());\n}\n`;
+  }
+
+  private hook(it: Hook): string | null {
+    const rewriter = this.attempt(() => this.rewriter(it.getter));
+    if (!rewriter) return null;
+    const known = this.world.program.classes.get(erased(rewriter.type));
+    if (!known) return null;
+    const found = [...this.world.program.family(known.name)].flatMap((one) => one.methods).find((one) => one.name === it.method && one.sig.length === it.given.length && one.node.body);
+    // What all have is what the trait does anyway
+    if (!found || (!stepOf(found.of.file) && found.of.simple !== "BlockRewriter1_21_5")) return null;
+    const args = it.given.map((value): Node => ({ k: "given", l: found.node.l, t: value.type, value }));
+    const call: Node = { k: "call", l: found.node.l, n: found.name, sig: found.sig, args, o: known.name, t: found.node.t!, of: { k: "given", l: found.node.l, t: rewriter.type, value: rewriter } };
+    try {
+      const { code } = this.body.expression(call);
+      const hasContext = it.rust.includes("context:");
+      if (!hasContext && /\bcontext\b/.test(code)) refuse(found.node, "a connection that the shared code doesn't give");
+      if (it.gives) return `fn ${it.rust} -> Result<${it.gives}, Error> {\n${code.endsWith("?") ? code.slice(0, -1) : `Ok(${code})`}\n}`;
+      return `fn ${it.rust} -> Result<(), Error> {\n${code}${/\}$/.test(code) ? "" : ";"}\nOk(())\n}`;
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return `fn ${it.rust.replaceAll("mut entries", "_").replace(/\b(context|item|backup|custom|components|particle|entity|wrapper|of|tag|name|entries|term|provider|state): /g, "_: ")} -> Result<${it.gives ?? "()"}, Error> {\nErr(ErrorKind::NotPorted(${string(this.note(error, found.of))}).into())\n}`;
+    }
+  }
+
+  private chunk(): string | null {
+    const rewriter = this.attempt(() => this.rewriter("getBlockRewriter"));
+    const found = rewriter && this.world.program.method(rewriter.type, "handleChunk1_18", [WRAPPER]);
+    if (!found || !stepOf(found.of.file)) return null;
+    const own = this.world.known.byHand.get(`${this.step.name} ${found.of.simple}.handleChunk1_18/1`);
+    if (!own) return `fn ${CHUNK} -> Result<(), Error> {\nErr(ErrorKind::NotPorted(${string(this.note(new Refused(found.node, "a chunk"), found.of))}).into())\n}`;
+    this.world.usedByHand.set(own, found.node.body);
+    return `fn ${CHUNK} -> Result<(), Error> {\n${own.path}::${own.name}(context, chunk)\n}`;
+  }
+
+  /** All that a step has told while it registered its packets */
+  private configured(): string[] {
+    const { step, world } = this;
+    const all = world.configured.filter((it) => it.step === step);
+    const of = (kind: string) => all.filter((it) => it.kind === kind);
+    const parts: string[] = [];
+    const refused = (it: (typeof all)[number]) => it.refused && `Err(ErrorKind::NotPorted(${string(`${it.refused.of.file.split("/").at(-1)}:${it.refused.at.l} ${it.refused.shape}`)}).into())`;
+    const filters = of("filter");
+    if (filters.length > 0) {
+      const lines = filters.map((it, index) => {
+        const call = refused(it) ? `return ${refused(it)};` : `${it.name}(event)?;`;
+        const conditions = [...(index > 0 ? ["!event.is_cancelled"] : []), ...(it.key ? [it.key] : [])];
+        return conditions.length > 0 ? `if ${conditions.join(" && ")} {\n${call}\n}` : call;
+      });
+      parts.push(`fn handle_entity_data(&self, event: &mut Event<'_, '_>) -> Result<(), Error> {\n${lines.join("\n")}\nOk(())\n}`);
+    }
+    const strip = (key: string) => key.replace(/^(minecraft)?:/, "");
+    const entries = of("registry entry");
+    if (entries.length > 0) {
+      const byName = new Map(entries.map((it) => [strip(it.key), it]));
+      const lines = [...byName].map(([key, it]) => `${string(key)} => ${refused(it) || `${it.name}(key, java::compound_tag_mut(tag)?)`},`);
+      parts.push(`fn handle_registry_entry(&self, registry: &str, key: &str, tag: &mut Tag) -> Result<(), Error> {\nmatch registry {\n${lines.join("\n")}\n_ => Ok(()),\n}\n}`);
+    }
+    const tags = of("tags").map((it) => it.key);
+    if (tags.length > 0) {
+      const list = (name: string, all = tags) => `&[${all.filter((it) => it.startsWith(`${name} `)).map((it) => it.slice(name.length + 1)).join(", ")}]`;
+      parts.push(`fn tags(&self) -> &'static rewriter::tag::Changes {
+static IT: rewriter::tag::Changes = rewriter::tag::Changes {
+removed_registries: ${list("removed_registries")},
+renamed: ${list("renamed")},
+removed: ${list("removed")},
+added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.slice(this.tagsBefore))}],
+};
+&IT\n}`);
+    }
+    const removed = of("removed registry");
+    if (removed.length > 0) parts.push(`fn removed_registries(&self) -> &'static [&'static str] {\n&[${removed.map((it) => string(strip(it.key))).join(", ")}]\n}`);
+    const added = of("entries");
+    for (const it of added) if (it.refused) this.problems.push(`${it.refused.of.file.split("/").at(-1)}:${it.refused.at.l} ${it.refused.shape}`);
+    const gone = of("removed effects").flatMap((it) => it.key.split(","));
+    if (gone.length > 0) parts.push(`fn removed_enchantment_effects(&self) -> &'static [&'static str] {\n&[${gone.map(string).join(", ")}]\n}`);
+    const effects = of("effect");
+    if (effects.length > 0) {
+      const lines = effects.map((it) => `${string(it.key)} => ${refused(it) || `${it.name}(effect).map(|_| true)`},`);
+      parts.push(`fn enchantment_effect(&self, kind: &str, effect: &mut Compound) -> Result<bool, Error> {\nmatch kind {\n${lines.join("\n")}\n_ => Ok(false),\n}\n}`);
+    }
+    const known = added.filter((it) => !it.refused);
+    if (known.length > 0) parts.push(`fn added_entries(&self) -> &'static [(&'static str, rewriter::NewEntries)] {\n&[${known.map((it) => `(${string(strip(it.key))}, ${it.name})`).join(", ")}]\n}`);
+    return parts;
+  }
+
+  /** `None` if the step has nothing that the shared parts want to know */
+  private rules(): string | null {
+    const { step, world } = this;
+    const { protocol } = step;
+    const getters = ["getEntityRewriter", "getItemRewriter", "getBlockRewriter", "getComponentRewriter", "getParticleRewriter", "getTagRewriter", "getRegistryDataRewriter", "getRecipeRewriter"];
+    if (!this.own("getMappingData") && getters.every((it) => !this.own(it))) return null;
+    const parts: string[] = [`fn is_backwards(&self) -> bool {\n${step.isBackwards}\n}`];
+    if (step.table) parts.push(`fn data(&self) -> &'static StepData {\n&tables::${step.table}\n}`);
+
+    const entities = this.attempt(() => this.rewriter("getEntityRewriter"));
+    if (entities) {
+      const method = world.program.method(entities.type, "typeFromId", ["int"]);
+      const name = /^EntityTypes(\d\w*)$/.exec(simple(only(method)?.o ?? ""))?.[1];
+      const table = `ENTITY_TYPES_${name?.toUpperCase()}`;
+      if (name && world.known.tables.has(table) && only(method)!.args.length === 1) parts.push(`fn entity_types(&self) -> &'static EntityTypes {\n&tables::${table}\n}`);
+      else this.problems.push(this.note(new Refused(method?.node ?? protocol.node, "the types of entities"), method?.of ?? protocol));
+      parts.push(...this.replacements(entities));
+    }
+    const [before, after] = ["types", "mappedTypes"].map((it) => {
+      const given = only(this.own(it));
+      if (!given) return null;
+      const name = `TYPES_${given.n?.replace(/^V/, "")}`;
+      if (world.known.versions.has(name)) return name;
+      this.problems.push(this.note(new Refused(given, `the types of ${given.n}`), protocol));
+      return null;
+    });
+    if (before && after) parts.push(`fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {\nSome((&${before}, &${after}))\n}`);
+    const init = protocol.methods.find((it) => it.name === "init" && it.node.body);
+    if (init && [...walk(init.node.body)].some((it) => it.k === "call" && it.n === "addItemHasher")) parts.push("fn hashes_items(&self) -> bool {\ntrue\n}");
+    if (this.own("getItemRewriter")) {
+      parts.push(`fn backup_name(&self) -> &'static str {\n${string(`${protocol.file.startsWith("ViaVersion/") ? "VV" : "VB"}|${protocol.simple}`)}\n}`);
+      if (step.versions) parts.push(`fn server_version(&self) -> &'static str {\n${string(step.versions[0])}\n}`);
+    }
+    const recipes = this.attempt(() => this.rewriter("getRecipeRewriter"));
+    const format = recipes && [...world.program.family(recipes.type)].map((it) => RECIPES[it.simple]).find((it) => it);
+    if (format) parts.push(`fn recipes(&self) -> rewriter::recipe::Format {\nrewriter::recipe::Format::${format}\n}`);
+    const texts = this.attempt(() => this.rewriter("getComponentRewriter"));
+    if (texts && [...world.program.family(texts.type)].some((it) => it.name.startsWith("com.viaversion.viabackwards.api.rewriters.text."))) {
+      const version = protocol.simple.replace("Protocol", "").split("To")[0];
+      const table = `TRANSLATIONS_${version}`;
+      const isOwn = [...world.program.family(texts.type)].filter((it) => stepOf(it.file)).every((it) => it.methods.filter((one) => one.name === "<init>").every((one) => ![...walk(one.node.body)].some((node) => node.k === "call" && node.n === "super" && node.args.some((given: Node) => typeof given.c === "string"))));
+      if (world.known.tables.has(table) && isOwn) parts.push(`fn translations(&self) -> Option<&'static TextMap> {\nSome(&tables::${table})\n}`);
+      else this.problems.push(this.note(new Refused(protocol.node, "the translations of another version"), protocol));
+    }
+    for (const it of HOOKS) {
+      const code = this.hook(it);
+      if (code) parts.push(code);
+    }
+    const chunk = this.chunk();
+    if (chunk) parts.push(chunk);
+    parts.push(...this.configured());
+    return `struct Own;\n\npub(crate) const RULES: Rules = &Own;\n\nimpl Rewriters for Own {\n${parts.join("\n\n")}\n}`;
+  }
+
+  /** All classes of the step itself that it makes objects of */
+  private made(): Set<string> {
+    const { program } = this.world;
+    const made = new Set([this.step.protocol.name]);
+    for (const of of program.classes.values()) {
+      if (stepOf(of.file) !== this.step.java || of.file.split("/").at(-2) === "packet") continue;
+      const bodies = [...of.methods.map((it) => it.node.body), ...[...of.fields.values()].map((it) => it.init)].filter((it) => it);
+      for (const it of bodies.flatMap((one) => [...walk(one)])) if (it.k === "new") made.add(erased(it.body?.n ?? it.o ?? it.t!));
+    }
+    return made;
+  }
+
+  /** What rewriters do when they are made, besides keeping what they are given */
+  private constructors(): string[] {
+    const { world, step } = this;
+    const lines: string[] = [];
+    const isOfCommands = (of: Class) => [...world.program.family(of.name)].some((it) => it.simple === "CommandRewriter");
+    for (const name of this.made()) for (const of of world.program.family(name)) {
+      if (!stepOf(of.file) || of.simple in RECIPES || world.life(of) !== "one" || isOfCommands(of) || world.program.is(of.name, `${VIA}api.platform.providers.Provider`)) continue;
+      const it = of.methods.find((one) => one.name === "<init>" && one.node.body);
+      if (!it || !world.program.is(of.name, `${VIA}api.rewriter.Rewriter`)) continue;
+      const body = new Body(world, { of, step, dynamic: name, self: null, context: null, isRegistering: true, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
+      body.prepare(it.node.body, it.node.params).forEach((one, index) => {
+        const type = it.sig[index]!;
+        if (world.program.is(type, `${VIA}api.protocol.Protocol`)) body.parameter(one, { code: "RULES", type: step.protocol.name, mode: "symbol", symbol: "protocol" });
+      });
+      for (const one of it.node.body.all as Node[]) {
+        const call = one.k === "do" && one.a.k === "call" ? one.a : null;
+        if (call && (call.n === "super" || call.n === "<init>" || call.n === "this")) {
+          // The types of a version are in its table
+          if ((call.args as Node[]).some((given) => given.k === "lambda" || typeof given.c === "string")) this.problems.push(this.note(new Refused(one, "what a rewriter gives the class above it"), of));
+          continue;
+        }
+        if (one.k === "do" && one.a.k === "assign" && one.a.b.k === "id") continue;
+        const code = this.attempt(() => body.statements([one]), of);
+        if (code?.trim()) lines.push(code);
+      }
+    }
+    return lines;
+  }
+
+  /** How many things a step has said about tags before its data were there */
+  private tagsBefore = 0;
+
+  /** What a protocol does after its data are there, besides telling the types their ids */
+  private loaded(): string {
+    const method = this.step.protocol.methods.find((it) => it.name === "onMappingDataLoaded" && it.sig.length === 0 && it.node.body);
+    const count = () => this.world.configured.filter((it) => it.step === this.step && it.kind === "tags").length;
+    this.tagsBefore = count();
+    if (!method || this.isOnlyTypes(method)) return "";
+    this.loading = method;
+    const body = new Body(this.world, { ...this.body.around, isRegistering: true, context: null });
+    body.prepare(method.node.body, []);
+    const lines: string[] = [];
+    for (const it of method.node.body.all as Node[]) {
+      if (this.isType(it)) {
+        if (it.a.n === "onMappingDataLoaded") this.tagsBefore = count();
+        continue;
+      }
+      const code = this.attempt(() => body.statements([it]), method.of);
+      if (code?.trim()) lines.push(code);
+    }
+    return lines.length === 0 ? "" : `let result = (|| -> Result<(), Error> {\n${lines.join("\n")}\nOk(())\n})();\nif let Err(error) = result {\nregistry.refuse(&error.to_string());\n}`;
+  }
+
+  private loading: Method | null = null;
+
+  /** `mapEntityTypeWithData`: what stands for entities that the client doesn't know. Our tables have the ids. */
+  private replacements(entities: Value): string[] {
+    const { world } = this;
+    const family = [...world.program.family(entities.type)];
+    const of = family[0]!;
+    const method = of.methods.find((it) => it.name === "onMappingDataLoaded" && it.node.body);
+    if (!method || !family.some((it) => it.simple === "EntityRewriterBase") || this.isOnlyTypes(method)) return [];
+    this.isReplacing = method;
+    const lines: string[] = [];
+    let hasName = false;
+    for (const it of method.node.body.all as Node[]) this.attempt(() => {
+      const chain: Node[] = [];
+      for (let one: Node | undefined = it.k === "do" ? it.a : undefined; one; one = one.of) if (one.k === "call") chain.unshift(one);
+      const [first, second, ...rest] = chain;
+      if (first?.n === "onMappingDataLoaded" && !second) return;
+      if (first?.n !== "mapEntityTypeWithData" || rest.length > 0 || (second && second.n !== "tagName")) return void refuse(it, "what stands for an entity");
+      const name = first.args[0].n as string;
+      const words = name.toLowerCase().split("_").map((one) => one[0]!.toUpperCase() + one.slice(1)).join(" ");
+      const type = this.body.expression(first.args[0]).code;
+      if (second) hasName = true;
+      lines.push(`rewriter::entity_data::Replacement { of: ${type}, name: ${second ? `Some((${string(`vb.entity.${name.toLowerCase()}`)}, ${string(words)}))` : "None"} },`);
+    }, of);
+    if (lines.length === 0) return [];
+    const parts = [`fn entity_replacements(&self) -> &'static [rewriter::entity_data::Replacement] {\n&[\n${lines.join("\n")}\n]\n}`];
+    if (hasName) this.attempt(() => {
+      const constructor = of.methods.find((it) => it.name === "<init>")!.node;
+      const above = (constructor.body.all as Node[]).find((it) => it.k === "do" && it.a.k === "call" && it.a.n === "super")?.a ?? refuse(constructor, "the types of names");
+      if (above.args.length !== 3) return void refuse(above, "the types of names");
+      const body = new Body(world, { ...this.body.around, of, dynamic: of.name });
+      body.prepare(constructor.body, constructor.params);
+      if (this.world.known.settings.get("always-show-original-mob-name") !== "true") return void refuse(above, "names that are not shown");
+      parts.push(`fn entity_name_types(&self) -> (i32, i32) {\n(${body.expression(above.args[1]).code}, ${body.expression(above.args[2]).code})\n}`);
+    }, of);
+    return parts;
+  }
+
+  /** What tells the replacements of entities is not a method that nobody asks for */
+  private isReplacing: Method | null = null;
+
+  /** Methods that Java calls through a class above, and nothing here does: of the protocol, and of all classes that the step makes objects of */
+  private unasked() {
+    const { program } = this.world;
+    const reached = new Set([...this.world.written.values()].map((it) => it.method));
+    const made = this.made();
+    const seen = new Set<Method>();
+    for (const name of made) if (!program.is(name, `${VIA}api.platform.providers.Provider`)) for (const of of program.family(name)) {
+      if (!stepOf(of.file) || this.world.life(of) !== "one" || of.simple in RECIPES) continue;
+      for (const it of of.methods) {
+        const above = it.node.overrides as string[] | undefined;
+        if (seen.has(it) || !it.node.body || !above?.some((one) => /via(version|backwards|rewind)\./.test(one)) || reached.has(it) || READ.test(it.name)) continue;
+        // Another one below it is called in its place
+        if (program.method(name, it.name, it.sig) !== it) continue;
+        seen.add(it);
+        const own = this.world.known.byHand.get(`${this.step.name} ${of.simple}.${it.name}/${it.sig.length}`);
+        if (own) {
+          this.world.usedByHand.set(own, it.node.body);
+          continue;
+        }
+        if (it.name === "register" && simple(it.sig[0] ?? "") === "ViaProviders") continue;
+        if (it === this.isReplacing || it === this.loading || (it.name === "onMappingDataLoaded" && this.isOnlyTypes(it))) continue;
+        // All that it does is what the class above does
+        if (it.node.body.all.length === 0) continue;
+        this.problems.push(this.note(new Refused(it.node, `an own ${simple(above.at(-1)!)}.${it.name}/${it.sig.length}`), of));
+      }
+    }
+  }
+
+  /** Whether it only tells the types their ids, which our tables have */
+  private isOnlyTypes(method: Method): boolean {
+    return (method.node.body.all as Node[]).every((it) => this.isType(it));
+  }
+
+  private isType(it: Node): boolean {
+      if (it.k !== "do" || it.a.k !== "call") return false;
+      if (it.a.n === "onMappingDataLoaded" || it.a.n === "initialize" || /^fill\d/.test(it.a.n!)) return true;
+      return [...walk(it.a)].some((one) => one.k === "call" && one.n === "filler");
+  }
+
+  write(): { root: string; problems: string[] } {
+    const { world, step } = this;
+    const { protocol } = step;
+    const packets = this.attempt(() => this.packets()) ?? "static PACKETS: PacketSets = PacketSets { clientbound_from: &[], clientbound_to: &[], serverbound_from: &[], serverbound_to: &[] };";
+    // First what is registered, as it says a part of the rules
+    const shared = this.shared();
+    const register = this.own("registerPackets");
+    let start = "";
+    if (register) {
+      const written = world.write(register, step, protocol.name);
+      if (written.refused) this.problems.push(this.note(Object.assign(new Refused(written.refused.at, written.refused.shape), { of: written.refused.of }), protocol, written.statements));
+      else start = `if let Err(error) = ${written.module}::${written.name}(registry) {\nregistry.refuse(&error.to_string());\n}`;
+    } else {
+      const it = this.attempt(() => {
+        this.body.around.isRegistering = true;
+        this.body.around.context = null;
+        const { code } = this.body.expression({ k: "call", l: protocol.node.l, n: "registerPackets", sig: [], args: [], o: protocol.name, t: "void", of: { k: "id", l: protocol.node.l, n: "super", t: protocol.name } });
+        this.body.around.context = "context";
+        return code;
+      });
+      if (it) start = `let result = (|| -> Result<(), Error> {\n${it};\nOk(())\n})();\nif let Err(error) = result {\nregistry.refuse(&error.to_string());\n}`;
+    }
+    start += this.loaded();
+    const constructed = this.constructors();
+    if (constructed.length > 0) start = `let result = (|| -> Result<(), Error> {\n${constructed.join("\n")}\nOk(())\n})();\nif let Err(error) = result {\nregistry.refuse(&error.to_string());\n}\n${start}`;
+    const rules = this.rules();
+    this.unasked();
+    const functions = world.configured.filter((it) => it.step === step && !it.refused && it.code !== "").map((it) => it.code);
+    const refused = this.problems.map((it) => `registry.refuse(${string(it)});`);
+    const root = [
+      packets,
+      `pub(crate) struct ${protocol.simple};`,
+      `impl Protocol for ${protocol.simple} {
+fn name(&self) -> &'static str {
+${string(protocol.simple)}
+}
+
+fn packets(&self) -> &'static PacketSets {
+&PACKETS
+}
+${rules === null ? "" : "\n#[allow(private_interfaces)]\nfn rewriters(&self) -> Option<Rules> {\nSome(RULES)\n}\n"}
+#[allow(private_interfaces)]
+fn register(&self, registry: &mut Registry) {
+${[...refused, shared, start].filter((it) => it !== "").join("\n")}
+}
+}`,
+      ...(rules === null ? [] : [rules]),
+      ...functions,
+    ].join("\n\n");
+    return { root, problems: this.problems };
+  }
+}
+
+export { HEADER };

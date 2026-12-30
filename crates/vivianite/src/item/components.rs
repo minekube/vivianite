@@ -2,23 +2,23 @@
 //!
 //! Defaults are the bytes that Java would write for them: a field that has its default isn't part of the hash.
 
-use super::hash::{fish_pattern, modifier_display};
+use super::hash::{armor_materials, fish_pattern, modifier_display, pot_sides, tag_name};
 use super::rewrite::{Missing, Rewriting, Role};
 use super::shape::Shape::{
-    Array, Bool, Choice, Double, Either, Float, Hashed, Holder, HolderSet, Id, If, Int, LateKey, Levels, List, Nothing, Optional, Position,
-    Record, Rewritten, Set, Text, TextMap, UnsignedByte, Uuid, VarInt, Words,
+    Array, Bool, Choice, Double, Either, Float, Hashed, Holder, HolderSet, Id, If, Int, LateKey, Levels, List, Nothing, NumberMap,
+    Optional, Position, Record, Rewritten, Set, Text, TextMap, UnsignedByte, Uuid, VarInt, Words,
 };
 use super::shape::{Enum, Field, Nbt, Otherwise, Registry, Rewrite, Shape, When, always, inlined, not, present, unhashed};
-use super::{Component, Components, Content, ItemFormat, Items, LazyComponents, ShapeType};
+use super::{Component, Content, ItemFormat, Items, ShapeType};
 use crate::rewriter::{full_name, text};
 use crate::{Error, ErrorKind};
-use std::sync::LazyLock;
 use vivianite_nbt::{Compound, List as NbtList, Tag};
 
 const ANY: usize = usize::MAX;
 const NO: &[u8] = &[0];
 const YES: &[u8] = &[1];
 const NONE: &[u8] = &[0];
+const EMPTY_COMPOUND: &[u8] = &[10, 0];
 const F0: &[u8] = &0_f32.to_be_bytes();
 const F1: &[u8] = &1_f32.to_be_bytes();
 
@@ -89,6 +89,8 @@ static EQUIPMENT_SLOTS: Enum = names(&["mainhand", "feet", "legs", "chest", "hea
 static SWINGS: Enum = names(&["none", "whack", "stab"]);
 static USE_ANIMATIONS: Enum =
     names(&["none", "eat", "drink", "block", "bow", "trident", "crossbow", "spyglass", "toot_horn", "brush", "bundle", "spear"]);
+static USE_ANIMATIONS1_21_5: Enum =
+    names(&["none", "eat", "drink", "block", "bow", "spear", "crossbow", "spyglass", "toot_horn", "brush", "bundle"]);
 static VILLAGERS: Enum = strict(&["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"]);
 static POTIONS: Enum = strict(&[
     "water",
@@ -193,11 +195,20 @@ static EXPLOSIONS: Enum = strict(&["small_ball", "large_ball", "star", "creeper"
 static DYE_COLOR: Shape = Shape::Enum(&DYE_COLORS);
 static KEY: Shape = Shape::Key;
 static TAG: Shape = Shape::Nbt(Nbt::Any);
-static COMPOUND: Shape = Shape::Nbt(Nbt::Compound);
+pub(crate) static COMPOUND: Shape = Shape::Nbt(Nbt::Compound);
 static TEXT_COMPONENT: Shape = Shape::Nbt(Nbt::Text);
 static OPTIONAL_TEXT: Shape = Optional(&Text);
 static OPTIONAL_KEY: Shape = Optional(&LateKey);
 static INTS: Shape = List { of: &Int, max: ANY };
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/TagKeyType.java
+static TAG_NAME: Shape = Hashed(&KEY, tag_name);
+/// Only looked at when it is hashed
+static LATE_TAG_NAME: Shape = Hashed(&LateKey, tag_name);
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/SynchronizedRegistryEitherType.java
+static CHICKEN_BY_NAME: Shape = Either(&Id(Registry::Synced("chicken_variant")), &LateKey);
+static DAMAGE_TYPE_BY_NAME: Shape = Either(&Id(Registry::Synced("damage_type")), &LateKey);
+static ZOMBIE_NAUTILUS_BY_NAME: Shape = Either(&Id(Registry::Synced("zombie_nautilus_variant")), &LateKey);
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/SoundEventType.java
 static SOUND_ITSELF: Shape = Record(&[always("sound_id", &LateKey), present("range", &Optional(&Float))]);
@@ -218,11 +229,12 @@ static USE_EFFECTS_SHAPE: Shape = Record(&[
     not("speed_multiplier", &Float, &0.2_f32.to_be_bytes()),
 ]);
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlockPredicate.java
+static BLOCKS_OF_PREDICATE: Shape = Optional(&Rewritten(Rewrite::Ids(Role::Block), &HolderSet(Registry::Blocks)));
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlockPredicate.java
 static BLOCK_PREDICATE: Shape = Rewritten(
     Rewrite::BlockPredicate,
     &Record(&[
-        unhashed(&Optional(&Rewritten(Rewrite::Ids(Role::Block), &HolderSet(Registry::Blocks)))),
+        unhashed(&BLOCKS_OF_PREDICATE),
         unhashed(&Optional(&List { of: &STATE_MATCHER, max: ANY })),
         unhashed(&Optional(&COMPOUND)),
         unhashed(&COMPONENT_MATCHERS),
@@ -232,16 +244,67 @@ static BLOCK_PREDICATE: Shape = Rewritten(
 static STATE_MATCHER: Shape =
     Record(&[unhashed(&Text), unhashed(&Either(&Text, &Record(&[unhashed(&OPTIONAL_TEXT), unhashed(&OPTIONAL_TEXT)])))]);
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/predicate/DataComponentMatchers.java
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/predicate/DataComponentPredicate.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/predicate/DataComponentPredicate.java
 static COMPONENT_MATCHERS: Shape = Record(&[
     unhashed(&Shape::Components),
     unhashed(&List { of: &Record(&[unhashed(&Bool), unhashed(&VarInt), unhashed(&TAG)]), max: 64 }),
 ]);
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/AdventureModePredicate.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/AdventureModePredicate.java
 static BLOCK_PREDICATES: Shape = List { of: &BLOCK_PREDICATE, max: ANY };
 const ADVENTURE: Component = Component { is_hashable: false, ..changes(&BLOCK_PREDICATES) };
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/AttributeModifiers1_21.java
+/// Before 1.21.11 there are no predicates that only ask whether a component is there
+static BLOCK_PREDICATE1_21_5: Shape = Rewritten(
+    Rewrite::BlockPredicate,
+    &Record(&[
+        unhashed(&BLOCKS_OF_PREDICATE),
+        unhashed(&Optional(&List { of: &STATE_MATCHER, max: ANY })),
+        unhashed(&Optional(&COMPOUND)),
+        unhashed(&Record(&[unhashed(&Shape::Components), unhashed(&List { of: &Record(&[unhashed(&VarInt), unhashed(&TAG)]), max: 64 })])),
+    ]),
+);
+static BLOCK_PREDICATES1_21_5: Shape = List { of: &BLOCK_PREDICATE1_21_5, max: ANY };
+const ADVENTURE1_21_5: Component = Component { is_hashable: false, ..changes(&BLOCK_PREDICATES1_21_5) };
+static BLOCK_PREDICATE1_20_5: Shape =
+    Record(&[unhashed(&BLOCKS_OF_PREDICATE), unhashed(&Optional(&List { of: &STATE_MATCHER, max: ANY })), unhashed(&Optional(&COMPOUND))]);
+static ADVENTURE1_20_5_SHAPE: Shape = Record(&[unhashed(&List { of: &BLOCK_PREDICATE1_20_5, max: ANY }), IN_TOOLTIP]);
+const ADVENTURE1_20_5: Component = Component { is_hashable: false, ..changes(&ADVENTURE1_20_5_SHAPE) };
+
+/// Whether the tooltip shows it, which each component says for itself before 1.21.5
+const IN_TOOLTIP: Field = unhashed(&Bool);
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/AttributeModifiers1_20_5.java
+static ATTRIBUTE_MODIFIERS1_20_5_SHAPE: Shape = Record(&[
+    unhashed(&Rewritten(
+        Rewrite::Entries(Role::Attribute),
+        &List {
+            of: &Record(&[
+                unhashed(&Id(Registry::Attributes)),
+                unhashed(&Uuid),
+                unhashed(&Text),
+                unhashed(&Double),
+                unhashed(&VarInt),
+                unhashed(&VarInt),
+            ]),
+            max: ANY,
+        },
+    )),
+    IN_TOOLTIP,
+]);
+static ATTRIBUTE_MODIFIERS1_21_SHAPE: Shape = Rewritten(
+    Rewrite::Entries(Role::Attribute),
+    &List {
+        of: &Record(&[
+            always("type", &Id(Registry::Attributes)),
+            always("id", &LateKey),
+            always("amount", &Double),
+            always("operation", &Shape::Enum(&OPERATIONS)),
+            not("slot", &Shape::Enum(&SLOT_GROUPS), &[0]),
+        ]),
+        max: ANY,
+    },
+);
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/AttributeModifiers1_21.java
 static ATTRIBUTE_MODIFIERS_SHAPE: Shape = Rewritten(
     Rewrite::Entries(Role::Attribute),
     &List {
@@ -274,6 +337,19 @@ static TOOLTIP_DISPLAY26_4_SHAPE: Shape = Record(&[not("split_lines", &Bool, YES
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/FoodProperties1_21_2.java
 static FOOD_SHAPE: Shape = Record(&[always("nutrition", &VarInt), always("saturation", &Float), not("can_always_eat", &Bool, NO)]);
 
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/FoodProperties1_20_5.java
+static FOOD_EFFECTS: Shape =
+    List { of: &Record(&[unhashed(&Record(&[unhashed(&MOB_EFFECT), unhashed(&POTION_EFFECT_DATA)])), unhashed(&Float)]), max: ANY };
+static FOOD1_20_5_SHAPE: Shape = Record(&[unhashed(&VarInt), unhashed(&Float), unhashed(&Bool), unhashed(&Float), unhashed(&FOOD_EFFECTS)]);
+static FOOD1_21_SHAPE: Shape = Record(&[
+    unhashed(&VarInt),
+    unhashed(&Float),
+    unhashed(&Bool),
+    unhashed(&Float),
+    unhashed(&Shape::Item(ItemFormat::OptionalFull)),
+    unhashed(&FOOD_EFFECTS),
+]);
+
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/PotionEffect.java
 static POTION_EFFECTS: Shape = Rewritten(
     Rewrite::Entries(Role::MobEffect),
@@ -290,34 +366,56 @@ static POTION_EFFECT_DATA: Shape = Record(&[
     present("hidden_effect", &Optional(&Shape::Nested(&POTION_EFFECT_DATA))),
 ]);
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/consumable/ConsumeEffect.java
-static CONSUME_EFFECTS_SHAPE: Shape = List {
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/consumable/ConsumeEffect.java
+static STATUS_EFFECTS: Shape = Record(&[always("effects", &POTION_EFFECTS), not("probability", &Float, F1)]);
+static REMOVED_EFFECTS: Shape = Record(&[always("effects", &Rewritten(Rewrite::Ids(Role::MobEffect), &HolderSet(Registry::MobEffects)))]);
+static PLAYED_SOUND: Shape = Record(&[always("sound", &SOUND)]);
+const DIAMETER: Field = not("diameter", &Float, &16_f32.to_be_bytes());
+static CONSUME_EFFECTS1_21_2: Shape = List {
+    of: &Choice { names: &CONSUME_EFFECTS, shapes: &[&STATUS_EFFECTS, &REMOVED_EFFECTS, &Nothing, &Record(&[DIAMETER]), &PLAYED_SOUND] },
+    max: ANY,
+};
+static CONSUME_EFFECTS26_3: Shape = List {
     of: &Choice {
         names: &CONSUME_EFFECTS,
         shapes: &[
-            &Record(&[always("effects", &POTION_EFFECTS), not("probability", &Float, F1)]),
-            &Record(&[always("effects", &Rewritten(Rewrite::Ids(Role::MobEffect), &HolderSet(Registry::MobEffects)))]),
+            &STATUS_EFFECTS,
+            &REMOVED_EFFECTS,
             &Nothing,
-            &Record(&[not("diameter", &Float, &16_f32.to_be_bytes()), not("directional_particles", &Bool, YES)]),
-            &Record(&[always("sound", &SOUND)]),
+            &Record(&[DIAMETER, not("directional_particles", &Bool, YES)]),
+            &PLAYED_SOUND,
         ],
     },
     max: ANY,
 };
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/consumable/Consumable1_21_2.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/consumable/Consumable1_21_2.java
+static CONSUMABLE1_21_2_SHAPE: Shape = Record(&[
+    not("consume_seconds", &Float, &1.6_f32.to_be_bytes()),
+    not("animation", &Shape::Enum(&USE_ANIMATIONS), &[1]),
+    Field { name: Some("sound"), shape: &SOUND, when: When::NotSound("entity.generic.eat") },
+    not("has_consume_particles", &Bool, YES),
+    not("on_consume_effects", &CONSUME_EFFECTS1_21_2, NONE),
+]);
+static CONSUMABLE1_21_5_SHAPE: Shape = Record(&[
+    not("consume_seconds", &Float, &1.6_f32.to_be_bytes()),
+    not("animation", &Shape::Enum(&USE_ANIMATIONS1_21_5), &[1]),
+    Field { name: Some("sound"), shape: &SOUND, when: When::NotSound("entity.generic.eat") },
+    not("has_consume_particles", &Bool, YES),
+    not("on_consume_effects", &CONSUME_EFFECTS1_21_2, NONE),
+]);
 static CONSUMABLE26_3_SHAPE: Shape = Record(&[
     not("consume_seconds", &Float, &1.6_f32.to_be_bytes()),
     not("animation", &Shape::Enum(&USE_ANIMATIONS), &[1]),
     Field { name: Some("sound"), shape: &SOUND, when: When::NotSound("entity.generic.eat") },
     not("has_consume_particles", &Bool, YES),
-    not("on_consume_effects", &CONSUME_EFFECTS_SHAPE, NONE),
+    not("on_consume_effects", &CONSUME_EFFECTS26_3, NONE),
 ]);
 static CONSUMABLE26_4_SHAPE: Shape = Record(&[
     not("consume_seconds", &Float, &1.6_f32.to_be_bytes()),
     not("animation", &Shape::Enum(&USE_ANIMATIONS), &[1]),
     present("sound", &KEPT_SOUND),
     not("has_consume_particles", &Bool, YES),
-    not("on_consume_effects", &CONSUME_EFFECTS_SHAPE, NONE),
+    not("on_consume_effects", &CONSUME_EFFECTS26_3, NONE),
 ]);
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/UseCooldown.java
@@ -330,7 +428,8 @@ static TOOL_RULE: Shape = Record(&[
     present("speed", &Optional(&Float)),
     present("correct_for_drops", &Optional(&Bool)),
 ]);
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/ToolProperties.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/ToolProperties.java
+static TOOL1_20_5_SHAPE: Shape = Record(&[unhashed(&List { of: &TOOL_RULE, max: ANY }), unhashed(&Float), unhashed(&VarInt)]);
 static TOOL_SHAPE: Shape = Record(&[
     always("rules", &List { of: &TOOL_RULE, max: ANY }),
     not("default_mining_speed", &Float, F1),
@@ -351,8 +450,29 @@ static ATTACK_RANGE_SHAPE: Shape = Record(&[
     not("mob_factor", &Float, F1),
 ]);
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Equippable.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Equippable.java
 static ALLOWED_ENTITIES: Shape = Optional(&Rewritten(Rewrite::Ids(Role::Entity), &HolderSet(Registry::Entities)));
+static EQUIPPABLE1_21_2_SHAPE: Shape = Record(&[
+    unhashed(&VarInt),
+    unhashed(&SOUND),
+    unhashed(&OPTIONAL_TEXT),
+    unhashed(&OPTIONAL_TEXT),
+    unhashed(&ALLOWED_ENTITIES),
+    unhashed(&Bool),
+    unhashed(&Bool),
+    unhashed(&Bool),
+]);
+static EQUIPPABLE1_21_5_SHAPE: Shape = Record(&[
+    always("slot", &Shape::Enum(&EQUIPMENT_SLOTS)),
+    Field { name: Some("equip_sound"), shape: &SOUND, when: When::NotSound("item.armor.equip_generic") },
+    present("asset_id", &OPTIONAL_KEY),
+    present("camera_overlay", &OPTIONAL_KEY),
+    present("allowed_entities", &ALLOWED_ENTITIES),
+    not("dispensable", &Bool, YES),
+    not("swappable", &Bool, YES),
+    not("damage_on_hurt", &Bool, YES),
+    not("equip_on_interact", &Bool, NO),
+]);
 static EQUIPPABLE1_21_6_SHAPE: Shape = Record(&[
     always("slot", &Shape::Enum(&EQUIPMENT_SLOTS)),
     Field { name: Some("equip_sound"), shape: &SOUND, when: When::NotSound("item.armor.equip_generic") },
@@ -380,32 +500,48 @@ static EQUIPPABLE26_4_SHAPE: Shape = Record(&[
     present("shearing_sound", &KEPT_SOUND),
 ]);
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlocksAttacks.java
-static BLOCKS_ATTACKS_SHAPE: Shape = Record(&[
-    not("block_delay_seconds", &Float, F0),
-    not("disable_cooldown_scale", &Float, F1),
-    not(
-        "damage_reductions",
-        &List {
-            of: &Record(&[
-                not("horizontal_blocking_angle", &Float, &90_f32.to_be_bytes()),
-                present("type", &Optional(&DAMAGE_TYPES)),
-                always("base", &Float),
-                always("factor", &Float),
-            ]),
-            max: ANY,
-        },
-        // One with an angle of 90, for all types, with a base of 0 and a factor of 1
-        &[1, 0x42, 0xB4, 0, 0, 0, 0, 0, 0, 0, 0x3F, 0x80, 0, 0],
-    ),
-    not(
-        "item_damage",
-        &Record(&[always("threshold", &Float), always("base", &Float), always("factor", &Float)]),
-        &[0x3F, 0x80, 0, 0, 0, 0, 0, 0, 0x3F, 0x80, 0, 0],
-    ),
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlocksAttacks.java
+const BLOCK_DELAY: Field = not("block_delay_seconds", &Float, F0);
+const DISABLED_TIME: Field = not("disable_cooldown_scale", &Float, F1);
+static DAMAGE_REDUCTIONS_SHAPE: Shape = List {
+    of: &Record(&[
+        not("horizontal_blocking_angle", &Float, &90_f32.to_be_bytes()),
+        present("type", &Optional(&DAMAGE_TYPES)),
+        always("base", &Float),
+        always("factor", &Float),
+    ]),
+    max: ANY,
+};
+const DAMAGE_REDUCTIONS: Field = not(
+    "damage_reductions",
+    &DAMAGE_REDUCTIONS_SHAPE,
+    // One with an angle of 90, for all types, with a base of 0 and a factor of 1
+    &[1, 0x42, 0xB4, 0, 0, 0, 0, 0, 0, 0, 0x3F, 0x80, 0, 0],
+);
+const ITEM_DAMAGE: Field = not(
+    "item_damage",
+    &Record(&[always("threshold", &Float), always("base", &Float), always("factor", &Float)]),
+    &[0x3F, 0x80, 0, 0, 0, 0, 0, 0, 0x3F, 0x80, 0, 0],
+);
+const BLOCK_SOUND: Field = present("block_sound", &OPTIONAL_SOUND);
+const DISABLED_SOUND: Field = present("disabled_sound", &OPTIONAL_SOUND);
+static BLOCKS_ATTACKS1_21_5_SHAPE: Shape = Record(&[
+    BLOCK_DELAY,
+    DISABLED_TIME,
+    DAMAGE_REDUCTIONS,
+    ITEM_DAMAGE,
+    present("bypassed_by", &Optional(&LATE_TAG_NAME)),
+    BLOCK_SOUND,
+    DISABLED_SOUND,
+]);
+static BLOCKS_ATTACKS26_1_SHAPE: Shape = Record(&[
+    BLOCK_DELAY,
+    DISABLED_TIME,
+    DAMAGE_REDUCTIONS,
+    ITEM_DAMAGE,
     present("bypassed_by", &Optional(&DAMAGE_TYPES)),
-    present("block_sound", &OPTIONAL_SOUND),
-    present("disabled_sound", &OPTIONAL_SOUND),
+    BLOCK_SOUND,
+    DISABLED_SOUND,
 ]);
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/PiercingWeapon.java
@@ -429,10 +565,15 @@ static KINETIC_WEAPON_SHAPE: Shape = Record(&[
     present("sound", &OPTIONAL_SOUND),
     present("hit_sound", &OPTIONAL_SOUND),
 ]);
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/SwingAnimation.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/SwingAnimation.java
 static SWING_SHAPE: Shape = Record(&[not("type", &Shape::Enum(&SWINGS), &[1]), not("duration", &VarInt, &[6])]);
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/PotionContents.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/PotionContents.java
+static POTION_CONTENTS1_20_5_SHAPE: Shape = Record(&[
+    unhashed(&Rewritten(Rewrite::OptionalId(Role::Potion), &Optional(&VarInt))),
+    unhashed(&Optional(&Int)),
+    unhashed(&POTION_EFFECTS),
+]);
 static POTION_CONTENTS_SHAPE: Shape = Record(&[
     present("potion", &Rewritten(Rewrite::OptionalId(Role::Potion), &Optional(&Shape::KeyEnum(&POTIONS)))),
     present("custom_color", &Optional(&Int)),
@@ -466,11 +607,43 @@ static TRIM_MATERIAL26_3: Shape = Holder {
     of: &Record(&[always("palette_id", &LateKey), always("description", &TEXT_COMPONENT)]),
     registry: Registry::Synced("trim_material"),
 };
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/trim/ArmorTrimPattern.java
+/// A new id for the item that makes such a trim
+static TRIM_ITEM: Shape = Rewritten(Rewrite::Id(Role::Item), &VarInt);
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/trim/ArmorTrimMaterial1_20_5.java
+static TRIM_MATERIAL1_20_5: Shape = Holder {
+    of: &Record(&[unhashed(&Text), unhashed(&TRIM_ITEM), unhashed(&Float), unhashed(&NumberMap), unhashed(&TAG)]),
+    registry: Registry::Synced("trim_material"),
+};
+static TRIM_MATERIAL1_21_2: Shape = Holder {
+    of: &Record(&[unhashed(&Text), unhashed(&TRIM_ITEM), unhashed(&Float), unhashed(&TextMap), unhashed(&TAG)]),
+    registry: Registry::Synced("trim_material"),
+};
+static TRIM_MATERIAL1_21_4: Shape = Holder {
+    of: &Record(&[unhashed(&Text), unhashed(&TRIM_ITEM), unhashed(&TextMap), unhashed(&TAG)]),
+    registry: Registry::Synced("trim_material"),
+};
+static TRIM_MATERIAL1_21_5: Shape = Holder {
+    of: &Record(&[
+        always("asset_name", &Text),
+        not("override_armor_assets", &Hashed(&TextMap, armor_materials), NONE),
+        always("description", &TEXT_COMPONENT),
+    ]),
+    registry: Registry::Synced("trim_material"),
+};
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/trim/ArmorTrimPattern.java
+static TRIM_PATTERN1_20_5: Shape = Holder {
+    of: &Record(&[unhashed(&Text), unhashed(&TRIM_ITEM), unhashed(&TAG), unhashed(&Bool)]),
+    registry: Registry::Synced("trim_pattern"),
+};
 static TRIM_PATTERN1_21_5: Shape = Holder {
     of: &Record(&[always("asset_id", &LateKey), always("description", &TEXT_COMPONENT), always("decal", &Bool)]),
     registry: Registry::Synced("trim_pattern"),
 };
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/trim/ArmorTrim1_20_5.java
+static TRIM1_20_5_SHAPE: Shape = Record(&[unhashed(&TRIM_MATERIAL1_20_5), unhashed(&TRIM_PATTERN1_20_5), IN_TOOLTIP]);
+static TRIM1_21_2_SHAPE: Shape = Record(&[unhashed(&TRIM_MATERIAL1_21_2), unhashed(&TRIM_PATTERN1_20_5), IN_TOOLTIP]);
+static TRIM1_21_4_SHAPE: Shape = Record(&[unhashed(&TRIM_MATERIAL1_21_4), unhashed(&TRIM_PATTERN1_20_5), IN_TOOLTIP]);
+static TRIM1_21_5_SHAPE: Shape = Record(&[always("material", &TRIM_MATERIAL1_21_5), always("pattern", &TRIM_PATTERN1_21_5)]);
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/trim/ArmorTrim26_3.java
 static TRIM26_3_SHAPE: Shape = Record(&[always("material", &TRIM_MATERIAL26_3), always("pattern", &TRIM_PATTERN1_21_5)]);
 
@@ -482,13 +655,29 @@ static HIVE_ENTITY: Shape = Record(&[always("id", &Id(Registry::Entities)), inli
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlockEntityData.java
 static BLOCK_ENTITY_DATA_SHAPE: Shape =
     Record(&[always("id", &Rewritten(Rewrite::Id(Role::BlockEntity), &Id(Registry::BlockEntities))), inlined(&COMPOUND)]);
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Bee.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Bee.java
+static BEES1_20_5_SHAPE: Shape = List {
+    of: &Record(&[not("entity_data", &COMPOUND, EMPTY_COMPOUND), always("ticks_in_hive", &VarInt), always("min_ticks_in_hive", &VarInt)]),
+    max: ANY,
+};
 static BEES1_21_9_SHAPE: Shape = List {
     of: &Record(&[always("entity_data", &HIVE_ENTITY), always("ticks_in_hive", &VarInt), always("min_ticks_in_hive", &VarInt)]),
     max: ANY,
 };
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Instrument1_21_2.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Instrument1_21_2.java
+static INSTRUMENT1_21_2_SHAPE: Shape = Holder {
+    of: &Record(&[
+        always("sound_event", &SOUND),
+        always("use_duration", &Float),
+        always("range", &Float),
+        always("description", &TEXT_COMPONENT),
+    ]),
+    registry: Registry::Synced("instrument"),
+};
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Instrument1_20_5.java
+static INSTRUMENT1_20_5_SHAPE: Shape =
+    Holder { of: &Record(&[unhashed(&SOUND), unhashed(&VarInt), unhashed(&Float)]), registry: Registry::Synced("instrument") };
 static INSTRUMENT26_3_SHAPE: Shape = Holder {
     of: &Record(&[
         always("sound_event", &SOUND),
@@ -499,7 +688,7 @@ static INSTRUMENT26_3_SHAPE: Shape = Holder {
     ]),
     registry: Registry::Synced("instrument"),
 };
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/JukeboxPlayable.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/JukeboxPlayable.java
 static JUKEBOX_SONG: Shape = Holder {
     of: &Record(&[
         always("sound_event", &SOUND),
@@ -509,6 +698,12 @@ static JUKEBOX_SONG: Shape = Holder {
     ]),
     registry: Registry::Synced("jukebox_song"),
 };
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/EitherHolderType.java
+static JUKEBOX_BY_NAME: Shape = Either(&JUKEBOX_SONG, &LateKey);
+static INSTRUMENT_BY_NAME: Shape = Either(&INSTRUMENT1_21_2_SHAPE, &LateKey);
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/trim/ProvidesTrimMaterial1_20_5.java
+static TRIM_MATERIAL_BY_NAME: Shape = Either(&TRIM_MATERIAL1_21_5, &LateKey);
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/math/GlobalBlockPositionType.java
 static GLOBAL_POSITION: Shape = Record(&[always("dimension", &LateKey), always("pos", &Position)]);
@@ -573,7 +768,14 @@ static SIGN_TEXT: Shape = Record(&[
     always("has_glowing_text", &Bool),
 ]);
 
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PaintingVariant.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PaintingVariant.java
+pub(crate) static PAINTING1_21: Shape =
+    Holder { of: &Record(&[unhashed(&VarInt), unhashed(&VarInt), unhashed(&Text)]), registry: Registry::Synced("painting_variant") };
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/WolfVariant.java
+pub(crate) static WOLF1_21: Shape = Holder {
+    of: &Record(&[unhashed(&Text), unhashed(&Text), unhashed(&Text), unhashed(&HolderSet(Registry::Synced("worldgen/biome")))]),
+    registry: Registry::Synced("wolf_variant"),
+};
 static PAINTING1_21_2: Shape = Holder {
     of: &Record(&[
         always("width", &VarInt),
@@ -633,49 +835,77 @@ components! {
     MAX_STACK_SIZE "max_stack_size": field(&VarInt);
     MAX_DAMAGE "max_damage": field(&VarInt);
     DAMAGE "damage": field(&VarInt);
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Unbreakable.java
+    UNBREAKABLE1_20_5 "unbreakable": field(&Record(&[IN_TOOLTIP]));
     UNBREAKABLE1_21_5 "unbreakable": field(&Nothing);
     USE_EFFECTS "use_effects": field(&USE_EFFECTS_SHAPE);
     CUSTOM_NAME "custom_name": field(&TEXT_COMPONENT);
     MINIMUM_ATTACK_CHARGE "minimum_attack_charge": field(&Float);
+    DAMAGE_TYPE1_21_11 "damage_type": field(&DAMAGE_TYPE_BY_NAME);
     DAMAGE_TYPE26_1 "damage_type": field(&Id(Registry::Synced("damage_type")));
     ITEM_NAME "item_name": field(&TEXT_COMPONENT);
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/ItemModel.java
     ITEM_MODEL "item_model": changes(&Rewritten(Rewrite::ItemName, &Shape::Key));
     LORE "lore": field(&List { of: &TEXT_COMPONENT, max: 256 });
     RARITY "rarity": field(&Shape::Enum(&RARITIES));
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Enchantments.java
+    ENCHANTMENTS1_20_5 "enchantments": field(&Record(&[unhashed(&Levels(Registry::Synced("enchantment"))), IN_TOOLTIP]));
     ENCHANTMENTS1_21_5 "enchantments": field(&Levels(Registry::Synced("enchantment")));
+    CAN_PLACE_ON1_20_5 "can_place_on": ADVENTURE1_20_5;
+    CAN_BREAK1_20_5 "can_break": ADVENTURE1_20_5;
+    CAN_PLACE_ON1_21_5 "can_place_on": ADVENTURE1_21_5;
+    CAN_BREAK1_21_5 "can_break": ADVENTURE1_21_5;
     CAN_PLACE_ON1_21_11 "can_place_on": ADVENTURE;
     CAN_BREAK1_21_11 "can_break": ADVENTURE;
+    ATTRIBUTE_MODIFIERS1_20_5 "attribute_modifiers": changes(&ATTRIBUTE_MODIFIERS1_20_5_SHAPE);
+    ATTRIBUTE_MODIFIERS1_21 "attribute_modifiers": changes(&Record(&[unhashed(&ATTRIBUTE_MODIFIERS1_21_SHAPE), IN_TOOLTIP]));
+    ATTRIBUTE_MODIFIERS1_21_5 "attribute_modifiers": changes(&ATTRIBUTE_MODIFIERS1_21_SHAPE);
     ATTRIBUTE_MODIFIERS1_21_6 "attribute_modifiers": changes(&ATTRIBUTE_MODIFIERS_SHAPE);
+    CUSTOM_MODEL_DATA1_20_5 "custom_model_data": field(&VarInt);
     CUSTOM_MODEL_DATA1_21_4 "custom_model_data": field(&CUSTOM_MODEL_DATA_SHAPE);
+    HIDE_ADDITIONAL_TOOLTIP "hide_additional_tooltip": field(&Nothing);
+    HIDE_TOOLTIP "hide_tooltip": field(&Nothing);
     TOOLTIP_DISPLAY1_21_5 "tooltip_display": changes(&TOOLTIP_DISPLAY1_21_5_SHAPE);
     TOOLTIP_DISPLAY26_4 "tooltip_display": changes(&TOOLTIP_DISPLAY26_4_SHAPE);
     REPAIR_COST "repair_cost": field(&VarInt);
     CREATIVE_SLOT_LOCK "creative_slot_lock": field(&Nothing);
     ENCHANTMENT_GLINT_OVERRIDE "enchantment_glint_override": field(&Bool);
     INTANGIBLE_PROJECTILE "intangible_projectile": field(&TAG);
+    FOOD1_20_5 "food": field(&FOOD1_20_5_SHAPE);
+    FOOD1_21 "food": field(&FOOD1_21_SHAPE);
     FOOD1_21_2 "food": field(&FOOD_SHAPE);
+    CONSUMABLE1_21_2 "consumable": changes(&CONSUMABLE1_21_2_SHAPE);
+    CONSUMABLE1_21_5 "consumable": changes(&CONSUMABLE1_21_5_SHAPE);
     CONSUMABLE26_3 "consumable": changes(&CONSUMABLE26_3_SHAPE);
     CONSUMABLE26_4 "consumable": changes(&CONSUMABLE26_4_SHAPE);
     USE_COOLDOWN "use_cooldown": changes(&USE_COOLDOWN_SHAPE);
+    FIRE_RESISTANT "fire_resistant": field(&Nothing);
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/DamageResistant1_21_2.java
+    DAMAGE_RESISTANT1_21_2 "damage_resistant": field(&Record(&[always("types", &TAG_NAME)]));
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/DamageResistant26_1.java
     DAMAGE_RESISTANT26_1 "damage_resistant": field(&Record(&[always("types", &DAMAGE_TYPES)]));
+    TOOL1_20_5 "tool": changes(&TOOL1_20_5_SHAPE);
     TOOL1_21_5 "tool": changes(&TOOL_SHAPE);
     WEAPON "weapon": field(&WEAPON_SHAPE);
     ATTACK_RANGE "attack_range": field(&ATTACK_RANGE_SHAPE);
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Enchantable.java
     ENCHANTABLE "enchantable": field(&Record(&[always("value", &VarInt)]));
+    EQUIPPABLE1_21_2 "equippable": changes(&EQUIPPABLE1_21_2_SHAPE);
+    EQUIPPABLE1_21_5 "equippable": changes(&EQUIPPABLE1_21_5_SHAPE);
     EQUIPPABLE1_21_6 "equippable": changes(&EQUIPPABLE1_21_6_SHAPE);
     EQUIPPABLE26_4 "equippable": changes(&EQUIPPABLE26_4_SHAPE);
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Repairable.java
     REPAIRABLE "repairable": changes(&Record(&[always("items", &Rewritten(Rewrite::Ids(Role::Item), &HolderSet(Registry::Items)))]));
     GLIDER "glider": field(&Nothing);
     TOOLTIP_STYLE "tooltip_style": field(&KEY);
-    // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/DeathProtection.java
-    DEATH_PROTECTION26_3 "death_protection": changes(&Record(&[not("death_effects", &CONSUME_EFFECTS_SHAPE, NONE)]));
-    BLOCKS_ATTACKS26_1 "blocks_attacks": changes(&BLOCKS_ATTACKS_SHAPE);
+    DEATH_PROTECTION1_21_2 "death_protection": changes(&Record(&[not("death_effects", &CONSUME_EFFECTS1_21_2, NONE)]));
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/DeathProtection.java
+    DEATH_PROTECTION26_3 "death_protection": changes(&Record(&[not("death_effects", &CONSUME_EFFECTS26_3, NONE)]));
+    BLOCKS_ATTACKS1_21_5 "blocks_attacks": changes(&BLOCKS_ATTACKS1_21_5_SHAPE);
+    BLOCKS_ATTACKS26_1 "blocks_attacks": changes(&BLOCKS_ATTACKS26_1_SHAPE);
     PIERCING_WEAPON "piercing_weapon": changes(&PIERCING_WEAPON_SHAPE);
     KINETIC_WEAPON "kinetic_weapon": changes(&KINETIC_WEAPON_SHAPE);
+    SWING_ANIMATION "swing_animation": field(&SWING_SHAPE);
     ATTACK_ANIMATION "attack_animation": field(&SWING_SHAPE);
     INTERACT_ANIMATION "interact_animation": field(&SWING_SHAPE);
     ADDITIONAL_TRADE_COST "additional_trade_cost": field(&VarInt);
@@ -683,40 +913,66 @@ components! {
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/VillagerFood.java
     VILLAGER_FOOD "villager_food": field(&Record(&[always("nutrition", &VarInt)]));
     DISPENSE_BEHAVIOR "dispense_behavior": field(&TAG);
+    STORED_ENCHANTMENTS1_20_5 "stored_enchantments":
+        field(&Record(&[unhashed(&Levels(Registry::Synced("enchantment"))), IN_TOOLTIP]));
     STORED_ENCHANTMENTS1_21_5 "stored_enchantments": field(&Levels(Registry::Synced("enchantment")));
     DYE "dye": field(&DYE_COLOR);
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/DyedColor.java
+    DYED_COLOR1_20_5 "dyed_color": field(&Record(&[unhashed(&Int), IN_TOOLTIP]));
     DYED_COLOR1_21_5 "dyed_color": field(&Int);
+    MAP_COLOR "map_color": field(&Int);
     MAP_ID "map_id": field(&VarInt);
     MAP_DECORATIONS "map_decorations": field(&COMPOUND);
     MAP_POST_PROCESSING "map_post_processing": field(&VarInt);
+    POTION_CONTENTS1_20_5 "potion_contents": changes(&POTION_CONTENTS1_20_5_SHAPE);
     POTION_CONTENTS1_21_2 "potion_contents": changes(&POTION_CONTENTS_SHAPE);
     POTION_DURATION_SCALE "potion_duration_scale": field(&Float);
     SUSPICIOUS_STEW_EFFECTS "suspicious_stew_effects": changes(&STEW_EFFECTS_SHAPE);
     WRITABLE_BOOK_CONTENT "writable_book_content": field(&WRITABLE_BOOK_SHAPE);
     WRITTEN_BOOK_CONTENT "written_book_content": field(&WRITTEN_BOOK_SHAPE);
+    TRIM1_20_5 "trim": changes(&TRIM1_20_5_SHAPE);
+    TRIM1_21_2 "trim": changes(&TRIM1_21_2_SHAPE);
+    TRIM1_21_4 "trim": changes(&TRIM1_21_4_SHAPE);
+    TRIM1_21_5 "trim": field(&TRIM1_21_5_SHAPE);
     TRIM26_3 "trim": field(&TRIM26_3_SHAPE);
     DEBUG_STICK_STATE "debug_stick_state": changes(&Rewritten(Rewrite::Compound(debug_stick), &COMPOUND));
+    ENTITY_DATA1_20_5 "entity_data": field(&COMPOUND);
     ENTITY_DATA1_21_9 "entity_data": changes(&ENTITY_DATA_SHAPE);
     BUCKET_ENTITY_DATA "bucket_entity_data": field(&COMPOUND);
+    BLOCK_ENTITY_DATA1_20_5 "block_entity_data": field(&COMPOUND);
     BLOCK_ENTITY_DATA1_21_9 "block_entity_data": changes(&BLOCK_ENTITY_DATA_SHAPE);
+    INSTRUMENT1_20_5 "instrument": changes(&INSTRUMENT1_20_5_SHAPE);
+    INSTRUMENT1_21_2 "instrument": changes(&INSTRUMENT1_21_2_SHAPE);
+    INSTRUMENT1_21_5 "instrument": changes(&INSTRUMENT_BY_NAME);
+    INSTRUMENT26_1 "instrument": changes(&INSTRUMENT1_21_2_SHAPE);
     INSTRUMENT26_3 "instrument": changes(&INSTRUMENT26_3_SHAPE);
+    PROVIDES_TRIM_MATERIAL1_21_5 "provides_trim_material": field(&TRIM_MATERIAL_BY_NAME);
+    PROVIDES_TRIM_MATERIAL26_1 "provides_trim_material": field(&TRIM_MATERIAL1_21_5);
     PROVIDES_TRIM_MATERIAL26_3 "provides_trim_material": field(&TRIM_MATERIAL26_3);
     OMINOUS_BOTTLE_AMPLIFIER "ominous_bottle_amplifier": field(&VarInt);
+    JUKEBOX_PLAYABLE1_21 "jukebox_playable": changes(&Record(&[unhashed(&JUKEBOX_BY_NAME), IN_TOOLTIP]));
+    JUKEBOX_PLAYABLE1_21_5 "jukebox_playable": changes(&JUKEBOX_BY_NAME);
     JUKEBOX_PLAYABLE26_1 "jukebox_playable": changes(&JUKEBOX_SONG);
+    PROVIDES_BANNER_PATTERNS1_21_5 "provides_banner_patterns": field(&TAG_NAME);
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/ProvidesBannerPatterns.java
     PROVIDES_BANNER_PATTERNS26_1 "provides_banner_patterns": field(&HolderSet(Registry::Synced("banner_pattern")));
     RECIPES "recipes": field(&TAG);
     LODESTONE_TRACKER "lodestone_tracker": field(&LODESTONE_SHAPE);
     FIREWORK_EXPLOSION "firework_explosion": field(&EXPLOSION);
     FIREWORKS "fireworks": field(&FIREWORKS_SHAPE);
+    PROFILE1_20_5 "profile": field(&GAME_PROFILE);
     PROFILE1_21_9 "profile": field(&RESOLVABLE_PROFILE);
     NOTE_BLOCK_SOUND "note_block_sound": field(&KEY);
     BANNER_PATTERNS "banner_patterns": field(&BANNER_LAYERS);
     BASE_COLOR "base_color": field(&DYE_COLOR);
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/PotDecorations1_20_5.java
+    POT_DECORATIONS1_20_5 "pot_decorations": changes(&Hashed(&List { of: &TRIM_ITEM, max: ANY }, pot_sides));
     POT_DECORATIONS26_3 "pot_decorations": items(Items::Sides(&["back", "left", "right", "front"]));
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BlockStateProperties.java
     BLOCK_STATE "block_state": field(&TextMap);
+    BEES1_20_5 "bees": field(&BEES1_20_5_SHAPE);
     BEES1_21_9 "bees": field(&BEES1_21_9_SHAPE);
+    LOCK1_20_5 "lock": field(&TAG);
     LOCK1_21_2 "lock": changes(&Rewritten(Rewrite::Compound(lock), &COMPOUND));
     CONTAINER_LOOT "container_loot": field(&COMPOUND);
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/BreakSound.java
@@ -749,7 +1005,9 @@ components! {
     RABBIT_VARIANT "rabbit/variant": field(&Shape::Enum(&RABBITS));
     PIG_VARIANT "pig/variant": field(&Id(Registry::Synced("pig_variant")));
     COW_VARIANT "cow/variant": field(&Id(Registry::Synced("cow_variant")));
+    CHICKEN_VARIANT1_21_5 "chicken/variant": field(&CHICKEN_BY_NAME);
     CHICKEN_VARIANT26_1 "chicken/variant": field(&Id(Registry::Synced("chicken_variant")));
+    ZOMBIE_NAUTILUS_VARIANT1_21_11 "zombie_nautilus/variant": field(&ZOMBIE_NAUTILUS_BY_NAME);
     ZOMBIE_NAUTILUS_VARIANT26_1 "zombie_nautilus/variant": field(&Id(Registry::Synced("zombie_nautilus_variant")));
     FROG_VARIANT "frog/variant": field(&Id(Registry::Synced("frog_variant")));
     HORSE_VARIANT "horse/variant": field(&Shape::Enum(&HORSES));
@@ -764,160 +1022,22 @@ components! {
     COW_SOUND_VARIANT "cow/sound_variant": field(&Id(Registry::Synced("cow_sound_variant")));
     CHICKEN_SOUND_VARIANT "chicken/sound_variant": field(&Id(Registry::Synced("chicken_sound_variant")));
     CAT_SOUND_VARIANT "cat/sound_variant": field(&Id(Registry::Synced("cat_sound_variant")));
-    CONTAINER1_21_2 "container": items(Items::Slots { of: ItemFormat::OptionalTemplate, max: 256 });
-    CHARGED_PROJECTILES1_21_2 "charged_projectiles": items(Items::List { of: ItemFormat::Template, max: 1024 });
-    BUNDLE_CONTENTS1_21_2 "bundle_contents": items(Items::List { of: ItemFormat::Template, max: 1024 });
-    USE_REMAINDER "use_remainder": items(Items::One(ItemFormat::Template));
-    SULFUR_CUBE_CONTENT "sulfur_cube_content": items(Items::One(ItemFormat::Template));
+    // Those that Java has for each version anew
+    CONTAINER1_20_5 "container": items(Items::List { of: ItemFormat::Full, max: 256 });
+    CONTAINER1_21_2 "container": items(Items::Slots { of: ItemFormat::Full, max: 256 });
+    CONTAINER26_1 "container": items(Items::Slots { of: ItemFormat::OptionalTemplate, max: 256 });
+    CHARGED_PROJECTILES1_20_5 "charged_projectiles": items(Items::List { of: ItemFormat::Full, max: 1024 });
+    CHARGED_PROJECTILES26_1 "charged_projectiles": items(Items::List { of: ItemFormat::Template, max: 1024 });
+    BUNDLE_CONTENTS1_20_5 "bundle_contents": items(Items::List { of: ItemFormat::Full, max: 1024 });
+    BUNDLE_CONTENTS26_1 "bundle_contents": items(Items::List { of: ItemFormat::Template, max: 1024 });
+    USE_REMAINDER1_21_2 "use_remainder": items(Items::One(ItemFormat::Full));
+    USE_REMAINDER26_1 "use_remainder": items(Items::One(ItemFormat::Template));
+    SULFUR_CUBE_CONTENT26_2 "sulfur_cube_content": items(Items::One(ItemFormat::Template));
 }
 
-/// Those of 26.4. Older versions only say what is different in them, and names that a version doesn't have are never looked for.
-static LATEST: &[&Component] = &[
-    &CUSTOM_DATA,
-    &MAX_STACK_SIZE,
-    &MAX_DAMAGE,
-    &DAMAGE,
-    &UNBREAKABLE1_21_5,
-    &USE_EFFECTS,
-    &CUSTOM_NAME,
-    &MINIMUM_ATTACK_CHARGE,
-    &DAMAGE_TYPE26_1,
-    &ITEM_NAME,
-    &ITEM_MODEL,
-    &LORE,
-    &RARITY,
-    &ENCHANTMENTS1_21_5,
-    &CAN_PLACE_ON1_21_11,
-    &CAN_BREAK1_21_11,
-    &ATTRIBUTE_MODIFIERS1_21_6,
-    &CUSTOM_MODEL_DATA1_21_4,
-    &TOOLTIP_DISPLAY26_4,
-    &REPAIR_COST,
-    &CREATIVE_SLOT_LOCK,
-    &ENCHANTMENT_GLINT_OVERRIDE,
-    &INTANGIBLE_PROJECTILE,
-    &FOOD1_21_2,
-    &CONSUMABLE26_4,
-    &USE_COOLDOWN,
-    &DAMAGE_RESISTANT26_1,
-    &TOOL1_21_5,
-    &WEAPON,
-    &ATTACK_RANGE,
-    &ENCHANTABLE,
-    &EQUIPPABLE26_4,
-    &REPAIRABLE,
-    &GLIDER,
-    &TOOLTIP_STYLE,
-    &DEATH_PROTECTION26_3,
-    &BLOCKS_ATTACKS26_1,
-    &PIERCING_WEAPON,
-    &KINETIC_WEAPON,
-    &ATTACK_ANIMATION,
-    &INTERACT_ANIMATION,
-    &ADDITIONAL_TRADE_COST,
-    &BLOCK_TRANSFORMER,
-    &VILLAGER_FOOD,
-    &DISPENSE_BEHAVIOR,
-    &STORED_ENCHANTMENTS1_21_5,
-    &DYE,
-    &DYED_COLOR1_21_5,
-    &MAP_ID,
-    &MAP_DECORATIONS,
-    &MAP_POST_PROCESSING,
-    &POTION_CONTENTS1_21_2,
-    &POTION_DURATION_SCALE,
-    &SUSPICIOUS_STEW_EFFECTS,
-    &WRITABLE_BOOK_CONTENT,
-    &WRITTEN_BOOK_CONTENT,
-    &TRIM26_3,
-    &DEBUG_STICK_STATE,
-    &ENTITY_DATA1_21_9,
-    &BUCKET_ENTITY_DATA,
-    &BLOCK_ENTITY_DATA1_21_9,
-    &INSTRUMENT26_3,
-    &PROVIDES_TRIM_MATERIAL26_3,
-    &OMINOUS_BOTTLE_AMPLIFIER,
-    &JUKEBOX_PLAYABLE26_1,
-    &PROVIDES_BANNER_PATTERNS26_1,
-    &RECIPES,
-    &LODESTONE_TRACKER,
-    &FIREWORK_EXPLOSION,
-    &FIREWORKS,
-    &PROFILE1_21_9,
-    &NOTE_BLOCK_SOUND,
-    &BANNER_PATTERNS,
-    &BASE_COLOR,
-    &POT_DECORATIONS26_3,
-    &BLOCK_STATE,
-    &BEES1_21_9,
-    &LOCK1_21_2,
-    &CONTAINER_LOOT,
-    &BREAK_SOUND,
-    &COMPOSTABLE,
-    &COOKING_FUEL,
-    &BREWING_FUEL,
-    &MOB_VISIBILITY,
-    &PROVIDES_POTTERY_PATTERN,
-    &SIGN_TEXT_FRONT,
-    &SIGN_TEXT_BACK,
-    &WAXED,
-    &CUSHION_COLOR,
-    &VILLAGER_VARIANT,
-    &WOLF_VARIANT,
-    &WOLF_SOUND_VARIANT,
-    &WOLF_COLLAR,
-    &FOX_VARIANT,
-    &SALMON_SIZE,
-    &PARROT_VARIANT,
-    &TROPICAL_FISH_PATTERN,
-    &TROPICAL_FISH_BASE_COLOR,
-    &TROPICAL_FISH_PATTERN_COLOR,
-    &MOOSHROOM_VARIANT,
-    &RABBIT_VARIANT,
-    &PIG_VARIANT,
-    &COW_VARIANT,
-    &CHICKEN_VARIANT26_1,
-    &ZOMBIE_NAUTILUS_VARIANT26_1,
-    &FROG_VARIANT,
-    &HORSE_VARIANT,
-    &PAINTING_VARIANT,
-    &LLAMA_VARIANT,
-    &AXOLOTL_VARIANT,
-    &CAT_VARIANT,
-    &CAT_COLLAR,
-    &SHEEP_COLOR,
-    &SHULKER_COLOR,
-    &PIG_SOUND_VARIANT,
-    &COW_SOUND_VARIANT,
-    &CHICKEN_SOUND_VARIANT,
-    &CAT_SOUND_VARIANT,
-    &CONTAINER1_21_2,
-    &CHARGED_PROJECTILES1_21_2,
-    &BUNDLE_CONTENTS1_21_2,
-    &USE_REMAINDER,
-    &SULFUR_CUBE_CONTENT,
-];
-static UNTIL_26_3: &[&Component] = &[&TOOLTIP_DISPLAY1_21_5, &CONSUMABLE26_3, &EQUIPPABLE1_21_6];
-
-pub(crate) static V26_4: LazyComponents = LazyLock::new(|| Components::new(&crate::data::tables::DATA_COMPONENT_TYPE_26_4, &[LATEST]));
-pub(crate) static V26_3: LazyComponents =
-    LazyLock::new(|| Components::new(&crate::data::tables::DATA_COMPONENT_TYPE_26_3, &[UNTIL_26_3, LATEST]));
-
-/// `StructuredDataKeys26_3`
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/version/StructuredDataKeys26_3.java
-pub(crate) static KEYS_26_3: &[&Component] = &[
-    &CONTAINER1_21_2,
-    &CHARGED_PROJECTILES1_21_2,
-    &BUNDLE_CONTENTS1_21_2,
-    &USE_REMAINDER,
-    &CAN_PLACE_ON1_21_11,
-    &CAN_BREAK1_21_11,
-    &SULFUR_CUBE_CONTENT,
-    &POT_DECORATIONS26_3,
-];
 /// The pattern of a trim outside of an item
 pub(crate) static TRIM_PATTERN: crate::types::Named<ShapeType> =
-    crate::types::Named::new("TRIM_PATTERN1_21_5", ShapeType(&TRIM_PATTERN1_21_5, &V26_4));
+    crate::types::Named::new("TRIM_PATTERN1_21_5", ShapeType(&TRIM_PATTERN1_21_5, &crate::version_types::COMPONENTS_26_4));
 
 #[cfg(test)]
 mod tests {

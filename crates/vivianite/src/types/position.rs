@@ -130,6 +130,33 @@ impl Type for Chunk {
     }
 }
 
+/// A block of a world
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/GlobalBlockPosition.java
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GlobalBlockPosition {
+    pub dimension: String,
+    pub position: BlockPosition,
+}
+
+crate::value::boxed!(GlobalBlockPosition, Option<GlobalBlockPosition>);
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/math/GlobalBlockPositionType.java
+#[derive(Debug, Clone, Copy)]
+pub struct GlobalPosition;
+
+impl Type for GlobalPosition {
+    type Value = GlobalBlockPosition;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<GlobalBlockPosition, Error> {
+        Ok(GlobalBlockPosition { dimension: super::Text::MAX.read(input)?, position: BlockPosition1_14.read(input)? })
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &GlobalBlockPosition) -> Result<(), Error> {
+        super::Text::MAX.write(output, &value.dimension)?;
+        BlockPosition1_14.write(output, &value.position)
+    }
+}
+
 /// A block of a section that has another state now
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockChangeRecord1_16_2.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

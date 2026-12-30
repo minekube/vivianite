@@ -11,7 +11,7 @@ mod sound;
 mod text;
 mod uuid;
 
-pub use array::{Array, ByteArray, RemainingBytes, VarIntArray};
+pub use array::{Array, ByteArray, IntArray, LongArray, RemainingBytes, VarIntArray};
 pub(crate) use chat::CHAT_TYPE;
 pub use chat::{BitSet, KeyOfProfile, ProfileKey};
 pub use holder_set::{HolderSet, Holders};
@@ -20,8 +20,11 @@ pub use number::{
     Boolean, Byte, Double, Float, Int, Long, OptionalVarInt, Short, UnsignedByte, UnsignedInt, UnsignedShort, VarInt, VarLong,
 };
 pub use optional::Optional;
-pub use position::{BlockChange, BlockPosition, BlockPosition1_14, Chunk, ChunkPosition, LowPrecisionVector, VarLongBlockChange, Vector};
-pub use sound::{Holder, ProfileProperty, Property, Sound, SoundEvent};
+pub use position::{
+    BlockChange, BlockPosition, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition, GlobalPosition, LowPrecisionVector,
+    VarLongBlockChange, Vector,
+};
+pub use sound::{Holder, HolderOf, ProfileProperty, Property, Sound, SoundEvent};
 pub use text::{Component, Text};
 pub use uuid::Uuid;
 
@@ -67,6 +70,26 @@ impl<T> Deref for Named<T> {
 
     fn deref(&self) -> &T {
         &self.inner
+    }
+}
+
+/// A type with a name as a part of another one
+#[derive(Debug)]
+pub struct Of<T: 'static>(pub &'static Named<T>);
+
+impl<T: Type> Type for Of<T> {
+    type Value = T::Value;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<T::Value, Error> {
+        self.0.inner.read(input)
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &T::Value) -> Result<(), Error> {
+        self.0.inner.write(output, value)
+    }
+
+    fn base(&self) -> TypeId {
+        self.0.inner.base()
     }
 }
 
@@ -203,7 +226,11 @@ types! {
     OPTIONAL_COMPONENT: Optional<Component> = Optional(Component);
     STRING_ARRAY: Array<Text> = Array(Text::MAX);
     VAR_INT_ARRAY_PRIMITIVE: VarIntArray = VarIntArray;
+    INT_ARRAY_PRIMITIVE: IntArray = IntArray;
+    LONG_ARRAY_PRIMITIVE: LongArray = LongArray;
     BLOCK_POSITION1_14: BlockPosition1_14 = BlockPosition1_14;
+    GLOBAL_POSITION: GlobalPosition = GlobalPosition;
+    OPTIONAL_GLOBAL_POSITION: Optional<GlobalPosition> = Optional(GlobalPosition);
     LOW_PRECISION_VECTOR: LowPrecisionVector = LowPrecisionVector;
     CHUNK_POSITION: Chunk = Chunk;
     VAR_LONG_BLOCK_CHANGE_ARRAY: Array<VarLongBlockChange> = Array(VarLongBlockChange);

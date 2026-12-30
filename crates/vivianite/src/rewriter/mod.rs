@@ -17,12 +17,12 @@ pub(crate) mod tag;
 pub(crate) mod text;
 pub(crate) mod text_packets;
 
-use crate::chunk::Chunk;
-use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap};
-use crate::entity_data::EntityData;
+use crate::chunk::{BlockEntity, Chunk};
+use crate::data::{EMPTY, EntityType, EntityTypes, Mapped, StepData, TextMap};
 use crate::item::Item;
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
+use crate::java::Event;
 use crate::nbt::{Compound, Tag};
 use crate::particle::Particle;
 use crate::types::RegistryEntry;
@@ -33,17 +33,36 @@ use crate::{Context, Error, Wrapper};
 ///
 /// Java has a class with overridden methods for each kind of rewriter and step. Here a step has one of these.
 pub(crate) trait Rewriters: Send + Sync {
-    fn data(&self) -> &'static StepData;
+    fn data(&self) -> &'static StepData {
+        &EMPTY
+    }
 
     /// Whether the step belongs to ViaBackwards or ViaRewind
     fn is_backwards(&self) -> bool;
 
     /// The types that `typeFromId` of the step gives
-    fn entity_types(&self) -> &'static EntityTypes;
+    fn entity_types(&self) -> &'static EntityTypes {
+        const { &EntityTypes::NONE }
+    }
 
-    /// Handles the tags of a registry in another way. `false` if it is not another way.
-    fn handle_tags(&self, _: &mut Wrapper<'_>, _: tag::RegistryType) -> Result<bool, Error> {
-        Ok(false)
+    /// What stands for entities that the client doesn't know, `mapEntityTypeWithData`. Their ids are in the tables already.
+    fn entity_replacements(&self) -> &'static [entity_data::Replacement] {
+        &[]
+    }
+
+    /// The types of the data that are the name of an entity and whether it can be seen
+    fn entity_name_types(&self) -> (i32, i32) {
+        (0, 0)
+    }
+
+    /// Handles the tags of a registry
+    fn handle_tags(&self, rules: Rules, wrapper: &mut Wrapper<'_>, _: &mut Context<'_>, of: tag::RegistryType) -> Result<(), Error> {
+        tag::handle(rules, wrapper, Some(of))
+    }
+
+    /// What it does with tags besides
+    fn tags(&self) -> &'static tag::Changes {
+        const { &tag::Changes::NONE }
     }
 
     /// Registries that the client doesn't know, without their namespace
@@ -57,8 +76,59 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// Changes an entry of a registry, whose name has no namespace
-    fn handle_registry_entry(&self, _registry: &str, _entry: &mut Tag) -> Result<(), Error> {
+    fn handle_registry_entry(&self, _registry: &str, _key: &str, _entry: &mut Tag) -> Result<(), Error> {
         Ok(())
+    }
+
+    /// `RegistryDataRewriter.handle`, all of it
+    fn handle_registry(
+        &self,
+        rules: Rules,
+        context: &mut Context<'_>,
+        name: &str,
+        entries: Vec<RegistryEntry>,
+    ) -> Result<Vec<RegistryEntry>, Error> {
+        registry::handle(rules, context, name, entries)
+    }
+
+    /// `trackDimensionAndBiomes`
+    fn track_dimensions(&self, context: &mut Context<'_>, name: &str, entries: &[RegistryEntry]) -> Result<(), Error> {
+        registry::track_dimensions(context, name, entries)
+    }
+
+    /// `updateEnchantments`
+    fn enchantments(&self, rules: Rules, _: &mut Context<'_>, entries: &mut Vec<RegistryEntry>) -> Result<(), Error> {
+        registry::handle_enchantments(rules, entries)
+    }
+
+    /// `updateEnchantmentTerm`
+    fn enchantment_term(&self, rules: Rules, term: &mut Compound) -> Result<(), Error> {
+        registry::handle_term(rules, term)
+    }
+
+    /// Effects of enchantments that the client doesn't know, `removeEnchantmentEffects`
+    fn removed_enchantment_effects(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Changes an effect of an enchantment, `addEnchantmentEffectRewriter`: whether there is something for this kind
+    fn enchantment_effect(&self, _kind: &str, _effect: &mut Compound) -> Result<bool, Error> {
+        Ok(false)
+    }
+
+    /// `updateBlockStateProvider`: whether it is another one now
+    fn block_state_provider(&self, rules: Rules, provider: &mut Compound) -> Result<bool, Error> {
+        registry::handle_block_state_provider(rules, provider)
+    }
+
+    /// `updateBlockState` of the registries
+    fn block_state(&self, rules: Rules, state: &mut Tag) -> Result<bool, Error> {
+        Ok(registry::handle_block_state(rules, state))
+    }
+
+    /// `handleParticleData` of the registries
+    fn registry_particle(&self, rules: Rules, particle: &mut Compound) -> Result<(), Error> {
+        registry::handle_particle(rules, particle)
     }
 
     /// Changes what is written in a dialog, after its texts
@@ -71,12 +141,19 @@ pub(crate) trait Rewriters: Send + Sync {
         None
     }
 
-    /// Changes an item in a text, after what is the same for all steps. The id is the new one.
-    fn handle_show_item(&self, _id: &str, _components: &mut Compound) {}
+    /// Changes an item in a text, after what is the same for all steps. The id is the new one, and the components aren't in the item meanwhile.
+    fn handle_show_item(&self, _item: &mut Compound, _components: &mut Compound) -> Result<(), Error> {
+        Ok(())
+    }
 
     /// How values are written before and after the step
     fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {
         None
+    }
+
+    /// How recipes are shown
+    fn recipes(&self) -> recipe::Format {
+        recipe::Format::V1_21_2
     }
 
     /// What the names of backups in an item begin with, `nbtTagName`
@@ -95,43 +172,38 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// Keeps what the client doesn't know, `backupInconvertibleData`
-    fn back_up_item(&self, _: &Item, _backup: &mut Compound) -> Result<(), Error> {
+    fn back_up_item(&self, _: &mut Context<'_>, _: &mut Item, _backup: &mut Compound) -> Result<(), Error> {
         Ok(())
     }
 
     /// And gives it back to the server, `restoreBackupData`
-    fn restore_item(&self, _: Rules, _: &mut Item, _custom: &mut Compound) -> Result<(), Error> {
+    fn restore_item(&self, _: &mut Item, _custom: &mut Compound) -> Result<(), Error> {
         Ok(())
     }
 
     /// `handleItemDataComponentsToClient`
-    fn item_to_client(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+    fn item_to_client(&self, rules: Rules, _: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
         item::data_to_client(rules, item)
     }
 
     /// `handleItemDataComponentsToServer`
-    fn item_to_server(&self, rules: Rules, item: &mut Item) -> Result<(), Error> {
+    fn item_to_server(&self, rules: Rules, _: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
         item::data_to_server(rules, item)
     }
 
     /// Changes the hashes of an item that the client has, before their ids
-    fn handle_hashed_item(&self, _: &mut HashedItem) {}
+    fn handle_hashed_item(&self, _: &mut Context<'_>, _: &mut HashedItem) -> Result<(), Error> {
+        Ok(())
+    }
 
     /// `ParticleRewriter.rewriteParticle`
     fn rewrite_particle(&self, rules: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
         particle::rewrite(rules, context, particle)
     }
 
-    /// Changes one of the data of an entity, `EntityDataFilter`. `false` if the client must not get it.
-    fn handle_entity_data(
-        &self,
-        rules: Rules,
-        context: &mut Context<'_>,
-        _: Option<EntityType>,
-        data: &mut EntityData,
-    ) -> Result<bool, Error> {
-        entity_data::change(rules, context, data)?;
-        Ok(true)
+    /// Changes one of the data of an entity, all `EntityDataFilter` one after the other
+    fn handle_entity_data(&self, _: &mut Event<'_, '_>) -> Result<(), Error> {
+        Ok(())
     }
 
     /// Changes a chunk after its blocks have their new ids
@@ -140,13 +212,13 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// The type is the new one. What is usual is only so since 1.21.5.
-    fn handle_block_entity(&self, _: Rules, _: &mut Context<'_>, _of_type: i32, _: &mut Compound) -> Result<(), Error> {
+    fn handle_block_entity(&self, _: &mut Context<'_>, _: &mut BlockEntity) -> Result<(), Error> {
         Ok(())
     }
 }
 
 /// Makes entries of a registry
-pub(crate) type NewEntries = fn() -> Vec<RegistryEntry>;
+pub(crate) type NewEntries = fn() -> Result<Vec<RegistryEntry>, Error>;
 
 pub(crate) type Rules = &'static dyn Rewriters;
 

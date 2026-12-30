@@ -3,7 +3,6 @@
 use crate::data::{EntityTypes, tables};
 use crate::packets::{clientbound_play_1_13, clientbound_play_1_14 as play, serverbound_play_1_13, serverbound_play_1_14};
 use crate::protocol::{PacketSets, Protocol, Registry};
-use crate::state::Note;
 use crate::types::{DOUBLE, SHORT, VAR_INT};
 
 static PACKETS: PacketSets = PacketSets {
@@ -12,6 +11,9 @@ static PACKETS: PacketSets = PacketSets {
     serverbound_from: &[serverbound_play_1_13::ALL],
     serverbound_to: &[serverbound_play_1_14::ALL],
 };
+
+/// `EntityPositionStorage`
+struct Position([f64; 3]);
 
 /// How many parts a block has in a relative move
 const PARTS: f64 = 4096.0;
@@ -36,11 +38,12 @@ impl Protocol for Protocol1_14To1_13_2 {
 
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
+        crate::shared::apply(registry);
         registry.register(play::TELEPORT_ENTITY, |wrapper, context| {
             let entity = *wrapper.passthrough(VAR_INT)?;
             let position = [*wrapper.passthrough(DOUBLE)?, *wrapper.passthrough(DOUBLE)?, *wrapper.passthrough(DOUBLE)?];
-            if let Some(Note::Position(_)) = context.note(entity) {
-                context.set_note(entity, Note::Position(position));
+            if let Some(known) = context.note::<Position>(entity) {
+                known.0 = position;
             }
             Ok(())
         });
@@ -48,9 +51,8 @@ impl Protocol for Protocol1_14To1_13_2 {
             registry.register(packet, |wrapper, context| {
                 let entity = *wrapper.passthrough(VAR_INT)?;
                 let by = [*wrapper.passthrough(SHORT)?, *wrapper.passthrough(SHORT)?, *wrapper.passthrough(SHORT)?];
-                if let Some(Note::Position([x, y, z])) = context.note(entity) {
-                    let [dx, dy, dz] = by.map(|it| f64::from(it) / PARTS);
-                    context.set_note(entity, Note::Position([x + dx, y + dy, z + dz]));
+                if let Some(known) = context.note::<Position>(entity) {
+                    known.0.iter_mut().zip(by).for_each(|(axis, by)| *axis += f64::from(by) / PARTS);
                 }
                 Ok(())
             });

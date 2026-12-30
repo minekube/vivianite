@@ -4,7 +4,7 @@
 //! same few functions read, change and hash all of them. A value stays the bytes that Java would write for it.
 
 use super::rewrite::{Missing, Rewriting, Role};
-use super::{Components, Content};
+use super::{Components, Content, ItemFormat};
 use crate::key::Key;
 use crate::rewriter::{Rules, text};
 use crate::types::{Text, Type, VarInt};
@@ -61,6 +61,10 @@ pub(crate) enum Shape {
     Levels(Registry),
     /// Pairs of texts without duplicates, in the order of a `HashMap`
     TextMap,
+    /// The same with numbers as keys, which Java makes texts of
+    NumberMap,
+    /// An item as a part of something else, which a step doesn't change
+    Item(ItemFormat),
     Record(&'static [Field]),
     /// An id, or 0 and the value itself
     Holder {
@@ -313,6 +317,23 @@ impl Shape {
                     Text::MAX.write(output, &key)?;
                     Text::MAX.write(output, &value)?;
                 }
+            }
+            Shape::NumberMap => {
+                let length = read_length(input, usize::MAX)?;
+                let mut entries = Vec::new();
+                for _ in 0..length {
+                    entries.push((VarInt::get(input)?.to_string(), Text::MAX.read(input)?));
+                }
+                let entries = super::hash_map::in_order(entries);
+                VarInt::put_length(output, entries.len())?;
+                for (key, value) in entries {
+                    VarInt::put(output, key.parse().map_err(|_| ErrorKind::Malformed("a number"))?);
+                    Text::MAX.write(output, &value)?;
+                }
+            }
+            Shape::Item(format) => {
+                let item = input.nested(|input| format.read(input, copying.components))?;
+                format.write(output, item.as_ref(), copying.components)?;
             }
             Shape::Record(fields) => {
                 for field in *fields {

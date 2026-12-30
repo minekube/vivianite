@@ -284,6 +284,32 @@ pub struct EntityTypes {
 }
 
 impl EntityTypes {
+    /// For steps that have no entities of their own
+    pub const NONE: Self = Self { names: Texts { text: &[], ends: &[] }, parents: &[], by_id: &[], has_registry: false };
+
+    /// The same as [Self::named] while this is compiled
+    // Nothing outside of an array gets past a compiler
+    #[allow(clippy::indexing_slicing)]
+    pub const fn constant(&self, name: &str) -> Option<EntityType> {
+        let (text, ends, name) = (self.names.text, self.names.ends, name.as_bytes());
+        let (mut index, mut start) = (0, 0);
+        while index * 4 < ends.len() {
+            let at = index * 4;
+            let end = u32::from_le_bytes([ends[at], ends[at + 1], ends[at + 2], ends[at + 3]]) as usize;
+            let mut same = 0;
+            if end - start == name.len() {
+                while same < name.len() && text[start + same] == name[same] {
+                    same += 1;
+                }
+                if same == name.len() {
+                    return Some(EntityType(index as u16));
+                }
+            }
+            (index, start) = (index + 1, end);
+        }
+        None
+    }
+
     pub fn named(&self, name: &str) -> Option<EntityType> {
         self.names.iter().position(|it| it == name).and_then(|it| u16::try_from(it).ok()).map(EntityType)
     }

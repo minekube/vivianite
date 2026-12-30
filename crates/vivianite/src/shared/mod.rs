@@ -2,10 +2,12 @@
 
 mod packets;
 
+pub(crate) use packets::configuration_state_switching;
+
 use crate::packet::{Direction, State};
 use crate::protocol::Registry;
 use crate::rewriter::Rules;
-use crate::{Context, Error, PacketType, ProtocolVersion, Wrapper};
+use crate::{PacketType, ProtocolVersion};
 
 /// From the first version on, before the second one
 struct Group {
@@ -41,16 +43,6 @@ impl Shared<'_> {
 
     fn find(&mut self, state: State, direction: Direction, name: &'static str) -> Option<PacketType> {
         self.registry.find(name, state, direction)
-    }
-
-    /// A handler that every step has
-    fn always<F>(&mut self, state: State, direction: Direction, name: &'static str, handler: F)
-    where
-        F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
-    {
-        if let Some(packet) = self.find(state, direction, name) {
-            self.registry.register(packet, handler);
-        }
     }
 
     /// Handlers of packets from the server for steps that change something

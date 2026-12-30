@@ -8,7 +8,7 @@ pub(crate) mod rewrite;
 pub(crate) mod shape;
 
 use crate::data::{Mapped, Names};
-use crate::types::{Type, VarInt};
+use crate::types::{Named, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use shape::{Copying, Shape};
@@ -52,7 +52,9 @@ pub(crate) enum Items {
 pub(crate) enum ItemFormat {
     /// The amount first, and 0 for no item
     Full,
-    /// The same, with the length in front of each component
+    /// A boolean says whether it is there. It still can be empty.
+    OptionalFull,
+    /// [ItemFormat::Full] with the length in front of each component
     LengthPrefixed,
     /// The id first. There is no empty one.
     Template,
@@ -68,9 +70,9 @@ pub(crate) enum ItemFormat {
 pub(crate) struct Components(Vec<Option<&'static Component>>);
 
 impl Components {
-    /// The first list that has a name wins, so that a version needs only what has changed since the one after it
-    pub(crate) fn new(names: &Names, lists: &[&[&'static Component]]) -> Self {
-        let find = |name| lists.iter().flat_map(|it| it.iter()).copied().find(|it| it.name == name);
+    /// A name that is there twice stands for the last one
+    pub(crate) fn new(names: &Names, all: &[&'static Component]) -> Self {
+        let find = |name| all.iter().rev().copied().find(|it| it.name == name);
         Self((0..names.len()).map(|id| names.get(id as i32).and_then(find)).collect())
     }
 
@@ -98,7 +100,7 @@ pub(crate) struct Item {
 /// The components of an item, in the order in which they came
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/data/StructuredDataContainer.java
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Entries(Vec<Entry>);
+pub(crate) struct Entries(Vec<Entry>, Lookup);
 
 #[derive(Clone)]
 pub(crate) struct Entry {
@@ -125,10 +127,16 @@ pub(crate) enum Data {
 }
 
 /// The ids of components while an item is changed, `StructuredDataContainer.setIdLookup`
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Lookup {
     pub(crate) components: Option<&'static Mapped>,
     pub(crate) is_after: bool,
+}
+
+impl std::fmt::Debug for Lookup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.is_after { "after" } else { "before" })
+    }
 }
 
 impl Lookup {
@@ -138,6 +146,7 @@ impl Lookup {
     }
 }
 
+#[allow(dead_code)] // Steps that aren't generated yet ask for the rest
 impl Entries {
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -203,6 +212,60 @@ impl Entries {
 
     pub(crate) fn remove(&mut self, kind: &'static Component) -> Option<Data> {
         self.position(kind).map(|it| self.0.remove(it).data)
+    }
+
+    /// From here on what is added gets these ids
+    pub(crate) fn set_lookup(&mut self, ids: Lookup) {
+        self.1 = ids;
+    }
+
+    /// `StructuredDataContainer.get`: `None` too if it is removed
+    pub(crate) fn value<T: Type>(&self, kind: &'static Component, of_type: &'static Named<T>) -> Result<Option<T::Value>, Error> {
+        let mut bytes = Vec::new();
+        let bytes = match self.get(kind) {
+            None => return Ok(None),
+            Some(Data::Bytes(it)) => it,
+            Some(Data::Compound(it)) => {
+                it.write_root(&mut bytes, false)?;
+                &bytes
+            }
+            Some(_) => return Err(ErrorKind::Malformed("a component").into()),
+        };
+        of_type.read(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH)).map(Some)
+    }
+
+    /// `StructuredDataContainer.set`
+    pub(crate) fn put_value<T: Type>(
+        &mut self,
+        kind: &'static Component,
+        of_type: &'static Named<T>,
+        value: &T::Value,
+    ) -> Result<(), Error> {
+        let mut bytes = Vec::new();
+        of_type.write(&mut bytes, value)?;
+        self.set(kind, Data::Bytes(bytes), self.1);
+        Ok(())
+    }
+
+    pub(crate) fn put_compound(&mut self, kind: &'static Component, value: Compound) {
+        self.set(kind, Data::Compound(value), self.1);
+    }
+
+    /// `StructuredDataContainer.replaceKey`
+    pub(crate) fn replace_key(&mut self, kind: &'static Component, with: &'static Component) -> Result<(), Error> {
+        self.replace(kind, with, self.1, Ok)
+    }
+
+    /// `StructuredDataContainer.replace`
+    pub(crate) fn replace_value<A: Type, B: Type>(
+        &mut self,
+        (kind, before): (&'static Component, &'static Named<A>),
+        (with, after): (&'static Component, &'static Named<B>),
+        change: impl FnOnce(A::Value) -> Result<B::Value, Error>,
+    ) -> Result<(), Error> {
+        let Some(old) = self.value(kind, before)? else { return self.replace_key(kind, with) };
+        self.remove(kind);
+        self.put_value(with, after, &change(old)?)
     }
 
     /// Takes it away and adds it at the end as another component
@@ -292,13 +355,21 @@ impl Item {
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemCostType1_20_5.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/LengthPrefixedStructuredDataType.java
 impl ItemFormat {
+    fn is_optional(self) -> bool {
+        matches!(self, ItemFormat::OptionalFull | ItemFormat::OptionalTemplate | ItemFormat::OptionalCost)
+    }
+
+    fn has_amount_first(self) -> bool {
+        matches!(self, ItemFormat::Full | ItemFormat::OptionalFull | ItemFormat::LengthPrefixed)
+    }
+
     /// `None` only for the optional ones
     pub(crate) fn read(self, input: &mut Input<'_>, components: &Components) -> Result<Option<Item>, Error> {
-        if matches!(self, ItemFormat::OptionalTemplate | ItemFormat::OptionalCost) && input.i8()? == 0 {
+        if self.is_optional() && input.i8()? == 0 {
             return Ok(None);
         }
         let first = VarInt::get(input)?;
-        let has_amount_first = matches!(self, ItemFormat::Full | ItemFormat::LengthPrefixed);
+        let has_amount_first = self.has_amount_first();
         if has_amount_first && first <= 0 {
             return Ok(Some(Item::default()));
         }
@@ -327,14 +398,14 @@ impl ItemFormat {
     }
 
     pub(crate) fn write(self, output: &mut Vec<u8>, item: Option<&Item>, components: &Components) -> Result<(), Error> {
-        let is_optional = matches!(self, ItemFormat::OptionalTemplate | ItemFormat::OptionalCost);
+        let is_optional = self.is_optional();
         if is_optional {
             output.push(item.is_some().into());
         }
         let Some(item) = item else {
             return if is_optional { Ok(()) } else { Err(ErrorKind::Malformed("an item that is not there").into()) };
         };
-        if matches!(self, ItemFormat::Full | ItemFormat::LengthPrefixed) {
+        if self.has_amount_first() {
             if item.is_empty() {
                 output.push(0);
                 return Ok(());

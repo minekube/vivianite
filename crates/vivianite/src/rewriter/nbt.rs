@@ -40,11 +40,6 @@ pub(crate) fn find_compounds<'a>(tag: &'a mut Compound, key: &str) -> Option<&'a
     find_if(tag, key, |it| it.as_list().is_some_and(|it| is_list_of(it, TagKind::Compound)))?.as_list_mut()
 }
 
-/// `getNamespacedNumberTag`, as a number
-pub(crate) fn find_number(tag: &mut Compound, key: &str) -> Option<i32> {
-    find_if(tag, key, |it| it.as_i32().is_some())?.as_i32()
-}
-
 /// `containsNamespaced`
 pub(crate) fn contains(tag: &Compound, key: &str) -> bool {
     tag.iter().any(|(name, _)| PREFIXES.iter().any(|it| is_named(name, it, key)))

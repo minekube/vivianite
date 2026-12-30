@@ -37,8 +37,7 @@ pub(super) fn template(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Co
 }
 
 fn hashed_item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    hashed_to_server(rules, context, wrapper.passthrough(HASHED_ITEM)?);
-    Ok(())
+    hashed_to_server(rules, context, wrapper.passthrough(HASHED_ITEM)?)
 }
 
 pub(crate) fn register_set_content_1_21_2(registry: &mut Registry, rules: Rules, packet: PacketType) {
@@ -172,7 +171,13 @@ pub(crate) fn register_merchant_offers_1_20_5(registry: &mut Registry, rules: Ru
     });
 }
 
-pub(crate) fn register_advancements_26_3(registry: &mut Registry, rules: Rules, packet: PacketType) {
+/// `registerAdvancements1_20_3`, where the place stands behind what is shown, and `registerAdvancements26_3`
+pub(crate) fn register_advancements(registry: &mut Registry, rules: Rules, packet: PacketType, has_place_in_display: bool) {
+    let place = |wrapper: &mut Wrapper<'_>| -> Result<(), Error> {
+        wrapper.passthrough(FLOAT)?; // X
+        wrapper.passthrough(FLOAT)?; // Y
+        Ok(())
+    };
     registry.register(packet, move |wrapper, context| {
         wrapper.passthrough(BOOLEAN)?; // Forget all others
         for _ in 0..*wrapper.passthrough(VAR_INT)? {
@@ -180,13 +185,17 @@ pub(crate) fn register_advancements_26_3(registry: &mut Registry, rules: Rules, 
             wrapper.passthrough(OPTIONAL_STRING)?; // Parent
             if *wrapper.passthrough(BOOLEAN)? {
                 advancement_display(rules, wrapper, context)?;
+                if has_place_in_display {
+                    place(wrapper)?;
+                }
             }
             for _ in 0..*wrapper.passthrough(VAR_INT)? {
                 wrapper.passthrough(STRING_ARRAY)?; // Requirements
             }
             wrapper.passthrough(BOOLEAN)?; // Send telemetry
-            wrapper.passthrough(FLOAT)?; // X
-            wrapper.passthrough(FLOAT)?; // Y
+            if !has_place_in_display {
+                place(wrapper)?;
+            }
         }
         Ok(())
     });

@@ -32,6 +32,7 @@ impl Protocol for Protocol1_19_4To1_19_3 {
 
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
+        crate::shared::apply(registry);
         let text_display = tables::ENTITY_TYPES_1_19_4.named("TEXT_DISPLAY");
         for packet in [play::TELEPORT_ENTITY, play::MOVE_ENTITY_POS, play::MOVE_ENTITY_POS_ROT] {
             registry.register(packet, move |wrapper, context| {

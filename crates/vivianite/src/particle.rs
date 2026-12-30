@@ -2,7 +2,8 @@
 
 use crate::data::Names;
 use crate::item::{Item, ItemType};
-use crate::types::{Type, VarInt};
+use crate::key::strip_minecraft_namespace;
+use crate::types::{BLOCK_POSITION1_14, BlockPosition, STRING, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use std::sync::LazyLock;
@@ -11,15 +12,66 @@ use std::sync::LazyLock;
 #[derive(Debug, Clone)]
 pub(crate) struct Particle {
     pub(crate) id: i32,
-    pub(crate) argument: Argument,
+    pub(crate) arguments: Vec<Argument>,
 }
 
+/// `ParticleData`: a value with the type that it is written with
 #[derive(Debug, Clone)]
 pub(crate) enum Argument {
-    /// As it is written
-    Bytes(Vec<u8>),
-    BlockState(i32),
+    VarInt(i32),
+    Int(i32),
+    Float(f32),
+    Double(f64),
+    Text(String),
+    Position(BlockPosition),
     Item(Item),
+}
+
+const NO_ARGUMENT: ErrorKind = ErrorKind::Malformed("the argument of a particle");
+
+#[allow(dead_code)] // Steps that aren't generated yet ask for the rest
+impl Argument {
+    pub(crate) fn int(&self) -> Result<i32, Error> {
+        if let Argument::VarInt(it) | Argument::Int(it) = self { Ok(*it) } else { Err(NO_ARGUMENT.into()) }
+    }
+
+    pub(crate) fn int_mut(&mut self) -> Result<&mut i32, Error> {
+        if let Argument::VarInt(it) | Argument::Int(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
+    }
+
+    pub(crate) fn float(&self) -> Result<f32, Error> {
+        if let Argument::Float(it) = self { Ok(*it) } else { Err(NO_ARGUMENT.into()) }
+    }
+
+    pub(crate) fn item_mut(&mut self) -> Result<&mut Item, Error> {
+        if let Argument::Item(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
+    }
+}
+
+#[allow(dead_code)] // Steps that aren't generated yet ask for the rest
+impl Particle {
+    pub(crate) fn new(id: i32) -> Self {
+        Self { id, arguments: Vec::new() }
+    }
+
+    pub(crate) fn add(&mut self, argument: Argument) {
+        self.arguments.push(argument);
+    }
+
+    pub(crate) fn insert(&mut self, index: i32, argument: Argument) -> Result<(), Error> {
+        let index = usize::try_from(index).ok().filter(|it| *it <= self.arguments.len()).ok_or(NO_ARGUMENT)?;
+        self.arguments.insert(index, argument);
+        Ok(())
+    }
+
+    pub(crate) fn argument(&mut self, index: i32) -> Result<&mut Argument, Error> {
+        usize::try_from(index).ok().and_then(|it| self.arguments.get_mut(it)).ok_or_else(|| NO_ARGUMENT.into())
+    }
+
+    pub(crate) fn remove(&mut self, index: i32) -> Result<Argument, Error> {
+        let index = usize::try_from(index).ok().filter(|it| *it < self.arguments.len()).ok_or(NO_ARGUMENT)?;
+        Ok(self.arguments.remove(index))
+    }
 }
 
 boxed!(Particle);
@@ -29,52 +81,93 @@ boxed!(Particle);
 pub(crate) enum Reader {
     BlockState,
     Item,
-    /// Numbers that nobody looks at: so many bytes, then so many of variable length
-    Numbers(usize, usize),
-    /// Where a vibration goes and how long it takes. Since 1.20.3.
-    Vibration,
+    Values(&'static [Kind]),
+    /// Where a vibration goes and how long it takes
+    Vibration(VibrationFormat),
 }
 
-use Reader::{BlockState, Numbers, Vibration};
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum VibrationFormat {
+    /// Has where it comes from too
+    V1_17,
+    /// An entity has a height
+    V1_19,
+    /// With numbers for the kinds of targets
+    V1_20_3,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Kind {
+    VarInt,
+    Int,
+    Float,
+    Double,
+}
+
+use Kind::{Double, Float, Int};
+use Reader::{BlockState, Values, Vibration};
 
 /// By the id of the particle, `None` if nothing follows
 pub(crate) type LazyReaders = LazyLock<Vec<Option<Reader>>>;
 
-/// `fill26_2`, with what it takes over from 1.21.4 on
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/ParticleType.java
-pub(crate) static PARTICLES_26_2: &[(&str, Reader)] = &[
-    ("item", Reader::Item),
-    ("block", BlockState),
-    ("block_marker", BlockState),
-    ("dust_pillar", BlockState),
-    ("falling_dust", BlockState),
+type List = &'static [(&'static str, Reader)];
+
+const DUST: Reader = Values(&[Float, Float, Float, Float]); // Color and scale
+const DUST_1_21_2: Reader = Values(&[Int, Float]);
+const DUST_TRANSITION: Reader = Values(&[Float, Float, Float, Float, Float, Float, Float]); // Color, scale and color
+const DUST_TRANSITION_1_21_2: Reader = Values(&[Int, Int, Float]); // Two colors and scale
+const FLOAT: Reader = Values(&[Float]);
+const COLOR: Reader = Values(&[Int]);
+const SPELL: Reader = Values(&[Int, Float]); // Color and power
+const GEYSER: Reader = Values(&[Int]); // Blocks of water
+const GEYSER_BASE: Reader = Values(&[Int, Float]); // Blocks of water and impulse
+
+// Each list is what a version has more than the one before it, or in another way. The last one counts.
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/ParticleType.java
+pub(crate) static PARTICLES_1_13_2: List = &[("item", Reader::Item), ("block", BlockState), ("dust", DUST), ("falling_dust", BlockState)];
+pub(crate) static PARTICLES_1_17: List = &[("dust_color_transition", DUST_TRANSITION), ("vibration", Vibration(VibrationFormat::V1_17))];
+pub(crate) static PARTICLES_1_18: List = &[("block_marker", BlockState)];
+pub(crate) static PARTICLES_1_19: List = &[
+    ("vibration", Vibration(VibrationFormat::V1_19)),
+    ("sculk_charge", FLOAT),             // Roll
+    ("shriek", Values(&[Kind::VarInt])), // Delay
+];
+pub(crate) static PARTICLES_1_20_3: List = &[("vibration", Vibration(VibrationFormat::V1_20_3))];
+pub(crate) static PARTICLES_1_20_5: List = &[("dust_pillar", BlockState), ("entity_effect", COLOR)];
+pub(crate) static PARTICLES_1_21_2: List = &[
     ("block_crumble", BlockState),
-    ("dust", Numbers(8, 0)),                   // Color and scale
-    ("dust_color_transition", Numbers(12, 0)), // Two colors and scale
-    ("vibration", Vibration),
-    ("sculk_charge", Numbers(4, 0)),  // Roll
-    ("shriek", Numbers(0, 1)),        // Delay
-    ("entity_effect", Numbers(4, 0)), // Color
-    ("trail", Numbers(28, 1)),        // Target, color and duration
-    ("tinted_leaves", Numbers(4, 0)), // Color
-    ("dragon_breath", Numbers(4, 0)), // Power
-    ("effect", Numbers(8, 0)),        // Color and power
-    ("instant_effect", Numbers(8, 0)),
-    ("flash", Numbers(4, 0)),       // Color
-    ("geyser", Numbers(4, 0)),      // Blocks of water
-    ("geyser_base", Numbers(8, 0)), // Blocks of water and impulse
-    ("geyser_poof", Numbers(8, 0)),
-    ("geyser_plume", Numbers(4, 0)),
+    ("dust", DUST_1_21_2),
+    ("dust_color_transition", DUST_TRANSITION_1_21_2),
+    ("trail", Values(&[Double, Double, Double, Int])), // Target and color
+];
+pub(crate) static PARTICLES_1_21_4: List = &[("trail", Values(&[Double, Double, Double, Int, Kind::VarInt]))]; // With its duration
+pub(crate) static PARTICLES_1_21_5: List = &[("tinted_leaves", COLOR)];
+pub(crate) static PARTICLES_1_21_9: List = &[("dragon_breath", FLOAT), ("effect", SPELL), ("instant_effect", SPELL), ("flash", COLOR)];
+pub(crate) static PARTICLES_26_2: List =
+    &[("geyser", GEYSER), ("geyser_base", GEYSER_BASE), ("geyser_poof", GEYSER_BASE), ("geyser_plume", GEYSER)];
+pub(crate) static PARTICLES_26_4: List = &[("current_down", FLOAT), ("bubble_column_up", FLOAT)]; // Radius, chance to pop
+
+/// From the oldest version on. A version has as many of them as there are up to its own.
+pub(crate) static PARTICLES: [List; 12] = [
+    PARTICLES_1_13_2,
+    PARTICLES_1_17,
+    PARTICLES_1_18,
+    PARTICLES_1_19,
+    PARTICLES_1_20_3,
+    PARTICLES_1_20_5,
+    PARTICLES_1_21_2,
+    PARTICLES_1_21_4,
+    PARTICLES_1_21_5,
+    PARTICLES_1_21_9,
+    PARTICLES_26_2,
+    PARTICLES_26_4,
 ];
 
-pub(crate) static PARTICLES_26_4: &[(&str, Reader)] = &[
-    ("current_down", Numbers(4, 0)),     // Radius
-    ("bubble_column_up", Numbers(4, 0)), // Chance to pop
-];
-
-pub(crate) fn readers(names: &Names, lists: &[&[(&str, Reader)]]) -> Vec<Option<Reader>> {
+/// Up to the list `last`
+pub(crate) fn readers(names: &Names, last: List) -> Vec<Option<Reader>> {
     let mut readers = vec![None; names.len()];
-    for (name, reader) in lists.iter().copied().flatten() {
+    let count = PARTICLES.iter().position(|it| std::ptr::eq(*it, last)).map_or(0, |it| it + 1);
+    for (name, reader) in PARTICLES.iter().take(count).copied().flatten() {
         if let Some(place) = names.id(name).and_then(|it| readers.get_mut(usize::try_from(it).ok()?)) {
             *place = Some(*reader);
         }
@@ -88,75 +181,74 @@ pub(crate) struct ParticleType {
     pub(crate) readers: &'static LazyReaders,
 }
 
-fn copy_var_int(input: &mut Input<'_>, output: &mut Vec<u8>) -> Result<i32, Error> {
-    let value = VarInt::get(input)?;
-    VarInt::put(output, value);
-    Ok(value)
-}
-
 impl Type for ParticleType {
     type Value = Particle;
 
     fn read(&self, input: &mut Input<'_>) -> Result<Particle, Error> {
-        let id = VarInt::get(input)?;
-        let reader = usize::try_from(id).ok().and_then(|it| self.readers.get(it).copied()).flatten();
-        let mut bytes = Vec::new();
-        let argument = match reader {
-            None => Argument::Bytes(bytes),
-            Some(BlockState) => Argument::BlockState(VarInt::get(input)?),
-            Some(Reader::Item) => Argument::Item(input.nested(|it| self.item.read(it))?),
-            Some(Numbers(fixed, variable)) => {
-                bytes.extend_from_slice(input.take(fixed)?);
-                for _ in 0..variable {
-                    copy_var_int(input, &mut bytes)?;
+        let mut particle = Particle::new(VarInt::get(input)?);
+        let reader = usize::try_from(particle.id).ok().and_then(|it| self.readers.get(it).copied()).flatten();
+        match reader {
+            None => {}
+            Some(BlockState) => particle.add(Argument::VarInt(VarInt::get(input)?)),
+            Some(Reader::Item) => particle.add(Argument::Item(input.nested(|it| self.item.read(it))?)),
+            Some(Values(kinds)) => {
+                particle.arguments.reserve_exact(kinds.len());
+                for kind in kinds {
+                    particle.add(match kind {
+                        Kind::VarInt => Argument::VarInt(VarInt::get(input)?),
+                        Int => Argument::Int(input.i32()?),
+                        Float => Argument::Float(input.f32()?),
+                        Double => Argument::Double(input.f64()?),
+                    });
                 }
-                Argument::Bytes(bytes)
             }
-            Some(Vibration) => {
-                match copy_var_int(input, &mut bytes)? {
-                    0 => bytes.extend_from_slice(input.take(8)?), // Block
+            Some(Vibration(format)) => {
+                if format == VibrationFormat::V1_17 {
+                    particle.add(Argument::Position(BLOCK_POSITION1_14.read(input)?));
+                }
+                let target = if format == VibrationFormat::V1_20_3 {
+                    let target = VarInt::get(input)?;
+                    particle.add(Argument::VarInt(target));
+                    target
+                } else {
+                    let target = STRING.read(input)?;
+                    let kind = match strip_minecraft_namespace(&target) {
+                        "block" => 0,
+                        "entity" => 1,
+                        _ => -1,
+                    };
+                    particle.add(Argument::Text(target));
+                    kind
+                };
+                match target {
+                    0 => particle.add(Argument::Position(BLOCK_POSITION1_14.read(input)?)),
                     1 => {
-                        copy_var_int(input, &mut bytes)?; // Entity
-                        bytes.extend_from_slice(input.take(4)?); // Height
+                        particle.add(Argument::VarInt(VarInt::get(input)?)); // Entity
+                        if format != VibrationFormat::V1_17 {
+                            particle.add(Argument::Float(input.f32()?)); // Height
+                        }
                     }
                     _ => {}
                 }
-                copy_var_int(input, &mut bytes)?; // Ticks
-                Argument::Bytes(bytes)
+                particle.add(Argument::VarInt(VarInt::get(input)?)); // Ticks
             }
-        };
-        Ok(Particle { id, argument })
+        }
+        Ok(particle)
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Particle) -> Result<(), Error> {
         VarInt::put(output, value.id);
-        match &value.argument {
-            Argument::Bytes(bytes) => output.extend_from_slice(bytes),
-            Argument::BlockState(id) => VarInt::put(output, *id),
-            Argument::Item(item) => self.item.write(output, item)?,
+        for argument in &value.arguments {
+            match argument {
+                Argument::VarInt(it) => VarInt::put(output, *it),
+                Argument::Int(it) => output.extend(it.to_be_bytes()),
+                Argument::Float(it) => output.extend(it.to_be_bytes()),
+                Argument::Double(it) => output.extend(it.to_be_bytes()),
+                Argument::Text(it) => STRING.write(output, it)?,
+                Argument::Position(it) => BLOCK_POSITION1_14.write(output, it)?,
+                Argument::Item(it) => self.item.write(output, it)?,
+            }
         }
         Ok(())
-    }
-}
-
-impl Particle {
-    /// Adds a number behind the others
-    pub(crate) fn add_float(&mut self, value: f32) -> Result<(), Error> {
-        self.bytes()?.extend(value.to_be_bytes());
-        Ok(())
-    }
-
-    /// Removes the first number, which is a `Float`
-    pub(crate) fn remove_float(&mut self) -> Result<(), Error> {
-        let bytes = self.bytes()?;
-        if bytes.len() < 4 {
-            return Err(ErrorKind::Malformed("a particle").into());
-        }
-        bytes.drain(..4);
-        Ok(())
-    }
-
-    fn bytes(&mut self) -> Result<&mut Vec<u8>, Error> {
-        if let Argument::Bytes(bytes) = &mut self.argument { Ok(bytes) } else { Err(ErrorKind::Malformed("a particle").into()) }
     }
 }

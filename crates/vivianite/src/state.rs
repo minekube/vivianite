@@ -21,17 +21,24 @@ const SENT_DATA: u16 = 1 << 15;
 pub(crate) struct Entities {
     steps: usize,
     rows: HashMap<i32, Box<[u16]>>,
-    /// The few things that a step remembers of an entity
-    notes: HashMap<(i32, usize), Note>,
+    /// The few things that steps remember of an entity, one map for each kind of them
+    notes: Vec<(usize, Box<dyn Notes>)>,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Note {
-    // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/storage/HeadYawStorage.java
-    HeadYaw(i8),
-    // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/storage/EntityPositionStorage.java
-    // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_14to1_13_2/storage/EntityPositionStorage1_14.java
-    Position([f64; 3]),
+/// `TrackedEntity.data`, by the entity
+trait Notes: Any + Send {
+    fn remove(&mut self, id: i32);
+    fn clear(&mut self);
+}
+
+impl<T: Send + 'static> Notes for HashMap<i32, T> {
+    fn remove(&mut self, id: i32) {
+        HashMap::remove(self, &id);
+    }
+
+    fn clear(&mut self) {
+        HashMap::clear(self);
+    }
 }
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/data/entity/TrackedEntityImpl.java
@@ -48,9 +55,17 @@ impl Entities {
         self.slot(step, id).map(|it| EntityType::from_index((it & !SENT_DATA) - 1))
     }
 
+    /// Whether the client has got data of an entity before. From now on it has.
+    pub(crate) fn mark_sent(&mut self, step: usize, id: i32) -> bool {
+        let Some(place) = self.rows.get_mut(&id).and_then(|it| it.get_mut(step)).filter(|it| **it != 0) else { return false };
+        let was_sent = *place & SENT_DATA != 0;
+        *place |= SENT_DATA;
+        was_sent
+    }
+
     /// A new entity, which takes the place of one with the same id
     pub(crate) fn add(&mut self, step: usize, id: i32, of_type: EntityType) -> Result<(), Error> {
-        self.notes.remove(&(id, step));
+        self.forget(step, id);
         self.put(step, id, of_type.index() + 1)
     }
 
@@ -66,7 +81,7 @@ impl Entities {
     }
 
     pub(crate) fn remove(&mut self, step: usize, id: i32) {
-        self.notes.remove(&(id, step));
+        self.forget(step, id);
         let Some(row) = self.rows.get_mut(&id) else { return };
         if let Some(place) = row.get_mut(step) {
             *place = 0;
@@ -77,7 +92,7 @@ impl Entities {
     }
 
     pub(crate) fn clear(&mut self, step: usize) {
-        self.notes.retain(|it, _| it.1 != step);
+        self.notes.iter_mut().filter(|it| it.0 == step).for_each(|it| it.1.clear());
         self.rows.retain(|_, row| {
             if let Some(place) = row.get_mut(step) {
                 *place = 0;
@@ -86,14 +101,26 @@ impl Entities {
         });
     }
 
-    pub(crate) fn note(&self, step: usize, id: i32) -> Option<Note> {
-        self.notes.get(&(id, step)).copied()
+    fn forget(&mut self, step: usize, id: i32) {
+        self.notes.iter_mut().filter(|it| it.0 == step).for_each(|it| it.1.remove(id));
+    }
+
+    fn notes<T: Send + 'static>(&mut self, step: usize) -> Option<&mut HashMap<i32, T>> {
+        self.notes.iter_mut().filter(|it| it.0 == step).find_map(|it| (it.1.as_mut() as &mut dyn Any).downcast_mut())
+    }
+
+    pub(crate) fn note<T: Send + 'static>(&mut self, step: usize, id: i32) -> Option<&mut T> {
+        self.notes(step)?.get_mut(&id)
     }
 
     /// Remembers something of an entity, if the step knows it
-    pub(crate) fn set_note(&mut self, step: usize, id: i32, note: Note) {
-        if self.slot(step, id).is_some() {
-            self.notes.insert((id, step), note);
+    pub(crate) fn set_note<T: Send + 'static>(&mut self, step: usize, id: i32, note: T) {
+        if self.slot(step, id).is_none() {
+            return;
+        }
+        match self.notes(step) {
+            Some(notes) => _ = notes.insert(id, note),
+            None => self.notes.push((step, Box::new(HashMap::from([(id, note)])))),
         }
     }
 }
@@ -180,15 +207,19 @@ impl Default for World {
 #[derive(Default)]
 pub(crate) struct StepState {
     pub(crate) world: World,
-    /// What only this step knows of, `Protocol.createStorables`
-    storage: Option<Box<dyn Any + Send>>,
+    /// What only this step knows of, `Protocol.createStorables`. Few steps have more than one thing.
+    storage: Vec<Box<dyn Any + Send>>,
 }
 
 impl StepState {
-    /// Each step has one type for it
     pub(crate) fn storage<T: Default + Send + 'static>(&mut self) -> Result<&mut T, Error> {
-        let storage = self.storage.get_or_insert_with(|| Box::new(T::default()));
-        storage.downcast_mut().ok_or_else(|| ErrorKind::WrongType { found: "the storage of another step" }.into())
+        let known = self.storage.iter().position(|it| it.is::<T>());
+        let place = known.unwrap_or_else(|| {
+            self.storage.push(Box::new(T::default()));
+            self.storage.len() - 1
+        });
+        let storage = self.storage.get_mut(place).and_then(|it| it.downcast_mut());
+        storage.ok_or_else(|| ErrorKind::WrongType { found: "the storage of another step" }.into())
     }
 }
 
@@ -204,12 +235,13 @@ mod tests {
         let mut entities = Entities::new(2);
         entities.add(0, 5, PIG).unwrap();
         entities.add(1, 5, COW).unwrap();
-        entities.set_note(1, 5, Note::HeadYaw(3));
+        entities.set_note(1, 5, 3_i8);
+        entities.set_note(0, 6, 4_i8);
         entities.remove(0, 5);
         assert_eq!((entities.get(0, 5), entities.get(1, 5)), (None, Some(COW)));
-        assert!(matches!(entities.note(1, 5), Some(Note::HeadYaw(3))) && entities.note(0, 5).is_none());
+        assert_eq!((entities.note(1, 5).copied(), entities.note::<i8>(0, 6)), (Some(3_i8), None));
         entities.add(1, 5, PIG).unwrap();
-        assert!(entities.note(1, 5).is_none());
+        assert!(entities.note::<i8>(1, 5).is_none());
         entities.clear(1);
         assert!(entities.rows.is_empty());
     }

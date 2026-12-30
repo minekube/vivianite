@@ -1,7 +1,7 @@
 //! Chunks: their blocks and biomes stay packed as they came, as most steps change only the palettes
 
 use crate::nbt::Compound;
-use crate::types::{INT, TRUSTED_COMPOUND_TAG, Type, VarInt};
+use crate::types::{COMPOUND_TAG, INT, TRUSTED_COMPOUND_TAG, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use std::collections::HashMap;
@@ -25,6 +25,8 @@ pub struct Chunk {
     pub(crate) x: i32,
     pub(crate) z: i32,
     pub(crate) heightmaps: Vec<Heightmap>,
+    /// The same before 1.21.5
+    pub(crate) height_tag: Option<Compound>,
     pub(crate) sections: Vec<Section>,
     pub(crate) block_entities: Vec<BlockEntity>,
 }
@@ -234,28 +236,33 @@ pub(crate) const BIOMES: PaletteKind = PaletteKind { entries: QUARTS_PER_SECTION
 pub(crate) const BIOMES_26_4: PaletteKind = PaletteKind { entries: BLOCKS_PER_SECTION, max_bits: 8, min_bits: 1 };
 
 /// How a palette is written
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/PaletteType1_18.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/PaletteType1_18.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/PaletteType1_21_5.java
 #[derive(Debug, Clone, Copy)]
 struct PaletteType {
     kind: PaletteKind,
     /// The bits of an id, if there is no palette
     global_bits: u32,
+    /// Whether the number of cells is in front of them
+    has_lengths: bool,
 }
 
 impl PaletteType {
     fn read(&self, input: &mut Input<'_>) -> Result<Palette, Error> {
         let bits: u32 = input.u8()?.into();
         if bits == 0 {
-            return VarInt::get(input).map(Palette::single);
+            let palette = Palette::single(VarInt::get(input)?);
+            self.cells(input, 0)?;
+            return Ok(palette);
         }
         let entries = self.kind.entries;
         if bits > self.kind.max_bits {
             // With a single biome there is nothing to say
             if self.global_bits == 0 {
+                self.cells(input, 0)?;
                 return Ok(Palette::empty());
             }
-            let packed = input.take(cells(entries, self.global_bits)? * 8)?;
+            let Some(packed) = self.cells(input, cells(entries, self.global_bits)?)? else { return Ok(Palette::empty()) };
             return Ok(Palette::of(unpack(packed, self.global_bits, entries).map(|it| it as i32)));
         }
         let bits = if self.kind.min_bits > 1 { bits.max(self.kind.min_bits) } else { bits };
@@ -264,20 +271,31 @@ impl PaletteType {
             return Err(ErrorKind::Limit("the size of a palette").into());
         }
         let ids = (0..length).map(|_| VarInt::get(input)).collect::<Result<_, _>>()?;
-        let cells = input.take(cells(entries, bits)? * 8)?.to_vec();
-        Ok(Palette { ids, indexes: Indexes::Packed { cells, bits } })
+        let cells = self.cells(input, cells(entries, bits)?)?;
+        Ok(Palette { ids, indexes: cells.map_or(Indexes::Zero, |it| Indexes::Packed { cells: it.to_vec(), bits }) })
+    }
+
+    /// The numbers that all indexes are in. `None` if there are not as many as there have to be, which Java ignores.
+    fn cells<'a>(&self, input: &mut Input<'a>, expected: usize) -> Result<Option<&'a [u8]>, Error> {
+        let length = if self.has_lengths { VarInt::get_length(input)? } else { expected };
+        let bytes = input.take(length.checked_mul(8).ok_or(ErrorKind::Limit("a palette"))?)?;
+        Ok((length == expected).then_some(bytes))
+    }
+
+    fn write_length(&self, output: &mut Vec<u8>, length: usize) -> Result<(), Error> {
+        if self.has_lengths { VarInt::put_length(output, length) } else { Ok(()) }
     }
 
     fn write(&self, output: &mut Vec<u8>, palette: &Palette) -> Result<(), Error> {
         if let [id] = palette.ids.as_slice() {
             output.push(0);
             VarInt::put(output, *id);
-            return Ok(());
+            return self.write_length(output, 0);
         }
         let entries = self.kind.entries;
         if palette.ids.len() > 1 << self.kind.max_bits {
             output.push(self.global_bits as u8);
-            cells(entries, self.global_bits)?;
+            self.write_length(output, cells(entries, self.global_bits)?)?;
             let ids = palette.unpacked(entries).into_iter().map(|it| palette.ids.get(usize::from(it)).map(|it| i64::from(*it) as u64));
             let ids = ids.collect::<Option<Vec<_>>>().ok_or(NO_SUCH_INDEX)?;
             pack(output, self.global_bits, ids.into_iter());
@@ -287,6 +305,7 @@ impl PaletteType {
         output.push(needed as u8);
         VarInt::put_length(output, palette.ids.len())?;
         palette.ids.iter().for_each(|it| VarInt::put(output, *it));
+        self.write_length(output, cells(entries, needed)?)?;
         match &palette.indexes {
             Indexes::Zero => output.resize(output.len() + cells(entries, needed)? * 8, 0),
             Indexes::Packed { cells, bits } if *bits == needed => output.extend_from_slice(cells),
@@ -303,14 +322,22 @@ pub(crate) struct ChunkFormat {
     /// Since 26.1
     has_fluids: bool,
     biomes: PaletteKind,
+    /// Until 1.21.5 the maps of heights are in a tag, and each palette says how long it is
+    is_old: bool,
 }
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_20_2.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_18.java
+pub(crate) const CHUNK_1_20_2: ChunkFormat = ChunkFormat { has_fluids: false, biomes: BIOMES, is_old: true };
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_21_5.java
+pub(crate) const CHUNK_1_21_5: ChunkFormat = ChunkFormat { is_old: false, ..CHUNK_1_20_2 };
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType26_1.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType26_1.java
-pub(crate) const CHUNK_26_1: ChunkFormat = ChunkFormat { has_fluids: true, biomes: BIOMES };
+pub(crate) const CHUNK_26_1: ChunkFormat = ChunkFormat { has_fluids: true, ..CHUNK_1_21_5 };
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType26_4.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType26_4.java
-pub(crate) const CHUNK_26_4: ChunkFormat = ChunkFormat { has_fluids: true, biomes: BIOMES_26_4 };
+pub(crate) const CHUNK_26_4: ChunkFormat = ChunkFormat { biomes: BIOMES_26_4, ..CHUNK_26_1 };
 
 /// A chunk in a world: neither its height nor the bits of ids are in the packet
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_21_5.java
@@ -325,8 +352,8 @@ pub(crate) struct ChunkType {
 
 impl ChunkType {
     fn palettes(&self) -> (PaletteType, PaletteType) {
-        let blocks = PaletteType { kind: BLOCKS, global_bits: self.block_bits };
-        (blocks, PaletteType { kind: self.format.biomes, global_bits: self.biome_bits })
+        let blocks = PaletteType { kind: BLOCKS, global_bits: self.block_bits, has_lengths: self.format.is_old };
+        (blocks, PaletteType { kind: self.format.biomes, global_bits: self.biome_bits, ..blocks })
     }
 
     fn read_section(&self, input: &mut Input<'_>) -> Result<Section, Error> {
@@ -346,7 +373,9 @@ impl Type for ChunkType {
     fn read(&self, input: &mut Input<'_>) -> Result<Chunk, Error> {
         let (x, z) = (INT.read(input)?, INT.read(input)?);
         let mut heightmaps = Vec::new();
-        for _ in 0..VarInt::get_length(input)? {
+        let height_tag = if self.format.is_old { COMPOUND_TAG.read(input)? } else { None };
+        let maps = if self.format.is_old { 0 } else { VarInt::get_length(input)? };
+        for _ in 0..maps {
             let kind = VarInt::get(input)?;
             let bytes = VarInt::get_length(input)?.checked_mul(8).ok_or(ErrorKind::Limit("a map of heights"))?;
             let data = input.take(bytes)?.as_chunks().0.iter().map(|it| i64::from_be_bytes(*it)).collect();
@@ -363,17 +392,21 @@ impl Type for ChunkType {
                 tag: TRUSTED_COMPOUND_TAG.read(input)?,
             });
         }
-        Ok(Chunk { x, z, heightmaps, sections, block_entities })
+        Ok(Chunk { x, z, heightmaps, height_tag, sections, block_entities })
     }
 
     fn write(&self, output: &mut Vec<u8>, chunk: &Chunk) -> Result<(), Error> {
         INT.write(output, &chunk.x)?;
         INT.write(output, &chunk.z)?;
-        VarInt::put_length(output, chunk.heightmaps.len())?;
-        for map in &chunk.heightmaps {
-            VarInt::put(output, map.kind);
-            VarInt::put_length(output, map.data.len())?;
-            map.data.iter().for_each(|it| output.extend_from_slice(&it.to_be_bytes()));
+        if self.format.is_old {
+            COMPOUND_TAG.write(output, &chunk.height_tag)?;
+        } else {
+            VarInt::put_length(output, chunk.heightmaps.len())?;
+            for map in &chunk.heightmaps {
+                VarInt::put(output, map.kind);
+                VarInt::put_length(output, map.data.len())?;
+                map.data.iter().for_each(|it| output.extend_from_slice(&it.to_be_bytes()));
+            }
         }
         let (blocks, biomes) = self.palettes();
         with_length(output, |output| {
@@ -408,7 +441,7 @@ fn with_length(output: &mut Vec<u8>, write: impl FnOnce(&mut Vec<u8>) -> Result<
 }
 
 /// The biomes of a chunk without its blocks
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkBiomesType1_19_4.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkBiomesType1_19_4.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkBiomesType1_21_5.java
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ChunkBiomesType {
@@ -418,7 +451,7 @@ pub(crate) struct ChunkBiomesType {
 
 impl ChunkBiomesType {
     pub(crate) fn new(format: ChunkFormat, sections: i32, biome_bits: u32) -> Self {
-        Self { kind: PaletteType { kind: format.biomes, global_bits: biome_bits }, sections }
+        Self { kind: PaletteType { kind: format.biomes, global_bits: biome_bits, has_lengths: format.is_old }, sections }
     }
 }
 
@@ -442,7 +475,7 @@ impl Type for ChunkBiomesType {
 mod tests {
     use super::*;
 
-    const KIND: PaletteType = PaletteType { kind: BIOMES, global_bits: 5 };
+    const KIND: PaletteType = PaletteType { kind: BIOMES, global_bits: 5, has_lengths: false };
 
     fn again(palette: &Palette) -> (Vec<u8>, Vec<i32>) {
         let mut bytes = Vec::new();

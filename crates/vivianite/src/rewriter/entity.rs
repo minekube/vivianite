@@ -103,12 +103,12 @@ pub(crate) fn register_login(registry: &mut Registry, rules: Rules, packet: Pack
         passthrough_login(wrapper)?;
         let dimension = *wrapper.passthrough(VAR_INT)?;
         let world = wrapper.passthrough(STRING)?;
-        track_world(context, kinds, dimension, world)?;
+        enter_world(context, kinds, dimension, world)?;
         if has_seed {
             wrapper.passthrough(LONG)?;
         }
         context.world().insta_build = *wrapper.passthrough(VAR_INT)? == CREATIVE;
-        track_player(context, kinds, id)
+        enter(context, kinds, id)
     });
 }
 
@@ -130,7 +130,7 @@ pub(crate) fn register_respawn(registry: &mut Registry, rules: Rules, packet: Pa
     registry.register(packet, move |wrapper, context| {
         let dimension = *wrapper.passthrough(VAR_INT)?;
         let world = wrapper.passthrough(STRING)?;
-        track_world(context, kinds, dimension, world)?;
+        enter_world(context, kinds, dimension, world)?;
         if has_seed {
             wrapper.passthrough(LONG)?;
         }
@@ -140,7 +140,11 @@ pub(crate) fn register_respawn(registry: &mut Registry, rules: Rules, packet: Pa
 }
 
 /// `trackWorldDataByKey1_20_5`
-fn track_world(context: &mut Context<'_>, kinds: Kinds, dimension: i32, name: &str) -> Result<(), Error> {
+pub(crate) fn track_world(context: &mut Context<'_>, rules: Rules, dimension: i32, name: &str) -> Result<(), Error> {
+    enter_world(context, Kinds::of(rules), dimension, name)
+}
+
+fn enter_world(context: &mut Context<'_>, kinds: Kinds, dimension: i32, name: &str) -> Result<(), Error> {
     let world = context.world();
     let by_id = world.dimensions.iter().find(|it| it.id == dimension);
     let known = by_id.or_else(|| world.dimensions.iter().find(|it| it.name == "overworld"));
@@ -168,7 +172,11 @@ fn clear_entities(context: &mut Context<'_>, kinds: Kinds) -> Result<(), Error> 
 }
 
 /// `trackPlayer`: the player has another id now, and nothing is known of it but the type
-fn track_player(context: &mut Context<'_>, kinds: Kinds, id: i32) -> Result<(), Error> {
+pub(crate) fn track_player(context: &mut Context<'_>, rules: Rules, id: i32) -> Result<(), Error> {
+    enter(context, Kinds::of(rules), id)
+}
+
+fn enter(context: &mut Context<'_>, kinds: Kinds, id: i32) -> Result<(), Error> {
     if let Some(before) = context.world().client_entity.replace(id) {
         context.remove_entity(before);
     }

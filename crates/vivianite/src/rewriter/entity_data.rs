@@ -4,6 +4,8 @@
 use super::{Rules, item, text};
 use crate::data::EntityType;
 use crate::entity_data::{Data, EntityData};
+use crate::java::Event;
+use crate::nbt::{Compound, Tag};
 use crate::protocol::Registry;
 use crate::types::VAR_INT;
 use crate::{Context, Error, ErrorKind, PacketType};
@@ -23,56 +25,121 @@ pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType
 fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: &mut Vec<EntityData>) -> Result<(), Error> {
     let of_type = context.entity(entity);
     let mut failed = None;
-    all.retain_mut(|data| match rules.handle_entity_data(rules, context, of_type, data) {
-        Ok(is_kept) => is_kept,
-        Err(error) => {
-            // Java leaves out what makes trouble
-            if matches!(error.kind(), ErrorKind::NotPorted(_)) {
-                failed = Some(error);
+    let mut extra = Vec::new();
+    all.retain_mut(|data| {
+        let types = rules.entity_types();
+        let mut event = Event { context, types, entity, of_type, data, extra: &mut extra, is_cancelled: false };
+        match rules.handle_entity_data(&mut event) {
+            Ok(()) => !event.is_cancelled,
+            Err(error) => {
+                // Java leaves out what makes trouble
+                if matches!(error.kind(), ErrorKind::NotPorted(_)) {
+                    failed = Some(error);
+                }
+                false
             }
-            false
         }
     });
-    failed.map_or(Ok(()), Err)
+    all.append(&mut extra);
+    failed.map_or(Ok(()), Err)?;
+    if let Some(of_type) = of_type {
+        let is_first = !context.mark_sent(entity);
+        if let Some(it) = rules.entity_replacements().iter().find(|it| it.of == of_type) {
+            it.apply(rules, all, is_first);
+        }
+    }
+    Ok(())
+}
+
+/// Another entity that stands for one that the client doesn't know, `EntityReplacement`
+// Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/storage/EntityReplacement.java
+pub(crate) struct Replacement {
+    pub(crate) of: EntityType,
+    /// How its text is called in the resources of ViaBackwards, and its name
+    pub(crate) name: Option<(&'static str, &'static str)>,
+}
+
+/// Where the name of an entity is, and whether it can be seen
+const NAME: i32 = 2;
+const IS_NAME_VISIBLE: i32 = 3;
+
+impl Replacement {
+    /// The client shows the name of what the entity really is, if it has none itself
+    fn apply(&self, rules: Rules, all: &mut Vec<EntityData>, is_first: bool) {
+        // Later Java looks at the data instead of their value, which are never empty
+        let Some((key, fallback)) = self.name.filter(|_| is_first) else { return };
+        let mut name = Compound::new();
+        name.put("color", Tag::String("white".into()));
+        name.put("translate", Tag::String(key.into()));
+        name.put("fallback", Tag::String(fallback.into()));
+        name.put("italic", Tag::Byte(0));
+        let name = Data::Text(Some(Tag::Compound(name)));
+        let (kind, visible) = rules.entity_name_types();
+        match all.iter_mut().find(|it| it.index == NAME) {
+            None => all.push(EntityData { index: NAME, kind, value: name }),
+            Some(it) if matches!(it.value, Data::Text(None)) => it.value = name,
+            Some(_) => return,
+        }
+        all.retain(|it| it.index != IS_NAME_VISIBLE);
+        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, value: Data::Bytes(vec![1]) });
+    }
+}
+
+/// `EntityDataFilter.DataTypeMapper`. What the client doesn't know is left as it is for the filters after this one, unless nobody knows the
+/// entity either.
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/entitydata/EntityDataFilter.java
+pub(crate) fn map_type(rules: Rules, event: &mut Event<'_, '_>, added: &[i32], removed: &[i32], skipped: &[i32]) -> Result<(), Error> {
+    let old = event.data.kind;
+    if skipped.contains(&old) || removed.contains(&old) {
+        if event.of_type.is_none() {
+            event.cancel();
+        }
+        return Ok(());
+    }
+    // Java begins with the highest removed one and with the lowest added one, and so do the lists
+    let new = removed.iter().fold(old, |it, removed| if it > *removed { it - 1 } else { it });
+    let new = added.iter().fold(new, |it, added| if it >= *added { it + 1 } else { it });
+    if usize::try_from(new).is_ok_and(|it| it < item::types(rules).map_or(0, |it| it.1.entity_data.kinds.len())) {
+        event.data.kind = new;
+        return Ok(());
+    }
+    Err(ErrorKind::Malformed("the type of a value").into())
+}
+
+/// The types that `registerEntityDataTypeHandler` is given, in the order in which it asks for them
+pub(crate) struct Changing {
+    pub(crate) item: Option<i32>,
+    pub(crate) block_state: Option<i32>,
+    pub(crate) optional_block_state: Option<i32>,
+    pub(crate) particle: Option<i32>,
+    pub(crate) particles: Option<i32>,
+    pub(crate) text: Option<i32>,
+    pub(crate) optional_text: Option<i32>,
 }
 
 /// `registerEntityDataTypeHandler`
-pub(crate) fn change(rules: Rules, context: &mut Context<'_>, data: &mut EntityData) -> Result<(), Error> {
-    match &mut data.value {
-        Data::Bytes(_) | Data::OptionalBlockState(0) => Ok(()),
-        Data::Item(item) => item::to_client(rules, context, item, false),
-        Data::BlockState(id) | Data::OptionalBlockState(id) => {
+pub(crate) fn change(rules: Rules, event: &mut Event<'_, '_>, types: &Changing) -> Result<(), Error> {
+    let kind = Some(event.data.kind);
+    let context = &mut *event.context;
+    match &mut event.data.value {
+        Data::Item(item) if kind == types.item => item::to_client(rules, context, item, false),
+        Data::BlockState(id) if kind == types.block_state => {
             *id = rules.new_block_state(*id);
             Ok(())
         }
-        Data::Particle(particle) => rules.rewrite_particle(rules, context, particle),
-        Data::Particles(particles) => particles.iter_mut().try_for_each(|it| rules.rewrite_particle(rules, context, it)),
-        Data::Text(text) => text::process(rules, text.as_mut()),
-    }
-}
-
-/// `filter().type(..).addIndex(..)`
-pub(crate) fn add_index(rules: Rules, of_type: Option<EntityType>, name: &str, data: &mut EntityData, index: i32) {
-    if is_a(rules, of_type, name) && data.index >= index {
-        data.index += 1;
-    }
-}
-
-/// `filter().type(..).removeIndex(..)`. `false` if it was this one.
-pub(crate) fn remove_index(rules: Rules, of_type: Option<EntityType>, name: &str, data: &mut EntityData, index: i32) -> bool {
-    if is_a(rules, of_type, name) {
-        if data.index == index {
-            return false;
+        Data::OptionalBlockState(0) if kind == types.optional_block_state => Ok(()),
+        Data::OptionalBlockState(id) if kind == types.optional_block_state => {
+            *id = rules.new_block_state(*id);
+            Ok(())
         }
-        if data.index > index {
-            data.index -= 1;
+        Data::Particle(particle) if kind == types.particle => rules.rewrite_particle(rules, context, particle),
+        Data::Particles(particles) if kind == types.particles => {
+            particles.iter_mut().try_for_each(|it| rules.rewrite_particle(rules, context, it))
         }
+        Data::Text(text) if kind == types.text || kind == types.optional_text => text::process(rules, text.as_mut()),
+        _ if [types.item, types.block_state, types.optional_block_state, types.particle, types.particles].contains(&kind) => {
+            Err(ErrorKind::Malformed("a value of another type").into())
+        }
+        _ => Ok(()),
     }
-    true
-}
-
-/// Whether it is of this type or one of its family. The name is that of the constant in Java.
-fn is_a(rules: Rules, of_type: Option<EntityType>, name: &str) -> bool {
-    let types = rules.entity_types();
-    of_type.zip(types.named(name)).is_some_and(|(it, parent)| types.is_or_has_parent(it, parent))
 }

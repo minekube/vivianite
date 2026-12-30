@@ -2,7 +2,7 @@ use crate::data::EntityType;
 use crate::item::hashed::OriginalItems;
 use crate::packets::serverbound_login;
 use crate::rewriter::Rules;
-use crate::state::{Entities, Note, Registries, StepState, World};
+use crate::state::{Entities, Registries, StepState, World};
 use crate::types::VarInt;
 use crate::wrapper::Buffers;
 use crate::{Direction, Error, ErrorKind, Input, ProtocolVersion, Route, State, Wrapper};
@@ -402,7 +402,7 @@ impl Context<'_> {
         Ok(())
     }
 
-    /// What this step keeps for itself, always with the same type
+    /// What this step keeps for itself, one thing of each type
     pub(crate) fn storage<T: Default + Send + 'static>(&mut self) -> Result<&mut T, Error> {
         self.state().storage()
     }
@@ -420,15 +420,21 @@ impl Context<'_> {
         self.connection.entities.remove(self.step, id);
     }
 
+    /// `hasSentEntityData` and then `sentEntityData(true)`
+    pub(crate) fn mark_sent(&mut self, entity: i32) -> bool {
+        self.connection.entities.mark_sent(self.step, entity)
+    }
+
     pub(crate) fn clear_entities(&mut self) {
         self.connection.entities.clear(self.step);
     }
 
-    pub(crate) fn note(&self, entity: i32) -> Option<Note> {
+    /// What this step has remembered of an entity
+    pub(crate) fn note<T: Send + 'static>(&mut self, entity: i32) -> Option<&mut T> {
         self.connection.entities.note(self.step, entity)
     }
 
-    pub(crate) fn set_note(&mut self, entity: i32, note: Note) {
+    pub(crate) fn set_note<T: Send + 'static>(&mut self, entity: i32, note: T) {
         self.connection.entities.set_note(self.step, entity, note);
     }
 

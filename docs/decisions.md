@@ -58,3 +58,16 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 30. **Packets that Java schedules for later follow the packet that caused them.** As what is in `output` comes before the packet itself, the packet goes into
     `output` too then, and the verdict is `Cancel`.
 31. **A connection reuses the memory for the values of a packet**, at most 16 values and 4 KB of bytes. Larger packets take their memory with them.
+32. **The steps are generated** (`tools/transpiler`). javac reads the Java of the pins and writes it down as trees that know their types, and TypeScript makes
+    Rust of them. Nobody edits the result: `check` writes it again and compares. A shape of Java that it doesn't know is refused with its place, and is
+    `NotPorted` in the handler or registration where it stands. It never guesses and never leaves a statement out. The layer below the steps stays
+    written by hand, as speed and memory are decided there. An agent or a person writes only what is refused, once, and later pins cost nearly nothing.
+33. **What has to be written by hand is tied to its Java.** `// Instead of: Class.method/2 PACKET #1a2b3c4d` in `by_hand/<step>` stands for a method or a handler, and
+    the number is that of its Java. If a pin changes that Java, or nothing asks for the function any more, the generator fails.
+34. **What all steps share is registered for each step when it is generated.** Java looks through `DefaultRegistrations` when it starts, by the versions of a step.
+    These stand fast, so a step just has the registrations that are left. A method of the shared rewriters is a function in
+    `rewriter/` if somebody wrote it by hand (`registrations.ts` lists them), all others are translated with what the step overrides.
+    Values that a class gets in its constructor (types of versions) are known then too.
+35. **Random numbers are the same ones in the oracle**, in all classes of Via (`tools/java-oracle/FixedRandom.java`), as they are in the tests. This is the
+    second thing about Java that the oracle changes.
+36. **The id of a chat session of 26.2 belongs to a connection.** Java has one for the whole process.

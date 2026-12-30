@@ -1,10 +1,9 @@
 //! Server 26.3, client 26.2. In progress: only how entities move.
 
-use super::v26_3_to_26_4::SERVERBOUND as SERVERBOUND_26_3;
 use crate::data::{EntityTypes, tables};
 use crate::packets::{
     clientbound_configuration_1_21_9, clientbound_configuration_26_3 as configuration, clientbound_play_26_1,
-    clientbound_play_26_3 as play, serverbound_configuration_1_21_9, serverbound_play_26_1,
+    clientbound_play_26_3 as play, serverbound_configuration_1_21_9, serverbound_play_26_1, serverbound_play_26_3,
 };
 use crate::protocol::{PacketSets, Protocol, Registry};
 use crate::types::{BOOLEAN, BYTE, DOUBLE, SHORT, VAR_INT};
@@ -14,7 +13,7 @@ static PACKETS: PacketSets = PacketSets {
     clientbound_from: &[play::ALL, configuration::ALL],
     clientbound_to: &[clientbound_play_26_1::ALL, clientbound_configuration_1_21_9::ALL],
     serverbound_from: &[serverbound_play_26_1::ALL, serverbound_configuration_1_21_9::ALL],
-    serverbound_to: SERVERBOUND_26_3,
+    serverbound_to: &[serverbound_play_26_3::ALL, serverbound_configuration_1_21_9::ALL],
 };
 
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_3to26_2/Protocol26_3To26_2.java
@@ -36,6 +35,7 @@ impl Protocol for Protocol26_3To26_2 {
 
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
+        crate::shared::apply(registry);
         registry.register(play::MOVE_ENTITY_POS, |wrapper, _| {
             wrapper.passthrough(VAR_INT)?; // Entity
             let properties = wrapper.read(VAR_INT)?;

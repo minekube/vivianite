@@ -4,6 +4,7 @@ import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 import java.lang.reflect.AccessFlag;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.jar.JarFile;
@@ -25,30 +26,29 @@ final class Patches {
         {"ints/IntOpenHashSet", "ints/IntLinkedOpenHashSet"},
     };
 
-    /** What a random long is, the tests have it too. A random float is made of its upper 24 bits, as in java.util.Random. */
-    private static final long RANDOM = 0x0123_4567_89AB_CDEFL;
-    /** These use ThreadLocalRandom */
-    private static final String[] RANDOM_CLASSES = {
-        "com/viaversion/viaversion/protocols/v26_3to26_4/rewriter/BlockItemPacketRewriter26_4",
-    };
+    private static final ClassDesc CHANCE = ClassDesc.of("java.util.concurrent.ThreadLocalRandom");
 
+    /** Each class of Via that asks for a random number or a UUID asks {@link FixedRandom} */
     private static void fixRandom(final JarFile jar, final Path classes) throws Exception {
         final var transform = ClassTransform.transformingMethodBodies((code, element) -> {
-            if (!(element instanceof final InvokeInstruction call) || !call.owner().asInternalName().equals("java/util/concurrent/ThreadLocalRandom")) {
+            if (!(element instanceof final InvokeInstruction call) || call.name().equalsString("current")) {
                 code.with(element);
-                return;
-            }
-            switch (call.name().stringValue()) {
-                case "current" -> code.with(element);
-                case "nextFloat" -> code.pop().loadConstant((RANDOM >>> 40) * 0x1p-24f);
-                case "nextLong" -> code.pop().loadConstant(RANDOM);
-                default -> throw new IllegalStateException("Unknown random number: " + call.name());
+            } else if (call.owner().asSymbol().equals(CHANCE)) {
+                code.invokestatic(ClassDesc.of("FixedRandom"), call.name().stringValue(), call.typeSymbol().insertParameterTypes(0, CHANCE));
+            } else if (call.owner().asInternalName().equals("java/util/UUID") && call.name().equalsString("randomUUID")) {
+                code.invokestatic(ClassDesc.of("FixedRandom"), "randomUUID", call.typeSymbol());
+            } else {
+                code.with(element);
             }
         });
-        for (final String name : RANDOM_CLASSES) {
-            final Path file = classes.resolve(name + ".class");
+        for (final var entry : jar.stream().filter(it -> it.getName().matches("com/viaversion/via(version|backwards|rewind)/(?!libs/).*\\.class")).toList()) {
+            final byte[] bytes = jar.getInputStream(entry).readAllBytes();
+            // The names of classes and methods stand in it as they are
+            final String text = new String(bytes, StandardCharsets.ISO_8859_1);
+            if (!text.contains("java/util/concurrent/ThreadLocalRandom") && !text.contains("randomUUID")) continue;
+            final Path file = classes.resolve(entry.getName());
             Files.createDirectories(file.getParent());
-            Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(jar.getInputStream(jar.getEntry(name + ".class")).readAllBytes()), transform));
+            Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(bytes), transform));
         }
     }
 

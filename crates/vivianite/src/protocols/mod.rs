@@ -8,22 +8,14 @@ mod v1_21_2_to_1_21;
 mod v1_21_9_to_1_21_7;
 mod v1_9_to_1_8;
 mod v26_3_to_26_2;
-mod v26_3_to_26_4;
-mod v26_4_1_to_26_4;
-mod v26_4_to_26_3;
-mod v26_4_to_26_4_1;
 
+use crate::generated::STEPS;
 use crate::protocol::Protocol;
 
 /// The port of a protocol class, `None` if there is none yet
 pub(crate) fn implementation(name: &str) -> Option<&'static dyn Protocol> {
-    static PORTED: &[&dyn Protocol] = &[
-        &v26_3_to_26_4::Protocol26_3To26_4,
-        &v26_4_to_26_4_1::Protocol26_4To26_4_1,
-        &v26_4_1_to_26_4::Protocol26_4_1To26_4,
-        &v26_4_to_26_3::Protocol26_4To26_3,
-    ];
-    PORTED.iter().find(|it| it.name() == name).copied()
+    // Written by tools/transpiler, and as Java does it in tools/java-oracle
+    STEPS.iter().find(|it| it.name() == name).copied()
 }
 
 /// A step whose port has begun. Only [crate::Route::outline] takes it.

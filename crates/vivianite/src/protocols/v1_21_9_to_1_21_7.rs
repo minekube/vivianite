@@ -36,6 +36,7 @@ impl Protocol for Protocol1_21_9To1_21_7 {
 
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
+        crate::shared::apply(registry);
         let mannequin = tables::ENTITY_TYPES_1_21_9.named("MANNEQUIN");
         for packet in [
             play::TELEPORT_ENTITY,

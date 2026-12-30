@@ -1,7 +1,7 @@
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/BlockRewriter.java
 
 use super::{Rules, changes_ids, nbt, text};
-use crate::chunk::{BLOCKS_PER_SECTION, Chunk, ChunkFormat, ChunkType, ceil_log2};
+use crate::chunk::{BLOCKS_PER_SECTION, BlockEntity, Chunk, ChunkFormat, ChunkType, ceil_log2};
 use crate::nbt::Compound;
 use crate::protocol::Registry;
 use crate::types::Named;
@@ -80,10 +80,13 @@ pub(crate) fn register_block_entity_data_1_18(registry: &mut Registry, rules: Ru
             return Ok(());
         };
         wrapper.write(VAR_INT, new);
-        match wrapper.passthrough(TRUSTED_COMPOUND_TAG)? {
-            Some(tag) => rules.handle_block_entity(rules, context, new, tag),
-            None => Ok(()),
+        // Its place is only known in a chunk
+        let mut entity = BlockEntity { xz: 0, y: 0, of_type: new, tag: wrapper.read(TRUSTED_COMPOUND_TAG)? };
+        if entity.tag.is_some() {
+            rules.handle_block_entity(context, &mut entity)?;
         }
+        wrapper.write(TRUSTED_COMPOUND_TAG, entity.tag);
+        Ok(())
     });
 }
 
@@ -96,7 +99,7 @@ pub(crate) fn register_level_chunk_1_18(registry: &mut Registry, rules: Rules, p
 }
 
 /// Reads and writes a chunk with new ids for its blocks
-fn handle_chunk_1_18<'a>(rules: Rules, wrapper: &'a mut Wrapper<'_>, context: &mut Context<'_>) -> Result<&'a mut Chunk, Error> {
+pub(crate) fn handle_chunk_1_18<'a>(rules: Rules, wrapper: &'a mut Wrapper<'_>, context: &mut Context<'_>) -> Result<&'a mut Chunk, Error> {
     let world = context.world();
     let sections = usize::try_from(world.sections).ok().filter(|it| *it > 0).ok_or(ErrorKind::Malformed("a chunk without a world"))?;
     if world.biomes == -1 {
@@ -121,7 +124,7 @@ fn handle_chunk_1_18<'a>(rules: Rules, wrapper: &'a mut Wrapper<'_>, context: &m
 }
 
 /// Gives block entities their new types, and leaves out those that the client doesn't know
-fn handle_block_entities(rules: Rules, context: &mut Context<'_>, chunk: &mut Chunk) -> Result<(), Error> {
+pub(crate) fn handle_block_entities(rules: Rules, context: &mut Context<'_>, chunk: &mut Chunk) -> Result<(), Error> {
     if let Some(mappings) = &rules.data().block_entities {
         chunk.block_entities.retain_mut(|entity| match mappings.ids.get(entity.of_type) {
             Some(new) => {
@@ -132,8 +135,8 @@ fn handle_block_entities(rules: Rules, context: &mut Context<'_>, chunk: &mut Ch
         });
     }
     for entity in &mut chunk.block_entities {
-        if let Some(tag) = &mut entity.tag {
-            rules.handle_block_entity(rules, context, entity.of_type, tag)?;
+        if entity.tag.is_some() {
+            rules.handle_block_entity(context, entity)?;
         }
     }
     Ok(())

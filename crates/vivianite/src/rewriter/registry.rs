@@ -13,19 +13,27 @@ use crate::types::{REGISTRY_ENTRY_ARRAY, RegistryEntry, STRING};
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 
 pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, context| {
-        let name = strip_minecraft_namespace(wrapper.passthrough(STRING)?).to_owned();
-        let mut entries = wrapper.read(REGISTRY_ENTRY_ARRAY)?;
-        handle(rules, context, &name, &mut entries)?;
-        wrapper.write(REGISTRY_ENTRY_ARRAY, entries);
-        if rules.removed_registries().contains(&&*name) {
-            wrapper.cancel();
-        }
-        Ok(())
-    });
+    registry.register(packet, move |wrapper, context| handle_packet(rules, wrapper, context));
 }
 
-fn handle(rules: Rules, context: &mut Context<'_>, name: &str, entries: &mut Vec<RegistryEntry>) -> Result<(), Error> {
+pub(crate) fn handle_packet(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    let name = strip_minecraft_namespace(wrapper.passthrough(STRING)?).to_owned();
+    let entries = wrapper.read(REGISTRY_ENTRY_ARRAY)?;
+    let entries = rules.handle_registry(rules, context, &name, entries)?;
+    wrapper.write(REGISTRY_ENTRY_ARRAY, entries);
+    if rules.removed_registries().contains(&&*name) {
+        wrapper.cancel();
+    }
+    Ok(())
+}
+
+/// `handle` of ViaBackwards or of ViaVersion. The name has no namespace.
+pub(crate) fn handle(
+    rules: Rules,
+    context: &mut Context<'_>,
+    name: &str,
+    mut entries: Vec<RegistryEntry>,
+) -> Result<Vec<RegistryEntry>, Error> {
     if rules.is_backwards() {
         for tag in entries.iter_mut().filter_map(|it| it.tag.as_mut()) {
             if name.ends_with("_sound_variant") {
@@ -36,17 +44,26 @@ fn handle(rules: Rules, context: &mut Context<'_>, name: &str, entries: &mut Vec
         }
     }
     context.add_registry(name, entries.iter().map(|it| strip_minecraft_namespace(&it.key)))?;
+    if name == "enchantment" {
+        rules.enchantments(rules, context, &mut entries)?;
+    }
     for tag in entries.iter_mut().filter_map(|it| it.tag.as_mut()) {
         handle_entry(rules, name, tag)?;
     }
-    for tag in entries.iter_mut().filter_map(|it| it.tag.as_mut()) {
-        rules.handle_registry_entry(name, tag)?;
+    for (key, tag) in entries.iter_mut().filter_map(|it| it.tag.as_mut().map(|tag| (&it.key, tag))) {
+        rules.handle_registry_entry(name, key, tag)?;
     }
     if let Some((_, added)) = rules.added_entries().iter().find(|it| it.0 == name) {
         let is_known = |key: &str| entries.iter().any(|it| strip_minecraft_namespace(&it.key) == strip_minecraft_namespace(key));
-        let missing = added().into_iter().filter(|it| !is_known(&it.key)).collect::<Vec<_>>();
+        let missing = added()?.into_iter().filter(|it| !is_known(&it.key)).collect::<Vec<_>>();
         entries.extend(missing);
     }
+    rules.track_dimensions(context, name, &entries)?;
+    Ok(entries)
+}
+
+/// `trackDimensionAndBiomes`
+pub(crate) fn track_dimensions(context: &mut Context<'_>, name: &str, entries: &[RegistryEntry]) -> Result<(), Error> {
     match name {
         "worldgen/biome" => context.world().biomes = i32::try_from(entries.len()).unwrap_or(i32::MAX),
         "dimension_type" => context.world().dimensions = dimensions(entries)?,
@@ -62,7 +79,6 @@ fn as_compound(tag: &mut Tag) -> Result<&mut Compound, Error> {
 
 fn handle_entry(rules: Rules, name: &str, tag: &mut Tag) -> Result<(), Error> {
     match name {
-        "enchantment" => handle_enchantment(rules, as_compound(tag)?),
         "trim_material" => {
             handle_texts(rules, tag, &["description"])?;
             if changes(&rules.data().items) {
@@ -80,7 +96,7 @@ fn handle_entry(rules: Rules, name: &str, tag: &mut Tag) -> Result<(), Error> {
         "trim_pattern" | "instrument" => handle_texts(rules, tag, &["description"]),
         "painting_variant" => handle_texts(rules, tag, &["title", "author"]),
         "worldgen/biome" => handle_biome(rules, as_compound(tag)?),
-        "worldgen/block_state_provider" => handle_block_state_provider(rules, as_compound(tag)?),
+        "worldgen/block_state_provider" => rules.block_state_provider(rules, as_compound(tag)?).map(|_| ()),
         "dimension_type" => match compound(as_compound(tag)?, "attributes") {
             Some(attributes) => handle_environment(rules, attributes),
             None => Ok(()),
@@ -124,7 +140,7 @@ fn dimensions(entries: &[RegistryEntry]) -> Result<Vec<Dimension>, Error> {
 pub(crate) fn send_missing(rules: Rules, context: &mut Context<'_>, packet: PacketType) -> Result<(), Error> {
     for (name, added) in rules.added_entries() {
         if context.world().registries.get(name).is_none() {
-            send(context, packet, name, added())?;
+            send(context, packet, name, added()?)?;
         }
     }
     Ok(())
@@ -166,6 +182,11 @@ fn handle_type(tag: Option<&mut Tag>, registry: &Option<Mapped>) {
 
 // Enchantments
 
+/// `updateEnchantments`
+pub(crate) fn handle_enchantments(rules: Rules, entries: &mut [RegistryEntry]) -> Result<(), Error> {
+    entries.iter_mut().filter_map(|it| it.tag.as_mut()).try_for_each(|it| handle_enchantment(rules, as_compound(it)?))
+}
+
 fn handle_enchantment(rules: Rules, tag: &mut Compound) -> Result<(), Error> {
     let data = rules.data();
     text::process(rules, tag.get_mut("description"))?;
@@ -201,34 +222,52 @@ fn handle_nested_effect(rules: Rules, tag: &mut Compound) -> Result<(), Error> {
         }
     }
     if let Some(requirements) = compound(tag, "requirements") {
-        handle_term(rules.data(), requirements)?;
+        rules.enchantment_term(rules, requirements)?;
     }
     Ok(())
 }
 
+/// `runEffectRewriters`
 fn handle_effect(rules: Rules, effect: &mut Compound) -> Result<(), Error> {
     let data = rules.data();
     let Some(of) = nbt::text(effect, "type") else { return Ok(()) };
-    match strip_minecraft_namespace(&of) {
+    let of = strip_minecraft_namespace(&of);
+    if rules.removed_enchantment_effects().contains(&of) {
+        become_all_of(effect, "effects");
+        return Ok(());
+    }
+    match of {
         "attribute" => handle_type(effect.get_mut("attribute"), &data.attributes),
         "spawn_particles" => {
             if let Some(particle) = compound(effect, "particle") {
-                handle_particle(rules, particle);
+                rules.registry_particle(rules, particle)?;
             }
         }
-        "replace_disk" | "replace_block" => handle_block_state_provider(rules, compound(effect, "block_state").ok_or(MISSING)?)?,
-        "play_sound" => handle_type(effect.get_mut("sound"), &data.sounds),
+        "replace_disk" | "replace_block" => {
+            rules.block_state_provider(rules, compound(effect, "block_state").ok_or(MISSING)?)?;
+        }
         _ => {}
+    }
+    if !rules.enchantment_effect(of, effect)? && of == "play_sound" {
+        handle_type(effect.get_mut("sound"), &data.sounds);
     }
     Ok(())
 }
 
+/// `replaceWithDummyAllOf`
+fn become_all_of(tag: &mut Compound, list: &str) {
+    *tag = Compound::new();
+    tag.put("type", Tag::String("minecraft:all_of".into()));
+    tag.put(list, Tag::List(List::of(TagKind::Compound)));
+}
+
 /// The condition of an effect
-fn handle_term(data: &StepData, term: &mut Compound) -> Result<(), Error> {
+pub(crate) fn handle_term(rules: Rules, term: &mut Compound) -> Result<(), Error> {
+    let data = rules.data();
     let condition = nbt::text(term, "condition").or_else(|| nbt::text(term, "type"));
     let is = |key| is_key(condition.as_deref(), key);
     if is("inverted")? {
-        compound(term, "term").map_or(Ok(()), |it| handle_term(data, it))
+        compound(term, "term").map_or(Ok(()), |it| rules.enchantment_term(rules, it))
     } else if is("entity_properties")? {
         if let Some(predicate) = compound(term, "predicate") {
             handle_type(predicate.get_mut("type"), &data.entities);
@@ -239,73 +278,92 @@ fn handle_term(data: &StepData, term: &mut Compound) -> Result<(), Error> {
         handle_type(term.get_mut("block"), &data.blocks);
         Ok(())
     } else if is("match_block")? {
-        *term = Compound::new();
-        term.put("type", Tag::String("minecraft:all_of".into()));
-        term.put("terms", Tag::List(List::of(TagKind::Compound)));
+        become_all_of(term, "terms");
         Ok(())
     } else {
-        compounds(term, "terms").into_iter().flatten().try_for_each(|it| handle_term(data, it))
+        compounds(term, "terms").into_iter().flatten().try_for_each(|it| rules.enchantment_term(rules, it))
     }
 }
 
 // Blocks and particles
 
-fn handle_particle(rules: Rules, particle: &mut Compound) {
+/// `handleParticleData`
+pub(crate) fn handle_particle(rules: Rules, particle: &mut Compound) -> Result<(), Error> {
     handle_type(particle.get_mut("type"), &rules.data().particles);
-    handle_block_state(rules, particle.get_mut("block_state"));
+    block_state(rules, particle.get_mut("block_state")).map(|_| ())
 }
 
-fn handle_block_state_provider(rules: Rules, provider: &mut Compound) -> Result<(), Error> {
+/// `updateBlockStateProvider`: whether it is another one now
+pub(crate) fn handle_block_state_provider(rules: Rules, provider: &mut Compound) -> Result<bool, Error> {
     let Some(of) = nbt::text(provider, "type") else {
-        handle_block(rules, provider);
-        return Ok(());
-    };
-    match strip_minecraft_namespace(&of) {
-        "simple" | "rotated" => handle_block_state(rules, provider.get_mut("state")),
-        "weighted" => compounds(provider, "entries").ok_or(MISSING)?.for_each(|it| handle_block_state(rules, it.get_mut("data"))),
-        "noise_threshold" => {
-            handle_block_state(rules, provider.get_mut("default_state"));
-            handle_block_states(rules, provider.get_mut("low_states"));
-            handle_block_states(rules, provider.get_mut("high_states"));
+        // It is a block itself
+        let mut state = Tag::Compound(std::mem::take(provider));
+        let is_changed = rules.block_state(rules, &mut state);
+        if let Tag::Compound(state) = state {
+            *provider = state;
         }
-        "noise" | "dual_noise" => handle_block_states(rules, provider.get_mut("states")),
-        "randomized_int_state" => handle_block_state_provider(rules, compound(provider, "source").ok_or(MISSING)?)?,
+        return is_changed;
+    };
+    let inner = |provider: &mut Compound, name| rules.block_state_provider(rules, compound(provider, name).ok_or(MISSING)?);
+    Ok(match strip_minecraft_namespace(&of) {
+        "simple" | "rotated" => block_state(rules, provider.get_mut("state"))?,
+        "weighted" => {
+            let mut entries = compounds(provider, "entries").ok_or(MISSING)?;
+            entries.try_fold(false, |is_changed, it| Ok::<_, Error>(is_changed | block_state(rules, it.get_mut("data"))?))?
+        }
+        "noise_threshold" => {
+            block_state(rules, provider.get_mut("default_state"))?
+                | block_states(rules, provider.get_mut("low_states"))?
+                | block_states(rules, provider.get_mut("high_states"))?
+        }
+        "noise" | "dual_noise" => block_states(rules, provider.get_mut("states"))?,
+        "randomized_int_state" => inner(provider, "source")?,
         "rule_based_state" => {
-            if let Some(fallback) = compound(provider, "fallback") {
-                handle_block_state_provider(rules, fallback)?;
+            if compound(provider, "fallback").is_some() {
+                inner(provider, "fallback")?;
             }
             provider.put("rules", Tag::List(List::of(TagKind::Compound)));
+            true
         }
-        "copy_properties" => handle_block_state_provider(rules, compound(provider, "source_block_state_provider").ok_or(MISSING)?)?,
-        _ => {}
-    }
-    Ok(())
+        "copy_properties" => inner(provider, "source_block_state_provider")?,
+        _ => false,
+    })
 }
 
-fn handle_block_states(rules: Rules, states: Option<&mut Tag>) {
-    states.and_then(Tag::as_list_mut).into_iter().flat_map(List::iter_mut).for_each(|it| handle_block_state(rules, Some(it)));
+fn block_states(rules: Rules, states: Option<&mut Tag>) -> Result<bool, Error> {
+    let mut states = states.and_then(Tag::as_list_mut).into_iter().flat_map(List::iter_mut);
+    states.try_fold(false, |is_changed, it| Ok(is_changed | rules.block_state(rules, it)?))
 }
 
-/// A block that the client doesn't have becomes dirt
-fn handle_block_state(rules: Rules, state: Option<&mut Tag>) {
+fn block_state(rules: Rules, state: Option<&mut Tag>) -> Result<bool, Error> {
+    state.map_or(Ok(false), |it| rules.block_state(rules, it))
+}
+
+/// `updateBlockState`: a block that the client doesn't have becomes dirt
+pub(crate) fn handle_block_state(rules: Rules, state: &mut Tag) -> bool {
     match state {
-        Some(Tag::Compound(state)) => handle_block(rules, state),
-        Some(Tag::String(name)) if is_block_gone(rules.data(), &name.to_utf8()) => *name = DIRT.into(),
-        _ => {}
+        Tag::Compound(state) => handle_block(rules, state),
+        Tag::String(name) if is_block_gone(rules.data(), &name.to_utf8()) => {
+            *name = DIRT.into();
+            true
+        }
+        _ => false,
     }
 }
 
 const DIRT: &str = "minecraft:dirt";
 
-fn handle_block(rules: Rules, state: &mut Compound) {
+fn handle_block(rules: Rules, state: &mut Compound) -> bool {
     let (name, properties) = match nbt::text(state, "Name") {
         Some(_) if rules.is_backwards() => ("Name", "Properties"),
         _ => ("id", "properties"),
     };
-    if nbt::text(state, name).is_some_and(|it| is_block_gone(rules.data(), &it)) {
+    let is_gone = nbt::text(state, name).is_some_and(|it| is_block_gone(rules.data(), &it));
+    if is_gone {
         state.put(name, Tag::String(DIRT.into()));
         state.remove(properties);
     }
+    is_gone
 }
 
 fn is_block_gone(data: &StepData, name: &str) -> bool {
@@ -321,7 +379,7 @@ fn handle_biome(rules: Rules, tag: &mut Compound) -> Result<(), Error> {
         handle_environment(rules, attributes)?;
     }
     if let Some(particle) = compound(tag, "effects").and_then(|it| compound(it, "particle")) {
-        handle_particle(rules, compound(particle, "options").ok_or(MISSING)?);
+        rules.registry_particle(rules, compound(particle, "options").ok_or(MISSING)?)?;
     }
     Ok(())
 }
@@ -335,30 +393,29 @@ fn remove_changed(rules: Rules, tag: &mut Compound) {
 fn handle_environment(rules: Rules, tag: &mut Compound) -> Result<(), Error> {
     remove_changed(rules, tag);
     match nbt::find(tag, "visual/ambient_particles") {
-        Some(Tag::Compound(modifier)) => handle_ambient_particles(rules, modifier.get_mut("argument")),
-        particles => handle_ambient_particles(rules, particles),
+        Some(Tag::Compound(modifier)) => handle_ambient_particles(rules, modifier.get_mut("argument"))?,
+        particles => handle_ambient_particles(rules, particles)?,
     }
     if let Some(Tag::Compound(particle)) = nbt::find(tag, "visual/default_dripstone_particle") {
         if !particle.contains("argument") {
-            handle_particle(rules, particle);
+            rules.registry_particle(rules, particle)?;
         } else if let Some(particle) = compound(particle, "argument") {
-            handle_particle(rules, particle);
+            rules.registry_particle(rules, particle)?;
         }
     }
     Ok(())
 }
 
-fn handle_ambient_particles(rules: Rules, particles: Option<&mut Tag>) {
-    let particles = particles.and_then(Tag::as_list_mut).into_iter().flat_map(List::iter_mut).filter_map(Tag::as_compound_mut);
-    particles.filter_map(|it| compound(it, "particle")).for_each(|it| handle_particle(rules, it));
+fn handle_ambient_particles(rules: Rules, particles: Option<&mut Tag>) -> Result<(), Error> {
+    let mut particles = particles.and_then(Tag::as_list_mut).into_iter().flat_map(List::iter_mut).filter_map(Tag::as_compound_mut);
+    particles.try_for_each(|it| compound(it, "particle").map_or(Ok(()), |it| rules.registry_particle(rules, it)))
 }
 
 fn handle_timeline(rules: Rules, tag: &mut Compound) -> Result<(), Error> {
     let Some(tracks) = compound(tag, "tracks") else { return Ok(()) };
     remove_changed(rules, tracks);
     let frames = nbt::find_compound(tracks, "visual/ambient_particles").and_then(|it| compounds(it, "keyframes"));
-    frames.into_iter().flatten().for_each(|it| handle_ambient_particles(rules, it.get_mut("value")));
-    Ok(())
+    frames.into_iter().flatten().try_for_each(|it| handle_ambient_particles(rules, it.get_mut("value")))
 }
 
 // Sounds, which only ViaBackwards changes

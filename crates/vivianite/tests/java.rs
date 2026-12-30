@@ -37,7 +37,9 @@ fn version(number: &str) -> ProtocolVersion {
 }
 
 fn named(name: &str) -> ProtocolVersion {
-    ProtocolVersion::ALL.iter().copied().find(|it| it.name() == Some(name)).unwrap()
+    // The first name of `26.1-26.1.2` stands for all of them
+    let is_it = |it: &str| it == name || it.strip_prefix(name).is_some_and(|rest| rest.starts_with('-'));
+    ProtocolVersion::ALL.iter().copied().find(|it| it.name().is_some_and(is_it)).unwrap()
 }
 
 /// `String.hashCode()`
@@ -430,19 +432,8 @@ fn mappings() {
 /// Java changes these when it starts, in the code of a step. That belongs to the port of the step, which has to remove its line here.
 const CHANGED_BY_STEPS: &[&str] = &[
     "ViaBackwards 1.13 1.12 items",
-    "ViaBackwards 1.14 1.13.2 entities",
-    "ViaBackwards 1.16 1.15 entities",
-    "ViaBackwards 1.16.2 1.16 entities",
     "ViaBackwards 1.19 1.18 block_states",
-    "ViaBackwards 1.19 1.18 entities",
     "ViaBackwards 1.19 1.18 items",
-    "ViaBackwards 1.19.4 1.19.3 entities",
-    "ViaBackwards 1.20.3 1.20.2 entities",
-    "ViaBackwards 1.21.11 1.21.9 entities",
-    "ViaBackwards 1.21.2 1.21 entities",
-    "ViaBackwards 1.21.6 1.21.5 entities",
-    "ViaBackwards 26.2 26.1 entities",
-    "ViaBackwards 26.3 26.2 entities",
     "ViaVersion 1.12 1.13 blocks",
     "ViaVersion 1.12 1.13 items",
 ];

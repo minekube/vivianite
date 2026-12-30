@@ -1,5 +1,4 @@
 //! What the recipe book shows
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/RecipeDisplayRewriter.java
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_21_4to1_21_5/rewriter/RecipeDisplayRewriter1_21_5.java
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_2to26_3/rewriter/RecipeDisplayRewriter26_3.java
 
@@ -13,6 +12,17 @@ use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 /// How deep a slot can show slots. Java has no limit but its stack.
 const MAX_DEPTH: u32 = 512;
 const UNKNOWN: ErrorKind = ErrorKind::Malformed("a display of a slot");
+
+/// What the classes of the versions have changed
+// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/RecipeDisplayRewriter.java
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Format {
+    V1_21_2,
+    /// The pattern of a trim is not a slot any more
+    V1_21_5,
+    /// A tag is a set of items
+    V26_3,
+}
 
 struct Displays<'a, 'b, 'c> {
     rules: Rules,
@@ -143,10 +153,15 @@ impl Displays<'_, '_, '_> {
                 Ok(())
             }
             "item_stack" => template(self.rules, self.wrapper, self.context),
-            // Since 26.3 not only its name
+            "tag" if self.rules.recipes() < Format::V26_3 => {
+                self.wrapper.passthrough(STRING)?; // Its name
+                Ok(())
+            }
             "tag" => self.ingredient(),
             // Dye and target, or input and what is left of it
             "dyed" | "with_remainder" => self.slots(2, depth),
+            // Base, material and pattern
+            "smithing_trim" if self.rules.recipes() < Format::V1_21_5 => self.slots(3, depth),
             "smithing_trim" => {
                 self.slots(2, depth)?; // Base and material
                 self.wrapper.passthrough(&TRIM_PATTERN)?;

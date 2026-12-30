@@ -31,6 +31,7 @@ impl Protocol for Protocol1_19To1_18_2 {
 
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
+        crate::shared::apply(registry);
         let painting = tables::ENTITY_TYPES_1_19.named("PAINTING");
         registry.register(play::TELEPORT_ENTITY, move |wrapper, context| {
             let entity = *wrapper.passthrough(VAR_INT)?;

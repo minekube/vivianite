@@ -45,6 +45,7 @@ impl Protocol for Protocol1_9To1_8 {
 
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
+        crate::shared::apply(registry);
         let boat = tables::ENTITY_TYPES_1_9.named("BOAT");
         let is_boat = move |context: &Context<'_>, entity| boat.is_some() && context.entity(entity) == boat;
 

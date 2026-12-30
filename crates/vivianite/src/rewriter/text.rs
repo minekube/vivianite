@@ -77,7 +77,6 @@ pub(crate) fn handle_show_item(rules: Rules, item: &mut Compound) -> Result<(), 
     let data = rules.data();
     let id = item.get_mut("id").filter(|it| it.as_text().is_some()).ok_or(MISSING)?;
     rename(Some(id), &data.items);
-    let id = id.as_text().map(|it| it.to_utf8().into_owned()).unwrap_or_default();
     let Some(components) = nbt::compound(item, "components") else { return Ok(()) };
 
     process(rules, nbt::find(components, "item_name"))?;
@@ -115,8 +114,12 @@ pub(crate) fn handle_show_item(rules: Rules, item: &mut Compound) -> Result<(), 
     for key in REMOVED {
         remove_component(components, key);
     }
-    rules.handle_show_item(&id, components);
-    Ok(())
+    let mut components = std::mem::take(components);
+    let result = rules.handle_show_item(item, &mut components);
+    if let Some(place) = nbt::compound(item, "components") {
+        *place = components;
+    }
+    result
 }
 
 /// They have a lot that would have to be changed

@@ -1,6 +1,6 @@
 use crate::data::EntityTypes;
 use crate::rewriter::Rules;
-use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, ProtocolVersion, State, Wrapper, shared};
+use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, ProtocolVersion, State, Wrapper};
 use std::sync::Arc;
 
 /// What a step does with a packet
@@ -119,7 +119,6 @@ impl Registry {
             serverbound: Mappings::default(),
             problems: Vec::new(),
         };
-        shared::apply(&mut registry);
         protocol.register(&mut registry);
         registry.register_id_changes(Direction::Clientbound);
         registry.register_id_changes(Direction::Serverbound);
@@ -200,6 +199,19 @@ impl Registry {
         self.add(packet, MappedTo::Packet(to), vec![Arc::new(handler)]);
     }
 
+    /// The registrations with a state, whose packets are the same on both sides
+    pub(crate) fn register_same<F>(&mut self, packet: PacketType, handler: F)
+    where
+        F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
+    {
+        self.put(packet, MappedTo::Packet(packet), vec![Arc::new(handler)]);
+    }
+
+    /// The step isn't whole without something that isn't ported
+    pub(crate) fn refuse(&mut self, what: &str) {
+        self.problems.push(format!("Not ported: {what}"));
+    }
+
     /// `cancelClientbound` and `cancelServerbound`
     pub(crate) fn cancel(&mut self, packet: PacketType) {
         let cancel = |wrapper: &mut Wrapper<'_>, _: &mut Context<'_>| {
@@ -239,6 +251,10 @@ impl Registry {
         if !known(from, packet) || matches!(to, MappedTo::Packet(it) if !known(after, it)) {
             self.problems.push(format!("{} is taken from the wrong version", packet.name));
         }
+        self.put(packet, to, handlers);
+    }
+
+    fn put(&mut self, packet: PacketType, to: MappedTo, handlers: Vec<Handler>) {
         let Some(place) = self.place(packet) else { return };
         let is_new = place.is_none();
         *place = Some(Mapping { to, handlers });

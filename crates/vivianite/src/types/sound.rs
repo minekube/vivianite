@@ -1,6 +1,6 @@
 use super::{Type, VarInt};
 use crate::types::Text;
-use crate::value::boxed;
+use crate::value::{Stored, boxed};
 use crate::{Error, ErrorKind, Input};
 
 /// The id of something in a registry, or the thing itself
@@ -30,6 +30,25 @@ impl<T> Holder<T> {
             }
         }
         Ok(())
+    }
+}
+
+/// [Holder] of what a type reads
+#[derive(Debug, Clone, Copy)]
+pub struct HolderOf<T>(pub T);
+
+impl<T: Type> Type for HolderOf<T>
+where
+    Holder<T::Value>: Stored,
+{
+    type Value = Holder<T::Value>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Self::Value, Error> {
+        Holder::read(input, |input| self.0.read(input))
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Self::Value) -> Result<(), Error> {
+        value.write(output, |output, it| self.0.write(output, it))
     }
 }
 

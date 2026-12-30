@@ -132,3 +132,51 @@ impl Type for VarIntArray {
         Ok(())
     }
 }
+
+/// Numbers of 32 bits
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/IntArrayType.java
+#[derive(Debug, Clone, Copy)]
+pub struct IntArray;
+
+impl Type for IntArray {
+    type Value = Vec<i32>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Vec<i32>, Error> {
+        let length = VarInt::get_length(input)?;
+        if length > input.remaining() / 4 {
+            return Err(ErrorKind::Limit("an array of numbers").into());
+        }
+        (0..length).map(|_| super::Int.read(input)).collect()
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Vec<i32>) -> Result<(), Error> {
+        VarInt::put_length(output, value.len())?;
+        value.iter().for_each(|it| output.extend_from_slice(&it.to_be_bytes()));
+        Ok(())
+    }
+}
+
+/// Numbers of 64 bits
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/LongArrayType.java
+#[derive(Debug, Clone, Copy)]
+pub struct LongArray;
+
+boxed!(Vec<i64>);
+
+impl Type for LongArray {
+    type Value = Vec<i64>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Vec<i64>, Error> {
+        let length = VarInt::get_length(input)?;
+        if length > input.remaining() / 8 {
+            return Err(ErrorKind::Limit("an array of numbers").into());
+        }
+        (0..length).map(|_| super::Long.read(input)).collect()
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Vec<i64>) -> Result<(), Error> {
+        VarInt::put_length(output, value.len())?;
+        output.extend(value.iter().flat_map(|it| it.to_be_bytes()));
+        Ok(())
+    }
+}

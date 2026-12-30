@@ -88,6 +88,10 @@ connection.tick(now, &mut output)?;        // what Java does with a scheduler
 
 ## A step in Rust
 
+`tools/transpiler` writes the steps, decision 32. `bun run transpile stats` says how much of the Java it can translate, `refused <step>` what it can't and
+where. To add a step: close what is refused, either as a rule in `src/` if the shape will come again or as a function in `by_hand/<step>`, put its
+package into `STEPS` in `main.ts`, and compare it in the oracle.
+
 Java registers lambdas in a map when it starts. Here a step is a static table:
 
 ```java
@@ -177,7 +181,7 @@ never ran is visible. Time and `ThreadLocalRandom` are set to fixed values on bo
 | 5 | Down to 1.13 | 54 steps | |
 | 6 | 1.12.2 to 1.8, ViaRewind | 22 steps | |
 
-Part 4 and later can be split among several agents, as steps only share the layer below. That needs the owner's yes first.
+The owner has agreed (30 December 2026) that agents may take over what the generator refuses, two or three at a time.
 
 ## How it is measured
 

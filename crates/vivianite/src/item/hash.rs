@@ -288,7 +288,9 @@ impl Shape {
                 self.entries(input, hashing, &mut entries)?;
                 map(entries)
             }
-            Shape::Components | Shape::If { .. } => return Err(ErrorKind::Malformed("a component that can't be hashed").into()),
+            Shape::Components | Shape::If { .. } | Shape::NumberMap | Shape::Item(_) => {
+                return Err(ErrorKind::Malformed("a component that can't be hashed").into());
+            }
             Shape::Hashed(_, digest) => digest(input, hashing)?,
             Shape::Rewritten(_, of) => of.digest(input, hashing)?,
         })
@@ -433,6 +435,31 @@ pub(super) fn fish_pattern(input: &mut Input<'_>, _: &Hashing<'_>) -> Result<Dig
     };
     let name = names.and_then(|it| it.get(usize::try_from(id >> 8).ok()?));
     Ok(text(&[name.unwrap_or(&"kob")]))
+}
+
+/// `TagKeyType`
+pub(super) fn tag_name(input: &mut Input<'_>, _: &Hashing<'_>) -> Result<Digest, Error> {
+    tag_key(&Text::MAX.read(input)?)
+}
+
+/// Other names for some materials of armor
+pub(super) fn armor_materials(input: &mut Input<'_>, _: &Hashing<'_>) -> Result<Digest, Error> {
+    let entries = super::hash_map::in_order(shape::read_text_map(input)?);
+    entries.iter().map(|(name, value)| Ok((key(name)?, text(&[value])))).collect::<Result<_, Error>>().map(map)
+}
+
+/// All four sides of a pot, with bricks for those that aren't there
+pub(super) fn pot_sides(input: &mut Input<'_>, hashing: &Hashing<'_>) -> Result<Digest, Error> {
+    let length = shape::read_length(input, usize::MAX)?;
+    let mut sides = Vec::with_capacity(4);
+    for index in 0..length {
+        let id = VarInt::get(input)?;
+        if index < 4 {
+            sides.push(hashing.name(Registry::Items, id)?);
+        }
+    }
+    sides.resize_with(4, || text(&["minecraft:brick"]));
+    Ok(list(sides))
 }
 
 /// How a modifier is shown, if it isn't the default

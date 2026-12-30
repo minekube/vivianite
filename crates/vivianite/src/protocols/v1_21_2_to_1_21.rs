@@ -30,6 +30,7 @@ impl Protocol for Protocol1_21_2To1_21 {
 
     #[allow(private_interfaces)]
     fn register(&self, registry: &mut Registry) {
+        crate::shared::apply(registry);
         registry.register_to(play::ENTITY_POSITION_SYNC, clientbound_play_1_21::TELEPORT_ENTITY, |wrapper, _| {
             wrapper.passthrough(VAR_INT)?; // Entity
             for _ in 0..3 {

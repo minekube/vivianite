@@ -24,10 +24,12 @@ import java.util.SplittableRandom;
  */
 public final class Oracle {
     /** Client and server. Every step that is ported has to be here on its own, and some long chains. */
-    private static final String[][] PAIRS = {{"26.4.1", "26.4"}, {"26.4", "26.4.1"}, {"26.4", "26.3"}, {"26.3", "26.4"}};
+    private static final String[][] PAIRS = {
+        {"26.4.1", "26.4"}, {"26.4", "26.4.1"}, {"26.4", "26.3"}, {"26.3", "26.4"}, {"26.2", "26.1"}, {"26.1", "26.2"},
+    };
 
     /** Those of the ported steps that change the components of items */
-    private static final String[][] COMPONENTS = {{"26.4", "26.3"}, {"26.3", "26.4"}};
+    private static final String[][] COMPONENTS = {{"26.4", "26.3"}, {"26.3", "26.4"}, {"26.2", "26.1"}, {"26.1", "26.2"}};
 
     public static void main(final String[] args) throws Exception {
         final Path answers = Path.of(args[1]);

@@ -1,12 +1,13 @@
 //! Which packets are handled in which versions
 
 use super::{Group, Shared};
-use crate::ProtocolVersion;
 use crate::packet::{Direction, State};
+use crate::protocol::Registry;
 use crate::rewriter::{
     attribute, block, command, entity, entity_data, item_packets as items, particle, recipe, registry, sound, statistics, tag,
     text_packets as texts,
 };
+use crate::{Context, Error, ProtocolVersion, Wrapper};
 use Direction::{Clientbound, Serverbound};
 use State::{Configuration, Login, Play};
 
@@ -19,7 +20,11 @@ pub(super) static GROUPS: &[Group] = &[
     range(ProtocolVersion::V1_19_4, ProtocolVersion::V26_4, commands_1_19_4),
     since(ProtocolVersion::V1_19_3, sounds_1_19_3),
     since(ProtocolVersion::V1_20_2, tags_1_20_2),
-    since(ProtocolVersion::V1_20_2, configuration_state_switching),
+    since(ProtocolVersion::V1_20_2, |shared| {
+        if shared.has_added() {
+            configuration_state_switching(shared.registry);
+        }
+    }),
     since(ProtocolVersion::V1_21, blocks_1_21),
     since(ProtocolVersion::V1_21, registry_data_1_21),
     since(ProtocolVersion::V1_21, attributes_1_21),
@@ -61,7 +66,7 @@ fn attributes_1_21(shared: &mut Shared<'_>) {
 
 fn tags_1_20_2(shared: &mut Shared<'_>) {
     let register: super::Register = |registry, rules, packet| {
-        registry.register(packet, move |wrapper, _| tag::handle_generic(rules, wrapper));
+        registry.register(packet, move |wrapper, context| tag::handle_generic(rules, wrapper, context));
     };
     shared.clientbound(Play, &[("UPDATE_TAGS", register)]);
     if shared.has_added() {
@@ -161,7 +166,7 @@ fn items_26_3(shared: &mut Shared<'_>) {
             ("SET_PLAYER_INVENTORY", items::register_set_player_inventory),
             ("SET_CURSOR_ITEM", items::register_set_cursor_item),
             ("SHOW_DIALOG", items::register_show_dialog),
-            ("UPDATE_ADVANCEMENTS", items::register_advancements_26_3),
+            ("UPDATE_ADVANCEMENTS", |registry, rules, packet| items::register_advancements(registry, rules, packet, false)),
         ],
     );
     shared.clientbound(Configuration, &[("SHOW_DIALOG", items::register_show_dialog_direct)]);
@@ -210,31 +215,38 @@ fn texts_26_3(shared: &mut Shared<'_>) {
 }
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocol/shared_registration/def/base/ConfigurationRegistrations.java
-fn configuration_state_switching(shared: &mut Shared<'_>) {
-    if !shared.has_added() {
-        return;
-    }
-    let rules = shared.registry.rules;
-    let registry_data = shared.registry.mapped("REGISTRY_DATA", Configuration);
-    shared.always(Play, Serverbound, "CONFIGURATION_ACKNOWLEDGED", |_, context| {
+pub(crate) fn configuration_state_switching(registry: &mut Registry) {
+    let rules = registry.rules;
+    let registry_data = registry.mapped("REGISTRY_DATA", Configuration);
+    always(registry, Play, Serverbound, "CONFIGURATION_ACKNOWLEDGED", |_, context| {
         context.connection.client_state = Configuration;
         Ok(())
     });
-    shared.always(Play, Clientbound, "START_CONFIGURATION", |_, context| {
+    always(registry, Play, Clientbound, "START_CONFIGURATION", |_, context| {
         context.connection.server_state = Configuration;
         context.clear_entities();
         context.world().client_entity = None;
         Ok(())
     });
-    shared.always(Configuration, Serverbound, "FINISH_CONFIGURATION", |_, context| {
+    always(registry, Configuration, Serverbound, "FINISH_CONFIGURATION", |_, context| {
         context.connection.client_state = Play;
         Ok(())
     });
-    shared.always(Configuration, Clientbound, "FINISH_CONFIGURATION", move |_, context| {
+    always(registry, Configuration, Clientbound, "FINISH_CONFIGURATION", move |_, context| {
         if let (Some(rules), Some(registry_data)) = (rules, registry_data) {
             registry::send_missing(rules, context, registry_data)?;
         }
         context.connection.server_state = Play;
         Ok(())
     });
+}
+
+/// A handler that every step has
+fn always<F>(registry: &mut Registry, state: State, direction: Direction, name: &'static str, handler: F)
+where
+    F: Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync + 'static,
+{
+    if let Some(packet) = registry.find(name, state, direction) {
+        registry.register(packet, handler);
+    }
 }

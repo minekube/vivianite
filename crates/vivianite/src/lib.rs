@@ -3,16 +3,19 @@
 //! This is only the translation of one connection: packets go in and come out. Sockets, frames, compression, encryption, the time
 //! and random numbers belong to the caller.
 
+mod by_hand;
 mod chunk;
 mod connection;
 #[doc(hidden)]
 pub mod data;
 mod entity_data;
 mod error;
+mod generated;
 mod input;
 #[doc(hidden)]
 pub mod inside;
 mod item;
+mod java;
 mod json;
 mod key;
 mod math;

@@ -1,17 +1,21 @@
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/ParticleRewriter.java
 
 use super::{Rules, item, sound};
-use crate::particle::{Argument, Particle};
+use crate::particle::{Particle, Reader};
 use crate::protocol::Registry;
 use crate::types::{BOOLEAN, DOUBLE, FLOAT, INT, OPTIONAL_SOUND_EVENT, VAR_INT};
 use crate::{Context, Error, PacketType, Wrapper};
 
 /// `ParticleRewriter.rewriteParticle` without what is particular about a step
 pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
-    match &mut particle.argument {
-        Argument::BlockState(id) => *id = rules.new_block_state(*id),
-        Argument::Item(item) => item::to_client(rules, context, item, false)?,
-        Argument::Bytes(_) => {}
+    let reader = usize::try_from(particle.id).ok().and_then(|it| item::types(rules).ok()?.0.particle.readers.get(it).copied()).flatten();
+    match reader {
+        Some(Reader::BlockState) => {
+            let state = particle.argument(0)?.int_mut()?;
+            *state = rules.new_block_state(*state);
+        }
+        Some(Reader::Item) => item::to_client(rules, context, particle.argument(0)?.item_mut()?, false)?,
+        _ => {}
     }
     particle.id = rules.data().particles.as_ref().and_then(|it| it.ids.get(particle.id)).unwrap_or(0);
     Ok(())

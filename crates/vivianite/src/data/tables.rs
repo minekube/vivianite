@@ -4,7 +4,7 @@
 
 use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, Kind, Mapped, Names, StepData, TagTable, Tags, TextMap, Texts};
 
-static BYTES: &[u8; 1225857] = include_bytes!("tables.bin");
+static BYTES: &[u8; 1226141] = include_bytes!("tables.bin");
 
 const fn part(start: usize, length: usize) -> &'static [u8] {
     BYTES.split_at(start).1.split_at(length).0
@@ -2442,82 +2442,82 @@ pub static V1_14_TO_1_13_2: StepData = StepData {
     }),
     entities: Some(Mapped {
         ids: IdMap { size: 102, mapped_size: 95, kind: Kind::Runs(part(713634, 64)) },
-        back: Some(IdMap { size: 95, mapped_size: 102, kind: Kind::Runs(part(713698, 60)) }),
+        back: Some(IdMap { size: 95, mapped_size: 102, kind: Kind::Runs(part(713698, 84)) }),
         names: Some((&ENTITIES_1_14, &ENTITIES_1_13_2)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 58, mapped_size: 50, kind: Kind::Runs(part(713758, 40)) },
-        back: Some(IdMap { size: 50, mapped_size: 58, kind: Kind::Runs(part(713798, 24)) }),
+        ids: IdMap { size: 58, mapped_size: 50, kind: Kind::Runs(part(713782, 40)) },
+        back: Some(IdMap { size: 50, mapped_size: 58, kind: Kind::Runs(part(713822, 24)) }),
         names: Some((&PARTICLES_1_14, &PARTICLES_1_13_2)),
         same_names: false,
     }),
     statistics: Some(Mapped {
-        ids: IdMap { size: 69, mapped_size: 58, kind: Kind::Runs(part(713822, 8)) },
+        ids: IdMap { size: 69, mapped_size: 58, kind: Kind::Runs(part(713846, 8)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(713830, 158))),
+    changed_blocks: Some(IdSet(part(713854, 158))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(713988, 174)),
-        models: part(714162, 348),
+        ids: IdSet(part(714012, 174)),
+        models: part(714186, 348),
     }),
     ..EMPTY
 };
 pub static V1_15_TO_1_14: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 11337, mapped_size: 11271, kind: Kind::Runs(part(714510, 268)) },
+        ids: IdMap { size: 11337, mapped_size: 11271, kind: Kind::Runs(part(714534, 268)) },
         back: None,
         names: None,
         same_names: false,
     }),
     blocks: Some(Mapped {
-        ids: IdMap { size: 680, mapped_size: 676, kind: Kind::Runs(part(714778, 8)) },
-        back: Some(IdMap { size: 676, mapped_size: 680, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 680, mapped_size: 676, kind: Kind::Runs(part(714802, 8)) },
+        back: Some(IdMap { size: 676, mapped_size: 680, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&BLOCKS_1_15, &BLOCKS_1_14)),
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 884, mapped_size: 877, kind: Kind::Runs(part(714790, 36)) },
+        ids: IdMap { size: 884, mapped_size: 877, kind: Kind::Runs(part(714814, 36)) },
         back: Some(IdMap { size: 877, mapped_size: 884, kind: Kind::Runs(part(636516, 8)) }),
         names: Some((&ITEMS_1_15, &ITEMS_1_14)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 810, mapped_size: 795, kind: Kind::Runs(part(714826, 104)) },
-        back: Some(IdMap { size: 795, mapped_size: 810, kind: Kind::Runs(part(714930, 140)) }),
+        ids: IdMap { size: 810, mapped_size: 795, kind: Kind::Runs(part(714850, 104)) },
+        back: Some(IdMap { size: 795, mapped_size: 810, kind: Kind::Runs(part(714954, 140)) }),
         names: Some((&SOUNDS_1_15, &SOUNDS_1_14)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 103, mapped_size: 102, kind: Kind::Runs(part(715070, 12)) },
-        back: Some(IdMap { size: 102, mapped_size: 103, kind: Kind::Runs(part(715082, 16)) }),
+        ids: IdMap { size: 103, mapped_size: 102, kind: Kind::Runs(part(715094, 12)) },
+        back: Some(IdMap { size: 102, mapped_size: 103, kind: Kind::Runs(part(715106, 16)) }),
         names: Some((&ENTITIES_1_15, &ENTITIES_1_14)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 62, mapped_size: 58, kind: Kind::Runs(part(715098, 12)) },
-        back: Some(IdMap { size: 58, mapped_size: 62, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 62, mapped_size: 58, kind: Kind::Runs(part(715122, 12)) },
+        back: Some(IdMap { size: 58, mapped_size: 62, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&PARTICLES_1_15, &PARTICLES_1_14)),
         same_names: false,
     }),
     statistics: Some(Mapped {
-        ids: IdMap { size: 71, mapped_size: 69, kind: Kind::Runs(part(715110, 8)) },
+        ids: IdMap { size: 71, mapped_size: 69, kind: Kind::Runs(part(715134, 8)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(715118, 10))),
+    changed_blocks: Some(IdSet(part(715142, 10))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(715128, 14)),
-        models: part(715142, 28),
+        ids: IdSet(part(715152, 14)),
+        models: part(715166, 28),
     }),
     ..EMPTY
 };
 pub static V1_16_2_TO_1_16: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 17112, mapped_size: 17104, kind: Kind::Runs(part(715170, 28)) },
+        ids: IdMap { size: 17112, mapped_size: 17104, kind: Kind::Runs(part(715194, 28)) },
         back: None,
         names: None,
         same_names: false,
@@ -2529,20 +2529,20 @@ pub static V1_16_2_TO_1_16: StepData = StepData {
         same_names: true,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 976, mapped_size: 975, kind: Kind::Runs(part(715198, 148)) },
+        ids: IdMap { size: 976, mapped_size: 975, kind: Kind::Runs(part(715222, 148)) },
         back: Some(IdMap { size: 975, mapped_size: 976, kind: Kind::Runs(part(646812, 148)) }),
         names: Some((&ITEMS_1_16_2, &ITEMS_1_16)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 992, mapped_size: 985, kind: Kind::Runs(part(715346, 24)) },
+        ids: IdMap { size: 992, mapped_size: 985, kind: Kind::Runs(part(715370, 24)) },
         back: Some(IdMap { size: 985, mapped_size: 992, kind: Kind::Runs(part(647112, 12)) }),
         names: Some((&SOUNDS_1_16_2, &SOUNDS_1_16)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 108, mapped_size: 107, kind: Kind::Runs(part(715370, 8)) },
-        back: Some(IdMap { size: 107, mapped_size: 108, kind: Kind::Runs(part(647144, 8)) }),
+        ids: IdMap { size: 108, mapped_size: 107, kind: Kind::Runs(part(715394, 8)) },
+        back: Some(IdMap { size: 107, mapped_size: 108, kind: Kind::Runs(part(715402, 8)) }),
         names: Some((&ENTITIES_1_16_2, &ENTITIES_1_16)),
         same_names: false,
     }),
@@ -2554,14 +2554,14 @@ pub static V1_16_2_TO_1_16: StepData = StepData {
     }),
     changed_blocks: Some(IdSet(part(647292, 6))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(715378, 2)),
-        models: part(715380, 4),
+        ids: IdSet(part(715410, 2)),
+        models: part(715412, 4),
     }),
     ..EMPTY
 };
 pub static V1_16_TO_1_15: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 17104, mapped_size: 11337, kind: Kind::Runs(part(715384, 22692)) },
+        ids: IdMap { size: 17104, mapped_size: 11337, kind: Kind::Runs(part(715416, 22692)) },
         back: None,
         names: None,
         same_names: false,
@@ -2573,89 +2573,89 @@ pub static V1_16_TO_1_15: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 975, mapped_size: 884, kind: Kind::Runs(part(738076, 412)) },
+        ids: IdMap { size: 975, mapped_size: 884, kind: Kind::Runs(part(738108, 412)) },
         back: Some(IdMap { size: 884, mapped_size: 975, kind: Kind::Runs(part(640699, 192)) }),
         names: Some((&ITEMS_1_16, &ITEMS_1_15)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 985, mapped_size: 810, kind: Kind::Runs(part(738488, 740)) },
-        back: Some(IdMap { size: 810, mapped_size: 985, kind: Kind::Runs(part(739228, 440)) }),
+        ids: IdMap { size: 985, mapped_size: 810, kind: Kind::Runs(part(738520, 740)) },
+        back: Some(IdMap { size: 810, mapped_size: 985, kind: Kind::Runs(part(739260, 440)) }),
         names: Some((&SOUNDS_1_16, &SOUNDS_1_15)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 107, mapped_size: 103, kind: Kind::Runs(part(739668, 128)) },
-        back: Some(IdMap { size: 103, mapped_size: 107, kind: Kind::Runs(part(739796, 112)) }),
+        ids: IdMap { size: 107, mapped_size: 103, kind: Kind::Runs(part(739700, 128)) },
+        back: Some(IdMap { size: 103, mapped_size: 107, kind: Kind::Runs(part(739828, 128)) }),
         names: Some((&ENTITIES_1_16, &ENTITIES_1_15)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 72, mapped_size: 62, kind: Kind::Runs(part(739908, 40)) },
-        back: Some(IdMap { size: 62, mapped_size: 72, kind: Kind::Runs(part(739948, 16)) }),
+        ids: IdMap { size: 72, mapped_size: 62, kind: Kind::Runs(part(739956, 40)) },
+        back: Some(IdMap { size: 62, mapped_size: 72, kind: Kind::Runs(part(739996, 16)) }),
         names: Some((&PARTICLES_1_16, &PARTICLES_1_15)),
         same_names: false,
     }),
     statistics: Some(Mapped {
-        ids: IdMap { size: 74, mapped_size: 71, kind: Kind::Runs(part(739964, 16)) },
+        ids: IdMap { size: 74, mapped_size: 71, kind: Kind::Runs(part(740012, 16)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(739980, 196))),
+    changed_blocks: Some(IdSet(part(740028, 196))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(740176, 184)),
-        models: part(740360, 368),
+        ids: IdSet(part(740224, 184)),
+        models: part(740408, 368),
     }),
     ..EMPTY
 };
 pub static V1_17_TO_1_16_2: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 20342, mapped_size: 17112, kind: Kind::Runs(part(740728, 2552)) },
+        ids: IdMap { size: 20342, mapped_size: 17112, kind: Kind::Runs(part(740776, 2552)) },
         back: None,
         names: None,
         same_names: false,
     }),
     blocks: Some(Mapped {
-        ids: IdMap { size: 898, mapped_size: 763, kind: Kind::Runs(part(743280, 104)) },
-        back: Some(IdMap { size: 763, mapped_size: 898, kind: Kind::Runs(part(743384, 56)) }),
+        ids: IdMap { size: 898, mapped_size: 763, kind: Kind::Runs(part(743328, 104)) },
+        back: Some(IdMap { size: 763, mapped_size: 898, kind: Kind::Runs(part(743432, 56)) }),
         names: Some((&BLOCKS_1_17, &BLOCKS_1_16_2)),
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1100, mapped_size: 976, kind: Kind::Runs(part(743440, 944)) },
+        ids: IdMap { size: 1100, mapped_size: 976, kind: Kind::Runs(part(743488, 944)) },
         back: Some(IdMap { size: 976, mapped_size: 1100, kind: Kind::Runs(part(643313, 476)) }),
         names: Some((&ITEMS_1_17, &ITEMS_1_16_2)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1190, mapped_size: 992, kind: Kind::Runs(part(744384, 608)) },
-        back: Some(IdMap { size: 992, mapped_size: 1190, kind: Kind::Runs(part(744992, 300)) }),
+        ids: IdMap { size: 1190, mapped_size: 992, kind: Kind::Runs(part(744432, 608)) },
+        back: Some(IdMap { size: 992, mapped_size: 1190, kind: Kind::Runs(part(745040, 300)) }),
         names: Some((&SOUNDS_1_17, &SOUNDS_1_16_2)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 113, mapped_size: 108, kind: Kind::Runs(part(745292, 36)) },
-        back: Some(IdMap { size: 108, mapped_size: 113, kind: Kind::Runs(part(745328, 48)) }),
+        ids: IdMap { size: 113, mapped_size: 108, kind: Kind::Runs(part(745340, 36)) },
+        back: Some(IdMap { size: 108, mapped_size: 113, kind: Kind::Runs(part(745376, 48)) }),
         names: Some((&ENTITIES_1_17, &ENTITIES_1_16_2)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 89, mapped_size: 72, kind: Kind::Runs(part(745376, 76)) },
+        ids: IdMap { size: 89, mapped_size: 72, kind: Kind::Runs(part(745424, 76)) },
         back: Some(IdMap { size: 72, mapped_size: 89, kind: Kind::Runs(part(644881, 24)) }),
         names: Some((&PARTICLES_1_17, &PARTICLES_1_16_2)),
         same_names: false,
     }),
     statistics: Some(Mapped {
-        ids: IdMap { size: 75, mapped_size: 74, kind: Kind::Runs(part(745452, 12)) },
+        ids: IdMap { size: 75, mapped_size: 74, kind: Kind::Runs(part(745500, 12)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(745464, 282))),
+    changed_blocks: Some(IdSet(part(745512, 282))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(745746, 250)),
-        models: part(745996, 500),
+        ids: IdSet(part(745794, 250)),
+        models: part(746044, 500),
     }),
     ..EMPTY
 };
@@ -2673,14 +2673,14 @@ pub static V1_18_TO_1_17: StepData = StepData {
         same_names: true,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1101, mapped_size: 1100, kind: Kind::Runs(part(746496, 12)) },
+        ids: IdMap { size: 1101, mapped_size: 1100, kind: Kind::Runs(part(746544, 12)) },
         back: Some(IdMap { size: 1100, mapped_size: 1101, kind: Kind::Runs(part(647298, 8)) }),
         names: Some((&ITEMS_1_18, &ITEMS_1_17)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1203, mapped_size: 1190, kind: Kind::Runs(part(746508, 84)) },
-        back: Some(IdMap { size: 1190, mapped_size: 1203, kind: Kind::Runs(part(746592, 40)) }),
+        ids: IdMap { size: 1203, mapped_size: 1190, kind: Kind::Runs(part(746556, 84)) },
+        back: Some(IdMap { size: 1190, mapped_size: 1203, kind: Kind::Runs(part(746640, 40)) }),
         names: Some((&SOUNDS_1_18, &SOUNDS_1_17)),
         same_names: false,
     }),
@@ -2692,19 +2692,19 @@ pub static V1_18_TO_1_17: StepData = StepData {
     }),
     particles: Some(Mapped {
         ids: IdMap { size: 88, mapped_size: 89, kind: Kind::Runs(part(647426, 16)) },
-        back: Some(IdMap { size: 89, mapped_size: 88, kind: Kind::Runs(part(746632, 20)) }),
+        back: Some(IdMap { size: 89, mapped_size: 88, kind: Kind::Runs(part(746680, 20)) }),
         names: Some((&PARTICLES_1_18, &PARTICLES_1_17)),
         same_names: false,
     }),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(746652, 2)),
-        models: part(746654, 4),
+        ids: IdSet(part(746700, 2)),
+        models: part(746702, 4),
     }),
     ..EMPTY
 };
 pub static V1_19_3_TO_1_19: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 23232, mapped_size: 21448, kind: Kind::Runs(part(746658, 1252)) },
+        ids: IdMap { size: 23232, mapped_size: 21448, kind: Kind::Runs(part(746706, 1252)) },
         back: None,
         names: None,
         same_names: false,
@@ -2716,20 +2716,20 @@ pub static V1_19_3_TO_1_19: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1186, mapped_size: 1152, kind: Kind::Runs(part(747910, 184)) },
+        ids: IdMap { size: 1186, mapped_size: 1152, kind: Kind::Runs(part(747958, 184)) },
         back: Some(IdMap { size: 1152, mapped_size: 1186, kind: Kind::Runs(part(654036, 92)) }),
         names: Some((&ITEMS_1_19_3, &ITEMS_1_19)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1392, mapped_size: 1321, kind: Kind::Runs(part(748094, 212)) },
-        back: Some(IdMap { size: 1321, mapped_size: 1392, kind: Kind::Runs(part(748306, 164)) }),
+        ids: IdMap { size: 1392, mapped_size: 1321, kind: Kind::Runs(part(748142, 212)) },
+        back: Some(IdMap { size: 1321, mapped_size: 1392, kind: Kind::Runs(part(748354, 164)) }),
         names: Some((&SOUNDS_1_19_3, &SOUNDS_1_19)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 119, mapped_size: 118, kind: Kind::Runs(part(748470, 12)) },
-        back: Some(IdMap { size: 118, mapped_size: 119, kind: Kind::Runs(part(748482, 16)) }),
+        ids: IdMap { size: 119, mapped_size: 118, kind: Kind::Runs(part(748518, 12)) },
+        back: Some(IdMap { size: 118, mapped_size: 119, kind: Kind::Runs(part(748530, 16)) }),
         names: Some((&ENTITIES_1_19_3, &ENTITIES_1_19)),
         same_names: false,
     }),
@@ -2740,27 +2740,27 @@ pub static V1_19_3_TO_1_19: StepData = StepData {
         same_names: true,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 48, mapped_size: 48, kind: Kind::Runs(part(748498, 32)) },
-        back: Some(IdMap { size: 48, mapped_size: 48, kind: Kind::Runs(part(748530, 32)) }),
+        ids: IdMap { size: 48, mapped_size: 48, kind: Kind::Runs(part(748546, 32)) },
+        back: Some(IdMap { size: 48, mapped_size: 48, kind: Kind::Runs(part(748578, 32)) }),
         names: Some((&ARGUMENTTYPES_1_19_3, &ARGUMENTTYPES_1_19)),
         same_names: false,
     }),
     block_entities: Some(Mapped {
-        ids: IdMap { size: 38, mapped_size: 36, kind: Kind::Runs(part(748562, 12)) },
+        ids: IdMap { size: 38, mapped_size: 36, kind: Kind::Runs(part(748610, 12)) },
         back: Some(IdMap { size: 36, mapped_size: 38, kind: Kind::Runs(part(654480, 8)) }),
         names: Some((&BLOCKENTITIES_1_19_3, &BLOCKENTITIES_1_19)),
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(748574, 80))),
+    changed_blocks: Some(IdSet(part(748622, 80))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(748654, 68)),
-        models: part(748722, 136),
+        ids: IdSet(part(748702, 68)),
+        models: part(748770, 136),
     }),
     ..EMPTY
 };
 pub static V1_19_4_TO_1_19_3: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 23725, mapped_size: 23232, kind: Kind::Runs(part(748858, 232)) },
+        ids: IdMap { size: 23725, mapped_size: 23232, kind: Kind::Runs(part(748906, 232)) },
         back: None,
         names: None,
         same_names: false,
@@ -2772,51 +2772,51 @@ pub static V1_19_4_TO_1_19_3: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1228, mapped_size: 1186, kind: Kind::Runs(part(749090, 196)) },
+        ids: IdMap { size: 1228, mapped_size: 1186, kind: Kind::Runs(part(749138, 196)) },
         back: Some(IdMap { size: 1186, mapped_size: 1228, kind: Kind::Runs(part(650830, 100)) }),
         names: Some((&ITEMS_1_19_4, &ITEMS_1_19_3)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1454, mapped_size: 1392, kind: Kind::Runs(part(749286, 196)) },
-        back: Some(IdMap { size: 1392, mapped_size: 1454, kind: Kind::Runs(part(749482, 116)) }),
+        ids: IdMap { size: 1454, mapped_size: 1392, kind: Kind::Runs(part(749334, 196)) },
+        back: Some(IdMap { size: 1392, mapped_size: 1454, kind: Kind::Runs(part(749530, 116)) }),
         names: Some((&SOUNDS_1_19_4, &SOUNDS_1_19_3)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 124, mapped_size: 119, kind: Kind::Runs(part(749598, 160)) },
-        back: Some(IdMap { size: 119, mapped_size: 124, kind: Kind::Runs(part(651274, 140)) }),
+        ids: IdMap { size: 124, mapped_size: 119, kind: Kind::Runs(part(749646, 160)) },
+        back: Some(IdMap { size: 119, mapped_size: 124, kind: Kind::Runs(part(749806, 156)) }),
         names: Some((&ENTITIES_1_19_4, &ENTITIES_1_19_3)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 96, mapped_size: 93, kind: Kind::Runs(part(749758, 12)) },
-        back: Some(IdMap { size: 93, mapped_size: 96, kind: Kind::Runs(part(749770, 16)) }),
+        ids: IdMap { size: 96, mapped_size: 93, kind: Kind::Runs(part(749962, 12)) },
+        back: Some(IdMap { size: 93, mapped_size: 96, kind: Kind::Runs(part(749974, 16)) }),
         names: Some((&PARTICLES_1_19_4, &PARTICLES_1_19_3)),
         same_names: false,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 49, mapped_size: 48, kind: Kind::Runs(part(749786, 12)) },
+        ids: IdMap { size: 49, mapped_size: 48, kind: Kind::Runs(part(749990, 12)) },
         back: Some(IdMap { size: 48, mapped_size: 49, kind: Kind::Runs(part(651594, 8)) }),
         names: Some((&ARGUMENTTYPES_1_19_4, &ARGUMENTTYPES_1_19_3)),
         same_names: false,
     }),
     block_entities: Some(Mapped {
-        ids: IdMap { size: 40, mapped_size: 38, kind: Kind::Runs(part(749798, 8)) },
-        back: Some(IdMap { size: 38, mapped_size: 40, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 40, mapped_size: 38, kind: Kind::Runs(part(750002, 8)) },
+        back: Some(IdMap { size: 38, mapped_size: 40, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&BLOCKENTITIES_1_19_4, &BLOCKENTITIES_1_19_3)),
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(749806, 52))),
+    changed_blocks: Some(IdSet(part(750010, 52))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(749858, 84)),
-        models: part(749942, 168),
+        ids: IdSet(part(750062, 84)),
+        models: part(750146, 168),
     }),
     ..EMPTY
 };
 pub static V1_19_TO_1_18: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 21448, mapped_size: 20342, kind: Kind::Runs(part(750110, 968)) },
+        ids: IdMap { size: 21448, mapped_size: 20342, kind: Kind::Runs(part(750314, 968)) },
         back: None,
         names: None,
         same_names: false,
@@ -2828,63 +2828,63 @@ pub static V1_19_TO_1_18: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1152, mapped_size: 1101, kind: Kind::Runs(part(751078, 356)) },
+        ids: IdMap { size: 1152, mapped_size: 1101, kind: Kind::Runs(part(751282, 356)) },
         back: Some(IdMap { size: 1101, mapped_size: 1152, kind: Kind::Runs(part(649059, 176)) }),
         names: Some((&ITEMS_1_19, &ITEMS_1_18)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1321, mapped_size: 1203, kind: Kind::Runs(part(751434, 372)) },
-        back: Some(IdMap { size: 1203, mapped_size: 1321, kind: Kind::Runs(part(751806, 260)) }),
+        ids: IdMap { size: 1321, mapped_size: 1203, kind: Kind::Runs(part(751638, 372)) },
+        back: Some(IdMap { size: 1203, mapped_size: 1321, kind: Kind::Runs(part(752010, 260)) }),
         names: Some((&SOUNDS_1_19, &SOUNDS_1_18)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 118, mapped_size: 113, kind: Kind::Runs(part(752066, 36)) },
-        back: Some(IdMap { size: 113, mapped_size: 118, kind: Kind::Runs(part(752102, 36)) }),
+        ids: IdMap { size: 118, mapped_size: 113, kind: Kind::Runs(part(752270, 36)) },
+        back: Some(IdMap { size: 113, mapped_size: 118, kind: Kind::Runs(part(752306, 48)) }),
         names: Some((&ENTITIES_1_19, &ENTITIES_1_18)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 93, mapped_size: 88, kind: Kind::Runs(part(752138, 32)) },
-        back: Some(IdMap { size: 88, mapped_size: 93, kind: Kind::Runs(part(752170, 28)) }),
+        ids: IdMap { size: 93, mapped_size: 88, kind: Kind::Runs(part(752354, 32)) },
+        back: Some(IdMap { size: 88, mapped_size: 93, kind: Kind::Runs(part(752386, 28)) }),
         names: Some((&PARTICLES_1_19, &PARTICLES_1_18)),
         same_names: false,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 48, mapped_size: 46, kind: Kind::Runs(part(752198, 24)) },
+        ids: IdMap { size: 48, mapped_size: 46, kind: Kind::Runs(part(752414, 24)) },
         back: Some(IdMap { size: 46, mapped_size: 48, kind: Kind::Runs(part(649879, 16)) }),
         names: Some((&ARGUMENTTYPES_1_19, &ARGUMENTTYPES_1_18)),
         same_names: false,
     }),
     block_entities: Some(Mapped {
-        ids: IdMap { size: 36, mapped_size: 34, kind: Kind::Runs(part(752222, 8)) },
-        back: Some(IdMap { size: 34, mapped_size: 36, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 36, mapped_size: 34, kind: Kind::Runs(part(752438, 8)) },
+        back: Some(IdMap { size: 34, mapped_size: 36, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&BLOCKENTITIES_1_19, &BLOCKENTITIES_1_18)),
         same_names: false,
     }),
     enchantments: Some(Mapped {
-        ids: IdMap { size: 39, mapped_size: 38, kind: Kind::Runs(part(752230, 8)) },
+        ids: IdMap { size: 39, mapped_size: 38, kind: Kind::Runs(part(752446, 8)) },
         back: None,
         names: None,
         same_names: false,
     }),
     paintings: Some(Mapped {
-        ids: IdMap { size: 30, mapped_size: 26, kind: Kind::Runs(part(752238, 24)) },
+        ids: IdMap { size: 30, mapped_size: 26, kind: Kind::Runs(part(752454, 24)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(752262, 94))),
+    changed_blocks: Some(IdSet(part(752478, 94))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(752356, 102)),
-        models: part(752458, 204),
+        ids: IdSet(part(752572, 102)),
+        models: part(752674, 204),
     }),
     ..EMPTY
 };
 pub static V1_20_2_TO_1_20: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 24276, mapped_size: 24135, kind: Kind::Runs(part(752662, 148)) },
+        ids: IdMap { size: 24276, mapped_size: 24135, kind: Kind::Runs(part(752878, 148)) },
         back: None,
         names: None,
         same_names: false,
@@ -2896,13 +2896,13 @@ pub static V1_20_2_TO_1_20: StepData = StepData {
         same_names: true,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1255, mapped_size: 1255, kind: Kind::Runs(part(714786, 4)) },
+        ids: IdMap { size: 1255, mapped_size: 1255, kind: Kind::Runs(part(714810, 4)) },
         back: Some(IdMap { size: 1255, mapped_size: 1255, kind: Kind::Identity }),
         names: Some((&ITEMS_1_20_2, &ITEMS_1_20)),
         same_names: true,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1485, mapped_size: 1474, kind: Kind::Runs(part(752810, 24)) },
+        ids: IdMap { size: 1485, mapped_size: 1474, kind: Kind::Runs(part(753026, 24)) },
         back: Some(IdMap { size: 1474, mapped_size: 1485, kind: Kind::Runs(part(661106, 12)) }),
         names: Some((&SOUNDS_1_20_2, &SOUNDS_1_20)),
         same_names: false,
@@ -2936,7 +2936,7 @@ pub static V1_20_2_TO_1_20: StepData = StepData {
 };
 pub static V1_20_3_TO_1_20_2: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 26644, mapped_size: 24276, kind: Kind::Runs(part(752834, 552)) },
+        ids: IdMap { size: 26644, mapped_size: 24276, kind: Kind::Runs(part(753050, 552)) },
         back: None,
         names: None,
         same_names: false,
@@ -2948,93 +2948,93 @@ pub static V1_20_3_TO_1_20_2: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1312, mapped_size: 1255, kind: Kind::Runs(part(753386, 232)) },
+        ids: IdMap { size: 1312, mapped_size: 1255, kind: Kind::Runs(part(753602, 232)) },
         back: Some(IdMap { size: 1255, mapped_size: 1312, kind: Kind::Runs(part(654806, 32)) }),
         names: Some((&ITEMS_1_20_3, &ITEMS_1_20_2)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1539, mapped_size: 1485, kind: Kind::Runs(part(753618, 164)) },
-        back: Some(IdMap { size: 1485, mapped_size: 1539, kind: Kind::Runs(part(753782, 128)) }),
+        ids: IdMap { size: 1539, mapped_size: 1485, kind: Kind::Runs(part(753834, 164)) },
+        back: Some(IdMap { size: 1485, mapped_size: 1539, kind: Kind::Runs(part(753998, 128)) }),
         names: Some((&SOUNDS_1_20_3, &SOUNDS_1_20_2)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 126, mapped_size: 124, kind: Kind::Runs(part(753910, 20)) },
-        back: Some(IdMap { size: 124, mapped_size: 126, kind: Kind::Runs(part(655042, 12)) }),
+        ids: IdMap { size: 126, mapped_size: 124, kind: Kind::Runs(part(754126, 20)) },
+        back: Some(IdMap { size: 124, mapped_size: 126, kind: Kind::Runs(part(754146, 28)) }),
         names: Some((&ENTITIES_1_20_3, &ENTITIES_1_20_2)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 101, mapped_size: 95, kind: Kind::Runs(part(753930, 32)) },
+        ids: IdMap { size: 101, mapped_size: 95, kind: Kind::Runs(part(754174, 32)) },
         back: Some(IdMap { size: 95, mapped_size: 101, kind: Kind::Runs(part(655074, 12)) }),
         names: Some((&PARTICLES_1_20_3, &PARTICLES_1_20_2)),
         same_names: false,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 50, mapped_size: 49, kind: Kind::Runs(part(753962, 12)) },
+        ids: IdMap { size: 50, mapped_size: 49, kind: Kind::Runs(part(754206, 12)) },
         back: Some(IdMap { size: 49, mapped_size: 50, kind: Kind::Runs(part(655110, 8)) }),
         names: Some((&ARGUMENTTYPES_1_20_3, &ARGUMENTTYPES_1_20_2)),
         same_names: false,
     }),
     block_entities: Some(Mapped {
-        ids: IdMap { size: 43, mapped_size: 41, kind: Kind::Runs(part(753974, 8)) },
-        back: Some(IdMap { size: 41, mapped_size: 43, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 43, mapped_size: 41, kind: Kind::Runs(part(754218, 8)) },
+        back: Some(IdMap { size: 41, mapped_size: 43, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&BLOCKENTITIES_1_20_3, &BLOCKENTITIES_1_20_2)),
         same_names: false,
     }),
     menus: Some(Mapped {
-        ids: IdMap { size: 25, mapped_size: 24, kind: Kind::Runs(part(753982, 8)) },
+        ids: IdMap { size: 25, mapped_size: 24, kind: Kind::Runs(part(754226, 8)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(753990, 112))),
+    changed_blocks: Some(IdSet(part(754234, 112))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(754102, 114)),
-        models: part(754216, 228),
+        ids: IdSet(part(754346, 114)),
+        models: part(754460, 228),
     }),
     ..EMPTY
 };
 pub static V1_20_5_TO_1_20_3: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 26684, mapped_size: 26644, kind: Kind::Runs(part(754444, 144)) },
+        ids: IdMap { size: 26684, mapped_size: 26644, kind: Kind::Runs(part(754688, 144)) },
         back: None,
         names: None,
         same_names: false,
     }),
     blocks: Some(Mapped {
-        ids: IdMap { size: 1060, mapped_size: 1058, kind: Kind::Runs(part(754588, 8)) },
-        back: Some(IdMap { size: 1058, mapped_size: 1060, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 1060, mapped_size: 1058, kind: Kind::Runs(part(754832, 8)) },
+        back: Some(IdMap { size: 1058, mapped_size: 1060, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&BLOCKS_1_20_5, &BLOCKS_1_20_3)),
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1330, mapped_size: 1312, kind: Kind::Runs(part(754596, 112)) },
+        ids: IdMap { size: 1330, mapped_size: 1312, kind: Kind::Runs(part(754840, 112)) },
         back: Some(IdMap { size: 1312, mapped_size: 1330, kind: Kind::Runs(part(657070, 48)) }),
         names: Some((&ITEMS_1_20_5, &ITEMS_1_20_3)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1607, mapped_size: 1539, kind: Kind::Runs(part(754708, 332)) },
-        back: Some(IdMap { size: 1539, mapped_size: 1607, kind: Kind::Runs(part(755040, 240)) }),
+        ids: IdMap { size: 1607, mapped_size: 1539, kind: Kind::Runs(part(754952, 332)) },
+        back: Some(IdMap { size: 1539, mapped_size: 1607, kind: Kind::Runs(part(755284, 240)) }),
         names: Some((&SOUNDS_1_20_5, &SOUNDS_1_20_3)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 130, mapped_size: 126, kind: Kind::Runs(part(755280, 36)) },
-        back: Some(IdMap { size: 126, mapped_size: 130, kind: Kind::Runs(part(755316, 52)) }),
+        ids: IdMap { size: 130, mapped_size: 126, kind: Kind::Runs(part(755524, 36)) },
+        back: Some(IdMap { size: 126, mapped_size: 130, kind: Kind::Runs(part(755560, 52)) }),
         names: Some((&ENTITIES_1_20_5, &ENTITIES_1_20_3)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 109, mapped_size: 101, kind: Kind::Runs(part(755368, 60)) },
-        back: Some(IdMap { size: 101, mapped_size: 109, kind: Kind::Runs(part(755428, 52)) }),
+        ids: IdMap { size: 109, mapped_size: 101, kind: Kind::Runs(part(755612, 60)) },
+        back: Some(IdMap { size: 101, mapped_size: 109, kind: Kind::Runs(part(755672, 52)) }),
         names: Some((&PARTICLES_1_20_5, &PARTICLES_1_20_3)),
         same_names: false,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 54, mapped_size: 50, kind: Kind::Runs(part(755480, 24)) },
+        ids: IdMap { size: 54, mapped_size: 50, kind: Kind::Runs(part(755724, 24)) },
         back: Some(IdMap { size: 50, mapped_size: 54, kind: Kind::Runs(part(657594, 12)) }),
         names: Some((&ARGUMENTTYPES_1_20_5, &ARGUMENTTYPES_1_20_3)),
         same_names: false,
@@ -3058,27 +3058,27 @@ pub static V1_20_5_TO_1_20_3: StepData = StepData {
         same_names: false,
     }),
     block_entities: Some(Mapped {
-        ids: IdMap { size: 44, mapped_size: 43, kind: Kind::Runs(part(755504, 8)) },
-        back: Some(IdMap { size: 43, mapped_size: 44, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 44, mapped_size: 43, kind: Kind::Runs(part(755748, 8)) },
+        back: Some(IdMap { size: 43, mapped_size: 44, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&BLOCKENTITIES_1_20_5, &BLOCKENTITIES_1_20_3)),
         same_names: false,
     }),
     enchantments: Some(Mapped {
-        ids: IdMap { size: 42, mapped_size: 39, kind: Kind::Runs(part(755512, 12)) },
+        ids: IdMap { size: 42, mapped_size: 39, kind: Kind::Runs(part(755756, 12)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(755524, 6))),
+    changed_blocks: Some(IdSet(part(755768, 6))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(755530, 36)),
-        models: part(755566, 72),
+        ids: IdSet(part(755774, 36)),
+        models: part(755810, 72),
     }),
     ..EMPTY
 };
 pub static V1_20_TO_1_19_4: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 24135, mapped_size: 23725, kind: Kind::Runs(part(755638, 76)) },
+        ids: IdMap { size: 24135, mapped_size: 23725, kind: Kind::Runs(part(755882, 76)) },
         back: None,
         names: None,
         same_names: false,
@@ -3090,14 +3090,14 @@ pub static V1_20_TO_1_19_4: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1255, mapped_size: 1228, kind: Kind::Runs(part(755714, 144)) },
+        ids: IdMap { size: 1255, mapped_size: 1228, kind: Kind::Runs(part(755958, 144)) },
         back: Some(IdMap { size: 1228, mapped_size: 1255, kind: Kind::Runs(part(652042, 44)) }),
         names: Some((&ITEMS_1_20, &ITEMS_1_19_4)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1474, mapped_size: 1454, kind: Kind::Runs(part(755858, 116)) },
-        back: Some(IdMap { size: 1454, mapped_size: 1474, kind: Kind::Runs(part(755974, 88)) }),
+        ids: IdMap { size: 1474, mapped_size: 1454, kind: Kind::Runs(part(756102, 116)) },
+        back: Some(IdMap { size: 1454, mapped_size: 1474, kind: Kind::Runs(part(756218, 88)) }),
         names: Some((&SOUNDS_1_20, &SOUNDS_1_19_4)),
         same_names: false,
     }),
@@ -3108,8 +3108,8 @@ pub static V1_20_TO_1_19_4: StepData = StepData {
         same_names: true,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 95, mapped_size: 96, kind: Kind::Runs(part(756062, 16)) },
-        back: Some(IdMap { size: 96, mapped_size: 95, kind: Kind::Runs(part(756078, 20)) }),
+        ids: IdMap { size: 95, mapped_size: 96, kind: Kind::Runs(part(756306, 16)) },
+        back: Some(IdMap { size: 96, mapped_size: 95, kind: Kind::Runs(part(756322, 20)) }),
         names: Some((&PARTICLES_1_20, &PARTICLES_1_19_4)),
         same_names: false,
     }),
@@ -3120,7 +3120,7 @@ pub static V1_20_TO_1_19_4: StepData = StepData {
         same_names: true,
     }),
     block_entities: Some(Mapped {
-        ids: IdMap { size: 41, mapped_size: 40, kind: Kind::Runs(part(756098, 16)) },
+        ids: IdMap { size: 41, mapped_size: 40, kind: Kind::Runs(part(756342, 16)) },
         back: Some(IdMap { size: 40, mapped_size: 41, kind: Kind::Runs(part(652326, 16)) }),
         names: Some((&BLOCKENTITIES_1_20, &BLOCKENTITIES_1_19_4)),
         same_names: false,
@@ -3131,10 +3131,10 @@ pub static V1_20_TO_1_19_4: StepData = StepData {
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(756114, 12))),
+    changed_blocks: Some(IdSet(part(756358, 12))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(756126, 62)),
-        models: part(756188, 124),
+        ids: IdSet(part(756370, 62)),
+        models: part(756432, 124),
     }),
     ..EMPTY
 };
@@ -3152,20 +3152,20 @@ pub static V1_21_11_TO_1_21_9: StepData = StepData {
         same_names: true,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1505, mapped_size: 1488, kind: Kind::Runs(part(756312, 360)) },
+        ids: IdMap { size: 1505, mapped_size: 1488, kind: Kind::Runs(part(756556, 360)) },
         back: Some(IdMap { size: 1488, mapped_size: 1505, kind: Kind::Runs(part(666489, 308)) }),
         names: Some((&ITEMS_1_21_11, &ITEMS_1_21_9)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1838, mapped_size: 1771, kind: Kind::Runs(part(756672, 268)) },
-        back: Some(IdMap { size: 1771, mapped_size: 1838, kind: Kind::Runs(part(756940, 184)) }),
+        ids: IdMap { size: 1838, mapped_size: 1771, kind: Kind::Runs(part(756916, 268)) },
+        back: Some(IdMap { size: 1771, mapped_size: 1838, kind: Kind::Runs(part(757184, 184)) }),
         names: Some((&SOUNDS_1_21_11, &SOUNDS_1_21_9)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 157, mapped_size: 153, kind: Kind::Runs(part(757124, 32)) },
-        back: Some(IdMap { size: 153, mapped_size: 157, kind: Kind::Runs(part(757156, 36)) }),
+        ids: IdMap { size: 157, mapped_size: 153, kind: Kind::Runs(part(757368, 32)) },
+        back: Some(IdMap { size: 153, mapped_size: 157, kind: Kind::Runs(part(757400, 44)) }),
         names: Some((&ENTITIES_1_21_11, &ENTITIES_1_21_9)),
         same_names: false,
     }),
@@ -3212,26 +3212,26 @@ pub static V1_21_11_TO_1_21_9: StepData = StepData {
         same_names: true,
     }),
     statistics: Some(Mapped {
-        ids: IdMap { size: 77, mapped_size: 76, kind: Kind::Runs(part(757192, 12)) },
+        ids: IdMap { size: 77, mapped_size: 76, kind: Kind::Runs(part(757444, 12)) },
         back: None,
         names: None,
         same_names: false,
     }),
     mob_effects: Some(Mapped {
-        ids: IdMap { size: 40, mapped_size: 39, kind: Kind::Runs(part(757204, 8)) },
-        back: Some(IdMap { size: 39, mapped_size: 40, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 40, mapped_size: 39, kind: Kind::Runs(part(757456, 8)) },
+        back: Some(IdMap { size: 39, mapped_size: 40, kind: Kind::Runs(part(714810, 4)) }),
         names: None,
         same_names: false,
     }),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(757212, 34)),
-        models: part(757246, 68),
+        ids: IdSet(part(757464, 34)),
+        models: part(757498, 68),
     }),
     ..EMPTY
 };
 pub static V1_21_2_TO_1_21: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 27318, mapped_size: 26684, kind: Kind::Runs(part(757314, 852)) },
+        ids: IdMap { size: 27318, mapped_size: 26684, kind: Kind::Runs(part(757566, 852)) },
         back: None,
         names: None,
         same_names: false,
@@ -3243,25 +3243,25 @@ pub static V1_21_2_TO_1_21: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1375, mapped_size: 1333, kind: Kind::Runs(part(758166, 288)) },
+        ids: IdMap { size: 1375, mapped_size: 1333, kind: Kind::Runs(part(758418, 288)) },
         back: Some(IdMap { size: 1333, mapped_size: 1375, kind: Kind::Runs(part(667816, 140)) }),
         names: Some((&ITEMS_1_21_2, &ITEMS_1_21)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1636, mapped_size: 1611, kind: Kind::Runs(part(758454, 124)) },
-        back: Some(IdMap { size: 1611, mapped_size: 1636, kind: Kind::Runs(part(758578, 80)) }),
+        ids: IdMap { size: 1636, mapped_size: 1611, kind: Kind::Runs(part(758706, 124)) },
+        back: Some(IdMap { size: 1611, mapped_size: 1636, kind: Kind::Runs(part(758830, 80)) }),
         names: Some((&SOUNDS_1_21_2, &SOUNDS_1_21)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 150, mapped_size: 130, kind: Kind::Runs(part(758658, 176)) },
-        back: Some(IdMap { size: 130, mapped_size: 150, kind: Kind::Runs(part(758834, 108)) }),
+        ids: IdMap { size: 150, mapped_size: 130, kind: Kind::Runs(part(758910, 176)) },
+        back: Some(IdMap { size: 130, mapped_size: 150, kind: Kind::Runs(part(759086, 108)) }),
         names: Some((&ENTITIES_1_21_2, &ENTITIES_1_21)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 111, mapped_size: 109, kind: Kind::Runs(part(758942, 16)) },
+        ids: IdMap { size: 111, mapped_size: 109, kind: Kind::Runs(part(759194, 16)) },
         back: Some(IdMap { size: 109, mapped_size: 111, kind: Kind::Runs(part(668532, 8)) }),
         names: Some((&PARTICLES_1_21_2, &PARTICLES_1_21)),
         same_names: false,
@@ -3296,16 +3296,16 @@ pub static V1_21_2_TO_1_21: StepData = StepData {
         names: Some((&BLOCKENTITIES_1_21_2, &BLOCKENTITIES_1_21)),
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(758958, 48))),
+    changed_blocks: Some(IdSet(part(759210, 48))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(759006, 84)),
-        models: part(759090, 168),
+        ids: IdSet(part(759258, 84)),
+        models: part(759342, 168),
     }),
     ..EMPTY
 };
 pub static V1_21_4_TO_1_21_2: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 27866, mapped_size: 27318, kind: Kind::Runs(part(759258, 104)) },
+        ids: IdMap { size: 27866, mapped_size: 27318, kind: Kind::Runs(part(759510, 104)) },
         back: None,
         names: None,
         same_names: false,
@@ -3317,14 +3317,14 @@ pub static V1_21_4_TO_1_21_2: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1385, mapped_size: 1375, kind: Kind::Runs(part(759362, 56)) },
+        ids: IdMap { size: 1385, mapped_size: 1375, kind: Kind::Runs(part(759614, 56)) },
         back: Some(IdMap { size: 1375, mapped_size: 1385, kind: Kind::Runs(part(664743, 16)) }),
         names: Some((&ITEMS_1_21_4, &ITEMS_1_21_2)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1651, mapped_size: 1636, kind: Kind::Runs(part(759418, 52)) },
-        back: Some(IdMap { size: 1636, mapped_size: 1651, kind: Kind::Runs(part(759470, 24)) }),
+        ids: IdMap { size: 1651, mapped_size: 1636, kind: Kind::Runs(part(759670, 52)) },
+        back: Some(IdMap { size: 1636, mapped_size: 1651, kind: Kind::Runs(part(759722, 24)) }),
         names: Some((&SOUNDS_1_21_4, &SOUNDS_1_21_2)),
         same_names: false,
     }),
@@ -3335,7 +3335,7 @@ pub static V1_21_4_TO_1_21_2: StepData = StepData {
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 112, mapped_size: 111, kind: Kind::Runs(part(759494, 8)) },
+        ids: IdMap { size: 112, mapped_size: 111, kind: Kind::Runs(part(759746, 8)) },
         back: Some(IdMap { size: 111, mapped_size: 112, kind: Kind::Runs(part(664847, 8)) }),
         names: Some((&PARTICLES_1_21_4, &PARTICLES_1_21_2)),
         same_names: false,
@@ -3376,16 +3376,16 @@ pub static V1_21_4_TO_1_21_2: StepData = StepData {
         names: Some((&BLOCKENTITIES_1_21_4, &BLOCKENTITIES_1_21_2)),
         same_names: true,
     }),
-    changed_blocks: Some(IdSet(part(759502, 24))),
+    changed_blocks: Some(IdSet(part(759754, 24))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(759526, 20)),
-        models: part(759546, 40),
+        ids: IdSet(part(759778, 20)),
+        models: part(759798, 40),
     }),
     ..EMPTY
 };
 pub static V1_21_5_TO_1_21_4: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 27914, mapped_size: 27866, kind: Kind::Runs(part(759586, 104)) },
+        ids: IdMap { size: 27914, mapped_size: 27866, kind: Kind::Runs(part(759838, 104)) },
         back: None,
         names: None,
         same_names: false,
@@ -3397,31 +3397,31 @@ pub static V1_21_5_TO_1_21_4: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1396, mapped_size: 1385, kind: Kind::Runs(part(759690, 64)) },
+        ids: IdMap { size: 1396, mapped_size: 1385, kind: Kind::Runs(part(759942, 64)) },
         back: Some(IdMap { size: 1385, mapped_size: 1396, kind: Kind::Runs(part(664977, 28)) }),
         names: Some((&ITEMS_1_21_5, &ITEMS_1_21_4)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1702, mapped_size: 1651, kind: Kind::Runs(part(759754, 176)) },
-        back: Some(IdMap { size: 1651, mapped_size: 1702, kind: Kind::Runs(part(759930, 96)) }),
+        ids: IdMap { size: 1702, mapped_size: 1651, kind: Kind::Runs(part(760006, 176)) },
+        back: Some(IdMap { size: 1651, mapped_size: 1702, kind: Kind::Runs(part(760182, 96)) }),
         names: Some((&SOUNDS_1_21_5, &SOUNDS_1_21_4)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 150, mapped_size: 149, kind: Kind::Runs(part(760026, 8)) },
+        ids: IdMap { size: 150, mapped_size: 149, kind: Kind::Runs(part(760278, 8)) },
         back: Some(IdMap { size: 149, mapped_size: 150, kind: Kind::Runs(part(665193, 8)) }),
         names: Some((&ENTITIES_1_21_5, &ENTITIES_1_21_4)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 114, mapped_size: 112, kind: Kind::Runs(part(760034, 16)) },
-        back: Some(IdMap { size: 112, mapped_size: 114, kind: Kind::Runs(part(760050, 16)) }),
+        ids: IdMap { size: 114, mapped_size: 112, kind: Kind::Runs(part(760286, 16)) },
+        back: Some(IdMap { size: 112, mapped_size: 114, kind: Kind::Runs(part(760302, 16)) }),
         names: Some((&PARTICLES_1_21_5, &PARTICLES_1_21_4)),
         same_names: false,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 55, mapped_size: 54, kind: Kind::Runs(part(749786, 12)) },
+        ids: IdMap { size: 55, mapped_size: 54, kind: Kind::Runs(part(749990, 12)) },
         back: Some(IdMap { size: 54, mapped_size: 55, kind: Kind::Runs(part(651594, 8)) }),
         names: Some((&ARGUMENTTYPES_1_21_5, &ARGUMENTTYPES_1_21_4)),
         same_names: false,
@@ -3451,21 +3451,21 @@ pub static V1_21_5_TO_1_21_4: StepData = StepData {
         same_names: true,
     }),
     block_entities: Some(Mapped {
-        ids: IdMap { size: 47, mapped_size: 45, kind: Kind::Runs(part(760066, 8)) },
-        back: Some(IdMap { size: 45, mapped_size: 47, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 47, mapped_size: 45, kind: Kind::Runs(part(760318, 8)) },
+        back: Some(IdMap { size: 45, mapped_size: 47, kind: Kind::Runs(part(714810, 4)) }),
         names: Some((&BLOCKENTITIES_1_21_5, &BLOCKENTITIES_1_21_4)),
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(760074, 20))),
+    changed_blocks: Some(IdSet(part(760326, 20))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(760094, 22)),
-        models: part(760116, 44),
+        ids: IdSet(part(760346, 22)),
+        models: part(760368, 44),
     }),
     ..EMPTY
 };
 pub static V1_21_6_TO_1_21_5: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 27946, mapped_size: 27914, kind: Kind::Runs(part(760160, 136)) },
+        ids: IdMap { size: 27946, mapped_size: 27914, kind: Kind::Runs(part(760412, 136)) },
         back: None,
         names: None,
         same_names: false,
@@ -3477,20 +3477,20 @@ pub static V1_21_6_TO_1_21_5: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1415, mapped_size: 1396, kind: Kind::Runs(part(760296, 88)) },
+        ids: IdMap { size: 1415, mapped_size: 1396, kind: Kind::Runs(part(760548, 88)) },
         back: Some(IdMap { size: 1396, mapped_size: 1415, kind: Kind::Runs(part(665527, 20)) }),
         names: Some((&ITEMS_1_21_6, &ITEMS_1_21_5)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1727, mapped_size: 1702, kind: Kind::Runs(part(760384, 144)) },
-        back: Some(IdMap { size: 1702, mapped_size: 1727, kind: Kind::Runs(part(760528, 92)) }),
+        ids: IdMap { size: 1727, mapped_size: 1702, kind: Kind::Runs(part(760636, 144)) },
+        back: Some(IdMap { size: 1702, mapped_size: 1727, kind: Kind::Runs(part(760780, 92)) }),
         names: Some((&SOUNDS_1_21_6, &SOUNDS_1_21_5)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 151, mapped_size: 150, kind: Kind::Runs(part(760620, 8)) },
-        back: Some(IdMap { size: 150, mapped_size: 151, kind: Kind::Runs(part(665755, 8)) }),
+        ids: IdMap { size: 151, mapped_size: 150, kind: Kind::Runs(part(760872, 8)) },
+        back: Some(IdMap { size: 150, mapped_size: 151, kind: Kind::Runs(part(760880, 8)) }),
         names: Some((&ENTITIES_1_21_6, &ENTITIES_1_21_5)),
         same_names: false,
     }),
@@ -3501,7 +3501,7 @@ pub static V1_21_6_TO_1_21_5: StepData = StepData {
         same_names: true,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 57, mapped_size: 55, kind: Kind::Runs(part(760628, 20)) },
+        ids: IdMap { size: 57, mapped_size: 55, kind: Kind::Runs(part(760888, 20)) },
         back: Some(IdMap { size: 55, mapped_size: 57, kind: Kind::Runs(part(665775, 12)) }),
         names: Some((&ARGUMENTTYPES_1_21_6, &ARGUMENTTYPES_1_21_5)),
         same_names: false,
@@ -3537,15 +3537,15 @@ pub static V1_21_6_TO_1_21_5: StepData = StepData {
         same_names: true,
     }),
     statistics: Some(Mapped {
-        ids: IdMap { size: 76, mapped_size: 75, kind: Kind::Runs(part(760648, 12)) },
+        ids: IdMap { size: 76, mapped_size: 75, kind: Kind::Runs(part(760908, 12)) },
         back: None,
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(760660, 2))),
+    changed_blocks: Some(IdSet(part(760920, 2))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(760662, 38)),
-        models: part(760700, 76),
+        ids: IdSet(part(760922, 38)),
+        models: part(760960, 76),
     }),
     ..EMPTY
 };
@@ -3563,14 +3563,14 @@ pub static V1_21_7_TO_1_21_6: StepData = StepData {
         same_names: true,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1416, mapped_size: 1415, kind: Kind::Runs(part(760776, 12)) },
+        ids: IdMap { size: 1416, mapped_size: 1415, kind: Kind::Runs(part(761036, 12)) },
         back: Some(IdMap { size: 1415, mapped_size: 1416, kind: Kind::Runs(part(665905, 8)) }),
         names: Some((&ITEMS_1_21_7, &ITEMS_1_21_6)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1728, mapped_size: 1727, kind: Kind::Runs(part(760788, 12)) },
-        back: Some(IdMap { size: 1727, mapped_size: 1728, kind: Kind::Runs(part(760800, 16)) }),
+        ids: IdMap { size: 1728, mapped_size: 1727, kind: Kind::Runs(part(761048, 12)) },
+        back: Some(IdMap { size: 1727, mapped_size: 1728, kind: Kind::Runs(part(761060, 16)) }),
         names: Some((&SOUNDS_1_21_7, &SOUNDS_1_21_6)),
         same_names: false,
     }),
@@ -3623,45 +3623,45 @@ pub static V1_21_7_TO_1_21_6: StepData = StepData {
         same_names: true,
     }),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(760816, 2)),
-        models: part(760818, 4),
+        ids: IdSet(part(761076, 2)),
+        models: part(761078, 4),
     }),
     ..EMPTY
 };
 pub static V1_21_9_TO_1_21_7: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 29671, mapped_size: 27946, kind: Kind::Runs(part(760822, 4268)) },
+        ids: IdMap { size: 29671, mapped_size: 27946, kind: Kind::Runs(part(761082, 4268)) },
         back: None,
         names: None,
         same_names: false,
     }),
     blocks: Some(Mapped {
-        ids: IdMap { size: 1166, mapped_size: 1105, kind: Kind::Runs(part(765090, 92)) },
+        ids: IdMap { size: 1166, mapped_size: 1105, kind: Kind::Runs(part(765350, 92)) },
         back: Some(IdMap { size: 1105, mapped_size: 1166, kind: Kind::Runs(part(665977, 32)) }),
         names: Some((&BLOCKS_1_21_9, &BLOCKS_1_21_7)),
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1488, mapped_size: 1416, kind: Kind::Runs(part(765182, 260)) },
+        ids: IdMap { size: 1488, mapped_size: 1416, kind: Kind::Runs(part(765442, 260)) },
         back: Some(IdMap { size: 1416, mapped_size: 1488, kind: Kind::Runs(part(666069, 52)) }),
         names: Some((&ITEMS_1_21_9, &ITEMS_1_21_7)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1771, mapped_size: 1728, kind: Kind::Runs(part(765442, 184)) },
-        back: Some(IdMap { size: 1728, mapped_size: 1771, kind: Kind::Runs(part(765626, 60)) }),
+        ids: IdMap { size: 1771, mapped_size: 1728, kind: Kind::Runs(part(765702, 184)) },
+        back: Some(IdMap { size: 1728, mapped_size: 1771, kind: Kind::Runs(part(765886, 60)) }),
         names: Some((&SOUNDS_1_21_9, &SOUNDS_1_21_7)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 153, mapped_size: 151, kind: Kind::Runs(part(765686, 20)) },
-        back: Some(IdMap { size: 151, mapped_size: 153, kind: Kind::Runs(part(765706, 28)) }),
+        ids: IdMap { size: 153, mapped_size: 151, kind: Kind::Runs(part(765946, 20)) },
+        back: Some(IdMap { size: 151, mapped_size: 153, kind: Kind::Runs(part(765966, 28)) }),
         names: Some((&ENTITIES_1_21_9, &ENTITIES_1_21_7)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 115, mapped_size: 114, kind: Kind::Runs(part(765734, 12)) },
-        back: Some(IdMap { size: 114, mapped_size: 115, kind: Kind::Runs(part(765746, 16)) }),
+        ids: IdMap { size: 115, mapped_size: 114, kind: Kind::Runs(part(765994, 12)) },
+        back: Some(IdMap { size: 114, mapped_size: 115, kind: Kind::Runs(part(766006, 16)) }),
         names: Some((&PARTICLES_1_21_9, &PARTICLES_1_21_7)),
         same_names: false,
     }),
@@ -3701,10 +3701,10 @@ pub static V1_21_9_TO_1_21_7: StepData = StepData {
         names: Some((&BLOCKENTITIES_1_21_9, &BLOCKENTITIES_1_21_7)),
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(765762, 124))),
+    changed_blocks: Some(IdSet(part(766022, 124))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(765886, 144)),
-        models: part(766030, 288),
+        ids: IdSet(part(766146, 144)),
+        models: part(766290, 288),
     }),
     ..EMPTY
 };
@@ -3722,14 +3722,14 @@ pub static V1_21_TO_1_20_5: StepData = StepData {
         same_names: true,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1333, mapped_size: 1330, kind: Kind::Runs(part(766318, 32)) },
+        ids: IdMap { size: 1333, mapped_size: 1330, kind: Kind::Runs(part(766578, 32)) },
         back: Some(IdMap { size: 1330, mapped_size: 1333, kind: Kind::Runs(part(660725, 24)) }),
         names: Some((&ITEMS_1_21, &ITEMS_1_20_5)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1611, mapped_size: 1607, kind: Kind::Runs(part(766350, 28)) },
-        back: Some(IdMap { size: 1607, mapped_size: 1611, kind: Kind::Runs(part(766378, 20)) }),
+        ids: IdMap { size: 1611, mapped_size: 1607, kind: Kind::Runs(part(766610, 28)) },
+        back: Some(IdMap { size: 1607, mapped_size: 1611, kind: Kind::Runs(part(766638, 20)) }),
         names: Some((&SOUNDS_1_21, &SOUNDS_1_20_5)),
         same_names: false,
     }),
@@ -3777,9 +3777,9 @@ pub static V1_21_TO_1_20_5: StepData = StepData {
     }),
     tags: Tags {
         items: Some(TagTable {
-            names: Texts { text: part(766398, 11), ends: part(766409, 4) },
+            names: Texts { text: part(766658, 11), ends: part(766669, 4) },
             ends: part(684315, 2),
-            ids: part(766413, 32),
+            ids: part(766673, 32),
         }),
         blocks: None,
         entities: None,
@@ -3787,14 +3787,14 @@ pub static V1_21_TO_1_20_5: StepData = StepData {
         enchantments: None,
     },
     custom_models: Some(CustomModels {
-        ids: IdSet(part(766445, 6)),
-        models: part(766451, 12),
+        ids: IdSet(part(766705, 6)),
+        models: part(766711, 12),
     }),
     ..EMPTY
 };
 pub static V26_1_TO_1_21_11: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 29873, mapped_size: 29671, kind: Kind::Runs(part(766463, 32)) },
+        ids: IdMap { size: 29873, mapped_size: 29671, kind: Kind::Runs(part(766723, 32)) },
         back: None,
         names: None,
         same_names: false,
@@ -3806,14 +3806,14 @@ pub static V26_1_TO_1_21_11: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1506, mapped_size: 1505, kind: Kind::Runs(part(766495, 8)) },
+        ids: IdMap { size: 1506, mapped_size: 1505, kind: Kind::Runs(part(766755, 8)) },
         back: Some(IdMap { size: 1505, mapped_size: 1506, kind: Kind::Runs(part(661370, 8)) }),
         names: Some((&ITEMS_26_1, &ITEMS_1_21_11)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1902, mapped_size: 1838, kind: Kind::Runs(part(766503, 284)) },
-        back: Some(IdMap { size: 1838, mapped_size: 1902, kind: Kind::Runs(part(766787, 128)) }),
+        ids: IdMap { size: 1902, mapped_size: 1838, kind: Kind::Runs(part(766763, 284)) },
+        back: Some(IdMap { size: 1838, mapped_size: 1902, kind: Kind::Runs(part(767047, 128)) }),
         names: Some((&SOUNDS_26_1, &SOUNDS_1_21_11)),
         same_names: false,
     }),
@@ -3824,8 +3824,8 @@ pub static V26_1_TO_1_21_11: StepData = StepData {
         same_names: true,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 117, mapped_size: 115, kind: Kind::Runs(part(766915, 16)) },
-        back: Some(IdMap { size: 115, mapped_size: 117, kind: Kind::Runs(part(766931, 16)) }),
+        ids: IdMap { size: 117, mapped_size: 115, kind: Kind::Runs(part(767175, 16)) },
+        back: Some(IdMap { size: 115, mapped_size: 117, kind: Kind::Runs(part(767191, 16)) }),
         names: Some((&PARTICLES_26_1, &PARTICLES_1_21_11)),
         same_names: false,
     }),
@@ -3867,26 +3867,26 @@ pub static V26_1_TO_1_21_11: StepData = StepData {
     }),
     tags: Tags {
         items: Some(TagTable {
-            names: Texts { text: part(766947, 7), ends: part(766954, 4) },
-            ends: part(766958, 2),
-            ids: part(766960, 12),
+            names: Texts { text: part(767207, 7), ends: part(767214, 4) },
+            ends: part(767218, 2),
+            ids: part(767220, 12),
         }),
         blocks: None,
         entities: None,
         fluids: None,
         enchantments: None,
     },
-    changed_blocks: Some(IdSet(part(766972, 6))),
-    changed_environment_attributes: Some(Texts { text: part(766978, 74), ends: part(767052, 12) }),
+    changed_blocks: Some(IdSet(part(767232, 6))),
+    changed_environment_attributes: Some(Texts { text: part(767238, 74), ends: part(767312, 12) }),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(767064, 2)),
-        models: part(767066, 4),
+        ids: IdSet(part(767324, 2)),
+        models: part(767326, 4),
     }),
     ..EMPTY
 };
 pub static V26_2_TO_26_1: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 32366, mapped_size: 29873, kind: Kind::Runs(part(767070, 348)) },
+        ids: IdMap { size: 32366, mapped_size: 29873, kind: Kind::Runs(part(767330, 348)) },
         back: None,
         names: None,
         same_names: false,
@@ -3898,26 +3898,26 @@ pub static V26_2_TO_26_1: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1537, mapped_size: 1506, kind: Kind::Runs(part(767418, 188)) },
+        ids: IdMap { size: 1537, mapped_size: 1506, kind: Kind::Runs(part(767678, 188)) },
         back: Some(IdMap { size: 1506, mapped_size: 1537, kind: Kind::Runs(part(669792, 68)) }),
         names: Some((&ITEMS_26_2, &ITEMS_26_1)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1968, mapped_size: 1902, kind: Kind::Runs(part(767606, 268)) },
-        back: Some(IdMap { size: 1902, mapped_size: 1968, kind: Kind::Runs(part(767874, 32)) }),
+        ids: IdMap { size: 1968, mapped_size: 1902, kind: Kind::Runs(part(767866, 268)) },
+        back: Some(IdMap { size: 1902, mapped_size: 1968, kind: Kind::Runs(part(768134, 32)) }),
         names: Some((&SOUNDS_26_2, &SOUNDS_26_1)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 158, mapped_size: 157, kind: Kind::Runs(part(767906, 12)) },
-        back: Some(IdMap { size: 157, mapped_size: 158, kind: Kind::Runs(part(670020, 8)) }),
+        ids: IdMap { size: 158, mapped_size: 157, kind: Kind::Runs(part(768166, 12)) },
+        back: Some(IdMap { size: 157, mapped_size: 158, kind: Kind::Runs(part(768178, 16)) }),
         names: Some((&ENTITIES_26_2, &ENTITIES_26_1)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 125, mapped_size: 117, kind: Kind::Runs(part(767918, 32)) },
-        back: Some(IdMap { size: 117, mapped_size: 125, kind: Kind::Runs(part(767950, 28)) }),
+        ids: IdMap { size: 125, mapped_size: 117, kind: Kind::Runs(part(768194, 32)) },
+        back: Some(IdMap { size: 117, mapped_size: 125, kind: Kind::Runs(part(768226, 28)) }),
         names: Some((&PARTICLES_26_2, &PARTICLES_26_1)),
         same_names: false,
     }),
@@ -3957,52 +3957,52 @@ pub static V26_2_TO_26_1: StepData = StepData {
         names: Some((&BLOCKENTITIES_26_2, &BLOCKENTITIES_26_1)),
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(767978, 56))),
+    changed_blocks: Some(IdSet(part(768254, 56))),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(768034, 62)),
-        models: part(768096, 124),
+        ids: IdSet(part(768310, 62)),
+        models: part(768372, 124),
     }),
     ..EMPTY
 };
 pub static V26_3_TO_26_2: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 35723, mapped_size: 32366, kind: Kind::Runs(part(768220, 520)) },
+        ids: IdMap { size: 35723, mapped_size: 32366, kind: Kind::Runs(part(768496, 520)) },
         back: None,
         names: None,
         same_names: false,
     }),
     blocks: Some(Mapped {
-        ids: IdMap { size: 1286, mapped_size: 1196, kind: Kind::Runs(part(768740, 360)) },
-        back: Some(IdMap { size: 1196, mapped_size: 1286, kind: Kind::Runs(part(769100, 244)) }),
+        ids: IdMap { size: 1286, mapped_size: 1196, kind: Kind::Runs(part(769016, 360)) },
+        back: Some(IdMap { size: 1196, mapped_size: 1286, kind: Kind::Runs(part(769376, 244)) }),
         names: Some((&BLOCKS_26_3, &BLOCKS_26_2)),
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1658, mapped_size: 1537, kind: Kind::Runs(part(769344, 524)) },
+        ids: IdMap { size: 1658, mapped_size: 1537, kind: Kind::Runs(part(769620, 524)) },
         back: Some(IdMap { size: 1537, mapped_size: 1658, kind: Kind::Runs(part(670848, 108)) }),
         names: Some((&ITEMS_26_3, &ITEMS_26_2)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 1991, mapped_size: 1968, kind: Kind::Runs(part(769868, 96)) },
-        back: Some(IdMap { size: 1968, mapped_size: 1991, kind: Kind::Runs(part(769964, 24)) }),
+        ids: IdMap { size: 1991, mapped_size: 1968, kind: Kind::Runs(part(770144, 96)) },
+        back: Some(IdMap { size: 1968, mapped_size: 1991, kind: Kind::Runs(part(770240, 24)) }),
         names: Some((&SOUNDS_26_3, &SOUNDS_26_2)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 161, mapped_size: 158, kind: Kind::Runs(part(769988, 20)) },
-        back: Some(IdMap { size: 158, mapped_size: 161, kind: Kind::Runs(part(770008, 20)) }),
+        ids: IdMap { size: 161, mapped_size: 158, kind: Kind::Runs(part(770264, 20)) },
+        back: Some(IdMap { size: 158, mapped_size: 161, kind: Kind::Runs(part(770284, 28)) }),
         names: Some((&ENTITIES_26_3, &ENTITIES_26_2)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 128, mapped_size: 125, kind: Kind::Runs(part(770028, 20)) },
-        back: Some(IdMap { size: 125, mapped_size: 128, kind: Kind::Runs(part(770048, 12)) }),
+        ids: IdMap { size: 128, mapped_size: 125, kind: Kind::Runs(part(770312, 20)) },
+        back: Some(IdMap { size: 125, mapped_size: 128, kind: Kind::Runs(part(770332, 12)) }),
         names: Some((&PARTICLES_26_3, &PARTICLES_26_2)),
         same_names: false,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 62, mapped_size: 57, kind: Kind::Runs(part(770060, 32)) },
+        ids: IdMap { size: 62, mapped_size: 57, kind: Kind::Runs(part(770344, 32)) },
         back: Some(IdMap { size: 57, mapped_size: 62, kind: Kind::Runs(part(671244, 12)) }),
         names: Some((&ARGUMENTTYPES_26_3, &ARGUMENTTYPES_26_2)),
         same_names: false,
@@ -4043,17 +4043,17 @@ pub static V26_3_TO_26_2: StepData = StepData {
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(770092, 180))),
-    changed_environment_attributes: Some(Texts { text: part(770272, 95), ends: part(770367, 12) }),
+    changed_blocks: Some(IdSet(part(770376, 180))),
+    changed_environment_attributes: Some(Texts { text: part(770556, 95), ends: part(770651, 12) }),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(770379, 242)),
-        models: part(770621, 484),
+        ids: IdSet(part(770663, 242)),
+        models: part(770905, 484),
     }),
     ..EMPTY
 };
 pub static V26_4_TO_26_3: StepData = StepData {
     block_states: Some(Mapped {
-        ids: IdMap { size: 37840, mapped_size: 35723, kind: Kind::Runs(part(771105, 132)) },
+        ids: IdMap { size: 37840, mapped_size: 35723, kind: Kind::Runs(part(771389, 132)) },
         back: None,
         names: None,
         same_names: false,
@@ -4065,32 +4065,32 @@ pub static V26_4_TO_26_3: StepData = StepData {
         same_names: false,
     }),
     items: Some(Mapped {
-        ids: IdMap { size: 1686, mapped_size: 1658, kind: Kind::Runs(part(771237, 140)) },
+        ids: IdMap { size: 1686, mapped_size: 1658, kind: Kind::Runs(part(771521, 140)) },
         back: Some(IdMap { size: 1658, mapped_size: 1686, kind: Kind::Runs(part(679280, 40)) }),
         names: Some((&ITEMS_26_4, &ITEMS_26_3)),
         same_names: false,
     }),
     sounds: Some(Mapped {
-        ids: IdMap { size: 2049, mapped_size: 1991, kind: Kind::Runs(part(771377, 2456)) },
-        back: Some(IdMap { size: 1991, mapped_size: 2049, kind: Kind::Runs(part(773833, 2280)) }),
+        ids: IdMap { size: 2049, mapped_size: 1991, kind: Kind::Runs(part(771661, 2456)) },
+        back: Some(IdMap { size: 1991, mapped_size: 2049, kind: Kind::Runs(part(774117, 2280)) }),
         names: Some((&SOUNDS_26_4, &SOUNDS_26_3)),
         same_names: false,
     }),
     entities: Some(Mapped {
-        ids: IdMap { size: 163, mapped_size: 161, kind: Kind::Runs(part(776113, 20)) },
-        back: Some(IdMap { size: 161, mapped_size: 163, kind: Kind::Runs(part(776133, 28)) }),
+        ids: IdMap { size: 163, mapped_size: 161, kind: Kind::Runs(part(776397, 20)) },
+        back: Some(IdMap { size: 161, mapped_size: 163, kind: Kind::Runs(part(776417, 28)) }),
         names: Some((&ENTITIES_26_4, &ENTITIES_26_3)),
         same_names: false,
     }),
     particles: Some(Mapped {
-        ids: IdMap { size: 128, mapped_size: 128, kind: Kind::Runs(part(776161, 16)) },
-        back: Some(IdMap { size: 128, mapped_size: 128, kind: Kind::Runs(part(776177, 24)) }),
+        ids: IdMap { size: 128, mapped_size: 128, kind: Kind::Runs(part(776445, 16)) },
+        back: Some(IdMap { size: 128, mapped_size: 128, kind: Kind::Runs(part(776461, 24)) }),
         names: Some((&PARTICLES_26_4, &PARTICLES_26_3)),
         same_names: false,
     }),
     argument_types: Some(Mapped {
-        ids: IdMap { size: 63, mapped_size: 62, kind: Kind::Direct(part(776201, 126)) },
-        back: Some(IdMap { size: 62, mapped_size: 63, kind: Kind::Direct(part(776327, 124)) }),
+        ids: IdMap { size: 63, mapped_size: 62, kind: Kind::Direct(part(776485, 126)) },
+        back: Some(IdMap { size: 62, mapped_size: 63, kind: Kind::Direct(part(776611, 124)) }),
         names: Some((&ARGUMENTTYPES_26_4, &ARGUMENTTYPES_26_3)),
         same_names: false,
     }),
@@ -4125,34 +4125,34 @@ pub static V26_4_TO_26_3: StepData = StepData {
         same_names: true,
     }),
     menus: Some(Mapped {
-        ids: IdMap { size: 26, mapped_size: 25, kind: Kind::Runs(part(776451, 12)) },
+        ids: IdMap { size: 26, mapped_size: 25, kind: Kind::Runs(part(776735, 12)) },
         back: None,
         names: None,
         same_names: false,
     }),
     fluids: Some(Mapped {
-        ids: IdMap { size: 3, mapped_size: 5, kind: Kind::Direct(part(776463, 6)) },
+        ids: IdMap { size: 3, mapped_size: 5, kind: Kind::Direct(part(776747, 6)) },
         back: None,
         names: None,
         same_names: false,
     }),
     mob_effects: Some(Mapped {
-        ids: IdMap { size: 41, mapped_size: 40, kind: Kind::Runs(part(776469, 8)) },
-        back: Some(IdMap { size: 40, mapped_size: 41, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 41, mapped_size: 40, kind: Kind::Runs(part(776753, 8)) },
+        back: Some(IdMap { size: 40, mapped_size: 41, kind: Kind::Runs(part(714810, 4)) }),
         names: None,
         same_names: false,
     }),
     potions: Some(Mapped {
-        ids: IdMap { size: 48, mapped_size: 46, kind: Kind::Runs(part(776477, 8)) },
-        back: Some(IdMap { size: 46, mapped_size: 48, kind: Kind::Runs(part(714786, 4)) }),
+        ids: IdMap { size: 48, mapped_size: 46, kind: Kind::Runs(part(776761, 8)) },
+        back: Some(IdMap { size: 46, mapped_size: 48, kind: Kind::Runs(part(714810, 4)) }),
         names: None,
         same_names: false,
     }),
-    changed_blocks: Some(IdSet(part(776485, 52))),
-    changed_environment_attributes: Some(Texts { text: part(776537, 23), ends: part(667472, 4) }),
+    changed_blocks: Some(IdSet(part(776769, 52))),
+    changed_environment_attributes: Some(Texts { text: part(776821, 23), ends: part(667472, 4) }),
     custom_models: Some(CustomModels {
-        ids: IdSet(part(776560, 56)),
-        models: part(776616, 112),
+        ids: IdSet(part(776844, 56)),
+        models: part(776900, 112),
     }),
     ..EMPTY
 };
@@ -4162,47 +4162,47 @@ pub static V1_8_TO_1_7_10_REWIND: StepData = StepData {
 };
 pub static V1_9_TO_1_8_REWIND: StepData = StepData {
     sounds: Some(Mapped {
-        ids: IdMap { size: 443, mapped_size: 246, kind: Kind::Direct(part(776728, 886)) },
-        back: Some(IdMap { size: 246, mapped_size: 443, kind: Kind::Direct(part(777614, 492)) }),
+        ids: IdMap { size: 443, mapped_size: 246, kind: Kind::Direct(part(777012, 886)) },
+        back: Some(IdMap { size: 246, mapped_size: 443, kind: Kind::Direct(part(777898, 492)) }),
         names: Some((&SOUNDS_1_9, &SOUNDS_1_8)),
         same_names: false,
     }),
     ..EMPTY
 };
-pub static TRANSLATIONS_26_4: TextMap = TextMap(Texts { text: part(778106, 14273), ends: part(792379, 1752) });
-pub static TRANSLATIONS_26_3: TextMap = TextMap(Texts { text: part(794131, 21734), ends: part(815865, 3296) });
-pub static TRANSLATIONS_26_2: TextMap = TextMap(Texts { text: part(819161, 14130), ends: part(833291, 1736) });
-pub static TRANSLATIONS_26_1: TextMap = TextMap(Texts { text: part(835027, 7588), ends: part(842615, 872) });
-pub static TRANSLATIONS_1_21_11: TextMap = TextMap(Texts { text: part(843487, 9475), ends: part(852962, 1328) });
-pub static TRANSLATIONS_1_21_9: TextMap = TextMap(Texts { text: part(854290, 9876), ends: part(864166, 1344) });
-pub static TRANSLATIONS_1_21_7: TextMap = TextMap(Texts { text: part(865510, 171), ends: part(865681, 24) });
-pub static TRANSLATIONS_1_21_6: TextMap = TextMap(Texts { text: part(865705, 11414), ends: part(877119, 1720) });
-pub static TRANSLATIONS_1_21_5: TextMap = TextMap(Texts { text: part(878839, 8970), ends: part(887809, 1216) });
-pub static TRANSLATIONS_1_21_4: TextMap = TextMap(Texts { text: part(889025, 1446), ends: part(890471, 224) });
-pub static TRANSLATIONS_1_21_2: TextMap = TextMap(Texts { text: part(890695, 6022), ends: part(896717, 864) });
-pub static TRANSLATIONS_1_21: TextMap = TextMap(Texts { text: part(897581, 4303), ends: part(901884, 576) });
-pub static TRANSLATIONS_1_20_5: TextMap = TextMap(Texts { text: part(902460, 12405), ends: part(914865, 1736) });
-pub static TRANSLATIONS_1_20_3: TextMap = TextMap(Texts { text: part(916601, 14655), ends: part(931256, 1656) });
-pub static TRANSLATIONS_1_20: TextMap = TextMap(Texts { text: part(932912, 8526), ends: part(941438, 1208) });
-pub static TRANSLATIONS_1_19_4: TextMap = TextMap(Texts { text: part(942646, 13510), ends: part(956156, 1936) });
-pub static TRANSLATIONS_1_19_3: TextMap = TextMap(Texts { text: part(958092, 24833), ends: part(982925, 3360) });
-pub static TRANSLATIONS_1_19_1: TextMap = TextMap(Texts { text: part(986285, 8224), ends: part(994509, 784) });
-pub static TRANSLATIONS_1_19: TextMap = TextMap(Texts { text: part(995293, 11729), ends: part(1007022, 1600) });
-pub static TRANSLATIONS_1_18: TextMap = TextMap(Texts { text: part(1008622, 3675), ends: part(1012297, 472) });
-pub static TRANSLATIONS_1_17: TextMap = TextMap(Texts { text: part(1012769, 19839), ends: part(1032608, 2824) });
-pub static TRANSLATIONS_1_16_2: TextMap = TextMap(Texts { text: part(1035432, 1044), ends: part(1036476, 160) });
-pub static TRANSLATIONS_1_16: TextMap = TextMap(Texts { text: part(1036636, 23509), ends: part(1060145, 3480) });
-pub static TRANSLATIONS_1_15: TextMap = TextMap(Texts { text: part(1063625, 2964), ends: part(1066589, 480) });
-pub static TRANSLATIONS_1_14: TextMap = TextMap(Texts { text: part(1067069, 16710), ends: part(1083779, 2840) });
-pub static TRANSLATIONS_1_13_1: TextMap = TextMap(Texts { text: part(1086619, 4364), ends: part(1090983, 664) });
-pub static TRANSLATIONS_1_13: TextMap = TextMap(Texts { text: part(1091647, 61106), ends: part(1152753, 8928) });
-pub static TRANSLATIONS_1_12: TextMap = TextMap(Texts { text: part(1161681, 21469), ends: part(1183150, 2856) });
-pub static TRANSLATIONS_1_11: TextMap = TextMap(Texts { text: part(1186006, 6503), ends: part(1192509, 1136) });
-pub static TRANSLATIONS_1_10: TextMap = TextMap(Texts { text: part(1193645, 2820), ends: part(1196465, 504) });
-pub static TRANSLATIONS_1_9_3: TextMap = TextMap(Texts { text: part(1196969, 320), ends: part(1197289, 40) });
-pub static TRANSLATIONS_1_9_1: TextMap = TextMap(Texts { text: part(1197329, 142), ends: part(1197471, 24) });
-pub static BLOCK_SOUND_SET_REGISTRY_26_4: &[u8] = part(1197495, 26301);
-pub static DISPENSE_BEHAVIOR_REGISTRY_26_4: &[u8] = part(1223796, 2061);
+pub static TRANSLATIONS_26_4: TextMap = TextMap(Texts { text: part(778390, 14273), ends: part(792663, 1752) });
+pub static TRANSLATIONS_26_3: TextMap = TextMap(Texts { text: part(794415, 21734), ends: part(816149, 3296) });
+pub static TRANSLATIONS_26_2: TextMap = TextMap(Texts { text: part(819445, 14130), ends: part(833575, 1736) });
+pub static TRANSLATIONS_26_1: TextMap = TextMap(Texts { text: part(835311, 7588), ends: part(842899, 872) });
+pub static TRANSLATIONS_1_21_11: TextMap = TextMap(Texts { text: part(843771, 9475), ends: part(853246, 1328) });
+pub static TRANSLATIONS_1_21_9: TextMap = TextMap(Texts { text: part(854574, 9876), ends: part(864450, 1344) });
+pub static TRANSLATIONS_1_21_7: TextMap = TextMap(Texts { text: part(865794, 171), ends: part(865965, 24) });
+pub static TRANSLATIONS_1_21_6: TextMap = TextMap(Texts { text: part(865989, 11414), ends: part(877403, 1720) });
+pub static TRANSLATIONS_1_21_5: TextMap = TextMap(Texts { text: part(879123, 8970), ends: part(888093, 1216) });
+pub static TRANSLATIONS_1_21_4: TextMap = TextMap(Texts { text: part(889309, 1446), ends: part(890755, 224) });
+pub static TRANSLATIONS_1_21_2: TextMap = TextMap(Texts { text: part(890979, 6022), ends: part(897001, 864) });
+pub static TRANSLATIONS_1_21: TextMap = TextMap(Texts { text: part(897865, 4303), ends: part(902168, 576) });
+pub static TRANSLATIONS_1_20_5: TextMap = TextMap(Texts { text: part(902744, 12405), ends: part(915149, 1736) });
+pub static TRANSLATIONS_1_20_3: TextMap = TextMap(Texts { text: part(916885, 14655), ends: part(931540, 1656) });
+pub static TRANSLATIONS_1_20: TextMap = TextMap(Texts { text: part(933196, 8526), ends: part(941722, 1208) });
+pub static TRANSLATIONS_1_19_4: TextMap = TextMap(Texts { text: part(942930, 13510), ends: part(956440, 1936) });
+pub static TRANSLATIONS_1_19_3: TextMap = TextMap(Texts { text: part(958376, 24833), ends: part(983209, 3360) });
+pub static TRANSLATIONS_1_19_1: TextMap = TextMap(Texts { text: part(986569, 8224), ends: part(994793, 784) });
+pub static TRANSLATIONS_1_19: TextMap = TextMap(Texts { text: part(995577, 11729), ends: part(1007306, 1600) });
+pub static TRANSLATIONS_1_18: TextMap = TextMap(Texts { text: part(1008906, 3675), ends: part(1012581, 472) });
+pub static TRANSLATIONS_1_17: TextMap = TextMap(Texts { text: part(1013053, 19839), ends: part(1032892, 2824) });
+pub static TRANSLATIONS_1_16_2: TextMap = TextMap(Texts { text: part(1035716, 1044), ends: part(1036760, 160) });
+pub static TRANSLATIONS_1_16: TextMap = TextMap(Texts { text: part(1036920, 23509), ends: part(1060429, 3480) });
+pub static TRANSLATIONS_1_15: TextMap = TextMap(Texts { text: part(1063909, 2964), ends: part(1066873, 480) });
+pub static TRANSLATIONS_1_14: TextMap = TextMap(Texts { text: part(1067353, 16710), ends: part(1084063, 2840) });
+pub static TRANSLATIONS_1_13_1: TextMap = TextMap(Texts { text: part(1086903, 4364), ends: part(1091267, 664) });
+pub static TRANSLATIONS_1_13: TextMap = TextMap(Texts { text: part(1091931, 61106), ends: part(1153037, 8928) });
+pub static TRANSLATIONS_1_12: TextMap = TextMap(Texts { text: part(1161965, 21469), ends: part(1183434, 2856) });
+pub static TRANSLATIONS_1_11: TextMap = TextMap(Texts { text: part(1186290, 6503), ends: part(1192793, 1136) });
+pub static TRANSLATIONS_1_10: TextMap = TextMap(Texts { text: part(1193929, 2820), ends: part(1196749, 504) });
+pub static TRANSLATIONS_1_9_3: TextMap = TextMap(Texts { text: part(1197253, 320), ends: part(1197573, 40) });
+pub static TRANSLATIONS_1_9_1: TextMap = TextMap(Texts { text: part(1197613, 142), ends: part(1197755, 24) });
+pub static BLOCK_SOUND_SET_REGISTRY_26_4: &[u8] = part(1197779, 26301);
+pub static DISPENSE_BEHAVIOR_REGISTRY_26_4: &[u8] = part(1224080, 2061);
 
 /// Whose mappings they are, from which version and to which one
 pub static ALL: &[(&str, &str, &str, &StepData)] = &[

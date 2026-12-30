@@ -30,6 +30,12 @@ describe("status", () => {
     expect(statusOf("Via/a/A.java", changed)).toBe("changed");
     expect(findProblems(changed)).toEqual(["Via/a/A.java has changed since it was ported"]);
   });
+  test("generated files need no entry, and must not have one", () => {
+    const generated = state({ headers: new Map([["Via/a/B.java", ["src/generated/b.rs"]]]), ported: {} });
+    expect(statusOf("Via/a/B.java", generated)).toBe("ported");
+    expect(findProblems(generated)).toEqual([]);
+    expect(findProblems({ ...generated, ported: { "Via/a/B.java": "2" } })).toHaveLength(1);
+  });
   test("scope goes by the beginning of the path", () => {
     expect(isInScope("Via/commands/C.java", state().outOfScope)).toBe(false);
     expect(isInScope("Via/a/commands/C.java", state().outOfScope)).toBe(true);
