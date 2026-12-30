@@ -75,7 +75,7 @@ let mut connection = Connection::new(&config, client_version, server_version)?;
 // One packet: id and body, without length, compression or encryption
 connection.clientbound(&mut packet, &mut output)?;
 connection.serverbound(&mut packet, &mut output)?;
-connection.tick(now, &mut output)?;        // what Java does with a scheduler
+connection.tick(&mut output)?;             // every 50 ms, what Java does with a scheduler
 ```
 
 - `packet` is changed in place. It is unchanged, changed, or cancelled.

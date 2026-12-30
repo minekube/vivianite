@@ -1,6 +1,6 @@
-use super::{Holder, Text, Type};
+use super::{Holder, Text, Type, VarInt};
 use crate::value::boxed;
-use crate::{Error, Input};
+use crate::{Error, ErrorKind, Input};
 use vivianite_nbt::{Compound, Limiter, Tag};
 
 boxed!(
@@ -78,6 +78,33 @@ impl Type for OptionalTag {
     fn write(&self, output: &mut Vec<u8>, value: &Option<Tag>) -> Result<(), Error> {
         output.push(value.is_some().into());
         if value.is_some() { self.0.write(output, value) } else { Ok(()) }
+    }
+}
+
+/// A tag behind the number of its bytes. What is left of them is skipped.
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/LengthPrefixedTagType.java
+#[derive(Debug, Clone, Copy)]
+pub struct LengthPrefixedTag {
+    pub max_length: usize,
+}
+
+const LONG_TAG: ErrorKind = ErrorKind::Limit("the length of a tag");
+
+impl Type for LengthPrefixedTag {
+    type Value = Option<Tag>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Option<Tag>, Error> {
+        let length = usize::try_from(VarInt::get(input)?).ok().filter(|it| *it <= self.max_length).ok_or(LONG_TAG)?;
+        input.part(length, |input| AnyTag { is_trusted: false }.read(input))
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Option<Tag>) -> Result<(), Error> {
+        let mut bytes = Vec::new();
+        AnyTag { is_trusted: false }.write(&mut bytes, value)?;
+        let length = i32::try_from(bytes.len()).ok().filter(|_| bytes.len() <= self.max_length).ok_or(LONG_TAG)?;
+        VarInt::put(output, length);
+        output.extend(bytes);
+        Ok(())
     }
 }
 

@@ -82,3 +82,15 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 42. **The oracle knows which lines its packets reach.** `bun run oracle cover <folder>` in `tools/java-oracle` lists the others. Equal bytes say nothing about a line that
     never ran, so a step is only finished when what is left there can't be reached or is explained. Packets that random bytes never hit begin in a meant way (`Meant.java`).
     An invalid packet ends a session, so only one in thirty is one.
+46. **The caller says when a tick of the game is over** (`Connection::tick`, every 50 ms). Java has tasks for that. A step asks for ticks while it needs them,
+    and without one a tick costs nothing. The oracle has ticks as events of a session (`>tick`).
+47. **The ids of windows that a step opens belong to a connection.** Java counts them for the whole process. The oracle sets it back for each session.
+48. **What a client can click on is forgotten at some point.** Java remembers every click that a step made a command of, forever. Here it is 4096 of them and 8 MiB,
+    and the command of an older one goes to the server. Dialogs, their tags, links and texts have limits too, and one that is too large is an error.
+    A new id that is taken already is counted up, where Java asks for another random one.
+49. **A text that is shown is changed where it stands, as in Java.** A click in it becomes a command only once, so dialogs have places in what the server has sent
+    (`TextAt`), not copies. The components of an item in a text stay the same ones even if the text is taken apart (`parts.rs`).
+50. **Texts are taken apart as MCStructs does it**, the library that Java has for that (MIT, see NOTICE). Only what `ChatUtil` needs is ported, from its sources of the
+    version in ViaVersion. Whether a letter may stand in a name of a template is up to the Unicode of Rust, not that of the Java that runs.
+51. **A tag that Java has in two protocols is only in one here.** In a chain of steps, a later one there can still change a dialog or a click that an earlier one has
+    remembered. Here each step remembers what it has read itself.
