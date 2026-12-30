@@ -48,7 +48,7 @@ const ONE_WAY = new Set(["blockstates", "statistics", "menus", "enchantments", "
 const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "fluids", enchantment: "enchantments" } as const;
 
 /** Registries that a step sends as a whole */
-const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "dispense-behavior-registry-26.4", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
+const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "dispense-behavior-registry-26.4", "enchantments-1.21", "jukebox-songs-1.21", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
 
 const NONE = 0xffff;
 const u16 = (values: Iterable<number>) => {

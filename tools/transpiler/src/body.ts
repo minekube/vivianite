@@ -52,6 +52,8 @@ export interface Value {
   entity?: string;
   /** A reference to something that exists only as long as its statement */
   temporary?: boolean;
+  /** What the constants of a symbol are */
+  fields?: Map<string, () => Value>;
   /** What a type of values is in Rust, for one that never changes */
   rust?: string;
   /** The lambda or the name of a method that a symbol `function` is */
@@ -77,6 +79,8 @@ export interface Variable {
   inside?: Set<Node>;
   /** Where it is changed, or something that was taken from it */
   changes?: Set<Node>;
+  /** Whether `removeCustomTag` takes it out of its item somewhere. Java still has it then, with nothing but its marker. */
+  isTakenOut?: boolean;
   /** How many lambdas and loops are around it */
   lambdas: number;
   loops: Node[];
@@ -113,12 +117,13 @@ export interface Around {
 
 /** What the rest of the generator knows and does */
 export interface World {
+  isEasyToCompare(of: Class): boolean;
   readonly program: Program;
   readonly types: Types;
   readsTags(rewriter: string): boolean;
   readonly keptTypes: Map<Step, { ids: string[]; of: string }>;
   /** The Rust function of a method, which is translated too. `null` if it has no source. */
-  call(body: Body, node: Node, method: Method, receiver: Value | null): Value;
+  call(body: Body, node: Node, method: Method, receiver: Value | null, change?: boolean): Value;
   construct(body: Body, node: Node): Value;
   /** A static field, or one of a class of which there is only one */
   field(body: Body, node: Node, owner: string, name: string, receiver: Value | null): Value;
@@ -134,7 +139,11 @@ export interface World {
   parsers(body: Body, node: Node): string;
   dispatch(node: Node, dynamic: string): Method | null;
   /** Something that a step is told while it registers its packets */
-  configure(body: Body, node: Node, kind: "filter" | "registry entry" | "entries" | "removed registry" | "tags" | "effect" | "removed effects", key: string, code: (name: string) => string): Value;
+  /** Whether each connection has one from the beginning on */
+  isAlwaysKept(type: string): boolean;
+  /** Makes the type of a class, if there is none yet */
+  struct(of: Class, at: Node): void;
+  configure(body: Body, node: Node, kind: "filter" | "registry entry" | "entries" | "removed registry" | "tags" | "effect" | "removed effects" | "replacement", key: string, code: (name: string) => string): Value;
   dynamic(value: Value, body: Body): string | null;
   /** Whether two components are written in the same way */
   isSameType(a: string, b: string): boolean;
@@ -151,12 +160,20 @@ export interface World {
   life(of: Class): string;
   mutates(method: Method, parameter: number): boolean;
   givesBack(node: Node): boolean;
+  leavesNotes(tracker: string, note: string): boolean;
+  /** What a method that only makes a handler gives, and the place where it stands */
+  givenHandler(body: Body, node: Node): [Body, Node];
+  /** The table of entities that a class uses, if there is only one */
+  onlyEntities(of: Class): string | null;
   /** Which variable a name stands for, for a function that is written somewhere else than where its names are declared */
   readonly declared: WeakMap<Node, Node>;
   changesReceiver(method: Method): boolean;
 }
 
 /** Methods that change what they are called on */
+/** Whether the method can end in it. What a lambda gives back isn't that. */
+const canEnd = (node: Node): boolean => node.k === "return" || (node.k !== "lambda" && parts(node).some(canEnd));
+
 const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|push|poll|pop|append|flip|retain|update|setValue|fill|increment|decrement|track|store|cancel)/;
 
 /** Which of what they are given the entries of `API` change that are functions */
@@ -309,6 +326,8 @@ export class Body {
   private root(node: Node | undefined): Variable | null {
     while (node) {
       if (node.k === "id") return this.variables.get(node) ?? null;
+      // What the connection keeps is no part of the packet
+      if (node.k === "call" && node.n === "user" && simple(node.o ?? "") === "PacketWrapper") return null;
       // The key and the value of an entry of a tag belong to it
       node = node.k === "call" || node.k === "sel" ? node.of : node.k === "cast" || node.k === "at" || node.k === "is" ? node.a : undefined;
     }
@@ -381,6 +400,7 @@ export class Body {
         own?.all.flatMap((one) => [...walk(one)]).filter((one) => one.k === "id").forEach((one) => change(one));
       }
       if (node.k === "bin" && /^[!=]=$/.test(node.op) && (isNull(node.a) || isNull(node.b))) for (const it of [node.a, node.b]) this.compared.add(it);
+      if (node.k === "call" && node.n === "removeCustomTag") (this.variables.get(node.args[1]!) ?? ({} as Variable)).isTakenOut = true;
       if (node.k === "assign" && node.a.k !== "id") change(node.a.k === "at" ? node.a.a : node.a.of);
       if (node.k === "assign" && node.a.k === "id") derive(node.a, node.b);
       if (node.k === "un" && node.a.k === "at" && /[+-]{2}/.test(node.op)) change(node.a.a);
@@ -527,7 +547,7 @@ export class Body {
     else if (kind === "text") code = value.mode === "ref" ? `String::from(${value.code})` : `${paren(value.code)}.to_string()`;
     else {
       const root = this.root(at);
-      if (kind === "object" && root && this.changesInside(root, at)) return refuse(at, "an object that two places have and change");
+      if (kind === "object" && root && this.changesInside(root, at) && !(value.entity && this.world.leavesNotes(root.node.t!, value.type))) return refuse(at, "an object that two places have and change");
       // A parameter is a slice
       code = `${paren(value.code)}.${value.mode === "ref" && this.types(value.type, at).rust.startsWith("Vec<") ? "to_vec" : "clone"}()`;
     }
@@ -666,7 +686,7 @@ export class Body {
     if (value.of && value.mode === "place" && this.isLast(value.of, at)) return isText(value.type) ? `${value.code}.map(String::from)` : value.code;
     if (kind === "text") return value.mode === "ref" ? `${paren(value.code)}.map(String::from)` : `${paren(value.code)}.as_deref().map(String::from)`;
     const root = this.root(at);
-    if (kind === "object" && root && this.changesInside(root, at)) return refuse(at, "an object that two places have and change");
+    if (kind === "object" && root && this.changesInside(root, at) && !(value.entity && this.world.leavesNotes(root.node.t!, value.type))) return refuse(at, "an object that two places have and change");
     return value.mode === "place" ? `${paren(value.code)}.clone()` : `${paren(value.code)}.map(|it| ${this.convert("it.clone()", value.type, type, at)})`;
   }
 
@@ -775,6 +795,7 @@ export class Body {
     if (type === "float" || type === "double") {
       const rust = type === "float" ? "f32" : "f64";
       if (/Infinity|NaN/.test(code)) code = `${rust}::${code.startsWith("-") ? "NEG_INFINITY" : code === "NaN" ? "NAN" : "INFINITY"}`;
+      else if (code === "3.141592653589793") code = "core::f64::consts::PI";
       else code = `${/[.E]/.test(code) ? code.replace("E", "e") : `${code}.0`}_${rust}`;
     } else if (type === "long") code = `${code}_i64`;
     else if (type !== "boolean") return { code, type, mode: "own", literal: true };
@@ -901,6 +922,7 @@ export class Body {
         const [context, id] = value.code.split("|");
         return `${context}.entity(${id}).is_${op === "==" ? "none" : "some"}()`;
       }
+      if (value.symbol === "stored" && !value.place && this.world.isAlwaysKept(value.type)) return String(op !== "==");
       if (value.symbol === "stored") return value.place ? `${value.place}.is_${op === "==" ? "none" : "some"}()` : refuse(node, "whether something that is kept is there");
       if (value.symbol !== undefined && !value.optional) return refuse(node, `whether ${value.symbol} is null`);
       if (!value.optional) return op === "==" ? "false" : "true";
@@ -1162,7 +1184,7 @@ export class Body {
   private binding(of: Variable, at: Node): string {
     const value = this.lookup(of)!;
     if (value.path) {
-      this.bind(of, { ...value, optional: false, code: `${paren(value.code)}.ok_or(NULL)?` });
+      this.bind(of, { ...value, optional: false, code: `${paren(value.code)}${of.isTakenOut ? ".unwrap_or(&mut Compound::new())" : ".ok_or(NULL)?"}` });
       return `${paren(value.code)}.is_some()`;
     }
     const use = at.a?.k === "id" ? at.a : at.b;
@@ -1287,8 +1309,10 @@ export class Body {
   }
 
   private call(node: Node, change: boolean): Value {
+    const isAlone = isStatement(node);
     node = this.packed(node);
     if (!node.static && !node.of) node = { ...node, of: { k: "id", l: node.l, n: "this", t: this.around.of.name, s: "field" } };
+    if (isAlone) asStatement(node);
     const parameters = (node.sig ?? []).length;
     let method = this.program.method(node.o ?? "", node.n!, node.sig ?? []);
     let receiver: Value | null = null;
@@ -1330,12 +1354,16 @@ export class Body {
     if (known) return typeof known === "string" ? this.template(known, node, change) : known(this, node as Call, change);
     if (!method) {
       // The compiler makes these for a record
-      const of = this.program.classes.get(erased(node.o ?? ""));
+      const of = this.program.classes.get(erased(node.of?.t ?? node.o ?? ""));
+      const other = node.args[0] as Node | undefined;
+      if (of && node.n === "equals" && other && erased(other.t ?? "") === of.name && this.world.isEasyToCompare(of)) {
+        return { code: `${paren(this.present(this.expression(node.of!), node, false).code)} == ${this.present(this.expression(other), other, false).code}`, type: "boolean", mode: "own" };
+      }
       if (of?.node.kind !== "record" || node.args.length > 0 || !of.fields.has(node.n!) || !node.of) return refuse(node, key);
       return this.world.field(this, node, of.name, node.n!, this.present(this.expression(node.of, change), node, change));
     }
     if (!node.static && !receiver) receiver = node.of ? this.expression(node.of, this.world.changesReceiver(method)) : this.self(node);
-    return this.world.call(this, node, method, receiver);
+    return this.world.call(this, node, method, receiver, change);
   }
 
   /**
@@ -1396,26 +1424,45 @@ export class Body {
     return node.k === "block" ? this.within(() => this.statements(node.all)) : this.within(() => this.statement(node));
   }
 
-  statements(all: Node[]): string {
+  /** The code of all of them, or of all but the last */
+  statements(all: Node[], isWithoutLast = false): string {
     this.findPreparing(all);
     this.blocks.push({ k: "block", l: 0, all });
     try {
       const done = new Set<Node>();
-      const left = all.filter((it) => !this.preparations.has(it));
+      const left = all.filter((it) => !this.preparations.has(it) && !(isWithoutLast && it === all.at(-1)));
       return left.flatMap((it, index) => {
         const both = done.has(it) ? null : (this.both(it, left[index + 1]) ?? this.orNew(it, left[index + 1]));
         if (both) {
           done.add(left[index + 1]!);
-          return [both];
+          return [both, ...this.changedComponents(all, left[index + 1]!)];
         }
         if (done.has(it) || this.world.fillsByHand(this.around.of, it)) return [];
         const own = this.componentByHand(it, all) ?? this.statementByHand(it);
         own?.all.forEach((one) => done.add(one));
-        return own ? [own.code] : [this.statement(it)];
+        return [own ? own.code : this.statement(it), ...this.changedComponents(all, it)];
       }).join("\n");
     } finally {
       this.blocks.pop();
     }
+  }
+
+  /** Values of components are read from their bytes. In Java they are the same objects, so what has changed them has changed the component. */
+  private changedComponents(all: Node[], node: Node): string[] {
+    return all.flatMap((it) => {
+      const [of, get] = [this.variables.get(it), it.init as Node | undefined];
+      if (it === node || it.k !== "var" || !of?.mutated || get?.k !== "call" || `${simple(get.o ?? "")}.${get.n}` !== "StructuredDataContainer.get") return [];
+      const value = this.lookup(of);
+      if (value?.mode !== "place" || value.path || !["object", "value"].includes(this.kind(value.type, it))) return [];
+      const inside = [...walk(node)];
+      if (!inside.some((one) => of.changes?.has(one))) return [];
+      if (node.k !== "return" && canEnd(node)) return refuse(node, "a component that is changed before the end of a method");
+      const key = this.expression(get.args[0]);
+      const type = this.world.field(this, get, "component", key.code, key).code;
+      const container = this.changeable(this.expression(get.of!, true), get);
+      const write = (code: string) => `${paren(container.replace(/^&mut /, ""))}.change_value(&${key.code}, ${type}, ${code})?;`;
+      return [value.optional ? `if let Some(it) = &${value.code} {\n${write("it")}\n}` : write(`&${value.code}`)];
+    });
   }
 
   /** All that is done with the value of a component, if that is written by hand. It is called like the variable that has the value. */
@@ -1620,7 +1667,11 @@ export class Body {
   /** An expression whose result nobody wants */
   action(node: Node): string {
     statements.add(node);
-    if (node.k === "assign") return this.world.givesBack(node) ? this.action(node.b) : this.assignment(node);
+    if (node.k === "assign") {
+      if (!this.world.givesBack(node)) return this.assignment(node);
+      asStatement(node.b);
+      return this.action(node.b);
+    }
     if (node.k === "un" && /[+-]{2}/.test(node.op)) {
       const one: Node = { k: "lit", l: node.l, t: "int", c: 1 };
       return this.assignment({ k: "assign", l: node.l, t: node.t, op: node.op.includes("+") ? "+" : "-", a: node.a, b: one });
@@ -1738,12 +1789,12 @@ export class Body {
     }
     if (value.mode === "own") return bind(value.code, value.literal ? { mode: "ref" } : {});
     if (value.mode === "place") {
-      if (kind === "value" || kind === "text") return bind(value.optional ? this.optionalOwned(value, node.init, type) : this.owned(value, node.init, type), {});
+      if (kind === "value" || kind === "text" || (kind === "object" && !of.mutated && value.code.startsWith(`${this.around.context}.storage`) && this.isSentMeanwhile(node, of))) return bind(value.optional ? this.optionalOwned(value, node.init, type) : this.owned(value, node.init, type), {});
       return bind(`${of.mutated ? "&mut" : "&"} ${value.code}`.replace(/^(&(?:mut)?) (.*)$/, value.optional ? (of.mutated ? "$2.as_mut()" : "$2.as_ref()") : "$1 $2"), { mode: of.mutated ? "mut" : "ref" }).replace(/^let (?!mut )/, value.optional && of.mutated ? "let mut " : "let ");
     }
     if (value.temporary && of.mutated && kind === "object") return refuse(node, "a change inside of something that nobody keeps");
     // Something else needs what this is a part of
-    if (value.temporary || (!of.mutated && this.isNeededMeanwhile(node, of))) {
+    if (value.temporary || (!of.mutated && (this.isNeededMeanwhile(node, of) || (value.entity !== undefined && !value.path)))) {
       const code = value.optional ? this.optionalOwned(value, node.init, type) : this.owned(value, node.init, type);
       return bind(code, {});
     }
@@ -1909,14 +1960,33 @@ export class Body {
     if (!last) return false;
     const from = this.order.get(node)!;
     const end = this.order.get(last)!;
-    const source = this.root(node.init);
-    const within = (it: Node) => this.order.get(it)! > from && this.order.get(it)! < end && ![...walk(node.init)].includes(it);
-    return source !== null && source.uses.some(within);
+    const inside = new Set(walk(node.init));
+    const within = (it: Node) => this.order.get(it)! > from && this.order.get(it)! < end && !inside.has(it);
+    // A function can give back a part of what it is given
+    const roots = node.init.k === "call" && node.init.static ? (node.init.args as Node[]).map((it) => this.root(it)) : [this.root(node.init)];
+    for (let source of roots) {
+      const seen = new Set<Variable>();
+      while (source && !seen.has(source)) {
+        if (source.uses.some(within)) return true;
+        seen.add(source);
+        // It only stands for the way to it
+        source = this.lookup(source)?.path && source.node.init ? this.root(source.node.init) : null;
+      }
+    }
+    return false;
+  }
+
+  /** Whether a packet goes out, for which the connection is needed, before a variable is used for the last time */
+  private isSentMeanwhile(node: Node, of: Variable): boolean {
+    const [from, end] = [this.order.get(node)!, this.order.get(of.uses.at(-1) ?? node)!];
+    return this.calls.some((it) => /^send/.test(it.n!) && simple(it.o ?? "") === "PacketWrapper" && this.order.get(it)! > from && this.order.get(it)! < end);
   }
 
   /** A condition that is known for the step that is translated, as whether it has a class for something. `null` for all others. */
   decided(node: Node): boolean | null {
     if (typeof node.c === "boolean") return node.c;
+    const own = this.around.self?.fields?.get(node.n ?? "");
+    if (own && node.t === "boolean" && (node.k === "sel" || (node.k === "id" && !this.variables.has(node)))) return { true: true, false: false }[own().code] ?? null;
     if (node.k === "un" && node.op === "!") {
       const it = this.decided(node.a);
       return it === null ? null : !it;
@@ -2129,7 +2199,7 @@ export class Body {
       const after = (node.next as Node[]).map((it) => this.statement(it)).join("\n");
       const before = this.labels;
       const body = this.loop(node.body, after);
-      const label = this.labels > before ? `'loop${before + 1}: ` : "";
+      const label = new RegExp(`'loop${before + 1}\\b`).test(body) ? `'loop${before + 1}: ` : "";
       const code = `${label}while ${node.while ? this.condition(node.while) : "true"} {\n${body}\n}`;
       return `{\n${start}\n${code}\n}`;
     });

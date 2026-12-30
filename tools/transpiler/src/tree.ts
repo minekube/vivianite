@@ -38,7 +38,11 @@ export interface Class {
   outer: Class | null;
   methods: Method[];
   fields: Map<string, Node>;
+  /** Has what the class above it has */
+  isFlat?: boolean;
 }
+
+const STORABLE = "com.viaversion.viaversion.api.connection.StorableObject";
 
 /** Takes away the arguments of a type */
 export const erased = (type: string) => type.replace(/<.*>/, "");
@@ -65,6 +69,34 @@ export class Program {
       const { file, class: node } = JSON.parse(line) as { file: string; class: Node };
       this.add(node, file, null);
     }
+    for (const it of this.classes.values()) this.flatten(it);
+  }
+
+  /**
+   * An object that is kept for a connection gets the fields and methods of the class above it, as if they stood in its own: we have no
+   * classes below others.
+   */
+  private flatten(it: Class) {
+    const above = this.above(it);
+    if (it.isFlat || it.node.kind !== "class" || !above || above.name.endsWith("Base") || !this.is(it.name, STORABLE) || it.name.includes("Rewriter")) return;
+    this.flatten(above);
+    it.isFlat = true;
+    const names = new Set([...this.family(above.name)].filter((one) => one.node.kind === "class").map((one) => one.name));
+    const own = (node: Node) => {
+      for (const one of walk(node)) {
+        const isOurs = !one.of || one.of.n === "this" || erased(one.of.t ?? "") === it.name;
+        if (one.o && names.has(erased(one.o)) && isOurs) one.o = it.name;
+        if (one.n === "this" && names.has(erased(one.t ?? ""))) one.t = it.name;
+      }
+    };
+    for (const [name, field] of above.fields) if (!field.static && !it.fields.has(name)) it.fields.set(name, structuredClone(field));
+    for (const method of above.methods) {
+      if (method.name === "<init>" || method.node.static || it.methods.some((one) => one.name === method.name && one.sig.join() === method.sig.join())) continue;
+      it.methods.push({ id: `${it.name}.${method.name}(${method.sig.join(",")})`, of: it, node: structuredClone(method.node), name: method.name, sig: method.sig });
+    }
+    const folder = it.file.replace(/[^/]*\/[^/]*$/, "");
+    for (const one of this.classes.values()) if (one.file.startsWith(folder) && !one.outer) for (const member of one.node.members as Node[]) own(member);
+    for (const method of it.methods) own(method.node);
   }
 
   private add(node: Node, file: string, outer: Class | null) {

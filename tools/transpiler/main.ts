@@ -25,7 +25,7 @@ const WORK = join(ROOT, "target/transpiler/generated");
 const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v26_4_1to26_4", "v26_4to26_3",
   "v1_21_5to1_21_6", "v1_21_6to1_21_7", "v1_21_7to1_21_6", "v1_21_7to1_21_9",
   "v1_21_9to1_21_11", "v1_21_11to1_21_9", "v1_21_11to26_1", "v26_1to1_21_11",
-  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2"];
+  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2", "v1_21to1_21_2", "v1_21_2to1_21", "v1_20_5to1_21", "v1_21to1_20_5"];
 
 const USAGE = `bun run transpile <command>
   read              reads the Java again, after the pins have moved
@@ -69,7 +69,7 @@ const readByHand = Effect.gen(function* () {
     const lines = text.split("\n");
     for (const [index, line] of lines.entries()) {
       partly.add(/^\/\/ Partly from: (.*)$/.exec(line)?.[1] ?? "");
-      const method = /^\/\/ Needs: ([\w.]+\/\d+)$/.exec(line)?.[1];
+      const method = /^\/\/ Needs: ([\w.]+\/\d+|\w+\.[A-Z_]+)$/.exec(line)?.[1];
       if (method) needs.push({ step, method });
       const it = /^\/\/ Instead of: ([\w.]+\/\d+)(?: ([\w/]+))? #(\w+)$/.exec(line);
       if (!it) {
@@ -146,7 +146,7 @@ const translate = (world: Vivianite, steps: string[]) => Effect.gen(function* ()
 
   // Only what a step reaches
   const reached = new Map<string, Item>();
-  const open = [...written.map((it) => it.root), ...world.known.codeByHand.map((it) => [...it.matchAll(REFERENCE)].filter((one) => written.some((own) => own.step.name === one[1])).map((one) => one[0]).join("\n"))];
+  const open = [...written.map((it) => it.root), ...world.known.codeByHand.map((it) => [...it.matchAll(REFERENCE)].filter((one) => items.has(one[0]) || written.some((own) => own.step.name === one[1])).map((one) => one[0]).join("\n"))];
   for (const code of open) {
     for (const it of code.matchAll(REFERENCE)) {
       const item = items.get(it[0]);
@@ -203,7 +203,8 @@ ${written.map(({ step }) => `&${step.name}::${step.protocol.simple},`).join("\n"
 const checkByHand = (world: Vivianite, known: Known) => Effect.gen(function* () {
   const problems: string[] = [];
   for (const [title, it] of known.byHand) {
-    const node = world.usedByHand.get(it);
+    // Only what is by hand itself asks for some of them
+    const node = world.usedByHand.get(it) ?? world.methodOf(title);
     if (!node) problems.push(`${title} stands for nothing`);
     else if (content(node) !== it.content) problems.push(`${title}: the Java is #${content(node)}`);
   }

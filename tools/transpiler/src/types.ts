@@ -76,6 +76,11 @@ const KNOWN: Record<string, RustType> = {
   [`${MINECRAFT}chunks.DataPalette`]: { kind: "object", rust: "Palette" },
   [`${MINECRAFT}blockentity.BlockEntity`]: { kind: "object", rust: "BlockEntity" },
   [`${MINECRAFT}GameProfile.Property`]: { kind: "value", rust: "ProfileProperty" },
+  // Has itself inside
+  [`${MINECRAFT}item.data.PotionEffectData`]: { kind: "value", rust: "effects::PotionEffectData" },
+  [`${MINECRAFT}item.data.PotionEffect`]: { kind: "value", rust: "effects::PotionEffect" },
+  [`${MINECRAFT}item.data.consumable.ApplyStatusEffects`]: { kind: "value", rust: "effects::ApplyStatusEffects" },
+  [`${MINECRAFT}item.data.consumable.ConsumeEffect`]: { kind: "value", rust: "effects::ConsumeEffect" },
   [`${API}protocol.version.ProtocolVersion`]: { kind: "copy", rust: "ProtocolVersion" },
   [`${MINECRAFT}RegistryType`]: { kind: "copy", rust: "rewriter::tag::RegistryType" },
   "com.viaversion.viaversion.util.SerializerVersion": { kind: "copy", rust: "SerializerVersion" },
@@ -107,6 +112,7 @@ export const element = (type: string): string => {
   if (isArray(type)) return type.slice(0, -2);
   const name = simple(type);
   if (/^Int(Array|Linked\w*|Open\w*)?(List|Set|Collection|SortedSet|HashSet)$/.test(name)) return "int";
+  if (/^Long(Open\w*)?(Set|HashSet)$/.test(name)) return "long";
   if (name === "ListTag") {
     const inside = typeArguments(type)[0];
     return inside === undefined || inside === "java.lang.Object" ? `${NBT}Tag` : inside;
@@ -130,7 +136,7 @@ export const entry = (type: string): [string, string] | null => {
 };
 
 export const isList = (type: string) => /^(List|ArrayList|LinkedList|Collection|IntList|IntArrayList|Collection|Deque|ArrayDeque|Queue)$/.test(simple(type));
-export const isSet = (type: string) => /^(Set|HashSet|LinkedHashSet|EnumSet|IntSet|IntOpenHashSet|IntArraySet|IntSortedSet|IntLinkedOpenHashSet)$/.test(simple(type));
+export const isSet = (type: string) => /^(LongSet|LongOpenHashSet|Set|HashSet|LinkedHashSet|EnumSet|IntSet|IntOpenHashSet|IntArraySet|IntSortedSet|IntLinkedOpenHashSet)$/.test(simple(type));
 
 export class Types {
   /** Classes of Via that become structs, by the path in Rust. The classes are asked for when they are used. */

@@ -36,7 +36,7 @@ const KINDS: Record<string, string> = {
   "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "OptionalVarInt",
   "Types.OPTIONAL_GLOBAL_POSITION": "OptionalGlobalPosition", "Types.VECTOR3F": "Fixed(12)", "Types.QUATERNION": "Fixed(16)",
   "Types.RESOLVABLE_PROFILE": "Shape(&RESOLVABLE_PROFILE)", "PaintingVariant.TYPE1_21_2": "Painting",
-  "PaintingVariant.TYPE1_21": "Shape(&PAINTING1_21)", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
+  "PaintingVariant.TYPE1_21": "Painting1_21", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
   "item": "Item", "particle": "Particle", "particles": "Particles",
 };
 /** Numbers that a step changes, which only their names say */

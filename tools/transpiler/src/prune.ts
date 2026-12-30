@@ -1,6 +1,6 @@
 /** Takes out of the Java what never happens here: we are always at the side of the client, and nobody has changed the settings */
 
-import { type Node, simple } from "./tree.ts";
+import { type Node, simple, walk } from "./tree.ts";
 
 /** Whether nothing that stands behind this happens */
 export const leaves = (node: Node | undefined): boolean => {
@@ -29,6 +29,8 @@ export const prune = (root: Node, setting: Setting) => {
       return it === null ? node : literal(node, it);
     }
     if (node.c !== undefined) return node;
+    // Whether something was logged already. We don't.
+    if ((node.k === "id" || node.k === "sel") && node.n === "warned" && node.t === "boolean") return literal(node, true);
     if (node.k === "un" && node.op === "!" && isConstant(node.a)) return literal(node, !node.a.c);
     if (node.k === "bin" && (node.op === "&&" || node.op === "||")) {
       const wins = node.op === "||";
@@ -42,12 +44,38 @@ export const prune = (root: Node, setting: Setting) => {
 
   const chosen = (it: Node): Node | undefined => (it.k === "if" && isConstant(it.if) ? (it.if.c ? it.then : it.else) : it);
 
+  /**
+   * `wrapper.write(TYPE, items); for (...) items[i] = change(items[i]);`: Java writes the same list that it changes afterwards. As nothing
+   * else happens to the packet in between, it is changed first here and written then.
+   */
+  const isChangeOf = (loop: Node, write: Node): boolean => {
+    const [call, list] = [write.a as Node, write.a?.args?.[1] as Node | undefined];
+    if (write.k !== "do" || call.k !== "call" || call.n !== "write" || simple(call.o ?? "") !== "PacketWrapper" || list?.k !== "id" || loop.k !== "for") return false;
+    const all: Node[] = loop.body.k === "block" ? loop.body.all : [loop.body];
+    const own = [...walk(loop)].filter((it) => it.k === "call" && simple(it.o ?? "") === "PacketWrapper");
+    return own.every((it) => it.n === "user") && all.length > 0
+      && all.every((it) => it.k === "do" && it.a.k === "assign" && it.a.a.k === "at" && it.a.a.a.k === "id" && it.a.a.a.n === list.n);
+  };
+
+  /**
+   * `a = wrapper.passthroughAndMap(..); b = wrapper.passthroughAndMap(..); change(a); change(b);`: two parts of a packet can't be changed
+   * at the same time here, but one after the other is the same.
+   */
+  const isOfFirst = (first: Node, second: Node, change: Node): boolean => {
+    const isPart = (it: Node) => it.k === "var" && it.init?.k === "call" && it.init.n === "passthroughAndMap" && simple(it.init.o ?? "") === "PacketWrapper";
+    if (!isPart(first) || !isPart(second) || change.k !== "do" || change.a.k !== "call") return false;
+    const names = [...walk(change)].filter((it) => it.k === "id").map((it) => it.n);
+    return names.includes(first.n) && !names.includes(second.n) && [...walk(change)].every((it) => it.k !== "call" || simple(it.o ?? "") !== "PacketWrapper" || it.n === "user");
+  };
+
   const statements = (all: Node[]): Node[] => {
     const out: Node[] = [];
     for (const it of all) {
       const flat = chosen(it);
       if (!flat || flat.k === "nothing") continue;
       out.push(...(flat !== it && flat.k === "block" ? statements(flat.all) : [flat]));
+      if (out.length > 1 && isChangeOf(out.at(-1)!, out.at(-2)!)) out.push(...out.splice(-2).reverse());
+      if (out.length > 2 && isOfFirst(out.at(-3)!, out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());
       if (leaves(out.at(-1))) break;
     }
     return out;
