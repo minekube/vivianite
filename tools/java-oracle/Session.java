@@ -1,3 +1,5 @@
+import com.viaversion.viabackwards.protocol.v1_21_2to1_21.storage.PlayerStorage;
+import com.viaversion.viabackwards.protocol.v1_21_2to1_21.task.PlayerPacketsTickTask;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ChestDialogStorage;
 import com.viaversion.viabackwards.protocol.v26_4to26_3.Protocol26_4To26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.crypto.SessionKeys26_4;
@@ -150,7 +152,7 @@ final class Session extends UserConnectionImpl {
      */
     List<Object[]> play(final Direction direction, final byte[] packet) {
         events.clear();
-        if (direction == null) return ticks(packet[0]);
+        if (direction == null) return ticks(Byte.toUnsignedInt(packet[0]) << 8 | Byte.toUnsignedInt(packet[1]));
         sortEntities();
         final ByteBuf buffer = Unpooled.buffer().writeBytes(packet);
         try {
@@ -165,15 +167,25 @@ final class Session extends UserConnectionImpl {
             events.add(new Object[]{"=error"});
         }
         channel.runPendingTasks();
+        final ChestDialogStorage storage = get(ChestDialogStorage.class);
+        if (storage == null || storage.phase() != ChestDialogStorage.Phase.WAITING_FOR_RESPONSE) waiting = 0;
         return List.copyOf(events);
     }
+
+    /** ViaBackwardsPlatform.enable: its task for dialogs runs every so many ticks */
+    private static final int DIALOG_PERIOD = 20;
+    /** How many ticks a dialog has waited for the server */
+    private int waiting;
 
     /** So many ticks of the game, for those that wait for one. Via has a task for that, but it runs whenever it wants. */
     private List<Object[]> ticks(final int count) {
         try {
             for (int i = 0; i < count; i++) {
+                final PlayerStorage player = get(PlayerStorage.class);
+                if (player != null) new PlayerPacketsTickTask().run(this, player);
                 final ChestDialogStorage storage = get(ChestDialogStorage.class);
-                if (storage != null) storage.tick(this);
+                if (storage == null || storage.phase() != ChestDialogStorage.Phase.WAITING_FOR_RESPONSE) waiting = 0;
+                else if (waiting++ % DIALOG_PERIOD == 0) storage.tick(this);
             }
             events.add(new Object[]{"=cancel"});
         } catch (final Throwable e) {

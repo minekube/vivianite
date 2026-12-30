@@ -31,6 +31,12 @@ final class Components {
         "pig_variant", "cow_variant", "chicken_variant", "zombie_nautilus_variant", "frog_variant", "cat_variant", "pig_sound_variant",
         "cow_sound_variant", "chicken_sound_variant", "cat_sound_variant");
 
+    /** Names in them that steps before 1.21 know, and others that they don't */
+    static final java.util.Map<String, List<String>> KNOWN = java.util.Map.of(
+        "enchantment", List.of("soul_speed", "minecraft:sharpness", "efficiency", "mending", "wind_burst", "protection"),
+        "painting_variant", List.of("aztec", "minecraft:kebab", "wither", "backyard", "earth", "tides"),
+        "jukebox_song", List.of("13", "minecraft:cat", "relic", "creator"));
+
     /**
      * {@code registries <names>}, {@code value <client> <server> <from|to> <id> <name> <input> <output or "error"> <hash, "error", "-" if there can't be one or "?" if nobody asks>}, and
      * {@code change <client> <server> <to-client|to-server> <id> <input> <output or "error">}

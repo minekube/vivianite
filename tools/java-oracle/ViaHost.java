@@ -94,6 +94,13 @@ final class ViaHost {
             super(directory);
         }
 
+        /** What is done in each tick of the game would come between the questions. {@link Session} asks for it when it is time. */
+        @Override
+        public com.viaversion.viaversion.api.platform.PlatformTask runRepeatingSync(final Runnable runnable, final long period) {
+            return runSync(() -> {
+            });
+        }
+
         @Override
         public Logger createLogger(final String name) {
             return Logger.getLogger(name);

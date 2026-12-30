@@ -73,8 +73,15 @@ final class Tags {
             if (protocol instanceof BackwardsProtocol<?, ?, ?, ?> backwards) translations.changed.addAll(TranslatableMappings.translatablesFor(backwards).keySet());
         }
         environment.all.addAll(List.of("visual/sky_color", "visual/has_sky_occluder", "audio/background_music"));
+        // Named in the code of 1.21.2 itself
+        translations.all.addAll(List.of("commands.drop.no_loot_table", "commands.advancement.advancementNotFound", "commands.function.success.single",
+            "commands.function.success.single.result", "commands.function.success.multiple", "commands.function.success.multiple.result",
+            "commands.fillbiome.success", "commands.publish.success"));
         translations.all.addAll(List.of("commands.time.set", "commands.time.query", "chat.type.text", "block.minecraft.stone"));
     }
+
+    /** Items that make up their name since 1.21.2, whatever {@code item_name} says */
+    static final String[] OWN_NAMES = {"compass", "minecraft:player_head", "shield", "potion", "splash_potion", "lingering_potion", "tipped_arrow"};
 
     private boolean oneIn(final int times) {
         return random.nextInt(times) == 0;
@@ -242,11 +249,15 @@ final class Tags {
             "~hide_tooltip", (Supplier<Tag>) CompoundTag::new, "~hide_additional_tooltip", (Supplier<Tag>) CompoundTag::new,
             "~unbreakable", (Supplier<Tag>) () -> compound("show_in_tooltip", bool()), "~can_place_on", predicate, "~can_break", predicate,
             "~dyed_color", (Supplier<Tag>) () -> compound("rgb", (Supplier<Tag>) this::number, "show_in_tooltip", bool()),
-            "~attribute_modifiers", (Supplier<Tag>) () -> compound("modifiers", list(() -> compound("type", of(attributes), "amount", (Supplier<Tag>) this::number)), "show_in_tooltip", bool()),
+            "~attribute_modifiers", (Supplier<Tag>) () -> compound("modifiers", list(() -> compound("type", of(attributes), "amount", (Supplier<Tag>) this::number,
+                "id", plain("minecraft:armor.helmet", "effect.speed", "a", "a:b"), "name", plain("Weapon modifier", "a"), "uuid", (Supplier<Tag>) () -> new IntArrayTag(new int[]{oneIn(2) ? 1 : 0, 2, 3, 4}))), "show_in_tooltip", bool()),
             "~trim", (Supplier<Tag>) () -> compound("material", plain("a"), "pattern", plain("b"), "show_in_tooltip", bool()),
             "~enchantments", enchantments, "~stored_enchantments", enchantments,
             "~jukebox_playable", (Supplier<Tag>) () -> compound("song", plain("cat"), "show_in_tooltip", bool()), "~instrument", plain("a"),
             "~container", list(() -> typed("item", oldItem(depth - 1), "slot", (Supplier<Tag>) this::number)),
+            "~food", (Supplier<Tag>) () -> compound("nutrition", (Supplier<Tag>) this::number, "using_converts_to", oldItem(depth - 1), "eat_seconds", (Supplier<Tag>) this::number,
+                "effects", list(() -> compound("probability", (Supplier<Tag>) this::number))),
+            "~instrument", (Supplier<Tag>) () -> compound("sound_event", of(sounds), "range", (Supplier<Tag>) this::number),
             "~use_remainder", oldItem(depth - 1), "~bundle_contents", list(oldItem(depth - 1)),
         };
         return () -> {
@@ -257,7 +268,13 @@ final class Tags {
             }
             final CompoundTag tag = compound("count", (Supplier<Tag>) this::number);
             tag.put("components", components);
-            if (!oneIn(25)) tag.putString("id", name(items));
+            if (oneIn(5)) {
+                tag.putString("id", any(OWN_NAMES));
+                if (!oneIn(4)) components.keySet().removeIf(it -> it.endsWith("custom_name"));
+                put(components, "~item_name", json);
+            } else if (!oneIn(25)) {
+                tag.putString("id", name(items));
+            }
             return tag;
         };
     }
@@ -313,7 +330,8 @@ final class Tags {
     }
 
     private Supplier<Tag> particle() {
-        return () -> compound("type", of(particles), "block_state", block());
+        return () -> compound("type", either(of(particles), word("dust", "dust_color_transition")), "block_state", block(), "color", (Supplier<Tag>) this::number,
+            "from_color", (Supplier<Tag>) this::number, "to_color", (Supplier<Tag>) this::number);
     }
 
     private Supplier<Tag> block() {
@@ -480,6 +498,7 @@ final class Tags {
         for (int i = 0; i < entries.length; i++) {
             left = BUDGET;
             final String name = registry.equals("jukebox_song") ? any("flurry", "13", "cat") : registry.equals("trim_material") ? any(MATERIALS) : registry.equals("dimension_type") ? any("overworld", "the_end", "test:flat")
+                : registry.equals("enchantment") || registry.equals("painting_variant") ? any(Components.KNOWN.get(registry).get(random.nextInt(4)), "entry_" + i)
                 : registry.equals("frog_variant") || registry.equals("cat_variant") ? any(VARIANTS) + (oneIn(4) ? "_" : "") : "entry_" + i;
             entries[i] = new RegistryEntry(oneIn(3) ? "minecraft:" + name.replace("test:", "") : name, oneIn(5) && !name.startsWith("test") ? null : tag(registry));
         }

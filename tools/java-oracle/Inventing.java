@@ -251,6 +251,10 @@ final class Inventing extends UnpooledHeapByteBuf {
     }
 
     /** Asked by arrays before they read, so what they need has to be there */
+    /** A step that throws the rest away doesn't take back what it has asked for */
+    @Override public ByteBuf clear() {
+        return this;
+    }
     @Override public boolean isReadable(final int size) {
         if (size > 0 && size <= maxCapacity() - readerIndex()) need(size);
         return super.isReadable(size);

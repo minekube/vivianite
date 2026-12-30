@@ -18,6 +18,9 @@ const USAGE = `Usage: bun run oracle [command]
 const JAR = "https://github.com/ViaVersion/ViaProxy/releases/download/v3.5.1/ViaProxy-3.5.1.jar";
 const SHA256 = "d2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c";
 
+// Sines of `StrictMath`. Those of the processor differ in the last bit from one computer to the next.
+const EXACT = ["-XX:+UnlockDiagnosticVMOptions", "-XX:DisableIntrinsic=_dsin,_dcos,_dtan,_dexp,_dlog,_dlog10,_dpow"];
+
 const ROOT = join(import.meta.dir, "../..");
 const TARGET = join(ROOT, "target/oracle");
 const STORED = join(import.meta.dir, "answers");
@@ -57,7 +60,7 @@ const java = (main: string, args: string[], output?: string) => Effect.gen(funct
   yield* jar;
   const sources = [...new Bun.Glob("*.java").scanSync(import.meta.dir)].map((it) => join(import.meta.dir, it));
   yield* run(["javac", "-nowarn", "-cp", "viaproxy.jar", "-d", "classes", ...sources], { cwd: TARGET });
-  yield* run(["java", "-Xmx1g", "-cp", "classes:viaproxy.jar", main, "run", ...args], { cwd: TARGET, output });
+  yield* run(["java", ...EXACT, "-Xmx1g", "-cp", "classes:viaproxy.jar", main, "run", ...args], { cwd: TARGET, output });
 });
 
 const compare = (effort: string) => Effect.gen(function* () {

@@ -50,6 +50,7 @@ final class Items {
     private final Tags tags;
     private final List<StructuredDataKey<?>> often = new ArrayList<>();
     private final List<String> backups = new ArrayList<>();
+    private final List<Integer> ownNames = new ArrayList<>();
     private final List<Integer> maps = new ArrayList<>();
     private static final List<String> DECORATIONS = List.of("red_x", "monument", "mansion", "trial_chambers", "village_desert", "jungle_temple", "swamp_hut",
         "ancient_city", "desert_pyramid", "ocean_ruin_warm", "mineshaft", "abandoned_camp");
@@ -65,6 +66,7 @@ final class Items {
         this.tags = tags;
         final var names = atServer.getMappingData().getFullItemMappings();
         for (int id = 0; names != null && id < names.size(); id++) if (names.identifier(id) != null) {
+            if (List.of(Tags.OWN_NAMES).contains(names.identifier(id).replace("minecraft:", ""))) ownNames.add(id);
             if (!names.identifier(id).endsWith("_map")) continue;
             maps.add(id);
             if (names.identifier(id).endsWith("abandoned_camp_map")) maps.addAll(Collections.nCopies(5, id));
@@ -97,7 +99,11 @@ final class Items {
         if (oneIn(10)) return StructuredItem.empty();
         final var container = new StructuredDataContainer();
         if (!maps.isEmpty() && oneIn(8)) return map(container);
-        final int id = oneIn(10) ? random.nextInt(0, count + 5) : random.nextInt(1, count);
+        final boolean hasOwnName = !ownNames.isEmpty() && oneIn(12);
+        final int id = hasOwnName ? ownNames.get(random.nextInt(ownNames.size())) : oneIn(10) ? random.nextInt(0, count + 5) : random.nextInt(1, count);
+        for (int key = 0; key < components && hasOwnName; key++) {
+            if (server.structuredData().key(key).identifier().equals("item_name")) put(container, server.structuredData().key(key), key, tags.text(1, false));
+        }
         depth++;
         for (int i = random.nextInt(depth > 1 ? 3 : 8); i > 0; i--) add(container);
         depth--;

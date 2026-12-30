@@ -19,13 +19,19 @@ import java.util.random.RandomGenerator;
 final class Meant {
     /** So many entities can be spawned in a session, their ids are 101 and more */
     static final int ENTITIES = 3;
+    /** So many names of recipes there are, or numbers of what shows them */
+    private static final int RECIPES = 8;
     /** Packets that begin with the id of an entity */
     static final Set<String> ABOUT_ENTITY = Set.of("SET_ENTITY_DATA", "TELEPORT_ENTITY", "ENTITY_POSITION_SYNC", "MOVE_ENTITY_POS",
         "MOVE_ENTITY_POS_ROT", "MOVE_ENTITY_ROT", "ROTATE_HEAD", "SET_PASSENGERS", "SET_EQUIPMENT", "SET_ENTITY_MOTION", "UPDATE_MOB_EFFECT",
         "REMOVE_MOB_EFFECT", "UPDATE_ATTRIBUTES", "ANIMATE", "HURT_ANIMATION", "DAMAGE_EVENT", "TAKE_ITEM_ENTITY", "SET_ENTITY_LINK", "SET_CAMERA",
         "REMOVE_ENTITIES", "ENTITY_EVENT", "ADD_ENTITY_MOTION");
-    /** The number of its menu since 1.14, in which a step changes something */
+    /** The number of its menu, in which a step changes something. The first two are the same since 1.14, the last since 1.20.3. */
     private static final int BREWING_STAND = 11;
+    private static final int ENCHANTMENT_TABLE = 13;
+    private static final int SMITHING_TABLE = 21;
+    /** The event of a jukebox that begins to play */
+    private static final int PLAYS_RECORD = 1010;
     /** Block entities in which steps change something */
     private static final Set<String> WITH_CONTENT = Set.of("sign", "hanging_sign", "shelf", "campfire", "vault", "decorated_pot");
     private static final List<String> HOSTS = List.of("localhost", "localhost", "localhost", "localhost?a=b", "localhost?a=b\0FML2\0", "localhost\0FML", "a///b?c", "a///b?c///d\0e", "?");
@@ -36,21 +42,23 @@ final class Meant {
     private final List<Dictionary> dictionaries;
     private final Tags tags;
     private final Protocol<?, ?, ?, ?> ofServer;
+    private final ProtocolVersion client;
     private final ProtocolVersion server;
     private final Items items;
 
-    Meant(final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Protocol<?, ?, ?, ?> ofServer, final ProtocolVersion server, final Items items) {
+    Meant(final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Protocol<?, ?, ?, ?> ofServer, final ProtocolVersion client, final ProtocolVersion server, final Items items) {
         this.random = random;
         this.dictionaries = dictionaries;
         this.tags = tags;
         this.ofServer = ofServer;
+        this.client = client;
         this.server = server;
         this.items = items;
     }
 
     /** Nothing half of the time, and where nothing is known about a packet */
     byte[] beginning(final String packet) {
-        return random.nextBoolean() ? new byte[0] : always(packet);
+        return random.nextBoolean() && !packet.equals("PLAYER_ROTATION") ? new byte[0] : always(packet);
     }
 
     byte[] always(final String packet) {
@@ -80,15 +88,80 @@ final class Meant {
                 }
                 case "CLIENT_COMMAND", "DEBUG_SUBSCRIPTION_REQUEST" -> number(made, random.nextInt(9));
                 case "PLAYER_INFO_UPDATE" -> {
-                    made.writeByte(random.nextInt(0x100));
+                    // A client before 1.21.2 has no order in its list, and one before 1.21.4 no hats
+                    final int known = server.olderThan(ProtocolVersion.v1_21_2) ? 0x40 : server.olderThan(ProtocolVersion.v1_21_4) ? 0x80 : 0x100;
+                    final int actions = random.nextInt(known) | (random.nextBoolean() ? 32 : 0);
+                    made.writeByte(actions);
                     number(made, 1);
+                    if (random.nextInt(3) == 0) break;
+                    Types.UUID.write(made, new UUID(1, 101));
+                    if ((actions & 1) != 0) {
+                        Types.STRING.write(made, "name");
+                        number(made, 0);
+                    }
+                    if ((actions & 2) != 0) made.writeBoolean(false); // Without a key
+                    if ((actions & 4) != 0) number(made, random.nextInt(4));
+                    if ((actions & 8) != 0) made.writeBoolean(true);
+                    if ((actions & 16) != 0) number(made, random.nextInt(100));
+                    if ((actions & 32) != 0) {
+                        made.writeBoolean(true);
+                        text(made);
+                    }
+                }
+                case "UPDATE_RECIPES" -> recipes(made);
+                case "RECIPE" -> {
+                    if (!isBeforeDisplays()) break;
+                    final int state = random.nextInt(3);
+                    number(made, state);
+                    for (int i = 0; i < 8; i++) made.writeBoolean(random.nextBoolean());
+                    for (int list = 0; list < (state == 0 ? 2 : 1); list++) {
+                        final int count = random.nextInt(4);
+                        number(made, count);
+                        for (int i = 0; i < count; i++) Types.STRING.write(made, recipe());
+                    }
+                }
+                case "RECIPE_BOOK_ADD" -> {
+                    final int count = random.nextInt(1, 4);
+                    number(made, count);
+                    for (int i = 0; i < count; i++) {
+                        number(made, random.nextInt(RECIPES));
+                        recipeDisplay(made);
+                        number(made, random.nextInt(3), random.nextInt(13));
+                        final int ingredients = random.nextInt(-1, 4);
+                        made.writeBoolean(ingredients >= 0);
+                        if (ingredients >= 0) number(made, ingredients);
+                        for (int one = 0; one < ingredients; one++) number(made, 3, item(), item());
+                        made.writeByte(random.nextInt(4));
+                    }
+                    made.writeBoolean(random.nextInt(3) == 0);
+                }
+                case "PLACE_GHOST_RECIPE" -> {
+                    if (isBeforeDisplays()) {
+                        made.writeByte(random.nextInt(4));
+                        Types.STRING.write(made, recipe());
+                    } else {
+                        number(made, random.nextInt(4));
+                        recipeDisplay(made);
+                    }
+                }
+                case "PLACE_RECIPE", "RECIPE_BOOK_SEEN_RECIPE" -> {
+                    final boolean isPlacing = packet.equals("PLACE_RECIPE");
+                    if (client.olderThan(ProtocolVersion.v1_21_2)) {
+                        if (isPlacing) made.writeByte(random.nextInt(4));
+                        Types.STRING.write(made, (random.nextBoolean() ? "minecraft:" : "") + random.nextInt(RECIPES));
+                    } else {
+                        if (isPlacing) number(made, random.nextInt(4));
+                        number(made, random.nextInt(RECIPES));
+                    }
+                    if (isPlacing) made.writeBoolean(random.nextBoolean());
                 }
                 case "SWING", "PUNCH" -> number(made, random.nextInt(2));
                 case "CONTAINER_SET_DATA" -> {
                     number(made, random.nextInt(1, 3));
-                    made.writeShort(random.nextInt(5));
+                    made.writeShort(random.nextInt(8));
+                    made.writeShort(random.nextInt(-1, 8));
                 }
-                case "OPEN_SCREEN" -> number(made, random.nextInt(1, 3), random.nextBoolean() ? BREWING_STAND : random.nextInt(24));
+                case "OPEN_SCREEN" -> number(made, random.nextInt(1, 3), any(BREWING_STAND, ENCHANTMENT_TABLE, SMITHING_TABLE, random.nextInt(24)));
                 case "OPEN_SIGN_EDITOR" -> {
                     made.writeLong(random.nextLong());
                     number(made, random.nextInt(4));
@@ -120,11 +193,33 @@ final class Meant {
                     made.writeBoolean(true); // Not read by older clients
                 }
                 case "LEVEL_PARTICLES" -> particles(made);
+                case "CONTAINER_SET_SLOT" -> { // The one that the mouse holds, and the ones of the player
+                    final int container = any(-2, -1, 0, 1);
+                    if (server.olderThan(ProtocolVersion.v1_21_2)) made.writeByte(container);
+                    else number(made, container);
+                    number(made, random.nextInt(100));
+                    made.writeShort(random.nextInt(-1, 47));
+                }
+                case "EXPLODE" -> {
+                    if (server.olderThan(ProtocolVersion.v1_20_5) || server.newerThanOrEqualTo(ProtocolVersion.v1_21_2)) break;
+                    for (int i = 0; i < 3; i++) made.writeDouble(random.nextInt(-100, 100) / 4.0);
+                    made.writeFloat(random.nextInt(5));
+                    final int blocks = random.nextInt(4);
+                    number(made, blocks);
+                    for (int i = 0; i < blocks * 3; i++) made.writeByte(random.nextInt(-3, 4));
+                    final boolean isPushed = random.nextBoolean();
+                    for (int i = 0; i < 3; i++) made.writeFloat(isPushed ? random.nextInt(-3, 4) / 4F : 0);
+                    number(made, random.nextInt(4));
+                }
+                case "PLAYER_ROTATION" -> { // With what isn't a number the sine has bits that Java doesn't promise
+                    made.writeFloat(random.nextFloat(-720, 720));
+                    made.writeFloat(random.nextFloat(-90, 90));
+                }
                 case "PLAYER_INPUT" -> made.writeByte(random.nextInt(0x80));
                 case "SET_PLAYER_TEAM" -> team(made);
                 case "PLAYER_CHAT" -> chat(made);
                 case "SET_TIME" -> time(made);
-                case "UPDATE_TAGS" -> fluids(made);
+                case "UPDATE_TAGS" -> tags(made);
                 case "SOUND", "SOUND_ENTITY" -> {
                     if (random.nextInt(3) == 0) {
                         number(made, random.nextInt(1, 1900));
@@ -136,6 +231,12 @@ final class Meant {
                     number(made, any(10, random.nextInt(11), random.nextInt(11))); // The last one is new in 1.21.6
                 }
                 case "LEVEL_EVENT" -> {
+                    if (random.nextInt(3) == 0) {
+                        made.writeInt(PLAYS_RECORD);
+                        Types.BLOCK_POSITION1_14.write(made, new BlockPosition(1, 2, 3));
+                        made.writeInt(random.nextInt(4) == 0 ? random.nextInt(1500) : server.olderThan(ProtocolVersion.v1_21) ? record() : random.nextInt(20));
+                        break;
+                    }
                     final var events = dictionaries.getFirst().numbers().stream().filter(it -> it >= 1000 && it < 4000).toList();
                     if (!events.isEmpty()) made.writeInt(events.get(random.nextInt(events.size())));
                 }
@@ -174,7 +275,108 @@ final class Meant {
 
     /** Of a block, half of them beds, for which some steps add something */
     private int state() {
-        return random.nextBoolean() ? random.nextInt(1900, 2200) : random.nextInt(30000);
+        return random.nextBoolean() ? random.nextInt(1900, 2200) : random.nextBoolean() ? random.nextInt(4200, 5700) : random.nextInt(30000);
+    }
+
+    private int item() {
+        return random.nextInt(1, 1300);
+    }
+
+    /** An item that a jukebox plays */
+    private int record() {
+        final var names = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getFullItemMappings();
+        if (names == null) return item();
+        final int[] records = java.util.stream.IntStream.range(0, names.size()).filter(it -> names.identifier(it) != null && names.identifier(it).contains("music_disc_")).toArray();
+        return records.length == 0 ? item() : any(records);
+    }
+
+    /** With names instead of what they show */
+    private boolean isBeforeDisplays() {
+        return server.olderThan(ProtocolVersion.v1_21_2);
+    }
+
+    private String recipe() {
+        final int id = random.nextInt(RECIPES);
+        return id % 2 == 0 ? "minecraft:r" + id : "test:r" + id;
+    }
+
+    private void items(final ByteBuf packet, final int count) {
+        for (int i = 0; i < count; i++) number(packet, random.nextInt(1, 3), item(), 0, 0);
+    }
+
+    private void ingredient(final ByteBuf packet) {
+        final int count = random.nextInt(4);
+        number(packet, count);
+        items(packet, count);
+    }
+
+    /** As they are from 1.20.5 to 1.21 */
+    private void recipes(final ByteBuf packet) {
+        if (!isBeforeDisplays() || server.olderThan(ProtocolVersion.v1_20_5)) return;
+        final int count = random.nextInt(1, 12);
+        number(packet, count);
+        for (int i = 0; i < count; i++) {
+            Types.STRING.write(packet, recipe());
+            final int type = random.nextInt(23);
+            number(packet, type);
+            if (type < 2 || type >= 15 && type < 20) Types.STRING.write(packet, random.nextInt(3) == 0 ? "group" : "");
+            if (type < 19 || type == 22) number(packet, random.nextInt(3)); // Its place in the book
+            final int width = random.nextInt(1, 4);
+            final int height = random.nextInt(1, 4);
+            if (type == 0) number(packet, width, height);
+            if (type == 1) number(packet, width);
+            final int ingredients = type == 0 ? width * height : type == 1 ? width : type >= 15 && type < 20 ? 1 : type == 20 || type == 21 ? 3 : 0;
+            for (int one = 0; one < ingredients; one++) ingredient(packet);
+            if (type < 2 || type >= 15 && type < 21) items(packet, 1);
+            if (type == 0) packet.writeBoolean(random.nextBoolean());
+            if (type >= 15 && type < 19) {
+                packet.writeFloat(random.nextInt(3));
+                number(packet, random.nextInt(300));
+            }
+        }
+    }
+
+    /** As they are since 1.21.2 */
+    private void recipeDisplay(final ByteBuf packet) {
+        final int type = random.nextInt(5);
+        number(packet, type);
+        final int[] size = {random.nextInt(1, 4), random.nextInt(1, 4)};
+        if (type == 1) number(packet, size);
+        if (type < 2) number(packet, type == 1 ? size[0] * size[1] : size[0]);
+        final int parts = switch (type) {
+            case 0 -> size[0] + 2;
+            case 1 -> size[0] * size[1] + 2;
+            case 2 -> 4;
+            case 3 -> 3;
+            default -> 5;
+        };
+        for (int i = 0; i < parts; i++) slotDisplay(packet, 0);
+        if (type != 2) return;
+        number(packet, random.nextInt(300));
+        packet.writeFloat(random.nextInt(3));
+    }
+
+    private void slotDisplay(final ByteBuf packet, final int depth) {
+        final int type = random.nextInt(depth > 1 ? 5 : 8);
+        number(packet, type);
+        switch (type) {
+            case 2 -> number(packet, item());
+            case 3 -> items(packet, 1);
+            case 4 -> Types.STRING.write(packet, "minecraft:" + List.of("planks", "logs", "a").get(random.nextInt(3)));
+            case 5 -> {
+                for (int i = 0; i < 3; i++) slotDisplay(packet, depth + 1);
+            }
+            case 6 -> {
+                for (int i = 0; i < 2; i++) slotDisplay(packet, depth + 1);
+            }
+            case 7 -> {
+                final int count = random.nextInt(3);
+                number(packet, count);
+                for (int i = 0; i < count; i++) slotDisplay(packet, depth + 1);
+            }
+            default -> {
+            }
+        }
     }
 
     private static void number(final ByteBuf packet, final int... numbers) {
@@ -269,6 +471,10 @@ final class Meant {
     /** With clocks, as it is since 26.1 */
     private void time(final ByteBuf packet) {
         packet.writeLong(random.nextInt(100000));
+        if (server.olderThan(ProtocolVersion.v26_1)) {
+            packet.writeLong(random.nextInt(-50000, 50000)); // Below 0 while the sun stands still, before 1.21.2
+            return;
+        }
         final int count = random.nextInt(3);
         number(packet, count);
         for (int i = 0; i < count; i++) {
@@ -279,13 +485,19 @@ final class Meant {
         }
     }
 
-    private void fluids(final ByteBuf packet) {
-        number(packet, 1);
+    private void tags(final ByteBuf packet) {
+        number(packet, 2);
         Types.STRING.write(packet, "minecraft:fluid");
         number(packet, 2);
         for (final String name : new String[]{"minecraft:water", "test:all"}) {
             Types.STRING.write(packet, name);
             number(packet, 3, random.nextInt(5), random.nextInt(5), random.nextInt(8));
+        }
+        Types.STRING.write(packet, "minecraft:item");
+        number(packet, 3);
+        for (final String name : new String[]{"minecraft:planks", "logs", "test:all"}) {
+            Types.STRING.write(packet, name);
+            number(packet, 3, item(), item(), item());
         }
     }
 

@@ -99,6 +99,7 @@ final class Chunks {
         return switch (random.nextInt(8)) {
             case 0 -> random.nextInt();
             case 1 -> Integer.MAX_VALUE >> random.nextInt(4); // Where the blocks of a chunk are at the end of all numbers
+            case 2, 3, 4 -> random.nextInt(2); // The same chunk again
             default -> random.nextInt(-40, 40);
         };
     }
