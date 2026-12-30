@@ -41,9 +41,19 @@ fn hash(key: &impl Key) -> u32 {
 /// Chains that are longer than eight in a table of 64 or more become trees in Java, whose order this doesn't know. That needs
 /// eight names that somebody has chosen for it.
 pub(crate) fn in_order<K: Key, V>(entries: Vec<(K, V)>) -> Vec<(K, V)> {
+    sorted(entries, 16)
+}
+
+/// The same for a `new HashMap<>(map)`, whose table is as small as it can be. The entries have to be in the order of the first map.
+pub(crate) fn in_order_of_copy<K: Key, V>(entries: Vec<(K, V)>) -> Vec<(K, V)> {
+    // Since Java 19. Before it, three quarters of a power of two entries got a table twice as large.
+    let buckets = (entries.len() * LOAD.1).div_ceil(LOAD.0).next_power_of_two();
+    sorted(entries, buckets)
+}
+
+fn sorted<K: Key, V>(entries: Vec<(K, V)>, mut buckets: usize) -> Vec<(K, V)> {
     let mut kept = Vec::<(u32, K, V)>::with_capacity(entries.len());
     let mut places = std::collections::HashMap::<K, usize>::with_capacity(entries.len());
-    let mut buckets = 16_usize;
     let mut chains = vec![0_usize; buckets];
     let bucket = |hash: u32, buckets: usize| hash as usize & (buckets - 1);
     for (key, value) in entries {

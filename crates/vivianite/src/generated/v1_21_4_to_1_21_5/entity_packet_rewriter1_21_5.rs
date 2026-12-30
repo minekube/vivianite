@@ -87,7 +87,7 @@ pub(crate) fn play_shield_sound(
     volume: f32,
 ) -> Result<(), Error> {
     wrapper.set_packet_type(packets::clientbound_play_1_21_5::SOUND_ENTITY);
-    wrapper.write(SOUND_EVENT, Holder::Id(sound_id));
+    wrapper.write(SOUND_EVENT, java::holder_of(sound_id)?);
     wrapper.write(VAR_INT, 7);
     wrapper.write(VAR_INT, entity_id);
     wrapper.write(FLOAT, volume);

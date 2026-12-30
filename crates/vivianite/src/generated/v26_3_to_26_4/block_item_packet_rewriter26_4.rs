@@ -35,7 +35,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.read(INT)?;
         wrapper.read(BOOLEAN)?;
         wrapper.set_packet_type(packets::clientbound_play_26_4::SOUND);
-        wrapper.write(SOUND_EVENT, Holder::Id(java::mapped_id_of((&tables::V26_3_TO_26_4).sounds.as_ref(), &*sound)?));
+        wrapper.write(SOUND_EVENT, java::holder_of(java::mapped_id_of((&tables::V26_3_TO_26_4).sounds.as_ref(), &*sound)?)?);
         wrapper.write(VAR_INT, source);
         wrapper.write(INT, position.x.wrapping_mul(8).wrapping_add(4));
         wrapper.write(INT, position.y.wrapping_mul(8).wrapping_add(4));

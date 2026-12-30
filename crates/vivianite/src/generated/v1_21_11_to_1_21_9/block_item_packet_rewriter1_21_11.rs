@@ -316,7 +316,7 @@ pub(crate) fn restore_holder_of_backwards_structured_item_rewriter_with_function
         return Ok(Holder::Id(0));
     };
     if let Tag::Int(id_tag) = &mut *saved_tag {
-        return Ok(Holder::Id((*id_tag)));
+        return Ok(java::holder_of((*id_tag))?);
     } else if let Tag::Compound(compound_tag) = &mut *saved_tag {
         return Ok(Holder::Direct((|| -> Result<SoundEvent, Error> {
             let sound_event_tag = compound_tag.clone();

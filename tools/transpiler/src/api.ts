@@ -1275,7 +1275,7 @@ None => drop(${items}.remove(&${key.code})),
   "Holder.id/0": "java::holder_id($0r)?",
   "Holder.value/0": (body, node) => ({ code: `java::holder_value(${body.shared(body.expression(node.of!), node)})?`, type: node.t!, mode: "ref" }),
   "Holder.of/1": (body, node) => {
-    if (node.sig[0] === "int") return own(`Holder::Id(${body.copy(node.args[0]!)})`, node.t!);
+    if (node.sig[0] === "int") return own(node.args[0]!.c === 0 ? "Holder::Id(0)" : `java::holder_of(${body.copy(node.args[0]!)})?`, node.t!);
     return own(`Holder::Direct(${body.owned(body.expression(node.args[0]!), node.args[0]!, typeArguments(node.t!)[0]!)})`, node.t!);
   },
   "ResolvableInt.of/1": (body, node) => own(`java::Either::${isText(node.sig[0]) ? "Right" : "Left"}(${body.owned(body.expression(node.args[0]!), node.args[0]!, isText(node.sig[0]) ? node.sig[0] : "int")})`, node.t!),

@@ -227,7 +227,7 @@ pub(crate) fn upgrade_data(container: &mut Entries) -> Result<(), Error> {
         (&PROVIDES_TRIM_MATERIAL26_3, crate::generated::api::armor_trim_material26_3::TYPE),
         |value| {
             if matches!(value, Holder::Id(_)) {
-                return Ok(Some(Holder::Id(java::holder_id(&value)?)));
+                return Ok(Some(java::holder_of(java::holder_id(&value)?)?));
             }
             let material = java::holder_value(&value)?;
             return Ok(Some(Holder::Direct(crate::generated::api::armor_trim_material26_3::ArmorTrimMaterial26_3 {
@@ -242,7 +242,7 @@ pub(crate) fn upgrade_data(container: &mut Entries) -> Result<(), Error> {
         |value| {
             if matches!(value.material, Holder::Id(_)) {
                 return Ok(Some(crate::generated::api::armor_trim26_3::ArmorTrim26_3 {
-                    material: Holder::Id(java::holder_id(&value.material)?),
+                    material: java::holder_of(java::holder_id(&value.material)?)?,
                     pattern: value.pattern.clone(),
                 }));
             }
@@ -300,7 +300,7 @@ pub(crate) fn downgrade_data(container: &mut Entries) -> Result<(), Error> {
         (&PROVIDES_TRIM_MATERIAL26_1, crate::generated::api::armor_trim_material1_20_5::TYPE1_21_5),
         |value| {
             if matches!(value, Holder::Id(_)) {
-                return Ok(Some(Holder::Id(java::holder_id(&value)?)));
+                return Ok(Some(java::holder_of(java::holder_id(&value)?)?));
             }
             let trim = java::holder_value(&value)?;
             return Ok(Some(Holder::Direct(crate::generated::api::armor_trim_material1_20_5::new_2(
@@ -316,7 +316,7 @@ pub(crate) fn downgrade_data(container: &mut Entries) -> Result<(), Error> {
         |value| {
             if matches!(value.material, Holder::Id(_)) {
                 return Ok(Some(crate::generated::api::armor_trim1_20_5::new(
-                    Holder::Id(java::holder_id(&value.material)?),
+                    java::holder_of(java::holder_id(&value.material)?)?,
                     value.pattern.clone(),
                 )?));
             }
@@ -427,7 +427,7 @@ pub(crate) fn restore_trim_material(
     tag: &Compound,
 ) -> Result<Holder<crate::generated::api::armor_trim_material1_20_5::ArmorTrimMaterial1_20_5>, Error> {
     if matches!(holder, Holder::Id(_)) {
-        return Ok(Holder::Id(java::holder_id(holder)?));
+        return Ok(java::holder_of(java::holder_id(holder)?)?);
     }
     let material = java::holder_value(holder)?;
     let mut overrides = java::Map::default();

@@ -154,7 +154,7 @@ pub(crate) fn upgrade_holder<T: Clone>(
         return Ok(Some(either_holder.left()?.clone()));
     }
     let id = registry_id_or_null(context, protocol, registry_, either_holder.right()?.as_str())?;
-    return Ok((if let Some(id) = id { Some(Holder::Id(id)) } else { None }));
+    return Ok((if let Some(id) = id { Some(java::holder_of(id)?) } else { None }));
 }
 
 pub(crate) fn registry_id_or_null(context: &mut Context<'_>, protocol: Rules, registry_: &str, key: &str) -> Result<Option<i32>, Error> {

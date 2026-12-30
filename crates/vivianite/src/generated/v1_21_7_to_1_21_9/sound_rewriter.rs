@@ -18,7 +18,7 @@ pub(crate) fn handle_sound_holder(wrapper: &mut Wrapper<'_>) -> Result<(), Error
         return Ok(());
     }
     if mapped_id != java::holder_id(&sound_event_holder)? {
-        sound_event_holder = Holder::Id(mapped_id);
+        sound_event_holder = java::holder_of(mapped_id)?;
     }
     wrapper.write(SOUND_EVENT, sound_event_holder);
     Ok(())

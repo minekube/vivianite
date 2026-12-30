@@ -8,6 +8,8 @@ pub struct Input<'a> {
     reader: Reader<'a>,
     depth: u32,
     max_depth: u32,
+    /// Whether this is what we have kept ourselves of an object that Java has copied
+    pub(crate) is_copy: bool,
 }
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/util/NestingLimiter.java
@@ -18,7 +20,7 @@ impl<'a> Input<'a> {
     pub(crate) const CLIENTBOUND_DEPTH: u32 = 512;
 
     pub fn new(data: &'a [u8], max_depth: u32) -> Self {
-        Self { reader: Reader::new(data), depth: 0, max_depth }
+        Self { reader: Reader::new(data), depth: 0, max_depth, is_copy: false }
     }
 
     /// `Type.readTrackingDepth`, for types that can contain themselves

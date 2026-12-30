@@ -104,7 +104,9 @@ fn item_of(context: &mut Context<'_>, hashed: &HashedItem) -> Result<Item, Error
     let sent = context.storage::<SentComponents>()?;
     for (id, hash) in hashed.hashes() {
         if let Some(bytes) = sent.get(*id, *hash) {
-            item.components.put(Item::read_entry(&mut Input::new(bytes, Input::CLIENTBOUND_DEPTH), components, false)?);
+            let mut input = Input::new(bytes, Input::CLIENTBOUND_DEPTH);
+            input.is_copy = true;
+            item.components.put(Item::read_entry(&mut input, components, false)?);
         }
     }
     for &id in hashed.removed() {

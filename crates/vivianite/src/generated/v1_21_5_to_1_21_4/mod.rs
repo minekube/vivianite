@@ -355,7 +355,7 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let type_ = java::data_number(&event.data.value)?;
-    let variant = Holder::Id(type_.ok_or(NULL)?);
+    let variant = java::holder_of(type_.ok_or(NULL)?)?;
     event.data.kind = 23;
     java::set_data(&mut event.data, variant)?;
     Ok(())

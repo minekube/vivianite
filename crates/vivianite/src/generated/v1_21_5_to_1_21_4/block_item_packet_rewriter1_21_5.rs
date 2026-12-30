@@ -253,7 +253,7 @@ pub(crate) fn restore_holder_of_backwards_structured_item_rewriter_with_block_it
         return Ok(Holder::Id(0));
     };
     if let Tag::Int(id_tag) = &mut *saved_tag {
-        return Ok(Holder::Id((*id_tag)));
+        return Ok(java::holder_of((*id_tag))?);
     } else if let Tag::Compound(compound_tag) = &mut *saved_tag {
         return Ok(Holder::Direct(tag_to_sound(&*compound_tag)?));
     } else {
@@ -270,7 +270,7 @@ pub(crate) fn restore_holder_of_backwards_structured_item_rewriter_with_function
         return Ok(Holder::Id(0));
     };
     if let Tag::Int(id_tag) = &mut *saved_tag {
-        return Ok(Holder::Id((*id_tag)));
+        return Ok(java::holder_of((*id_tag))?);
     } else if let Tag::Compound(compound_tag) = &mut *saved_tag {
         return Ok(Holder::Direct((|| -> Result<crate::generated::api::armor_trim_material1_20_5::ArmorTrimMaterial1_20_5, Error> {
             let tag = compound_tag.clone();
@@ -306,7 +306,7 @@ pub(crate) fn restore_holder_of_backwards_structured_item_rewriter_with_function
         return Ok(Holder::Id(0));
     };
     if let Tag::Int(id_tag) = &mut *saved_tag {
-        return Ok(Holder::Id((*id_tag)));
+        return Ok(java::holder_of((*id_tag))?);
     } else if let Tag::Compound(compound_tag) = &mut *saved_tag {
         return Ok(Holder::Direct((|| -> Result<crate::generated::api::painting_variant::PaintingVariant, Error> {
             let tag = compound_tag.clone();

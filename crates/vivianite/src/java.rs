@@ -736,6 +736,11 @@ pub(crate) fn new_name_of(mappings: Mappings, name: &str) -> Result<Option<Strin
 
 // Small things
 
+/// `Holder.of(int)`
+pub(crate) fn holder_of<T>(id: i32) -> Result<Holder<T>, Error> {
+    if id < 0 { Err(ErrorKind::Malformed("a negative id").into()) } else { Ok(Holder::Id(id)) }
+}
+
 pub(crate) fn holder_id<T>(holder: &Holder<T>) -> Result<i32, Error> {
     if let Holder::Id(it) = holder { Ok(*it) } else { Err(NULL.into()) }
 }

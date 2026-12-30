@@ -4,7 +4,7 @@
 //! same few functions read, change and hash all of them. A value stays the bytes that Java would write for it.
 
 use super::rewrite::{Missing, Rewriting, Role};
-use super::{Components, Content, ItemFormat};
+use super::{Components, Content, ItemFormat, hash_map};
 use crate::key::Key;
 use crate::rewriter::{Rules, text};
 use crate::types::{Text, Type, VarInt};
@@ -244,6 +244,10 @@ pub(crate) enum Rewrite {
     Compound(ChangeCompound),
 }
 
+fn sorted(entries: Vec<(String, String)>, input: &Input<'_>) -> Vec<(String, String)> {
+    if input.is_copy { hash_map::in_order_of_copy(entries) } else { hash_map::in_order(entries) }
+}
+
 /// What is known when values are copied
 pub(crate) struct Copying<'a, 'b> {
     pub(crate) components: &'a Components,
@@ -324,7 +328,7 @@ impl Shape {
                 }
             }
             Shape::TextMap => {
-                let entries = super::hash_map::in_order(read_text_map(input)?);
+                let entries = sorted(read_text_map(input)?, input);
                 VarInt::put_length(output, entries.len())?;
                 for (key, value) in entries {
                     Text::MAX.write(output, &key)?;
@@ -337,7 +341,7 @@ impl Shape {
                 for _ in 0..length {
                     entries.push((VarInt::get(input)?.to_string(), Text::MAX.read(input)?));
                 }
-                let entries = super::hash_map::in_order(entries);
+                let entries = sorted(entries, input);
                 VarInt::put_length(output, entries.len())?;
                 for (key, value) in entries {
                     VarInt::put(output, key.parse().map_err(|_| ErrorKind::Malformed("a number"))?);
