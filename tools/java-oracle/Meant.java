@@ -1,9 +1,11 @@
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.util.Key;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -21,6 +23,10 @@ final class Meant {
         "MOVE_ENTITY_POS_ROT", "MOVE_ENTITY_ROT", "ROTATE_HEAD", "SET_PASSENGERS", "SET_EQUIPMENT", "SET_ENTITY_MOTION", "UPDATE_MOB_EFFECT",
         "REMOVE_MOB_EFFECT", "UPDATE_ATTRIBUTES", "ANIMATE", "HURT_ANIMATION", "DAMAGE_EVENT", "TAKE_ITEM_ENTITY", "SET_ENTITY_LINK", "SET_CAMERA",
         "REMOVE_ENTITIES", "ENTITY_EVENT", "ADD_ENTITY_MOTION");
+    /** The number of its menu since 1.14, in which a step changes something */
+    private static final int BREWING_STAND = 11;
+    /** Block entities in which steps change something */
+    private static final Set<String> WITH_CONTENT = Set.of("sign", "hanging_sign", "shelf", "campfire", "vault", "decorated_pot");
     private static final List<String> HOSTS = List.of("localhost", "localhost", "localhost", "localhost?a=b", "localhost?a=b\0FML2\0", "localhost\0FML", "a///b?c", "a///b?c///d\0e", "?");
     private final RandomGenerator random;
     private final List<Dictionary> dictionaries;
@@ -46,6 +52,7 @@ final class Meant {
             // The only ones that aren't of variable length
             if (packet.equals("ENTITY_EVENT") || packet.equals("SET_ENTITY_LINK")) made.writeInt(entity());
             else number(made, entity());
+            if (packet.equals("ANIMATE")) made.writeByte(random.nextInt(7));
         } else {
             switch (packet) {
                 case "LOGIN" -> made.writeInt(any(0, 7, 101, 102, 103)); // Id 0 is a special one in some steps
@@ -55,11 +62,40 @@ final class Meant {
                     number(made, entity(), any(5, 5, random.nextInt(8)));
                     made.writeBoolean(true);
                 }
-                case "PLAYER_ACTION", "CLIENT_COMMAND", "DEBUG_SUBSCRIPTION_REQUEST" -> number(made, random.nextInt(9));
+                case "PLAYER_ACTION" -> {
+                    number(made, any(0, 0, 0, 1, 1, random.nextInt(9)));
+                    Types.BLOCK_POSITION1_14.write(made, new BlockPosition(random.nextInt(100), random.nextInt(100), random.nextInt(100)));
+                    made.writeByte(random.nextInt(6));
+                }
+                case "CLIENT_COMMAND", "DEBUG_SUBSCRIPTION_REQUEST" -> number(made, random.nextInt(9));
                 case "PLAYER_INFO_UPDATE" -> {
                     made.writeByte(random.nextInt(0x100));
                     number(made, 1);
                 }
+                case "SWING", "PUNCH" -> number(made, random.nextInt(2));
+                case "CONTAINER_SET_DATA" -> {
+                    number(made, random.nextInt(1, 3));
+                    made.writeShort(random.nextInt(5));
+                }
+                case "OPEN_SCREEN" -> number(made, random.nextInt(1, 3), random.nextBoolean() ? BREWING_STAND : random.nextInt(24));
+                case "OPEN_SIGN_EDITOR" -> {
+                    made.writeLong(random.nextLong());
+                    number(made, random.nextInt(4));
+                }
+                case "MAP_ITEM_DATA" -> {
+                    number(made, random.nextInt(100), random.nextInt(4), random.nextInt(2), 1, 1, random.nextInt(45));
+                    made.writeZero(3); // Where it is
+                    made.writeBoolean(false);
+                }
+                case "UPDATE_ADVANCEMENTS" -> {
+                    number(made, random.nextInt(2), 1);
+                    Types.STRING.write(made, "a");
+                    Types.OPTIONAL_STRING.write(made, random.nextBoolean() ? "b" : null);
+                    made.writeBoolean(true);
+                    text(made);
+                    text(made);
+                }
+                case "LEVEL_PARTICLES" -> particles(made);
                 case "PLAYER_INPUT" -> made.writeByte(random.nextInt(0x80));
                 case "SET_PLAYER_TEAM" -> team(made);
                 case "PLAYER_CHAT" -> chat(made);
@@ -119,6 +155,22 @@ final class Meant {
         Types.TRUSTED_TAG.write(packet, tags.text(2, false));
     }
 
+    /** With three speeds and a kind of randomness, as it is since 26.3. Some are sent one by one to a client without that. */
+    private void particles(final ByteBuf packet) {
+        if (!isSince26_3()) return;
+        number(packet, ofServer.getMappingData().getParticleMappings().id("flame"), 0, 1);
+        for (int i = 0; i < 3; i++) packet.writeDouble(random.nextInt(100));
+        for (int i = 0; i < 3; i++) packet.writeFloat(random.nextInt(4));
+        final boolean isSame = random.nextBoolean();
+        for (int i = 0; i < 3; i++) packet.writeFloat(isSame ? 2 : random.nextInt(4));
+        number(packet, any(0, 1, 2, 3, 3, 100), any(0, 0, 1, 2));
+    }
+
+    private boolean isSince26_3() {
+        final var particles = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getParticleMappings();
+        return particles != null && particles.id("orange_poplar_leaves") != -1;
+    }
+
     private void team(final ByteBuf packet) {
         Types.STRING.write(packet, "team");
         final int action = random.nextInt(5);
@@ -155,7 +207,9 @@ final class Meant {
         if (isUnsigned) text(packet);
         final int filter = random.nextInt(3);
         number(packet, filter);
-        if (filter == 2) {
+        if (filter == 2 && isSince26_3()) {
+            Types.BIT_SET.write(packet, BitSet.valueOf(new long[]{random.nextLong()}));
+        } else if (filter == 2) {
             number(packet, 1);
             packet.writeLong(random.nextLong());
         }
@@ -190,7 +244,8 @@ final class Meant {
     private void blockEntity(final ByteBuf packet) {
         final var types = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getBlockEntityMappings();
         if (types == null) return;
-        final int id = random.nextInt(types.size());
+        int id = random.nextInt(types.size());
+        for (int tries = 0; tries < 8 && (types.identifier(id) == null || !WITH_CONTENT.contains(Key.stripMinecraftNamespace(types.identifier(id)))); tries++) id = random.nextInt(types.size());
         packet.writeLong(random.nextLong());
         number(packet, id);
         final String type = types.identifier(id);

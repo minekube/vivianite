@@ -82,3 +82,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 42. **The oracle knows which lines its packets reach.** `bun run oracle cover <folder>` in `tools/java-oracle` lists the others. Equal bytes say nothing about a line that
     never ran, so a step is only finished when what is left there can't be reached or is explained. Packets that random bytes never hit begin in a meant way (`Meant.java`).
     An invalid packet ends a session, so only one in thirty is one.
+43. **What a function by hand needs from the generated code is said there** (`// Needs: Class.method/1`), so that the generator writes it although no Java that is translated
+    calls it. A value that one part of an item leaves for another, as Java does with fields of a rewriter, is a note in the item (`Data::Places`), not state of the step.
+44. **A constructor of a class that a step makes is run by the generator like the registrations.** Two steps register things in the constructor of their rewriter of
+    registries, and those were left out without a word until the packets of the oracle meant something. A constructor that does something unknown is refused now.
+45. **A packet of the oracle has one NaN at most.** Which of two NaNs a sum has is decided by the compiler, in Java and in Rust.

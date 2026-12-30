@@ -66,6 +66,11 @@ pub(crate) trait Rewriters: Send + Sync {
         tag::handle(rules, wrapper, Some(of))
     }
 
+    /// `handleSlotDisplay` of a step that has its own, after the kind was read. Says if it did anything
+    fn slot_display(&self, _: &mut Wrapper<'_>, _: &str) -> Result<bool, Error> {
+        Ok(false)
+    }
+
     /// What it does with tags besides
     fn tags(&self) -> &'static tag::Changes {
         const { &tag::Changes::NONE }
@@ -123,8 +128,8 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// `updateBlockStateProvider`: whether it is another one now
-    fn block_state_provider(&self, rules: Rules, provider: &mut Compound) -> Result<bool, Error> {
-        registry::handle_block_state_provider(rules, provider)
+    fn block_state_provider(&self, rules: Rules, provider: Option<&mut Compound>) -> Result<bool, Error> {
+        registry::handle_block_state_provider(rules, provider.ok_or(nbt::MISSING)?)
     }
 
     /// `updateBlockState` of the registries

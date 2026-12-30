@@ -156,6 +156,11 @@ final class Tags {
         return () -> text(depth, oneIn(6));
     }
 
+    /** Names of texts that a step looks for */
+    void addTranslations(final List<String> words) {
+        words.stream().filter(it -> it.startsWith("filled_map.") && it.length() > "filled_map.".length()).forEach(translations.changed::add);
+    }
+
     String soundName() {
         return name(sounds);
     }
@@ -257,6 +262,7 @@ final class Tags {
                 }
                 tag.putAll(compound("~visual/cloud_color", color(), "~visual/sky_color", color(), "~visual/water_fog_color", color(), "~visual/fog_color", color(),
                     "~visual/cloud_height", (Supplier<Tag>) this::number, "~gameplay/piglins_zombify", (Supplier<Tag>) this::number,
+                    "~gameplay/a", (Supplier<Tag>) () -> compound("modifier", plain("append", "overlay", "add"), "argument", (Supplier<Tag>) this::number),
                     "~gameplay/bed_rule", (Supplier<Tag>) () -> compound("can_sleep", bool(), "can_set_spawn", bool())));
             }
             return tag;
@@ -281,6 +287,7 @@ final class Tags {
         if (depth <= 0) return CompoundTag::new;
         final Supplier<Tag> type = either(of(entities), either(plain("#a", "#minecraft:b"), list(of(entities)))), inside = entityPredicate(depth - 1);
         return () -> compound("type", type, "entity_type", type, "vehicle", inside, "passenger", inside, "targeted_entity", inside, "source_entity", inside, "direct_entity", inside,
+            "tags", list(() -> compound("id", plain("#a", "#minecraft:b"), "expected", bool())),
             "type_specific", (Supplier<Tag>) () -> compound("type", word("player", "slime", "sheep", "lightning", "a"), "size", (Supplier<Tag>) this::number));
     }
 
@@ -292,16 +299,56 @@ final class Tags {
 
     private Supplier<Tag> term(final int depth) {
         if (depth <= 0) return CompoundTag::new;
-        return () -> typed(random.nextBoolean() ? "condition" : "type", word("inverted", "entity_properties", "entity_properties", "damage_source_properties", "time_check", "block_state_property", "match_block", "all_of"),
-            "term", term(depth - 1), "terms", list(term(depth - 1)), "block", of(blocks), "predicate", entityPredicate(2));
+        final Supplier<Tag> range = either(provider(), () -> compound("min", provider(), "max", provider())), inside = term(depth - 1);
+        return () -> {
+            final String kind = any("inverted", "entity_properties", "entity_properties", "damage_source_properties", "block_state_property", "match_block", "match_block",
+                "all_of", "time_check", "value_check", "int_value_check", "float_value_check", "random_chance");
+            return typed(oneIn(4) ? "condition" : "type", word(kind), switch (kind) {
+                case "inverted" -> new Object[]{"term", inside};
+                case "all_of" -> new Object[]{"terms", either(list(inside), inside)};
+                case "entity_properties", "damage_source_properties" -> new Object[]{"predicate", entityPredicate(1)};
+                case "random_chance" -> new Object[]{"chance", provider()};
+                case "block_state_property", "match_block" -> new Object[]{"block", of(blocks), "blocks", either(of(blocks), either(plain("#a"), list(of(blocks)))),
+                    "properties", (Supplier<Tag>) CompoundTag::new, "state", (Supplier<Tag>) CompoundTag::new};
+                default -> new Object[]{"value", either(provider(), range), "range", range, "test", range};
+            });
+        };
+    }
+
+    /** A number or how there is one */
+    private Supplier<Tag> provider() {
+        final Supplier<Tag> inside = () -> left <= 0 || oneIn(2) ? number() : provider().get();
+        return () -> {
+            if (oneIn(5)) return oneIn(4) ? new StringTag("a") : number();
+            final String kind = any("constant", "enchantment_level", "storage", "score", "uniform", "binomial", "sum", "add", "from_int", "from_float", "round", "environment_attribute", "mul");
+            return typed("type", word(kind), switch (kind) {
+                case "uniform" -> new Object[]{"min", inside, "max", inside};
+                case "binomial" -> new Object[]{"n", inside, "p", inside};
+                case "sum", "add", "mul" -> new Object[]{"summands", either(list(inside), inside), "inputs", either(list(inside), inside)};
+                default -> new Object[]{"value", inside, "scale", (Supplier<Tag>) this::number, "fallback", inside, "input", inside};
+            });
+        };
     }
 
     private Tag tag(final String registry) {
-        final Supplier<Tag> nested = () -> compound("effect", effect(1), "requirements", term(3));
+        final Supplier<Tag> nested = () -> {
+            left = BUDGET; // Requirements are deep
+            return typed("requirements", term(3), "effect", effect(1));
+        };
         return switch (registry) {
-            case "enchantment" -> compound("description", text(2), "supported_items", either(list(of(items)), plain("#a")), "primary_items", list(of(items)),
-                "effects", (Supplier<Tag>) () -> compound("a", nested, "b", list(nested), "~attributes", list(() -> compound("attribute", of(attributes)))));
-            case "trim_material" -> compound("description", text(2), "ingredient", of(items));
+            case "enchantment" -> {
+                final var tag = compound("description", text(1), "supported_items", either(list(of(items)), plain("#a")), "primary_items", list(of(items)));
+                left = BUDGET;
+                tag.put("effects", compound("a", nested, "b", list(nested), "c", nested, "d", list(nested), "e", nested, "f", list(nested), "~attributes", list(() -> compound("attribute", of(attributes)))));
+                yield tag;
+            }
+            case "trim_material" -> {
+                final var tag = compound("description", text(2), "ingredient", of(items));
+                final Supplier<Tag> palette = plain("quartz", "minecraft:iron", "trims/color_palettes/gold", "minecraft:trims/color_palettes/gold");
+                if (!oneIn(12)) tag.put("palette_id", palette.get());
+                if (!oneIn(12)) tag.put("asset_name", palette.get());
+                yield tag;
+            }
             case "jukebox_song" -> compound("description", text(2), "sound_event", sound());
             case "trim_pattern", "instrument" -> compound("description", text(3));
             case "painting_variant" -> compound("title", text(3), "author", text(3));
@@ -326,6 +373,7 @@ final class Tags {
                 final CompoundTag tag = compound("~visual/ambient_particles", (Supplier<Tag>) () ->
                     compound("keyframes", list(() -> compound("value", list(() -> compound("particle", particle()))))));
                 tag.put(name(environment), new CompoundTag());
+                if (oneIn(2)) tag.put("a", compound("modifier", word("append", "overlay")));
                 return tag;
             });
             case "dialog" -> dialog(3).get();
@@ -351,19 +399,31 @@ final class Tags {
         return entries;
     }
 
-    /** Whatever could be meant where any tag can be */
     /** What a block has beside its state, by the name of its type */
     CompoundTag blockEntity(final String type) {
         left = BUDGET;
         final var side = (Supplier<Tag>) () -> compound("messages", list(text(2)), "filtered_messages", list(text(2)), "color", word("black"));
         return switch (type.substring(type.indexOf(':') + 1)) {
             case "sign", "hanging_sign" -> compound("front_text", side, "back_text", side);
+            case "decorated_pot" -> compound("sherds", either(list(of(items)), () -> compound("back", item(0), "left", item(0), "right", item(0), "front", item(0))));
             case "shelf", "campfire" -> compound("Items", list(item(2)));
             case "vault" -> compound("shared_data", (Supplier<Tag>) () -> compound("display_item", item(2)));
             default -> compound("CustomName", text(2), "Items", list(item(2)));
         };
     }
 
+    /** Of a map: what is shown at which place */
+    CompoundTag mapDecorations(final List<String> words) {
+        final var tag = new CompoundTag();
+        for (int i = random.nextInt(4); i > 0; i--) {
+            final var type = oneIn(3) ? "player" : words.get(random.nextInt(words.size()));
+            tag.put("a" + i, compound("x", (Supplier<Tag>) this::number, "z", (Supplier<Tag>) this::number, "rotation", (Supplier<Tag>) this::number));
+            if (!oneIn(20)) tag.getCompoundTag("a" + i).putString("type", oneIn(2) ? "minecraft:" + type : type);
+        }
+        return tag;
+    }
+
+    /** Whatever could be meant where any tag can be */
     Tag any() {
         left = BUDGET;
         return switch (random.nextInt(4)) {

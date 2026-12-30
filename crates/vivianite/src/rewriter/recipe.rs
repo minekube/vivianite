@@ -74,7 +74,7 @@ pub(crate) fn register_place_ghost_recipe(registry: &mut Registry, rules: Rules,
 }
 
 /// Without a new id it keeps the old one
-fn new_item(rules: Rules, id: i32) -> i32 {
+pub(crate) fn new_item(rules: Rules, id: i32) -> i32 {
     rules.data().items.as_ref().and_then(|it| it.ids.get(id)).unwrap_or(id)
 }
 
@@ -127,8 +127,11 @@ impl Displays<'_, '_, '_> {
         let displays = self.rules.data().slot_displays.as_ref().ok_or(UNKNOWN)?;
         let kind = self.wrapper.read(VAR_INT)?;
         let new = displays.ids.get(kind);
-        self.wrapper.write(VAR_INT, new.unwrap_or(0));
         let kind = displays.name(kind).ok_or(UNKNOWN)?;
+        if self.rules.slot_display(self.wrapper, kind)? {
+            return Ok(());
+        }
+        self.wrapper.write(VAR_INT, new.unwrap_or(0));
         if new.is_some() {
             return self.content(kind, depth + 1);
         }

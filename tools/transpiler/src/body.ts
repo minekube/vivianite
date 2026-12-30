@@ -136,6 +136,8 @@ export interface World {
   isSameType(a: string, b: string): boolean;
   /** What a person has written for a part of the method that is translated */
   partByHand(body: Body, node: Node, part: string): string | null;
+  hasPart(body: Body, part: string): boolean;
+  fillsByHand(of: Class, node: Node): boolean;
   /** Whether a method tells its step something about registries, besides everything else that it does */
   configures(method: Method): boolean;
   /** Whether a step has data that change ids */
@@ -178,6 +180,12 @@ const isConstant = (node: Node): boolean => (node.k === "lit" && node.c !== unde
 
 const isNull = (it: Node) => it.k === "lit" && it.c === undefined;
 
+/** Whether a function is over when a block is */
+const goesBack = (node: Node): boolean => {
+  const last = (node.k === "block" || node.k === "case") && Array.isArray(node.all) ? (node.all as Node[]).at(-1) : null;
+  return !!last && (last.k === "return" || last.k === "throw" || goesBack(last));
+};
+
 export class Body {
   private readonly variables = new Map<Node, Variable>();
   private readonly order = new Map<Node, number>();
@@ -185,6 +193,8 @@ export class Body {
   private readonly ways = new Map<Node, [Node, number][]>();
   /** The place of the last thing in it */
   private readonly end = new Map<Node, number>();
+  /** Blocks that nothing goes on after */
+  private readonly leaving: { from: number; to: number }[] = [];
   private readonly blocks: Node[] = [];
   private readonly scopes: Map<Variable, Value>[] = [new Map()];
   private labels = 0;
@@ -222,6 +232,7 @@ export class Body {
     };
     const visit = (node: Node) => {
       this.order.set(node, count++);
+      if (node.k === "return" && node.a) for (const it of walk(node.a)) this.returned.add(it);
       const isBlock = ["block", "for", "each", "lambda", "case", "catch", "try", "class", "method"].includes(node.k);
       if (isBlock) scopes.push(new Map());
       if (node.k === "lambda") {
@@ -266,6 +277,7 @@ export class Body {
         if (node.a.k === "id") this.variables.get(node.a)?.assigned.push(node);
       }
       this.end.set(node, count);
+      if (goesBack(node)) this.leaving.push({ from: this.order.get(node)!, to: count });
       if (isLoop) loops.pop();
       if (isBlock) scopes.pop();
       if (node.k === "lambda") lambdas--;
@@ -304,8 +316,14 @@ export class Body {
     const place = this.order.get(node)!;
     const again = (node.loops as Node[] ?? []).filter((it) => !of.loops.includes(it));
     // The next round of a loop over the things in it looks at another one
-    const isLater = of.uses.some((it) => this.order.get(it)! > place || again.some((loop) => it.loops.includes(loop)));
+    const end = this.endAfter(place);
+    const isLater = of.uses.some((it) => (this.order.get(it)! > place && this.order.get(it)! < end) || again.some((loop) => it.loops.includes(loop)));
     return isLater || (this.sources.get(of) ?? []).some((it) => this.isSeenAfter(it, node, seen));
+  }
+
+  /** What stands behind a block that leaves the function doesn't come after what is in it */
+  private endAfter(place: number): number {
+    return Math.min(...this.leaving.filter((it) => it.from <= place && place < it.to).map((it) => it.to));
   }
 
   private findChanges(root: Node) {
@@ -319,10 +337,17 @@ export class Body {
     };
     const derive = (node: Node, source: Node | undefined) => {
       const it = this.variables.get(node);
+      // What is taken out of something isn't in it anymore
+      if (source?.k === "call" && /^remove(Unchecked)?$/.test(source.n!) && this.program.is(erased(source.of?.t ?? ""), "com.viaversion.nbt.tag.CompoundTag")) return;
       if (it) from.set(it, [...(from.get(it) ?? []), ...this.roots(source)]);
     };
     for (const it of this.variables.values()) if (simple(it.node.t ?? "") === "PacketWrapper") it.mutated = true;
     for (const node of walk(root)) {
+      // Nobody sees what is changed by hand
+      if (node.k === "block") for (const it of node.all as Node[]) {
+        const own = this.componentByHand(it, node.all, true) ?? this.statementByHand(it, true);
+        own?.all.flatMap((one) => [...walk(one)]).filter((one) => one.k === "id").forEach((one) => change(one));
+      }
       if (node.k === "bin" && /^[!=]=$/.test(node.op) && (isNull(node.a) || isNull(node.b))) for (const it of [node.a, node.b]) this.compared.add(it);
       if (node.k === "assign" && node.a.k !== "id") change(node.a.k === "at" ? node.a.a : node.a.of);
       if (node.k === "assign" && node.a.k === "id") derive(node.a, node.b);
@@ -335,6 +360,8 @@ export class Body {
       const key = `${simple(node.o ?? "")}.${node.n}/${node.sig?.length}`;
       const api = API[key];
       if (node.k === "call" && node.of) {
+        // Is read into a tag there
+        if (key === "StructuredDataContainer.get/1" && simple(node.t!) === "CompoundTag") change(node.of);
         if (typeof api === "string" ? api.startsWith("*") : method && !api ? this.world.changesReceiver(method) : CHANGES.test(node.n!)) change(node.of, node.of.k === "id" && simple(node.o ?? "") === "CompoundTag" && /^(put|remove|clear)/.test(node.n!));
         // An action for each part can change them
         if (/^(forEach|removeIf|replaceAll|entrySet|values|keySet|iterator)$/.test(node.n!)) for (const it of node.args) if (it.k === "lambda") {
@@ -371,6 +398,9 @@ export class Body {
 
   private readonly compared = new Set<Node>();
 
+  /** What stands in a `return` */
+  private readonly returned = new Set<Node>();
+
   /** Whether a place compares a variable with `null` */
   private isCompared(node: Node): boolean {
     return this.compared.has(node);
@@ -378,9 +408,13 @@ export class Body {
 
   private changesAfter(of: Variable, node: Node): boolean {
     if (!of.mutated || this.isLast(of, node)) return false;
+    // Nothing comes after a `return`
+    if (this.returned.has(node) && (node.lambdas ?? 0) === of.lambdas) return false;
     const again = (node.loops as Node[] ?? []).some((it) => !of.loops.includes(it)) || (node.lambdas ?? 0) > of.lambdas;
     const place = this.order.get(node);
-    return again || place === undefined || !of.changes || [...of.changes].some((it) => (this.order.get(it) ?? Infinity) > place);
+    if (again || place === undefined || !of.changes) return true;
+    const end = this.endAfter(place);
+    return [...of.changes].map((it) => this.order.get(it) ?? place + 1).some((it) => it > place && it < end);
   }
 
   private bind(of: Variable, value: Value) {
@@ -813,7 +847,8 @@ export class Body {
     const type = unboxed(node.t!);
     if (node.op === "!") return { code: this.truth(node), type, mode: "own" };
     if (/[+-]{2}/.test(node.op)) {
-      if (node.a.k !== "id" || !this.lookup(this.variables.get(node.a)!)) return refuse(node, "a counter as a value");
+      const isOwn = node.a.k === "id" || (node.a.k === "sel" && node.a.of?.k === "id" && node.a.of.n === "this");
+      if (!isOwn) return refuse(node, "a counter as a value");
       const it = this.copy(node.a);
       const step = `${it} = ${it}.wrapping_${node.op.includes("+") ? "add" : "sub"}(1)`;
       return { code: node.op.startsWith("x") ? `{ let before = ${it}; ${step}; before }` : `{ ${step}; ${it} }`, type, mode: "own" };
@@ -865,7 +900,8 @@ export class Body {
     if (kind === "object") {
       // Both sides are found somewhere, and are the same thing there afterwards
       const isPlace = (it: Value, at: Node) => isNull(at) || it.mode === (change ? "mut" : "ref") || it.mode === "place" || (!change && it.mode === "mut");
-      if (isPlace(a, first) && isPlace(b, second)) {
+      const isSame = [a, b].every((it, index) => isNull([first, second][index]!) || this.types(it.type, node).rust === this.types(type, node).rust);
+      if (isSame && isPlace(a, first) && isPlace(b, second)) {
         const borrow = (it: Value, at: Node) => {
           if (isNull(at)) return "None";
           if (it.optional && it.mode === "place") return `${paren(it.code)}.as_${change ? "mut" : "ref"}()`;
@@ -883,7 +919,9 @@ export class Body {
 
   private cast(node: Node, change: boolean): Value {
     if (node.c !== undefined) return this.constant(node.c, node.t!);
-    const value = this.expression(node.a, change);
+    // The text of an item is a tag of any kind until somebody looks inside
+    const isPart = node.a.k === "call" && node.a.n === "get" && simple(node.a.o ?? "") === "StructuredDataContainer" && simple(node.t!) === "CompoundTag";
+    const value = this.expression(isPart ? { ...node.a, t: node.t! } : node.a, change);
     const [from, to] = [unboxed(value.type), unboxed(node.t!)];
     if (from === to || erased(from) === erased(to)) return { ...value, type: node.t! };
     if (isNumber(from) && isNumber(to)) return { code: this.number(this.owned(value, node.a), from, to), type: to, mode: "own" };
@@ -923,6 +961,7 @@ export class Body {
     if (this.kind(type, node) === "copy") return { code: `*java::at(${this.shared(list, node)}, ${index})?`, type, mode: "own" };
     return change
       ? { code: `java::at_mut(${this.changeable(list, node)}, ${index})?`, type, mode: "mut" }
+      : isText(type) ? { code: /::[A-Z\d_]+\)*$/.test(list.code) || /^&*[A-Z\d_]+$/.test(list.code) ? `*java::at(${this.shared(list, node)}, ${index})?` : `java::at(${this.shared(list, node)}, ${index})?.as_str()`, type, mode: "ref" }
       : { code: `java::at(${this.shared(list, node)}, ${index})?`, type, mode: "ref" };
   }
 
@@ -1222,7 +1261,9 @@ export class Body {
     // What is given back can be a part of something that nobody keeps
     let temporary = false;
     const look = (value: Value) => {
-      temporary ||= value.mode === "own" && !value.literal && value.symbol === undefined && this.kind(value.type, node) !== "copy";
+      // A key is no part of what is found with it
+      const isKey = isText(value.type) && !isText(node.t ?? "");
+      temporary ||= value.mode === "own" && !isKey && !value.literal && value.symbol === undefined && this.kind(value.type, node) !== "copy";
       return value;
     };
     code = code.replace(/\$(\d|context|rules|registry)([omsr]?)(\??)/g, (_, which: string, how: string, optional: string) => {
@@ -1272,9 +1313,15 @@ export class Body {
     this.blocks.push({ k: "block", l: 0, all });
     try {
       const done = new Set<Node>();
-      return all.filter((it) => !this.preparations.has(it)).flatMap((it) => {
-        if (done.has(it)) return [];
-        const own = this.componentByHand(it, all);
+      const left = all.filter((it) => !this.preparations.has(it));
+      return left.flatMap((it, index) => {
+        const both = done.has(it) ? null : this.both(it, left[index + 1]);
+        if (both) {
+          done.add(left[index + 1]!);
+          return [both];
+        }
+        if (done.has(it) || this.world.fillsByHand(this.around.of, it)) return [];
+        const own = this.componentByHand(it, all) ?? this.statementByHand(it);
         own?.all.forEach((one) => done.add(one));
         return own ? [own.code] : [this.statement(it)];
       }).join("\n");
@@ -1284,12 +1331,57 @@ export class Body {
   }
 
   /** All that is done with the value of a component, if that is written by hand. It is called like the variable that has the value. */
-  private componentByHand(node: Node, all: Node[]): { code: string; all: Node[] } | null {
+  private componentByHand(node: Node, all: Node[], isAsking = false): { code: string; all: Node[] } | null {
     if (node.k !== "var" || node.init?.k !== "call" || node.init.n !== "get" || simple(node.init.o ?? "") !== "StructuredDataContainer") return null;
     const uses = all.slice(all.indexOf(node) + 1).filter((it) => [...walk(it)].some((one) => one.k === "id" && this.variables.get(one) === this.variables.get(node)));
     const block: Node = { k: "block", l: node.l, all: [node, ...uses] };
+    if (isAsking) return this.world.hasPart(this, node.n!) ? { code: "", all: block.all } : null;
     const own = this.world.partByHand(this, block, node.n!);
-    return own ? { code: `${own}(${this.changeable(this.expression(node.init.of, true), node.init.of)})?;`, all: block.all } : null;
+    return own ? { code: `${own}(${this.neededBy(block)})?;`, all: block.all } : null;
+  }
+
+  /** A statement about a component, called like that component */
+  /** Two values of a packet that are changed after both have passed */
+  private both(first: Node, second: Node | undefined): string | null {
+    const all = [first, second].map((it) => {
+      if (it?.k !== "var" || it.init?.k !== "call" || it.init.n !== "passthrough" || simple(it.init.o ?? "") !== "PacketWrapper") return null;
+      const of = this.variables.get(it)!;
+      return of.mutated && of.assigned.length === 0 && this.kind(it.t!, it) === "object" ? { node: it, of } : null;
+    });
+    const [a, b] = all;
+    if (!a || !b || !a.of.uses.some((it) => this.order.get(it)! > this.order.get(b.node)!)) return null;
+    const values = [a, b].map((it) => ({ ...it, value: this.expression(it.node.init, true) }));
+    const parts = values.map((it) => /^(\w+)\.passthrough\(([^()]*)\)\?(\.as_mut\(\))?$/.exec(it.value.code) ?? refuse(it.node, "two values that change"));
+    values.forEach((it) => this.bind(it.of, { code: it.of.rust, type: it.node.t!, mode: "mut", of: it.of, optional: !!it.value.optional }));
+    const later = values.flatMap((it, index) => (parts[index]![3] ? [`let mut ${it.of.rust} = ${it.of.rust}.as_mut();`] : []));
+    return [`let (${values.map((it) => it.of.rust).join(", ")}) = ${parts[0]![1]}.passthrough_both(${parts.map((it) => it![2]).join(", ")})?;`, ...later].join("\n");
+  }
+
+  private statementByHand(node: Node, isAsking = false): { code: string; all: Node[] } | null {
+    if (node.k !== "do") return null;
+    for (const it of walk(node)) {
+      if (isAsking && it.k === "sel" && this.world.hasPart(this, it.n!)) return { code: "", all: [node] };
+      const own = !isAsking && it.k === "sel" && simple(it.o ?? "") === "StructuredDataKey" ? this.world.partByHand(this, node, it.n!) : null;
+      if (own) return { code: `${own}(${this.neededBy(node)})?;`, all: [node] };
+    }
+    return null;
+  }
+
+  /** The variables of which a part has to know, in the order in which it asks for them */
+  private neededBy(node: Node): string {
+    const inside = new Set([...walk(node)].filter((it) => it.k === "var").map((it) => this.variables.get(it)));
+    const uses = new Map<Variable, Node>();
+    for (const it of walk(node)) {
+      const of = it.k === "id" ? this.variables.get(it) : undefined;
+      if (of && !inside.has(of) && !uses.has(of) && this.lookup(of)) uses.set(of, it);
+    }
+    return [...uses].flatMap(([, it]) => {
+      const value = this.expression(it, true);
+      if (value.symbol === "user") return this.around.context ?? refuse(it, "a connection while a step is registered");
+      // Whoever writes it by hand knows the version
+      if (value.mode === "symbol") return [];
+      return this.kind(value.type, it) === "object" ? this.changeable(value, it) : isText(value.type) ? this.text(value, it) : this.owned(value, it);
+    }).join(", ");
   }
 
   /** The statements that make what `addEntries` is given: they go into the function that makes the entries */
@@ -1534,7 +1626,7 @@ export class Body {
     if (value.mode === "own") return bind(value.code, value.literal ? { mode: "ref" } : {});
     if (value.mode === "place") {
       if (kind === "value" || kind === "text") return bind(value.optional ? this.optionalOwned(value, node.init, type) : this.owned(value, node.init, type), {});
-      return bind(`${of.mutated ? "&mut" : "&"} ${value.code}`.replace(/^(&(?:mut)?) (.*)$/, value.optional ? (of.mutated ? "$2.as_mut()" : "$2.as_ref()") : "$1 $2"), { mode: of.mutated ? "mut" : "ref" });
+      return bind(`${of.mutated ? "&mut" : "&"} ${value.code}`.replace(/^(&(?:mut)?) (.*)$/, value.optional ? (of.mutated ? "$2.as_mut()" : "$2.as_ref()") : "$1 $2"), { mode: of.mutated ? "mut" : "ref" }).replace(/^let (?!mut )/, value.optional && of.mutated ? "let mut " : "let ");
     }
     if (value.temporary && of.mutated && kind === "object") return refuse(node, "a change inside of something that nobody keeps");
     // Something else needs what this is a part of
@@ -1719,7 +1811,7 @@ export class Body {
       const isTag = simple(node.in.t!) === "ListTag";
       if (isTag) {
         const kind = /(\w+)Tag$/.exec(erased(type))?.[1] ?? "";
-        iterator = kind === "" ? `${paren(list.code)}.iter${of.mutated ? "_mut" : ""}()` : `java::${snake(kind)}s${of.mutated ? "_mut" : ""}(${of.mutated ? this.changeable(list, node.in) : this.shared(list, node.in)})`;
+        iterator = kind === "" ? `${paren(list.code)}.${of.mutated ? "iter_mut" : "tags().iter"}()` : `java::${snake(kind)}s${of.mutated ? "_mut" : ""}(${of.mutated ? this.changeable(list, node.in) : this.shared(list, node.in)})`;
       } else iterator = `${paren(list.code)}.iter${of.mutated ? "_mut" : ""}()`;
       const isCopy = this.kind(type, node) === "copy";
       if (isCopy) iterator += type === "byte" ? ".map(|it| *it as i8)" : ".copied()";
@@ -1737,7 +1829,7 @@ export class Body {
       if (of.assigned.length > 0) return refuse(node, "another value for what a loop gives");
       const map = this.present(this.expression(from), from, false);
       const [name, names] = [of.rust, node.in.n as string];
-      const inside = (which: number, code: string): Value => ({ code, type: pair[which]!, mode: "ref", of });
+      const inside = (which: number, code: string): Value => ({ code: isText(pair[which]) ? `${code}.as_str()` : code, type: pair[which]!, mode: "ref", of });
       if (names === "values" || names === "keySet") this.bind(of, inside(names === "values" ? 1 : 0, name));
       else this.bind(of, { code: name, type: `java.util.Map.Entry<${pair.join(",")}>`, mode: "symbol", symbol: "pair" });
       const left = names === "values" ? `(_, ${name})` : names === "keySet" ? `(${name}, _)` : `(${name}_key, ${name}_value)`;
@@ -1840,19 +1932,22 @@ export class Body {
 
   private choose(node: Node): Value {
     const type = node.t!;
-    const results = (node.cases as Node[]).map((it) => {
+    type Result = { labels: string; before: string; node: Node | null; value: Value | null };
+    const results = (node.cases as Node[]).map((it): Result => {
       if (!it.body || it.guard) return refuse(it, "a case of an older kind that has a value");
-      if (it.body.k === "block") return refuse(it, "a case with statements that has a value");
-      if (it.body.k === "throw") return { labels: this.labelsOf(it), node: null, value: null };
-      const body = it.body.k === "do" ? it.body.a : it.body.k === "yield" ? it.body.a : it.body;
-      return { labels: this.labelsOf(it), node: body as Node, value: this.expression(body) };
+      if (it.body.k === "throw") return { labels: this.labelsOf(it), before: "", node: null, value: null };
+      const all: Node[] = it.body.k === "block" ? it.body.all : [it.body];
+      const last = all.at(-1)!;
+      if (it.body.k === "block" && (last.k !== "yield" || all.slice(0, -1).some((one) => [...walk(one)].some((x) => x.k === "yield")))) return refuse(it, "a case with statements that has more than one value");
+      const body = (last.k === "do" || last.k === "yield" ? last.a : last) as Node;
+      return this.within(() => ({ labels: this.labelsOf(it), before: this.statements(all.slice(0, -1)), node: body, value: this.expression(body) }));
     });
     const optional = results.some((it) => it.value?.optional);
     if (results.some((it) => it.value?.mode === "symbol")) return refuse(node, "a choice between things that aren't values");
     const isBorrowed = isText(type) && !optional && results.every((it) => !it.value || it.value.mode === "ref");
     const cases = results.map((it) => {
       const code = !it.value ? "return Err(java::thrown())" : isBorrowed ? it.value.code : optional ? this.optionalOwned(it.value, it.node!, type) : this.owned(it.value, it.node!, type);
-      return `${it.labels.split(" | ").includes("_") ? "_" : it.labels} => ${code},`;
+      return `${it.labels.split(" | ").includes("_") ? "_" : it.labels} => ${it.before ? `{\n${it.before}\n${code}\n}` : code},`;
     });
     cases.sort((a, b) => Number(a.startsWith("_ ")) - Number(b.startsWith("_ ")));
     if (!cases.some((it) => it.startsWith("_ "))) return refuse(node, "a choice without a default");

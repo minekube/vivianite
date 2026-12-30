@@ -56,7 +56,7 @@ pub(crate) fn remove_environment_attributes(mut tag: Option<&mut Compound>) -> R
 pub(crate) fn remove_entity_name_prefix(key: &str, tag: &mut Compound) -> Result<(), Error> {
     let mut asset_id_tag = tag.text_tag_mut("asset_id");
     let mut asset_id = asset_id_tag.as_deref_mut().ok_or(NULL)?.to_utf8().into_owned();
-    *asset_id_tag.as_deref_mut().ok_or(NULL)? = (&*(&*asset_id.replace(&*format!("{}_", key), ""))).into();
+    *asset_id_tag.as_deref_mut().ok_or(NULL)? = (&*(&*asset_id).replace(&*format!("{}_", key), "")).into();
     Ok(())
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn swap_entity_name_affix(key: &str, tag: &mut Compound) -> Result<()
     let mut asset_id_tag = tag.text_tag_mut("asset_id");
     let mut asset_id = asset_id_tag.as_deref_mut().ok_or(NULL)?.to_utf8().into_owned();
     if asset_id.contains(&*format!("{}_", key)) {
-        *asset_id_tag.as_deref_mut().ok_or(NULL)? = (&*format!("{}_{}", &*(&*asset_id.replace(&*format!("{}_", key), "")), key)).into();
+        *asset_id_tag.as_deref_mut().ok_or(NULL)? = (&*format!("{}_{}", &*(&*asset_id).replace(&*format!("{}_", key), ""), key)).into();
     }
     Ok(())
 }

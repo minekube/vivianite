@@ -67,6 +67,7 @@ pub(crate) enum ItemFormat {
 /// The components of a version by their ids
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/StructuredDataType.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/StructuredDataTypeBase.java
+#[derive(Default)]
 pub(crate) struct Components(Vec<Option<&'static Component>>);
 
 impl Components {
@@ -124,6 +125,8 @@ pub(crate) enum Data {
     /// The same as a tag, since somebody has asked for it
     Compound(Compound),
     Items(Vec<Option<Item>>),
+    /// A note of one part of a step for another one, never written
+    Places(Vec<i32>),
 }
 
 /// The ids of components while an item is changed, `StructuredDataContainer.setIdLookup`
@@ -166,6 +169,16 @@ impl Entries {
 
     pub(crate) fn has(&self, kind: &'static Component) -> bool {
         self.position(kind).is_some()
+    }
+
+    /// `hasEmpty`
+    pub(crate) fn is_removed(&self, kind: &'static Component) -> bool {
+        self.0.iter().any(|it| std::ptr::eq(it.kind, kind) && matches!(it.data, Data::Removed))
+    }
+
+    /// `setEmpty`, even if the version has no such component
+    pub(crate) fn set_removed(&mut self, kind: &'static Component) {
+        self.put(Entry { kind, id: self.1.id(kind).unwrap_or(-1), data: Data::Removed });
     }
 
     /// The value, if it isn't removed
@@ -212,6 +225,10 @@ impl Entries {
 
     pub(crate) fn remove(&mut self, kind: &'static Component) -> Option<Data> {
         self.position(kind).map(|it| self.0.remove(it).data)
+    }
+
+    pub(crate) fn lookup(&self) -> Lookup {
+        self.1
     }
 
     /// From here on what is added gets these ids
@@ -311,6 +328,11 @@ impl Entry {
 }
 
 impl Item {
+    /// `new StructuredItemTemplate`
+    pub(crate) fn template(id: i32, amount: i32) -> Self {
+        Self { id, amount, is_template: true, components: Entries::default() }
+    }
+
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/ItemBase.java
     pub(crate) fn is_empty(&self) -> bool {
         self.id == 0 || self.amount <= 0

@@ -25,7 +25,7 @@ const WORK = join(ROOT, "target/transpiler/generated");
 const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v26_4_1to26_4", "v26_4to26_3",
   "v1_21_5to1_21_6", "v1_21_6to1_21_7", "v1_21_7to1_21_6", "v1_21_7to1_21_9",
   "v1_21_9to1_21_11", "v1_21_11to1_21_9", "v1_21_11to26_1", "v26_1to1_21_11",
-  "v1_21_9to1_21_7"];
+  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2"];
 
 const USAGE = `bun run transpile <command>
   read              reads the Java again, after the pins have moved
@@ -57,14 +57,20 @@ const content = (node: Node): string => {
 const readByHand = Effect.gen(function* () {
   const all = new Map<string, ByHand>();
   const partly = new Set<string>();
+  const needs: { step: string; method: string }[] = [];
+  const code: string[] = [];
   const folder = join(SOURCE, "by_hand");
   for (const file of (yield* attempt(folder, () => readdir(folder, { recursive: true }))).sort()) {
     if (!file.endsWith(".rs") || file === "mod.rs") continue;
     const path = file.replace(/(\/mod)?\.rs$/, "").split("/");
     const step = path[0]!;
-    const lines = (yield* read(`crates/vivianite/src/by_hand/${file}`)).split("\n");
+    const text = yield* read(`crates/vivianite/src/by_hand/${file}`);
+    code.push(text);
+    const lines = text.split("\n");
     for (const [index, line] of lines.entries()) {
       partly.add(/^\/\/ Partly from: (.*)$/.exec(line)?.[1] ?? "");
+      const method = /^\/\/ Needs: ([\w.]+\/\d+)$/.exec(line)?.[1];
+      if (method) needs.push({ step, method });
       const it = /^\/\/ Instead of: ([\w.]+\/\d+)(?: ([\w/]+))? #(\w+)$/.exec(line);
       if (!it) {
         if (line.includes("Instead of:")) yield* new TranspilerError({ message: `${file}:${index + 1} says nothing that can be read` });
@@ -75,7 +81,7 @@ const readByHand = Effect.gen(function* () {
       all.set(`${step} ${it[1]}${it[2] ? `#${it[2]}` : ""}`, { path: ["crate::by_hand", ...path].join("::"), name, content: it[3]! });
     }
   }
-  return { all, partly };
+  return { all, partly, needs, code };
 });
 
 const load = Effect.gen(function* () {
@@ -83,7 +89,7 @@ const load = Effect.gen(function* () {
   for (const via of ["ViaVersion/common/src/main/resources/assets/viaversion", "ViaBackwards/common/src/main/resources/assets/viabackwards", "ViaRewind/common/src/main/resources/assets/viarewind"]) {
     for (const [, key, value] of matches(yield* read(`upstream/${via}/config.yml`), /^([\w-]+): *("?)(.*?)\2 *$/gm).map((it) => [it[0], it[1], it[3]] as const)) settings.set(key!, value!);
   }
-  const { all: byHand, partly } = yield* readByHand;
+  const { all: byHand, partly, needs, code } = yield* readByHand;
   const sets = matches(yield* read("crates/vivianite/src/packets.rs"), /^    (\w+) (\w+) (Clientbound|Serverbound) (\w+): ([^;]+);/gm);
   const known: Known = {
     packets: new Map(sets.map((it) => [it[2]!, it[1]!])),
@@ -95,6 +101,8 @@ const load = Effect.gen(function* () {
     versions: new Set(),
     byHand,
     partlyByHand: partly,
+    needs,
+    codeByHand: code,
     settings,
   };
   const tree = join(ROOT, "target/transpiler/tree.jsonl");
@@ -120,6 +128,7 @@ const translate = (world: Vivianite, steps: string[]) => Effect.gen(function* ()
     const before = world.handlers.length;
     const writer = new StepWriter(world, step);
     const { root } = writer.write();
+    for (const it of world.known.needs) if (it.step === step.name) writer.need(it.method);
     const refusals = [...writer.refusals, ...world.handlers.slice(before).map((it) => ({ file: it.of.file.split("/").at(-1)!, line: it.at.l, shape: it.shape, statements: it.statements }))];
     return { step, root, refusals };
   });
@@ -137,7 +146,7 @@ const translate = (world: Vivianite, steps: string[]) => Effect.gen(function* ()
 
   // Only what a step reaches
   const reached = new Map<string, Item>();
-  const open = written.map((it) => it.root);
+  const open = [...written.map((it) => it.root), ...world.known.codeByHand.map((it) => [...it.matchAll(REFERENCE)].filter((one) => written.some((own) => own.step.name === one[1])).map((one) => one[0]).join("\n"))];
   for (const code of open) {
     for (const it of code.matchAll(REFERENCE)) {
       const item = items.get(it[0]);
@@ -177,7 +186,7 @@ const translate = (world: Vivianite, steps: string[]) => Effect.gen(function* ()
   files.set("mod.rs", `${HEADER}
 //! Nothing that can panic is allowed here either. Only what is a matter of taste isn't asked for.
 #![allow(unused_imports, unused_mut, unused_variables, unused_parens, unused_braces, unreachable_code, unused_assignments, dead_code)]
-#![allow(clippy::style, clippy::complexity, clippy::pedantic)]
+#![allow(clippy::style, clippy::complexity, clippy::pedantic, clippy::vec_init_then_push)]
 
 ${[...all, "versions"].map((it) => `pub(crate) mod ${it};`).join("\n")}
 

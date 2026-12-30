@@ -24,13 +24,23 @@ pub(crate) const TYPE1_21_2: &Named<HolderOf<Instrument1_21_2Type1_21_2>> = {
     &IT
 };
 
-pub(crate) fn new(sound_event: Holder<SoundEvent>, use_duration: f32, range: f32, description: Tag) -> Result<Instrument1_21_2, Error> {
+pub(crate) const TYPE26_3: &Named<HolderOf<Instrument1_21_2Type26_3>> = {
+    static IT: Named<HolderOf<Instrument1_21_2Type26_3>> = Named::new("Instrument1_21_2.TYPE26_3", HolderOf(Instrument1_21_2Type26_3));
+    &IT
+};
+
+pub(crate) fn new(
+    sound_event: Holder<SoundEvent>,
+    use_duration: f32,
+    range: f32,
+    description: Option<Tag>,
+) -> Result<Instrument1_21_2, Error> {
     Ok(Instrument1_21_2 {
         sound_event: sound_event,
         use_duration: use_duration,
         range: range,
         durability_damage: 0,
-        description: Some(description),
+        description: description,
     })
 }
 
@@ -44,7 +54,7 @@ impl Type for Instrument1_21_2Type1_21_2 {
         let use_duration = FLOAT.read(input)?;
         let range = FLOAT.read(input)?;
         let description = TAG.read(input)?;
-        return Ok(new(sound_event, use_duration, range, description.as_ref().ok_or(NULL)?.clone())?);
+        return Ok(new(sound_event, use_duration, range, description)?);
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Instrument1_21_2) -> Result<(), Error> {
@@ -57,3 +67,33 @@ impl Type for Instrument1_21_2Type1_21_2 {
 }
 
 crate::value::boxed!(Instrument1_21_2, Vec<Instrument1_21_2>, Holder<Instrument1_21_2>);
+
+pub(crate) struct Instrument1_21_2Type26_3;
+
+impl Type for Instrument1_21_2Type26_3 {
+    type Value = Instrument1_21_2;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Instrument1_21_2, Error> {
+        let sound_event = SOUND_EVENT.read(input)?;
+        let use_duration = FLOAT.read(input)?;
+        let range = FLOAT.read(input)?;
+        let durability_damage = VAR_INT.read(input)?;
+        let description = TAG.read(input)?;
+        return Ok(Instrument1_21_2 {
+            sound_event: sound_event,
+            use_duration: use_duration,
+            range: range,
+            durability_damage: durability_damage,
+            description: description,
+        });
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Instrument1_21_2) -> Result<(), Error> {
+        SOUND_EVENT.write(output, &value.sound_event)?;
+        FLOAT.write(output, &value.use_duration)?;
+        FLOAT.write(output, &value.range)?;
+        VAR_INT.write(output, &value.durability_damage)?;
+        TAG.write(output, &value.description.clone())?;
+        Ok(())
+    }
+}

@@ -28,7 +28,7 @@ pub(crate) fn item(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Contex
 }
 
 /// `passthroughClientboundItemTemplate`
-pub(super) fn template(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+pub(crate) fn template(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let (before, after) = types(rules)?;
     let mut item = wrapper.read(&before.template)?;
     to_client(rules, context, &mut item, false)?;

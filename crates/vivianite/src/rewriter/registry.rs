@@ -96,7 +96,7 @@ fn handle_entry(rules: Rules, context: &mut Context<'_>, name: &str, tag: &mut T
         "trim_pattern" | "instrument" => handle_texts(rules, context, tag, &["description"]),
         "painting_variant" => handle_texts(rules, context, tag, &["title", "author"]),
         "worldgen/biome" => handle_biome(rules, as_compound(tag)?),
-        "worldgen/block_state_provider" => rules.block_state_provider(rules, as_compound(tag)?).map(|_| ()),
+        "worldgen/block_state_provider" => rules.block_state_provider(rules, Some(as_compound(tag)?)).map(|_| ()),
         "dimension_type" => match compound(as_compound(tag)?, "attributes") {
             Some(attributes) => handle_environment(rules, attributes),
             None => Ok(()),
@@ -257,7 +257,7 @@ fn handle_effect(rules: Rules, effect: &mut Compound) -> Result<(), Error> {
             }
         }
         "replace_disk" | "replace_block" => {
-            rules.block_state_provider(rules, compound(effect, "block_state").ok_or(MISSING)?)?;
+            rules.block_state_provider(rules, compound(effect, "block_state"))?;
         }
         _ => {}
     }
@@ -317,7 +317,7 @@ pub(crate) fn handle_block_state_provider(rules: Rules, provider: &mut Compound)
         }
         return is_changed;
     };
-    let inner = |provider: &mut Compound, name| rules.block_state_provider(rules, compound(provider, name).ok_or(MISSING)?);
+    let inner = |provider: &mut Compound, name| rules.block_state_provider(rules, compound(provider, name));
     Ok(match strip_minecraft_namespace(&of) {
         "simple" | "rotated" => block_state(rules, provider.get_mut("state"))?,
         "weighted" => {

@@ -142,6 +142,7 @@
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ByteType.java": "64f1211c5cce7bedc9038d7ef04188b36246163e",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/ComponentType.java": "c75ca9a302634d48ea1c35ee153fffd7a4ecb753",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/DoubleType.java": "7128f1ad3ae943d88301fea7bb73503d5f7416ab",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/EmptyType.java": "0b3c8face443cdafc7d92bbbea3cedd873b0b571",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/EnumType.java": "9ad4baaaea982f8e7220501b9dc6db2a61e04c71",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/FakeEnumType.java": "3a78bca29042c47ed0abd1b5f85ff8417981aea4",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/FloatType.java": "47be5bb9a14e5782cb9aeb511a22ed4d073d77b9",

@@ -181,6 +181,8 @@ export class Types {
       const [left, right] = given();
       return left === undefined || right === undefined ? null : { kind: "value", rust: `java::Either<${left}, ${right}>` };
     }
+    if (simple(type) === "ResolvableInt") return { kind: "value", rust: "java::Either<i32, String>" };
+    if (simple(type) === "ResolvableFloat") return { kind: "value", rust: "java::Either<f32, String>" };
     if (simple(type) === "EitherHolder") {
       const [value] = given();
       return value === undefined ? null : { kind: "value", rust: `java::Either<Holder<${value}>, String>` };

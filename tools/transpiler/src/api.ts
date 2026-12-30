@@ -121,9 +121,10 @@ const getComponent: Entry = (body, node, change) => {
   const key = component(body, node.args[0]!);
   const type = componentValue(key);
   const items = paren(body.present(body.expression(node.of!, true), node, true).code);
-  if (simple(type) === "CompoundTag") return { code: `${items}.compound(&${key.code})?`, type, mode: "mut", optional: true };
+  if (simple(type) === "CompoundTag" || (simple(type) === "Tag" && simple(node.t!) === "CompoundTag")) return { code: `${items}.compound(&${key.code})?`, type: `${NBT}CompoundTag`, mode: "mut", optional: true };
   if (change && body.kind(type, node) === "object" && !type.endsWith("[]")) return refuse(node, `a change inside of a ${simple(type)} of a component`);
-  return own(`${items}.value(&${key.code}, ${body.world.field(body, node, "component", key.code, key).code})?`, type, true);
+  const field = body.world.field(body, node, "component", key.code, key);
+  return own(`${items}.value(&${key.code}, ${field.code})?${field.optional ? ".flatten()" : ""}`, type, true);
 };
 
 const setComponent: Entry = (body, node) => {
@@ -132,7 +133,8 @@ const setComponent: Entry = (body, node) => {
   const value = body.expression(node.args[1]!);
   const items = paren(body.present(body.expression(node.of!, true), node, true).code);
   if (simple(type) === "CompoundTag") return nothing(`${items}.put_compound(&${key.code}, ${body.owned(value, node.args[1]!, type)})`);
-  return nothing(`${items}.put_value(&${key.code}, ${body.world.field(body, node, "component", key.code, key).code}, &${paren(body.owned(value, node.args[1]!, type))})?`);
+  const field = body.world.field(body, node, "component", key.code, key);
+  return nothing(`${items}.put_value(&${key.code}, ${field.code}, &${field.optional ? body.optionalOwned(value, node.args[1]!, type) : paren(body.owned(value, node.args[1]!, type))})?`);
 };
 
 // The connection
@@ -234,9 +236,30 @@ const constants = (body: Body, node: Node): string => {
 
 const isConstants = (body: Body, node: Node): boolean => body.expression(node).symbol === "constants";
 
+/** The texts of a stream of constants */
+const known = (body: Body, node: Node): string[] | null => {
+  const listed = (it: Node): string[] | null => {
+    const init = (it.k === "id" || it.k === "sel" ? body.program.classes.get(erased(it.o ?? body.around.of.name))?.fields.get(it.n!)?.init : it) as Node | undefined;
+    const all = (init?.k === "array" ? init.values : init?.k === "call" && init.n === "of" ? init.args : []) as Node[];
+    return all.length > 0 && all.every((one) => typeof one.c === "string") ? all.map((one) => one.c as string) : null;
+  };
+  if (node.k !== "call") return null;
+  if (node.n === "stream" && simple(node.o ?? "") === "Arrays") return listed(node.args[0]!);
+  const [before, lambda] = [node.n === "filter" ? known(body, node.of!) : null, node.args[0]];
+  if (!before || lambda?.k !== "lambda") return null;
+  let test = lambda.body as Node;
+  const isNot = test.k === "un" && test.op === "!";
+  if (isNot) test = test.a;
+  const names = test.k === "call" && test.n === "contains" && test.args[0]?.n === lambda.params[0].n ? listed(test.of!) : null;
+  return names && before.filter((it) => names.includes(it) !== isNot);
+};
+
 const mapGet: Entry = (body, node, change) => {
   const [map, key] = [node.of!, node.args[0]!];
   const [name, value] = entry(map.t!)!;
+  const filled_ = body.expression(map);
+  if (filled_.symbol === "translations") return own(`java::translation(RULES, ${body.text(body.expression(key), key)})`, value, true);
+  if (filled_.symbol === "by hand") return own(`${filled_.code}(${isText(key.t) ? body.text(body.expression(key), key) : body.copy(key, name)})`, value, body.kind(value, node) !== "copy");
   if (!isConstants(body, map)) {
     const code = `${filled(body, node, change)}.get${change ? "_mut" : ""}(${keyOf(body, key, name)})`;
     if (body.kind(value, node) === "copy") return own(`${code}.copied()`, value, true);
@@ -302,7 +325,8 @@ const contains: Entry = (body, node) => {
 const entryValue: Entry = (body, node, change) => {
   const it = body.expression(node.of!);
   if (it.symbol === "entry") return tagEntryValue(body, node, change);
-  return change ? refuse(node, "a change of a value in a map") : { code: `${it.code}_value`, type: typeArguments(it.type)[1]!, mode: "ref" };
+  const type = typeArguments(it.type)[1]!;
+  return change ? refuse(node, "a change of a value in a map") : { code: `${it.code}_value${isText(type) ? ".as_str()" : ""}`, type, mode: "ref" };
 };
 const tagEntryValue = (body: Body, node: Call, change: boolean): Value => ({ code: `${body.expression(node.of!).code}_value`, type: `${NBT}Tag`, mode: change ? "mut" : "ref" });
 
@@ -414,6 +438,12 @@ export const API: Record<string, Entry> = {
     if (/^(int|java\.lang\.Integer)$/.test(value.type)) return nothing(`java::set_number(&mut ${to}, ${body.optionalOwned(value, given, "int")})?`);
     if (simple(value.type) === "CompoundTag") return nothing(`java::set_compound(&mut ${to}, ${body.optionalOwned(value, given, value.type)})?`);
     return nothing(`java::set_data(&mut ${to}, ${body.owned(value, given)})?`);
+  },
+  "new EntityData/3": (body, node) => {
+    const value = node.args[2]!;
+    if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String))$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
+    if (/^optional|State/.test(node.args[1]!.n ?? "")) return refuse(node, "data of an entity that can be nothing");
+    return own(`java::entity_data(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!)}, ${body.owned(body.expression(value), value)})`, node.t!);
   },
   "EntityData.setTypeAndValue/2": (body, node) => {
     const it = body.expression(node.of!, true).code;
@@ -786,7 +816,7 @@ export const API: Record<string, Entry> = {
       const [from, to] = node.args.map((it) => (typeof it.c === "number" ? string(String.fromCharCode(it.c)) : refuse(it, "a character that a variable has")));
       return own(`${body.text(body.expression(node.of!), node.of!)}.replace(${from}, ${to})`, node.t!);
     }
-    return own(`${body.text(body.expression(node.of!), node.of!)}.replace(${node.args.map((it) => body.text(body.expression(it), it)).join(", ")})`, node.t!);
+    return own(`${paren(body.text(body.expression(node.of!), node.of!))}.replace(${node.args.map((it) => body.text(body.expression(it), it)).join(", ")})`, node.t!);
   },
   "String.toLowerCase/1": "java::lower_case($0s)",
   "String.toUpperCase/1": "java::upper_case($0s)",
@@ -895,6 +925,7 @@ export const API: Record<string, Entry> = {
   "CompoundTag.isEmpty/0": "$0.is_empty()",
   "CompoundTag.size/0": "$0.len() as i32",
   "CompoundTag.copy/0": "$0.clone()",
+  "StringTag.copy/0": "$0.clone()",
   "CompoundTag.getCompoundTag/1": "$0.compound~($1) -> ~?",
   "CompoundTag.getString/1": "$0.text($1) -> own?",
   "CompoundTag.getString/2": "$0.text_or($1, $2)",
@@ -981,6 +1012,17 @@ export const API: Record<string, Entry> = {
   ...Object.fromEntries(["Map", "HashMap", "Object2ObjectMap", "Int2IntMap", "Int2IntFunction", "Int2ObjectMap", "Int2ObjectFunction", "Object2IntMap", "Object2IntFunction"].flatMap(mapEntries)),
   ...Object.fromEntries(["Set", "HashSet", "IntSet", "IntCollection", "LongSet", "LongCollection"].flatMap(setEntries)),
   "new Object2ObjectArrayMap/0": "java::Map::in_line()",
+  "Collection.removeIf/1": (body, node) => {
+    const of = node.of!;
+    if (of.k !== "call" || of.n !== "values" || simple(of.of?.t ?? "") !== "CompoundTag") return refuse(node, "Collection.removeIf of something else than the values of a tag");
+    const from = body.changeable(body.expression(of.of!, true), of.of!);
+    return nothing(`java::remove_if(${from}, |value| ${body.function(node.args[0]!, [{ code: "value", type: `${NBT}Tag`, mode: "ref" }], "boolean")})?`);
+  },
+  // Only what is known before it runs
+  "Stream.toArray/1": (body, node) => {
+    const values = known(body, node.of!) ?? refuse(node, "Stream.toArray of something that isn't known here");
+    return { code: `&[${values.map((it) => JSON.stringify(it)).join(", ")}]`, type: node.t!, mode: "ref", static: true };
+  },
   "EnumSet.noneOf/1": "java::Set::without_order()",
   "Enum.name/0": (body, node) => {
     const of = body.program.classes.get(erased(node.of!.t!));
@@ -1031,6 +1073,8 @@ export const API: Record<string, Entry> = {
   "StructuredDataContainer.set/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.put_value(&${component(body, node.args[0]!).code}, EMPTY, &())?`),
   "StructuredDataContainer.has/1": (body, node) => own(`${paren(body.present(body.expression(node.of!), node, false).code)}.has(&${component(body, node.args[0]!).code})`, "boolean"),
   "StructuredDataContainer.hasValue/1": (body, node) => own(`${paren(body.present(body.expression(node.of!), node, false).code)}.get(&${component(body, node.args[0]!).code}).is_some()`, "boolean"),
+  "StructuredDataContainer.hasEmpty/1": (body, node) => own(`${paren(body.present(body.expression(node.of!), node, false).code)}.is_removed(&${component(body, node.args[0]!).code})`, "boolean"),
+  "StructuredDataContainer.setEmpty/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.set_removed(&${component(body, node.args[0]!).code})`),
   "StructuredDataContainer.remove/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.remove(&${component(body, node.args[0]!).code})`),
   "StructuredDataContainer.replaceKey/2": (body, node) => {
     const [from, to] = [component(body, node.args[0]!), component(body, node.args[1]!)];
@@ -1038,6 +1082,21 @@ export const API: Record<string, Entry> = {
     if (body.world.isSameType(from.code, to.code)) return nothing(`${items}.replace_key(&${from.code}, &${to.code})?`);
     const [before, after] = [from, to].map((it) => body.world.field(body, node, "component", it.code, it).code);
     return nothing(`${items}.replace_value((&${from.code}, ${before}), (&${to.code}, ${after}), |it| Ok(Some(it)))?`);
+  },
+  "StructuredDataContainer.replace/2": (body, node) => {
+    const [key, change] = [component(body, node.args[0]!), node.args[1]!];
+    const type = componentValue(key);
+    const items = paren(body.present(body.expression(node.of!, true), node, true).code);
+    const field = body.world.field(body, node, "component", key.code, key).code;
+    const inner = body.function(change, [{ code: "value", type, mode: "place" }], type, true);
+    // The function can change the others
+    return nothing(`if let Some(value) = ${items}.value(&${key.code}, ${field})? {
+let new = (|| -> Result<Option<${body.types(type, node).rust}>, Error> { ${inner} })()?;
+match new {
+Some(new) => ${items}.put_value(&${key.code}, ${field}, &new)?,
+None => drop(${items}.remove(&${key.code})),
+}
+}`);
   },
   "StructuredDataContainer.replace/3": (body, node) => {
     const [from, to, change] = [component(body, node.args[0]!), component(body, node.args[1]!), node.args[2]!];
@@ -1053,6 +1112,13 @@ export const API: Record<string, Entry> = {
   },
 
   // Functions, buffers and constants
+  // The names of enums are only for hashes, so what a name stands for has to be known now
+  "EnumType.idFromName/1": (body, node) => {
+    const [of, name] = [node.of!, node.args[0]!];
+    const names = (body.program.classes.get(erased(of.o ?? ""))?.fields.get(of.n ?? "")?.init?.args ?? []) as Node[];
+    const id = names.flatMap((it) => (it.k === "array" ? (it.values as Node[]) : [it])).findIndex((it) => it.c === name.c);
+    return typeof name.c === "string" && id !== -1 ? { ...own(String(id), "int"), literal: true } : refuse(node, "a name of an enum that isn't known here");
+  },
   "Function.identity/0": (body, node) => ({ code: "", type: node.t!, mode: "symbol", symbol: "function", function: identity(typeArguments(node.t!)[0] ?? "java.lang.Object") }),
   "PacketHandler.handle/1": (body, node) => {
     const it = body.expression(node.args[0]!);
@@ -1081,7 +1147,7 @@ export const API: Record<string, Entry> = {
     const it = body.expression(node.of!);
     if (it.symbol === "entry") return own(`${it.code}_key.to_utf8()`, "java.lang.String");
     const type = typeArguments(it.type)[0]!;
-    return { code: `${it.code}_key`, type, mode: "ref" };
+    return { code: `${it.code}_key${isText(type) ? ".as_str()" : ""}`, type, mode: "ref" };
   },
   "Map.Entry.getValue/0": entryValue,
   "Map.Entry.setValue/1": (body, node) => nothing(`*${body.expression(node.of!).code}_value = ${body.owned(body.expression(node.args[0]!), node.args[0]!, `${NBT}Tag`)}`),
@@ -1129,6 +1195,12 @@ export const API: Record<string, Entry> = {
   "Holder.of/1": (body, node) => {
     if (node.sig[0] === "int") return own(`Holder::Id(${body.copy(node.args[0]!)})`, node.t!);
     return own(`Holder::Direct(${body.owned(body.expression(node.args[0]!), node.args[0]!, typeArguments(node.t!)[0]!)})`, node.t!);
+  },
+  "ResolvableInt.of/1": (body, node) => own(`java::Either::${isText(node.sig[0]) ? "Right" : "Left"}(${body.owned(body.expression(node.args[0]!), node.args[0]!, isText(node.sig[0]) ? node.sig[0] : "int")})`, node.t!),
+  "ResolvableFloat.of/1": (body, node) => own(`java::Either::${isText(node.sig[0]) ? "Right" : "Left"}(${body.owned(body.expression(node.args[0]!), node.args[0]!, isText(node.sig[0]) ? node.sig[0] : "float")})`, node.t!),
+  "TranslatableMappings.translatablesFor/1": (body, node) => {
+    const of = body.expression(node.args[0]!);
+    return of.symbol === "protocol" || of.symbol === "this" ? { code: "", type: node.t!, mode: "symbol", symbol: "translations" } : refuse(node, "the translations of another version");
   },
   "Either.left/1": (body, node) => own(`java::Either::Left(${body.owned(body.expression(node.args[0]!), node.args[0]!, typeArguments(node.t!)[0]!)})`, node.t!),
   "Either.right/1": (body, node) => own(`java::Either::Right(${body.owned(body.expression(node.args[0]!), node.args[0]!, typeArguments(node.t!)[1]!)})`, node.t!),

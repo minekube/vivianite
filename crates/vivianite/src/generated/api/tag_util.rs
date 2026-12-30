@@ -12,8 +12,8 @@ pub(crate) fn get_namespaced_tag_key(tag: &Compound, name: &str) -> Result<Strin
 }
 
 pub(crate) fn get_namespaced_number_tag(tag: &Compound, key: &str) -> Result<Option<Tag>, Error> {
-    let number_tag = tag.number_tag(&*java::namespaced(key)).map(|it| it.clone());
-    return Ok((if let Some(number_tag) = &number_tag {
+    let number_tag = tag.number_tag(&*java::namespaced(key));
+    return Ok((if let Some(number_tag) = number_tag {
         Some(number_tag.clone())
     } else {
         tag.number_tag(strip_minecraft_namespace(key)).map(|it| it.clone())

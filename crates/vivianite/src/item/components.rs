@@ -13,6 +13,7 @@ use super::shape::{
 };
 use super::{Component, Content, ItemFormat, Items, ShapeType};
 use crate::rewriter::{full_name, text};
+use crate::types::{Type, VAR_INT};
 use crate::{Error, ErrorKind, Input};
 use vivianite_nbt::{Compound, List as NbtList, Tag};
 
@@ -271,6 +272,36 @@ pub(crate) fn move_value(from: &Component, to: &Component, bytes: Vec<u8>, compo
         _ => Ok(bytes),
     }
 }
+
+/// Copies what somebody eats or is saved by, whose last field are effects. `change` gets those that teleport with their place and the bytes
+/// of their value.
+pub(crate) fn change_teleports(of: &Component, bytes: &[u8], mut change: impl FnMut(i32, &[u8], &mut Vec<u8>)) -> Result<Vec<u8>, Error> {
+    const TELEPORT_RANDOMLY: i32 = 3;
+    let Content::Value(Record([before @ .., effects])) = &of.content else { return Err(NO_EFFECTS.into()) };
+    let List { of: Choice { shapes, .. }, .. } = effects.shape else { return Err(NO_EFFECTS.into()) };
+    let components = super::Components::default();
+    let copying = Copying { components: &components, rewriting: None, texts: None, context: None };
+    let input = &mut Input::new(bytes, Input::CLIENTBOUND_DEPTH);
+    let mut output = Vec::with_capacity(bytes.len() + 4);
+    before.iter().try_for_each(|it| it.shape.copy(input, &mut output, &copying))?;
+    let count = VAR_INT.read(input)?;
+    VAR_INT.write(&mut output, &count)?;
+    for place in 0..count {
+        let id = VAR_INT.read(input)?;
+        VAR_INT.write(&mut output, &id)?;
+        let shape = super::shape::choose(shapes, id)?;
+        if id != TELEPORT_RANDOMLY {
+            shape.copy(input, &mut output, &copying)?;
+            continue;
+        }
+        let mut value = Vec::with_capacity(5);
+        shape.copy(input, &mut value, &copying)?;
+        change(place, &value, &mut output);
+    }
+    Ok(output)
+}
+
+const NO_EFFECTS: ErrorKind = ErrorKind::Malformed("effects of a component");
 
 /// The predicates of 1.21.5 for 1.21.11, or the other way round. Which of them only ask whether a component is there is forgotten then.
 fn move_predicates(bytes: &[u8], components: &super::Components, is_newer: bool) -> Result<Vec<u8>, Error> {

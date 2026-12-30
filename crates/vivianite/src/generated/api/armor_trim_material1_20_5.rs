@@ -18,17 +18,32 @@ pub(crate) const TYPE1_21_5: &Named<HolderOf<ArmorTrimMaterial1_20_5Type1_21_5>>
     &IT
 };
 
+pub(crate) fn new(
+    asset_name: &str,
+    item_id: i32,
+    override_armor_materials: java::Map<String, String>,
+    description: Option<Tag>,
+) -> Result<ArmorTrimMaterial1_20_5, Error> {
+    Ok(ArmorTrimMaterial1_20_5 {
+        asset_name: String::from(asset_name),
+        item_id: item_id,
+        item_model_index: 0.0_f32,
+        override_armor_materials: override_armor_materials,
+        description: description,
+    })
+}
+
 pub(crate) fn new_2(
     asset_name: &str,
     override_armor_materials: java::Map<String, String>,
-    description: Tag,
+    description: Option<Tag>,
 ) -> Result<ArmorTrimMaterial1_20_5, Error> {
     Ok(ArmorTrimMaterial1_20_5 {
         asset_name: String::from(asset_name),
         item_id: 0,
         item_model_index: 0.0_f32,
         override_armor_materials: override_armor_materials,
-        description: Some(description),
+        description: description,
     })
 }
 
@@ -47,15 +62,15 @@ impl Type for ArmorTrimMaterial1_20_5Type1_21_5 {
             override_armor_materials.put(String::from(key), String::from(value))?;
         }
         let description = TAG.read(input)?;
-        return Ok(new_2(&*asset_name, override_armor_materials, description.as_ref().ok_or(NULL)?.clone())?);
+        return Ok(new_2(&*asset_name, override_armor_materials, description)?);
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &ArmorTrimMaterial1_20_5) -> Result<(), Error> {
         STRING.write(output, &value.asset_name.to_string())?;
         VAR_INT.write(output, &(value.override_armor_materials.len() as i32))?;
         for (entry_key, entry_value) in value.override_armor_materials.entries()? {
-            STRING.write(output, &String::from(entry_key))?;
-            STRING.write(output, &String::from(entry_value))?;
+            STRING.write(output, &String::from(entry_key.as_str()))?;
+            STRING.write(output, &String::from(entry_value.as_str()))?;
         }
         TAG.write(output, &value.description.clone())?;
         Ok(())

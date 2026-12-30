@@ -74,7 +74,7 @@ pub(crate) fn add_baby_asset_id(tag: &mut Compound) -> Result<(), Error> {
 pub(crate) fn add_entity_name_prefix(key: &str, tag: &mut Compound) -> Result<(), Error> {
     let mut asset_id_tag = tag.text_tag_mut("asset_id");
     let mut asset_id = asset_id_tag.as_deref_mut().ok_or(NULL)?.to_utf8().into_owned();
-    *asset_id_tag.as_deref_mut().ok_or(NULL)? = (&*(&*asset_id.replace(&*format!("{}/", key), &*format!("{}/{}_", key, key)))).into();
+    *asset_id_tag.as_deref_mut().ok_or(NULL)? = (&*(&*asset_id).replace(&*format!("{}/", key), &*format!("{}/{}_", key, key))).into();
     Ok(())
 }
 
@@ -88,7 +88,7 @@ pub(crate) fn swap_entity_name_affix(key: &str, tag: &mut Compound) -> Result<()
     let mut asset_id = asset_id_tag.as_deref_mut().ok_or(NULL)?.to_utf8().into_owned();
     if asset_id.ends_with(&*format!("_{}", key)) {
         let mapped_asset =
-            &*java::substring(&*asset_id, 0, Some(java::length(&*asset_id).wrapping_sub(java::length(key)).wrapping_sub(1)))?
+            (&*java::substring(&*asset_id, 0, Some(java::length(&*asset_id).wrapping_sub(java::length(key)).wrapping_sub(1)))?)
                 .replace(&*format!("{}/", key), &*format!("{}/{}_", key, key));
         *asset_id_tag.as_deref_mut().ok_or(NULL)? = (&*mapped_asset).into();
     }

@@ -15,7 +15,7 @@ use crate::{Context, Error, ErrorKind, Wrapper};
 /// What all generated files begin with
 #[allow(unused_imports)] // Whatever a step needs
 pub(crate) mod prelude {
-    pub(crate) use super::{Event, NULL, Tags, entity_type, equals};
+    pub(crate) use super::{EMPTY, Event, NULL, Tags, entity_type, equals};
     pub(crate) use crate::chunk::{BlockEntity, Chunk, Palette, Section, ceil_log2};
     pub(crate) use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap, tables};
     pub(crate) use crate::entity_data::EntityData;
@@ -104,12 +104,12 @@ macro_rules! numbers {
 }
 numbers!(i32 i64);
 
-/// Java gives NaN if one of them is NaN, and 0 is more than -0
+/// Java gives the one that is NaN with all of its bits, and 0 is more than -0
 macro_rules! fractions {
     ($($type:ty)*) => {$(impl Number for $type {
         fn max(self, other: Self) -> Self {
             match self.partial_cmp(&other) {
-                None => <$type>::NAN,
+                None => if self.is_nan() { self } else { other },
                 Some(std::cmp::Ordering::Less) => other,
                 Some(std::cmp::Ordering::Equal) if self.is_sign_negative() => other,
                 Some(_) => self,
@@ -117,7 +117,7 @@ macro_rules! fractions {
         }
         fn min(self, other: Self) -> Self {
             match self.partial_cmp(&other) {
-                None => <$type>::NAN,
+                None => if self.is_nan() { self } else { other },
                 Some(std::cmp::Ordering::Greater) => other,
                 Some(std::cmp::Ordering::Equal) if other.is_sign_negative() => other,
                 Some(_) => self,
@@ -778,6 +778,54 @@ impl<L: Type, R: Type> Type for EitherOf<L, R> {
     }
 }
 
+/// `Types.EMPTY`
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/EmptyType.java
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Empty;
+
+crate::value::boxed!(());
+
+pub(crate) const EMPTY: &crate::types::Named<Empty> = {
+    static IT: crate::types::Named<Empty> = crate::types::Named::new("Types.EMPTY", Empty);
+    &IT
+};
+
+impl Type for Empty {
+    type Value = ();
+
+    fn read(&self, _: &mut crate::Input<'_>) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn write(&self, _: &mut Vec<u8>, (): &()) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// The name of a value that is somewhere else, which is only looked at when it is written
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/ResolvableIntType.java
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/ResolvableFloatType.java
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LateKey;
+
+impl Type for LateKey {
+    type Value = String;
+
+    fn read(&self, input: &mut crate::Input<'_>) -> Result<String, Error> {
+        crate::types::STRING.read(input)
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &String) -> Result<(), Error> {
+        Key::of(value)?;
+        crate::types::STRING.write(output, value)
+    }
+}
+
+/// `translatablesFor(protocol).get(key)`
+pub(crate) fn translation(rules: crate::rewriter::Rules, key: &str) -> Option<String> {
+    rules.translations()?.get(key).map(String::from)
+}
+
 /// `String.valueOf(tag.getValue())` of what is a text or a whole number
 pub(crate) fn value_text(tag: &Tag) -> Result<String, Error> {
     Ok(match tag {
@@ -786,8 +834,32 @@ pub(crate) fn value_text(tag: &Tag) -> Result<String, Error> {
         Tag::Short(it) => it.to_string(),
         Tag::Int(it) => it.to_string(),
         Tag::Long(it) => it.to_string(),
+        Tag::Float(it) => decimal_text(f64::from(*it), &format!("{it:e}"), &format!("{it:.1e}")),
+        Tag::Double(it) => decimal_text(*it, &format!("{it:e}"), &format!("{it:.1e}")),
         _ => return Err(ErrorKind::NotPorted("the text of a value").into()),
     })
+}
+
+/// `Double.toString`: as few digits as it needs, but at least two, and an exponent from 10^7 on and below 10^-3
+fn decimal_text(number: f64, shortest: &str, with_two: &str) -> String {
+    if number.is_nan() {
+        return "NaN".into();
+    }
+    if number.is_infinite() {
+        return if number > 0.0 { "Infinity".into() } else { "-Infinity".into() };
+    }
+    if number == 0.0 || (1e-3..1e7).contains(&number.abs()) {
+        let plain = number_of(shortest).to_string();
+        return if plain.contains('.') { plain } else { plain + ".0" };
+    }
+    // The two digits nearest to the number can be others than its only one: 4.9E-324
+    let digits = if shortest.contains('.') { shortest } else { with_two };
+    digits.replace('e', "E")
+}
+
+/// What these digits say, which is not what a `f32` with them is as an `f64`
+fn number_of(digits: &str) -> f64 {
+    digits.parse().unwrap_or_default()
 }
 
 // The data of entities
@@ -973,6 +1045,24 @@ pub(crate) fn new_name_of_entity(rules: crate::rewriter::Rules, name: &str) -> R
 
 fn new_name_of_any(mappings: Mappings, name: &str) -> Result<Option<String>, Error> {
     if mappings.is_none() { Ok(None) } else { new_name_of(mappings, name) }
+}
+
+/// `EntityData` that a step makes itself
+pub(crate) fn entity_data<T: DataValue>(index: i32, kind: i32, value: T) -> EntityData {
+    EntityData { index, kind, value: value.into_data() }
+}
+
+/// `Collection.removeIf` of the values of a tag
+pub(crate) fn remove_if(from: &mut Compound, mut is: impl FnMut(&Tag) -> Result<bool, Error>) -> Result<(), Error> {
+    let mut result = Ok(());
+    from.retain(|_, value| match is(value) {
+        Ok(is) => !is,
+        Err(error) => {
+            result = Err(error);
+            true
+        }
+    });
+    result
 }
 
 /// `loadNBTFromFile`
@@ -1197,5 +1287,34 @@ impl<T: Hash> Set<T> {
 
     pub(crate) fn in_order(&self) -> Result<impl Iterator<Item = &T>, Error> {
         Ok(self.0.entries()?.map(|it| it.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Tag, value_text};
+
+    /// What Java 27 says
+    #[test]
+    fn decimals_have_the_text_of_java() {
+        let doubles = [0.5, -0.0, 100.0, 1e7, 9999999.5, 1.5e-4, 0.001, 5e-324, 2e-323, 1.0 / 3.0, 1e300, f64::NEG_INFINITY];
+        let texts = [
+            "0.5",
+            "-0.0",
+            "100.0",
+            "1.0E7",
+            "9999999.5",
+            "1.5E-4",
+            "0.001",
+            "4.9E-324",
+            "2.0E-323",
+            "0.3333333333333333",
+            "1.0E300",
+            "-Infinity",
+        ];
+        assert_eq!(doubles.map(|it| value_text(&Tag::Double(it)).unwrap_or_default()), texts);
+        let floats = [0.1, 1e10, f32::MIN_POSITIVE, f32::MAX, 1e-45, 16777216.0, 1e-4, f32::NAN];
+        let texts = ["0.1", "1.0E10", "1.1754944E-38", "3.4028235E38", "1.4E-45", "1.6777216E7", "1.0E-4", "NaN"];
+        assert_eq!(floats.map(|it| value_text(&Tag::Float(it)).unwrap_or_default()), texts);
     }
 }

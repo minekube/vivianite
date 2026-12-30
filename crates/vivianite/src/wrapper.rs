@@ -40,7 +40,8 @@ pub struct Wrapper<'a> {
     /// What the step before has written and this one has not read yet. The input comes after it.
     unread: VecDeque<Entry>,
     /// The last value that passed while nothing is written
-    dropped: Value,
+    /// What was read last while nothing is written
+    dropped: [Value; 2],
     reads_only: bool,
     cancelled: bool,
 }
@@ -52,7 +53,16 @@ impl<'a> Wrapper<'a> {
 
     pub(crate) fn with_buffers(id: i32, input: Input<'a>, buffers: Buffers) -> Self {
         let Buffers { written, unread } = buffers;
-        Self { id, packet_type: None, input, written, unread, dropped: Value::Nothing, reads_only: false, cancelled: false }
+        Self {
+            id,
+            packet_type: None,
+            input,
+            written,
+            unread,
+            dropped: [Value::Nothing, Value::Nothing],
+            reads_only: false,
+            cancelled: false,
+        }
     }
 
     pub(crate) fn into_buffers(self) -> Buffers {
@@ -131,13 +141,35 @@ impl<'a> Wrapper<'a> {
             }
         };
         let value = if self.reads_only {
-            self.dropped = entry.value;
-            Some(&mut self.dropped)
+            self.dropped[0] = entry.value;
+            self.dropped.first_mut()
         } else {
             self.written.push_back(entry);
             self.written.back_mut().map(|it| &mut it.value)
         };
         value.and_then(Stored::as_mut).ok_or_else(|| ErrorKind::WrongType { found: "another value" }.into())
+    }
+
+    /// Reads the next two values and writes them again, where both can still be changed
+    #[expect(clippy::type_complexity)]
+    pub(crate) fn passthrough_both<A: AsType, B: AsType>(
+        &mut self,
+        first: A,
+        second: B,
+    ) -> Result<(&mut <A::Type as Type>::Value, &mut <B::Type as Type>::Value), Error> {
+        self.passthrough(first)?;
+        self.dropped.swap(0, 1);
+        self.passthrough(second)?;
+        let wrong = || ErrorKind::WrongType { found: "another value" };
+        let (a, b) = if self.reads_only {
+            let [b, a] = &mut self.dropped;
+            (a, b)
+        } else {
+            let mut last = self.written.iter_mut().rev();
+            let b = last.next().ok_or_else(wrong)?;
+            (&mut last.next().ok_or_else(wrong)?.value, &mut b.value)
+        };
+        Ok((Stored::as_mut(a).ok_or_else(wrong)?, Stored::as_mut(b).ok_or_else(wrong)?))
     }
 
     /// Reads with one type and writes with another one that has the same values
@@ -148,8 +180,8 @@ impl<'a> Wrapper<'a> {
         let value = self.read(of_type)?;
         let mut value = value.into_value();
         let place = if self.reads_only {
-            self.dropped = std::mem::take(&mut value);
-            Some(&mut self.dropped)
+            self.dropped[0] = std::mem::take(&mut value);
+            self.dropped.first_mut()
         } else {
             self.written.push_back(Entry { of_type: mapped.to_ref(), value });
             self.written.back_mut().map(|it| &mut it.value)

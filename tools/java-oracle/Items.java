@@ -30,6 +30,8 @@ final class Items {
     private static final Set<String> OFTEN = Set.of("tooltip_display", "dispense_behavior", "consumable", "equippable", "damage", "max_damage",
         "unbreakable", "container", "bundle_contents", "charged_projectiles", "use_remainder", "custom_name", "item_name", "lore", "written_book_content", "lock",
         "custom_model_data", "instrument", "jukebox_playable", "enchantments", "attribute_modifiers", "can_break", "profile", "trim",
+        "map_decorations", "sign_text_front", "sign_text_back", "pot_decorations", "swing_animation", "attack_animation", "interact_animation", "map_color",
+        "mob_visibility", "compostable", "cooking_fuel", "brewing_fuel", "death_protection", "block_transformer",
         "damage_resistant", "damage_type", "provides_trim_material", "provides_banner_patterns", "blocks_attacks", "kinetic_weapon");
     /** What some items can take before they break, and one less */
     private static final int[] DAMAGES = {58, 59, 130, 131, 249, 250, 1560, 1561, 2030, 2031, 64, 63, 336, 335};
@@ -42,6 +44,9 @@ final class Items {
     private final Tags tags;
     private final List<StructuredDataKey<?>> often = new ArrayList<>();
     private final List<String> backups = new ArrayList<>();
+    private final List<Integer> maps = new ArrayList<>();
+    private static final List<String> DECORATIONS = List.of("red_x", "monument", "mansion", "trial_chambers", "village_desert", "jungle_temple", "swamp_hut",
+        "ancient_city", "desert_pyramid", "ocean_ruin_warm", "mineshaft", "abandoned_camp");
     private int components;
     private int depth;
 
@@ -52,6 +57,12 @@ final class Items {
         this.random = random;
         this.dictionaries = dictionaries;
         this.tags = tags;
+        final var names = atServer.getMappingData().getFullItemMappings();
+        for (int id = 0; names != null && id < names.size(); id++) if (names.identifier(id) != null) {
+            if (!names.identifier(id).endsWith("_map")) continue;
+            maps.add(id);
+            if (names.identifier(id).endsWith("abandoned_camp_map")) maps.addAll(Collections.nCopies(5, id));
+        }
         for (; server.structuredData().key(components) != null; components++) {
             final String name = server.structuredData().key(components).identifier();
             if (OFTEN.contains(name) || name.endsWith("variant")) often.add(server.structuredData().key(components));
@@ -77,12 +88,32 @@ final class Items {
 
     Item any() {
         if (oneIn(10)) return StructuredItem.empty();
-        final int id = oneIn(10) ? random.nextInt(0, count + 5) : random.nextInt(1, count);
         final var container = new StructuredDataContainer();
+        if (!maps.isEmpty() && oneIn(8)) return map(container);
+        final int id = oneIn(10) ? random.nextInt(0, count + 5) : random.nextInt(1, count);
         depth++;
         for (int i = random.nextInt(depth > 1 ? 3 : 8); i > 0; i--) add(container);
         depth--;
         return new StructuredItem(id, oneIn(3) ? random.nextInt(1, 100) : 1, container);
+    }
+
+    /** One of the many maps, with a name or not, which some steps give them */
+    private Item map(final StructuredDataContainer container) {
+        final var name = new CompoundTag();
+        name.putString("translate", oneIn(6) ? "a" : "filled_map." + (oneIn(4) ? "monument" : "swamp_abandoned_camp"));
+        final var custom = customData();
+        if (!oneIn(4)) custom.put(backups.get(random.nextInt(backups.size())) + "|added_custom_name", new ByteTag((byte) 1));
+        for (int id = 0; id < components; id++) {
+            final var key = server.structuredData().key(id);
+            switch (key.identifier()) {
+                case "custom_data" -> { if (!oneIn(3)) put(container, key, id, custom); }
+                case "custom_name" -> { if (!oneIn(3)) put(container, key, id, name.copy()); }
+                case "item_name" -> { if (!oneIn(3)) put(container, key, id, name); }
+                default -> { }
+            }
+        }
+        add(container);
+        return new StructuredItem(maps.get(random.nextInt(maps.size())), 1, container);
     }
 
     void write(final ByteBuf output, final boolean isTemplate) {
@@ -112,6 +143,10 @@ final class Items {
                     final var second = server.structuredData().key(other);
                     if (key.identifier().equals("damage") && second.identifier().equals("max_damage") && oneIn(2)) put(container, second, other, value + random.nextInt(-1, 2));
                 }
+                return;
+            }
+            if (key.identifier().equals("map_decorations")) {
+                put(container, key, id, tags.mapDecorations(DECORATIONS));
                 return;
             }
             final Class<?> kind = key.type().getOutputClass();

@@ -38,8 +38,9 @@ final class Sessions {
     /** Names of entities of which steps change the data */
     private static final List<String> OFTEN = List.of("zombie", "husk", "falling_block", "mannequin");
     /** Packets in which one of many kinds of things can stand */
-    private static final Map<String, Integer> TIMES = Map.of("COMMANDS", 30, "PLAYER_CHAT", 3, "SET_PLAYER_TEAM", 3, "SET_TIME", 3, "UPDATE_RECIPES", 4, "RECIPE_BOOK_ADD", 4, "PLACE_GHOST_RECIPE", 3,
-        "LEVEL_PARTICLES", 3, "EXPLODE", 3, "SET_ENTITY_DATA", 3);
+    private static final Map<String, Integer> TIMES = Map.ofEntries(Map.entry("COMMANDS", 30), Map.entry("OPEN_SCREEN", 3), Map.entry("BLOCK_ENTITY_DATA", 2), Map.entry("UPDATE_ADVANCEMENTS", 2), Map.entry("PLAYER_CHAT", 3), Map.entry("SET_PLAYER_TEAM", 3), Map.entry("SET_TIME", 3),
+        Map.entry("UPDATE_RECIPES", 4), Map.entry("RECIPE_BOOK_ADD", 4), Map.entry("PLACE_GHOST_RECIPE", 3), Map.entry("LEVEL_PARTICLES", 5), Map.entry("EXPLODE", 3), Map.entry("SET_ENTITY_DATA", 3));
+    private static final Map<String, Integer> TIMES_TO_SERVER = Map.of("PLAYER_ACTION", 4, "ACCEPT_TELEPORTATION", 2);
     /** So many data are made for a place that a step looks at, with any type, as nobody can ask a step which one it wants */
     private static final int MEANT_DATA = 5;
     private static final java.util.Set<Object> USUAL = java.util.Set.of(Types.BYTE, Types.VAR_INT, Types.OPTIONAL_VAR_INT, Types.BOOLEAN, Types.COMPOUND_TAG, Types.FLOAT);
@@ -84,6 +85,7 @@ final class Sessions {
         this.dictionaries = Dictionary.of(Stream.of(manager.getProtocolPath(client, server), manager.getProtocolPath(server, client))
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
+        tags.addTranslations(dictionaries.getFirst().words());
         this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags);
         this.meant = new Meant(random, dictionaries, tags, serverProtocol());
         final var data = manager.getProtocolPath(client, server).getLast().protocol().getMappingData();
@@ -146,7 +148,8 @@ final class Sessions {
             final int times = TIMES.getOrDefault(it.getName(), 1);
             targets.addAll(Collections.nCopies(times, new Target(state, it, Direction.CLIENTBOUND)));
         }));
-        fromClient.forEach((state, types) -> types.types().forEach(it -> targets.add(new Target(state, it, Direction.SERVERBOUND))));
+        fromClient.forEach((state, types) -> types.types().forEach(it ->
+            targets.addAll(Collections.nCopies(TIMES_TO_SERVER.getOrDefault(it.getName(), 1), new Target(state, it, Direction.SERVERBOUND)))));
         targets.sort(java.util.Comparator.comparing((Target it) -> it.state).thenComparing(it -> it.direction).thenComparing(it -> it.type.getId()));
         return targets;
     }
@@ -309,9 +312,21 @@ final class Sessions {
             // Some packets change the state
             if (session(played).getProtocolInfo().getState(target.direction) != state) continue;
             if (!invented(played, target.direction, target.type.getId(), target, meant.beginning(target.type.getName()))) return false;
+            for (final String name : FOLLOWS.getOrDefault(target.type.getName(), List.of())) {
+                if (session(played).getProtocolInfo().getState(target.direction) != state) break;
+                for (final Target next : targets()) {
+                    if (next.state != state || next.direction != target.direction || !next.type.getName().equals(name)) continue;
+                    if (!invented(played, next.direction, next.type.getId(), next, meant.beginning(name))) return false;
+                    break;
+                }
+            }
         }
         return true;
     }
+
+    /** What is sent right after something else, where a step waits for it */
+    private static final Map<String, List<String>> FOLLOWS = Map.of("ACCEPT_TELEPORTATION", List.of("MOVE_PLAYER_POS_ROT"),
+        "OPEN_SCREEN", List.of("CONTAINER_SET_DATA"), "PLAYER_ACTION", List.of("SWING", "PUNCH", "CLIENT_TICK_END", "SWING", "PUNCH", "CLIENT_TICK_END", "CLIENT_TICK_END"));
 
     /** The client gets items, puts them somewhere else and clicks on them */
     private boolean inventory(final List<Packet> played) {

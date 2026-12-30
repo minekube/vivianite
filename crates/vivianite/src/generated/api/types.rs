@@ -23,6 +23,17 @@ pub(crate) const OPTIONAL_HOLDER_SET: &Named<Optional<Of<Holders>>> = {
     &IT
 };
 
+pub(crate) const RESOLVABLE_FLOAT: &Named<java::EitherOf<Of<Float>, java::LateKey>> = {
+    static IT: Named<java::EitherOf<Of<Float>, java::LateKey>> =
+        Named::new("Types.RESOLVABLE_FLOAT", java::EitherOf(Of(FLOAT), java::LateKey));
+    &IT
+};
+
+pub(crate) const RESOLVABLE_INT: &Named<java::EitherOf<Of<Int>, java::LateKey>> = {
+    static IT: Named<java::EitherOf<Of<Int>, java::LateKey>> = Named::new("Types.RESOLVABLE_INT", java::EitherOf(Of(INT), java::LateKey));
+    &IT
+};
+
 pub(crate) const RESOLVABLE_PROFILE: &Named<TypesResolvableProfile> = {
     static IT: Named<TypesResolvableProfile> = Named::new("Types.RESOLVABLE_PROFILE", TypesResolvableProfile);
     &IT

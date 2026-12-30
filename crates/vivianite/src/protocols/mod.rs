@@ -6,7 +6,6 @@ mod v1_19_4_to_1_19_3;
 mod v1_19_to_1_18_2;
 mod v1_21_2_to_1_21;
 mod v1_9_to_1_8;
-mod v26_3_to_26_2;
 
 use crate::generated::STEPS;
 use crate::protocol::Protocol;
@@ -20,7 +19,6 @@ pub(crate) fn implementation(name: &str) -> Option<&'static dyn Protocol> {
 /// A step whose port has begun. Only [crate::Route::outline] takes it.
 pub(crate) fn in_progress(name: &str) -> Option<&'static dyn Protocol> {
     static BEGUN: &[&dyn Protocol] = &[
-        &v26_3_to_26_2::Protocol26_3To26_2,
         &v1_21_2_to_1_21::Protocol1_21_2To1_21,
         &v1_19_4_to_1_19_3::Protocol1_19_4To1_19_3,
         &v1_19_to_1_18_2::Protocol1_19To1_18_2,

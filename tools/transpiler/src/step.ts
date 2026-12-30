@@ -55,10 +55,15 @@ const HOOKS: Hook[] = [
   { getter: "getRegistryDataRewriter", method: "trackDimensionAndBiomes", rust: "track_dimensions(&self, context: &mut Context<'_>, name: &str, entries: &[RegistryEntry])", given: [user, registryName, { code: "entries", type: ENTRIES, mode: "ref" }] },
   { getter: "getRegistryDataRewriter", method: "updateEnchantments", rust: "enchantments(&self, _: Rules, context: &mut Context<'_>, entries: &mut Vec<RegistryEntry>)", given: [user, changing("entries", ENTRIES)] },
   { getter: "getRegistryDataRewriter", method: "updateEnchantmentTerm", rust: "enchantment_term(&self, _: Rules, term: &mut Compound)", given: [changing("term", COMPOUND)] },
-  { getter: "getRegistryDataRewriter", method: "updateBlockStateProvider", rust: "block_state_provider(&self, _: Rules, provider: &mut Compound)", given: [changing("provider", COMPOUND)], gives: "bool" },
+  { getter: "getRegistryDataRewriter", method: "updateBlockStateProvider", rust: "block_state_provider(&self, _: Rules, mut provider: Option<&mut Compound>)", given: [{ ...changing("provider", COMPOUND), optional: true }], gives: "bool" },
   { getter: "getRegistryDataRewriter", method: "updateBlockState", rust: "block_state(&self, _: Rules, state: &mut Tag)", given: [changing("state", `${NBT}Tag`)], gives: "bool" },
   { getter: "getRegistryDataRewriter", method: "updateType", rust: "registry_type(&self, tag: &mut Compound, key: &str, registry: Option<&'static Mapped>)", given: [changing("tag", COMPOUND), { code: "key", type: "java.lang.String", mode: "ref" }, { code: "registry", type: `${VIA}api.data.FullMappings`, mode: "symbol", symbol: "mappings" }] },
   { getter: "getRegistryDataRewriter", method: "handleParticleData", rust: "registry_particle(&self, _: Rules, particle: &mut Compound)", given: [changing("particle", COMPOUND)] },
+];
+
+/** Where the shared code asks a step in another way than Java, so that it has to be written by hand */
+const BY_HAND = [
+  { getter: "getRecipeRewriter", method: "handleSlotDisplay", rust: "slot_display(&self, wrapper: &mut Wrapper<'_>, name: &str) -> Result<bool, Error>", given: "wrapper, name" },
 ];
 
 /** Chunks have another shape here, so a step changes them by hand */
@@ -120,6 +125,16 @@ export class StepWriter {
       if (found) return /\.(AbstractProtocol|Protocol)$/.test(it.name) ? null : found;
     }
     return null;
+  }
+
+  /** `Class.method/n` of the step for code that is written by hand, which refers to it by its path */
+  need(title: string) {
+    const [, of, name, count] = /^([\w.]+)\.(\w+)\/(\d+)$/.exec(title)!;
+    const found = [...this.world.program.classes.values()].filter((it) => stepOf(it.file) === this.step.java && it.simple === of)
+      .flatMap((it) => it.methods).find((it) => it.name === name && it.sig.length === Number(count) && it.node.body);
+    if (!found) throw new Error(`${this.step.name} has no ${title}`);
+    const it = this.world.write(found, this.step, found.of.name);
+    if (it.refused) this.note(new Refused(it.refused.at, it.refused.shape), it.refused.of);
   }
 
   private note(error: Refused, of: Class, statements = 1): string {
@@ -355,6 +370,14 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       if (world.known.tables.has(table) && isOwn) parts.push(`fn translations(&self) -> Option<&'static TextMap> {\nSome(&tables::${table})\n}`);
       else this.problems.push(this.note(new Refused(protocol.node, "the translations of another version"), protocol));
     }
+    for (const it of BY_HAND) {
+      const found = this.attempt(() => this.rewriter(it.getter));
+      const method = found && world.program.method(found.type, it.method, [WRAPPER]);
+      if (process.env.WHERE) console.error("own", method?.of.simple);
+      const own = method && stepOf(method.of.file) ? world.known.byHand.get(`${step.name} ${method.of.simple}.${it.method}/1`) : undefined;
+      if (own) world.usedByHand.set(own, method!.node.body);
+      if (own) parts.push(`fn ${it.rust} {\n${own.path}::${own.name}(${it.given})\n}`);
+    }
     for (const it of HOOKS) {
       const code = this.hook(it);
       if (code) parts.push(code);
@@ -386,7 +409,12 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     for (const name of this.made()) for (const of of world.program.family(name)) {
       if (!stepOf(of.file) || of.simple in RECIPES || world.life(of) !== "one" || isOfCommands(of) || world.program.is(of.name, `${VIA}api.platform.providers.Provider`)) continue;
       const it = of.methods.find((one) => one.name === "<init>" && one.node.body);
-      if (!it || !world.program.is(of.name, `${VIA}api.rewriter.Rewriter`)) continue;
+      if (!it) continue;
+      if (![`${VIA}api.rewriter.Rewriter`, `${VIA}api.rewriter.RegistryDataRewriter`].some((one) => world.program.is(of.name, one))) {
+        const lost = (it.node.body.all as Node[]).find((one) => one.k !== "do" || (one.a.k === "call" && !/^(super|this|<init>)$/.test(one.a.n!)));
+        if (lost && of.name !== step.protocol.name) this.problems.push(this.note(new Refused(lost, `what a ${of.simple} does when it is made`), of));
+        continue;
+      }
       const body = new Body(world, { of, step, dynamic: name, self: null, context: null, isRegistering: true, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
       body.prepare(it.node.body, it.node.params).forEach((one, index) => {
         const type = it.sig[index]!;

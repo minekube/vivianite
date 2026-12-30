@@ -194,12 +194,24 @@ final class Inventing extends UnpooledHeapByteBuf {
         }
     }
 
-    /** One of the many ways to say that a float isn't a number */
+    private boolean hasNoNumber;
+
+    /** One of the many ways to say that a float isn't a number. Only one in a packet: which of two stays in a sum isn't defined. */
     private void needNoNumber(final int bytes) {
-        if (!isMissing()) return;
+        if (!isMissing() || hasNoNumber) return;
+        hasNoNumber = true;
         writeByte(random.nextBoolean() ? 0x7F : 0xFF);
         writeByte(0xF0 + random.nextInt(16));
         for (int i = 2; i < bytes; i++) writeByte(random.nextInt(0x100));
+    }
+
+    private void needNumberAtAll(final int bytes) {
+        final boolean isMade = isMissing();
+        need(bytes);
+        if (!isMade) return;
+        final boolean isNone = (getByte(readerIndex()) & 0x7F) == 0x7F && (getByte(readerIndex() + 1) & 0xFF) >= (bytes == 4 ? 0x80 : 0xF0);
+        if (isNone && hasNoNumber) setByte(readerIndex(), 0x40);
+        hasNoNumber |= isNone;
     }
 
     /** The names in NBT have their length as a short in front */
@@ -225,8 +237,8 @@ final class Inventing extends UnpooledHeapByteBuf {
     @Override public int readInt() { needNumber(4); return super.readInt(); }
     @Override public long readUnsignedInt() { needNumber(4); return super.readUnsignedInt(); }
     @Override public long readLong() { needNumber(8); return super.readLong(); }
-    @Override public float readFloat() { if (random.nextInt(8) == 0) needNoNumber(4); need(4); return super.readFloat(); }
-    @Override public double readDouble() { if (random.nextInt(8) == 0) needNoNumber(8); need(8); return super.readDouble(); }
+    @Override public float readFloat() { if (random.nextInt(8) == 0) needNoNumber(4); needNumberAtAll(4); return super.readFloat(); }
+    @Override public double readDouble() { if (random.nextInt(8) == 0) needNoNumber(8); needNumberAtAll(8); return super.readDouble(); }
     @Override public ByteBuf readBytes(final byte[] target) { need(target.length); return super.readBytes(target); }
     @Override public ByteBuf readBytes(final byte[] target, final int at, final int length) { need(length); return super.readBytes(target, at, length); }
     @Override public ByteBuf readBytes(final int length) { need(length); return super.readBytes(length); }

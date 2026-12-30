@@ -257,7 +257,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
             let state = expected.len() - 1;
             expected[at..state].rotate_left(1);
             if let Some(packet) = own.strip_prefix("=pass ") {
-                expected.insert(at, format!("+to-client {packet}"));
+                expected.insert(at, format!("+{} {packet}", &line[0][1..]));
             }
         }
         // We are who owns the connection: the answer of Java, or none if it doesn't like the key of the server
