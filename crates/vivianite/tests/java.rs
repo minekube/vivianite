@@ -245,6 +245,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
         let result = match line[0].as_str() {
             ">to-client" => connection.clientbound(&mut packet, &mut output),
             ">to-server" => connection.serverbound(&mut packet, &mut output),
+            ">tick" => (0..packet[0]).try_for_each(|_| connection.tick(&mut output)).map(|()| Verdict::Cancel),
             _ => panic!("{place}"),
         };
         let mut expected = Vec::new();

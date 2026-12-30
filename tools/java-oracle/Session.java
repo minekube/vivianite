@@ -1,16 +1,20 @@
+import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ChestDialogStorage;
 import com.viaversion.viabackwards.protocol.v26_4to26_3.Protocol26_4To26_3;
 import com.viaversion.viaversion.protocols.v26_3to26_4.crypto.SessionKeys26_4;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.KeyExchangeProvider;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.LegacyKeyExchangeProvider;
+import java.lang.reflect.Field;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.data.entity.EntityTracker;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
 import com.viaversion.viaversion.api.protocol.packet.State;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.protocol.version.VersionProvider;
 import com.viaversion.viaversion.connection.UserConnectionImpl;
+import com.viaversion.viaversion.data.entity.EntityTrackerBase;
 import com.viaversion.viaversion.exception.CancelException;
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl;
 import com.viaversion.viaversion.protocol.packet.PacketWrapperImpl;
@@ -22,9 +26,12 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /** One connection of the real Via on the side of the client, that writes down what it sends */
 final class Session extends UserConnectionImpl {
+    private static final Field ENTITIES = entities();
     /**
      * {@code +to-client}, {@code +to-server} and the bytes, for each packet that a step sent in addition, and
      * {@code +read-from-server} or {@code +write-to-server} with the options and the threshold of the compression
@@ -42,6 +49,40 @@ final class Session extends UserConnectionImpl {
         this.server = server;
         this.channel = channel;
         new ProtocolPipelineImpl(this);
+        resetContainers();
+    }
+
+    /** When all entities go, they go in the order of their ids, decision 39. Via has the order of a hash map there. */
+    @SuppressWarnings("unchecked")
+    private void sortEntities() {
+        try {
+            for (final EntityTracker tracker : getEntityTrackers()) {
+                if (!(tracker instanceof EntityTrackerBase)) continue;
+                var all = (Map<Integer, Object>) ENTITIES.get(tracker);
+                if (all.size() < 2) continue;
+                // One by one, as the linked map says that it is a sorted one already
+                final var sorted = new TreeMap<Integer, Object>();
+                all.forEach(sorted::put);
+                if (!all.getClass().getSimpleName().contains("Linked")) {
+                    all = (Map<Integer, Object>) Class.forName(ENTITIES.getType().getPackageName() + ".Int2ObjectLinkedOpenHashMap").getConstructor().newInstance();
+                    ENTITIES.set(tracker, all);
+                }
+                all.clear();
+                all.putAll(sorted);
+            }
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Field entities() {
+        try {
+            final var field = EntityTrackerBase.class.getDeclaredField("entities");
+            field.setAccessible(true);
+            return field;
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Has to be the provider of Via, it asks the session for the version of its server */
@@ -109,6 +150,8 @@ final class Session extends UserConnectionImpl {
      */
     List<Object[]> play(final Direction direction, final byte[] packet) {
         events.clear();
+        if (direction == null) return ticks(packet[0]);
+        sortEntities();
         final ByteBuf buffer = Unpooled.buffer().writeBytes(packet);
         try {
             if (shouldTransformPacket()) {
@@ -123,6 +166,32 @@ final class Session extends UserConnectionImpl {
         }
         channel.runPendingTasks();
         return List.copyOf(events);
+    }
+
+    /** So many ticks of the game, for those that wait for one. Via has a task for that, but it runs whenever it wants. */
+    private List<Object[]> ticks(final int count) {
+        try {
+            for (int i = 0; i < count; i++) {
+                final ChestDialogStorage storage = get(ChestDialogStorage.class);
+                if (storage != null) storage.tick(this);
+            }
+            events.add(new Object[]{"=cancel"});
+        } catch (final Throwable e) {
+            events.add(new Object[]{"=error"});
+        }
+        channel.runPendingTasks();
+        return List.copyOf(events);
+    }
+
+    /** All sessions have one counter for the ids of dialogs in Via */
+    private static void resetContainers() {
+        try {
+            final var field = ChestDialogStorage.class.getDeclaredField("FAKE_ID_COUNTER");
+            field.setAccessible(true);
+            ((java.util.concurrent.atomic.AtomicInteger) field.get(null)).set(Byte.MAX_VALUE / 2 + 1);
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** The bytes that a packet needs to be read, made up on the way. This changes the session. */

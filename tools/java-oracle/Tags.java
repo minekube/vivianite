@@ -172,7 +172,7 @@ final class Tags {
         }
         return compound("text", plain("a"), "translate", of(translations), "with", list(text(depth - 1)), "extra", list(text(depth - 1)),
             "hover_event", (Supplier<Tag>) () -> event,
-            "click_event", (Supplier<Tag>) () -> typed("action", plain("show_dialog", "open_url"), "dialog", dialog(depth - 2)));
+            "click_event", (Supplier<Tag>) () -> typed("action", plain("show_dialog", "open_url", "custom"), "id", plain("test:a"), "dialog", dialog(depth - 2)));
     }
 
     private Supplier<Tag> item(final int depth) {
