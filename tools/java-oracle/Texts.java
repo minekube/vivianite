@@ -411,7 +411,7 @@ final class Texts {
                 map.put("translate", oneIn(3) ? string() : pattern());
                 put(map, 5, "fallback", () -> oneIn(3) ? string() : pattern());
                 put(map, 2, "with", () -> arguments(depth - 1));
-                put(map, 10, "using", () -> arguments(depth - 1));
+                put(map, 10, "using", () -> oneIn(4) ? string() : arguments(depth - 1));
             }
             case "keybind" -> map.put("keybind", string());
             case "score" -> put(map, 1, "score", () -> {
@@ -500,7 +500,7 @@ final class Texts {
         if (oneIn(8)) return identifier();
         final Map<String, Object> item = new LinkedHashMap<>();
         put(item, 1, "id", this::identifier);
-        put(item, 2, "count", () -> oneIn(3) ? number() : any(1, 2, 99));
+        put(item, 2, "count", () -> oneIn(3) ? any(number(), bool()) : any(1, 2, 99));
         put(item, isOld || !isNew && oneIn(2) ? 1 : 6, "tag", () -> oneIn(10) ? string() : snbt(some(depth, true)));
         put(item, 2, "components", () -> some(depth, true));
         return item;
