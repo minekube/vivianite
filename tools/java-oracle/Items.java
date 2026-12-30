@@ -194,7 +194,7 @@ final class Items {
         }
     }
 
-    /** The items of a trim, which clients since 1.21.5 don't get. Java still knows them when such a client clicks on it, we don't (decision 56). */
+    /** The items of a trim, which clients since 1.21.5 don't get. Java still knows them when such a client clicks on it, we don't (decision 52). */
     private static ArmorTrim1_20_5 withoutItems(final ArmorTrim1_20_5 trim) {
         final var material = trim.material();
         final var pattern = trim.pattern();
@@ -245,6 +245,8 @@ final class Items {
         final var components = changed.dataContainer();
         final var known = List.copyOf(components.data().keySet());
         if (oneIn(3) && !known.isEmpty()) components.data().remove(known.get(random.nextInt(known.size())));
+        // What a step puts back from its own data if it isn't there any more
+        if (oneIn(3)) components.data().keySet().removeIf(it -> it.identifier().equals("attribute_modifiers"));
         final CompoundTag custom = components.get(StructuredDataKey.CUSTOM_DATA);
         if (oneIn(3) && custom != null) takeAway(custom);
         return changed;

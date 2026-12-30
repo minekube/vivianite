@@ -99,3 +99,16 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     version in ViaVersion. Whether a letter may stand in a name of a template is up to the Unicode of Rust, not that of the Java that runs.
 51. **A tag that Java has in two protocols is only in one here.** In a chain of steps, a later one there can still change a dialog or a click that an earlier one has
     remembered. Here each step remembers what it has read itself.
+52. **Clients since 1.21.5 only send hashes of items**, and an older server wants the items. What a client got is kept as the bytes that it got (`SentComponents`), found by
+    id and hash. The limits are those of Java (8 MiB, 512 components at least, 1 MiB for one, 8 MiB for a packet), but they count what is kept, where Java counts
+    what its hash function has seen. Java keeps objects, which know more than the client: that a component is hidden in a tooltip is kept here too, the item
+    of a trim that a server made up is not. Such a trim goes back to the server with the item 0.
+53. **What is taken out of a tag is moved, and a tag that Java has in two places is refused if one of them changes it.** Java shares objects without a word. The generator
+    knows the shapes in which that can't be seen, all others are written by hand (`update_show_item_hover`).
+54. **`null` is an error of its own kind** (`java::NULL`). A `catch` of an `IllegalArgumentException` doesn't get it, one of an `Exception` does. A method that is
+    one `try` as a whole, or only gives a value to something that takes `null`, takes it too (`optionalParameter`).
+55. **A copied `HashMap` has another order** than the one it is a copy of, as its table is as small as possible, since Java 19. Components that come back from hashes are such copies.
+56. **There is no log.** `log-text-component-conversion-errors` and the like are off. Errors go to the caller, and what Java only logs is silent.
+57. **Items in clicks of clients from 1.20.5 to 1.21.4 are thrown away unread unless the caller wants them** (`Settings::reads_1_20_5_click_items`), as in Via, where the
+    setting is the other way round.
+58. **Texts in texts end at eight.** A text can have an item with a text as JSON or SNBT in it, and so on, and each is read anew. Java goes on until its stack ends.
