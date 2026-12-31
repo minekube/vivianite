@@ -179,7 +179,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         track_and_cache_entity_position(wrapper, context, entity_type)?;
         let old_id = RULES.new_entity(type_);
         if old_id == (-1) {
-            let entity_replacement = rewriter::entity_data::replacement(RULES, entity_type);
+            let mut entity_replacement = rewriter::entity_data::replacement(RULES, entity_type);
             if let Some(entity_replacement) = entity_replacement {
                 wrapper.set(VAR_INT, 1, entity_replacement.id(RULES))?;
             } else {
@@ -198,7 +198,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         };
 
         rewriter::entity_data::handle(RULES, context, entity_id, wrapper.get_mut(&TYPES_1_13_2.entity_data, 0)?)?;
-        let entity_replacement = rewriter::entity_data::replacement(RULES, type_);
+        let mut entity_replacement = rewriter::entity_data::replacement(RULES, type_);
         if let Some(entity_replacement) = entity_replacement {
             {
                 let wrapper_ = &mut *wrapper;

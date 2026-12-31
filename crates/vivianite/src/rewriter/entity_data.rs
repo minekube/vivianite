@@ -53,7 +53,7 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
     let mut extra = Vec::new();
     let types = rules.entity_types();
     let mut kept = 0;
-    let before = rules.version_types().map(|it| it.0);
+    let (before, after) = rules.version_types().unzip();
     for data in all.iter_mut().filter(|it| it.of.is_none()) {
         data.of = before;
     }
@@ -75,7 +75,9 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
         };
         let keeps_type = event.keeps_type;
         if let Some(it) = all.get_mut(kept).filter(|_| is_kept) {
-            if !keeps_type {
+            // One that the version after doesn't have stays what it was before
+            let is_known = after.is_none_or(|it| usize::try_from(data.kind).is_ok_and(|kind| kind < it.entity_data.kinds.len()));
+            if !keeps_type && is_known {
                 data.of = None;
             }
             *it = data;

@@ -28,8 +28,8 @@ pub struct Connection {
     pub(crate) username: Option<String>,
     pub(crate) compression_enabled: bool,
     output: Vec<Output>,
-    /// What steps send after the packet that is handled right now
-    later: Vec<(usize, Wrapper<'static>)>,
+    /// What steps send after the packet that is handled right now, and whether they leave it as it is themselves
+    later: Vec<(usize, Wrapper<'static>, bool)>,
     /// The step that waits for keys, and how it writes them
     key_exchange: Option<(usize, WriteKeys)>,
     /// The steps that wait for time to pass
@@ -278,12 +278,10 @@ impl Connection {
         }
         // They can have others behind them
         while !self.later.is_empty() {
-            for (step, wrapper) in std::mem::take(&mut self.later) {
+            for (step, wrapper, skips) in std::mem::take(&mut self.later) {
                 let mut context = Context { connection: self, step };
-                match wrapper.packet_type().map(|it| it.direction) {
-                    Some(Direction::Serverbound) => context.send_to_server(wrapper)?,
-                    _ => context.send(wrapper)?,
-                }
+                let direction = wrapper.packet_type().map_or(Direction::Clientbound, |it| it.direction);
+                context.send_kept(direction, wrapper, skips)?;
                 output.append(&mut self.output);
             }
         }
@@ -448,7 +446,12 @@ impl Context<'_> {
 
     /// Sends another packet that arrives after the one that is handled right now, `scheduleSend` and `scheduleSendToServer`
     pub(crate) fn send_later(&mut self, wrapper: Wrapper<'static>) {
-        self.connection.later.push((self.step, wrapper));
+        self.connection.later.push((self.step, wrapper, true));
+    }
+
+    /// The same, but this step changes it too
+    pub(crate) fn send_through_later(&mut self, wrapper: Wrapper<'static>) {
+        self.connection.later.push((self.step, wrapper, false));
     }
 
     /// Sends another packet to the server

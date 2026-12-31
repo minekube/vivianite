@@ -6,3 +6,11 @@ use crate::java::prelude::*;
 pub(crate) fn empty_json_component_string() -> Result<String, Error> {
     return Ok(String::from("{\"text\":\"\"}"));
 }
+
+pub(crate) fn convert_json_or_empty(json: Option<&str>, from: SerializerVersion, to: SerializerVersion) -> Result<Option<Json>, Error> {
+    let component = from.read_text(&NbtText::from(json.ok_or(NULL)?))?;
+    let Some(component) = &component else {
+        return Ok(Some(text::convert::empty_json()));
+    };
+    return Ok(Some(to.to_json(component)?));
+}

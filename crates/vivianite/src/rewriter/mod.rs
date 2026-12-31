@@ -11,6 +11,9 @@ pub(crate) mod entity;
 pub(crate) mod entity_data;
 pub(crate) mod item;
 pub(crate) mod item_packets;
+pub(crate) mod legacy_enchantments;
+pub(crate) mod legacy_items;
+pub(crate) mod legacy_sounds;
 pub(crate) mod map;
 pub(crate) mod nbt;
 pub(crate) mod old_enchantments;
@@ -27,7 +30,7 @@ pub(crate) mod text;
 pub(crate) mod text_packets;
 
 use crate::chunk::{BlockEntity, Chunk};
-use crate::data::{EMPTY, EntityType, EntityTypes, Mapped, StepData, TextMap};
+use crate::data::{EMPTY, EntityType, EntityTypes, LegacyItems, Mapped, ObjectType, StepData, TextMap};
 use crate::entity_data::EntityData;
 use crate::item::Item;
 use crate::item::hashed::HashedItem;
@@ -273,6 +276,31 @@ pub(crate) trait Rewriters: Send + Sync {
         old_enchantments::Unknown::default()
     }
 
+    /// The same for those with numbers, up to 1.12.2
+    fn legacy_enchantments(&self) -> legacy_enchantments::Unknown {
+        legacy_enchantments::Unknown::default()
+    }
+
+    /// What stands for blocks and items that a client before 1.12.2 doesn't know
+    fn legacy_items(&self) -> Option<&'static LegacyItems> {
+        None
+    }
+
+    /// The block whose data in a chunk a step changes, `setBlockEntityHandler`
+    fn legacy_block_entity(&self) -> Option<(i32, legacy_items::BlockEntityHandler)> {
+        None
+    }
+
+    /// Sounds that a client before 1.12 doesn't know, `soundRewrites`
+    fn legacy_sounds(&self) -> &'static [legacy_sounds::Sound] {
+        &[]
+    }
+
+    /// `mapObjectType`: what is shown for an object that the client doesn't know
+    fn object_replacements(&self) -> &'static [(ObjectType, legacy_items::Object)] {
+        &[]
+    }
+
     /// The version of the server, as it stands in the names of its items
     fn server_version(&self) -> &'static str {
         ""
@@ -295,6 +323,11 @@ pub(crate) trait Rewriters: Send + Sync {
 
     /// What a step does with each part of a text after what all do with it, `processText`
     fn own_json(&self, _: &mut Object) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// What a step makes of what a text shows, before what all do with it
+    fn before_json_hover_event(&self, _: &mut Object) -> Result<(), Error> {
         Ok(())
     }
 

@@ -91,7 +91,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         };
 
         rewriter::entity_data::handle(RULES, context, entity_id, wrapper.get_mut(&TYPES_1_12.entity_data, 0)?)?;
-        let entity_replacement = rewriter::entity_data::replacement(RULES, type_);
+        let mut entity_replacement = rewriter::entity_data::replacement(RULES, type_);
         if let Some(entity_replacement) = entity_replacement {
             {
                 let wrapper_ = &mut *wrapper;

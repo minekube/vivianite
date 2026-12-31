@@ -450,6 +450,30 @@ pub(crate) static TYPES_1_12: VersionTypes = VersionTypes::tagged(
     NO_CHUNK,
 );
 
+static READERS_1_9: LazyReaders = LazyLock::new(Vec::new);
+pub(crate) static TYPES_1_9: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_9,
+    ItemFormat::WithData,
+    ItemFormat::WithData,
+    &READERS_1_9,
+    &[
+        Kind::Fixed(1),
+        Kind::VarInt,
+        Kind::Fixed(4),
+        Kind::String,
+        Kind::Json,
+        Kind::Item,
+        Kind::Boolean,
+        Kind::Fixed(12),
+        Kind::Position1_8,
+        Kind::OptionalPosition1_8,
+        Kind::VarInt,
+        Kind::Optional(16),
+        Kind::OptionalBlockState,
+    ],
+    NO_CHUNK,
+);
+
 pub(crate) static COMPONENTS_1_20_5: LazyComponents = LazyLock::new(|| {
     Components::new(
         &tables::DATA_COMPONENT_TYPE_1_20_5,

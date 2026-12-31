@@ -4,7 +4,18 @@
 #![allow(clippy::style, clippy::complexity, clippy::pedantic, clippy::perf, clippy::manual_unwrap_or_default, clippy::vec_init_then_push)]
 
 pub(crate) mod api;
+pub(crate) mod v1_10_to_1_11;
+pub(crate) mod v1_10_to_1_9_3;
+pub(crate) mod v1_11_1_to_1_11;
+pub(crate) mod v1_11_1_to_1_12;
+pub(crate) mod v1_11_to_1_10;
+pub(crate) mod v1_11_to_1_11_1;
+pub(crate) mod v1_12_1_to_1_12;
+pub(crate) mod v1_12_1_to_1_12_2;
+pub(crate) mod v1_12_2_to_1_12_1;
 pub(crate) mod v1_12_2_to_1_13;
+pub(crate) mod v1_12_to_1_11_1;
+pub(crate) mod v1_12_to_1_12_1;
 pub(crate) mod v1_13_1_to_1_13;
 pub(crate) mod v1_13_1_to_1_13_2;
 pub(crate) mod v1_13_2_to_1_13_1;
@@ -77,6 +88,11 @@ pub(crate) mod v1_21_9_to_1_21_11;
 pub(crate) mod v1_21_9_to_1_21_7;
 pub(crate) mod v1_21_to_1_20_5;
 pub(crate) mod v1_21_to_1_21_2;
+pub(crate) mod v1_9_1_to_1_9;
+pub(crate) mod v1_9_1_to_1_9_3;
+pub(crate) mod v1_9_3_to_1_10;
+pub(crate) mod v1_9_3_to_1_9_1;
+pub(crate) mod v1_9_to_1_9_1;
 pub(crate) mod v26_1_to_1_21_11;
 pub(crate) mod v26_1_to_26_2;
 pub(crate) mod v26_2_to_26_1;
@@ -154,6 +170,22 @@ pub(crate) static STEPS: &[&dyn crate::protocol::Protocol] = &[
     &v1_15_1_to_1_15::Protocol1_15_1To1_15,
     &v1_14_4_to_1_15::Protocol1_14_4To1_15,
     &v1_15_to_1_14_4::Protocol1_15To1_14_4,
+    &v1_9_to_1_9_1::Protocol1_9To1_9_1,
+    &v1_9_1_to_1_9::Protocol1_9_1To1_9,
+    &v1_9_1_to_1_9_3::Protocol1_9_1To1_9_3,
+    &v1_9_3_to_1_9_1::Protocol1_9_3To1_9_1,
+    &v1_9_3_to_1_10::Protocol1_9_3To1_10,
+    &v1_10_to_1_9_3::Protocol1_10To1_9_3,
+    &v1_10_to_1_11::Protocol1_10To1_11,
+    &v1_11_to_1_10::Protocol1_11To1_10,
+    &v1_11_to_1_11_1::Protocol1_11To1_11_1,
+    &v1_11_1_to_1_11::Protocol1_11_1To1_11,
+    &v1_11_1_to_1_12::Protocol1_11_1To1_12,
+    &v1_12_to_1_11_1::Protocol1_12To1_11_1,
+    &v1_12_to_1_12_1::Protocol1_12To1_12_1,
+    &v1_12_1_to_1_12::Protocol1_12_1To1_12,
+    &v1_12_1_to_1_12_2::Protocol1_12_1To1_12_2,
+    &v1_12_2_to_1_12_1::Protocol1_12_2To1_12_1,
     &v1_12_2_to_1_13::Protocol1_12_2To1_13,
     &v1_13_to_1_12_2::Protocol1_13To1_12_2,
     &v1_13_to_1_13_1::Protocol1_13To1_13_1,

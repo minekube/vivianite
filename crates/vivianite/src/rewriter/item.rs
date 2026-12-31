@@ -3,7 +3,7 @@
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsStructuredItemRewriter.java
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsFullStructuredItemRewriter.java
 
-use super::{Rules, full_name, tagged_item};
+use super::{Rules, full_name, legacy_items, tagged_item};
 use crate::item::components::{
     CUSTOM_DATA, CUSTOM_MODEL_DATA1_20_5, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT, move_value,
 };
@@ -115,6 +115,9 @@ pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item
 
 /// What all steps do, which one can do more around
 pub(crate) fn base_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item, is_tracked: bool) -> Result<(), Error> {
+    if rules.legacy_items().is_some() {
+        return legacy_items::to_client(rules, context, item);
+    }
     if has_tags(rules)? {
         return tagged_item::to_client(rules, context, item);
     }
@@ -152,6 +155,9 @@ pub(crate) fn to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item
 
 /// What all steps do, which one can do more around
 pub(crate) fn base_to_server(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    if rules.legacy_items().is_some() {
+        return legacy_items::to_server(rules, context, item);
+    }
     if has_tags(rules)? {
         return tagged_item::to_server(rules, context, item);
     }

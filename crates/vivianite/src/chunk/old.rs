@@ -78,6 +78,8 @@ pub(crate) fn set_light(light: &mut LightOfBlocks, place: usize, value: u8) {
 /// The first version that writes chunks so
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Since {
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_9_1.java
+    V1_9_1,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_9_3.java
     V1_9_3,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_13.java
@@ -130,6 +132,7 @@ macro_rules! chunks_with_light {
 }
 
 chunks_with_light! {
+    chunk_1_9_1: V1_9_1;
     chunk_1_9_3: V1_9_3;
     chunk_1_13: V1_13;
 }
@@ -234,7 +237,7 @@ const NO_LIGHT: ErrorKind = ErrorKind::Malformed("a section without light");
 impl OldChunkType {
     fn blocks(&self) -> PaletteType {
         match self.since {
-            Since::V1_9_3 => SECTION_1_9,
+            Since::V1_9_1 | Since::V1_9_3 => SECTION_1_9,
             Since::V1_13 | Since::V1_14 | Since::V1_15 => SECTION_1_13,
             _ => SECTION_1_16,
         }
@@ -242,6 +245,11 @@ impl OldChunkType {
 
     fn has_light(&self) -> bool {
         self.since < Since::V1_14
+    }
+
+    /// Before 1.9.3 they are packets of their own
+    fn has_block_entities(&self) -> bool {
+        self.since >= Since::V1_9_3
     }
 
     /// Until 1.14.4 each column has one biome, and they are behind the sections
@@ -260,7 +268,7 @@ impl Type for OldChunkType {
         let mask = trimmed(if self.since < Since::V1_17 { vec![VarInt::get(input)?.into()] } else { LongArray.read(input)? });
         let height_tag = if self.since < Since::V1_14 { None } else { TAG.read(input)? };
         let biomes = match self.since {
-            Since::V1_9_3 | Since::V1_13 | Since::V1_14 => None,
+            Since::V1_9_1 | Since::V1_9_3 | Since::V1_13 | Since::V1_14 => None,
             _ if !is_whole => None,
             Since::V1_15 | Since::V1_16 => Some(ints(input, SECTIONS * QUARTS_PER_SECTION)?),
             Since::V1_16_2 | Since::V1_17 => Some(VarIntArray.read(input)?),
@@ -297,7 +305,7 @@ impl Type for OldChunkType {
         let read = input.part(length, |input| if self.since < Since::V1_13 { Ok(whole(input).ok()) } else { whole(input).map(Some) })?;
         // What comes behind it is left where it is then
         let Some((sections, light, flat)) = read else { return Ok(OldChunk::empty(x, z)) };
-        let block_entities = Array(TAG).read(input)?;
+        let block_entities = if self.has_block_entities() { Array(TAG).read(input)? } else { Vec::new() };
         Ok(OldChunk { x, z, ignores_old_light, mask, height_tag, biomes: biomes.or(flat), sections, light, block_entities })
     }
 
@@ -344,6 +352,6 @@ impl Type for OldChunkType {
             }
             Ok(())
         })?;
-        Array(TAG).write(output, &chunk.block_entities)
+        if self.has_block_entities() { Array(TAG).write(output, &chunk.block_entities) } else { Ok(()) }
     }
 }

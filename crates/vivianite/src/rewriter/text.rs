@@ -385,6 +385,7 @@ fn process_json_object(rules: Rules, context: &mut Context<'_>, object: &mut Obj
 }
 
 fn handle_old_json_hover_event(rules: Rules, context: &mut Context<'_>, event: &mut Object) -> Result<(), Error> {
+    rules.before_json_hover_event(event)?;
     let action = match event.get("action") {
         Some(Json::Text(action)) => action.to_utf8().into_owned(),
         Some(Json::Bool(_) | Json::Number(_)) => return Ok(()),

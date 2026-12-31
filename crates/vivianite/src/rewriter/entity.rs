@@ -49,7 +49,9 @@ pub(crate) struct Kinds {
 
 impl Kinds {
     pub(crate) fn of(rules: Rules) -> Self {
-        Self { player: rules.entity_type_named("player"), falling_block: rules.entity_type_named("falling_block") }
+        // Steps without names of entities give the type itself
+        let player = if rules.data().entities.is_some() { rules.entity_type_named("player") } else { rules.entity_types().named("PLAYER") };
+        Self { player, falling_block: rules.entity_type_named("falling_block") }
     }
 }
 

@@ -1396,6 +1396,25 @@ pub(crate) fn byte_of(data: &Data) -> Result<i8, Error> {
     Ok(data_number(data)?.ok_or(NULL)? as i8)
 }
 
+/// `data.getValue() instanceof Item`
+pub(crate) fn is_item(data: &Data) -> bool {
+    matches!(data, Data::Item(it) if !it.is_hole())
+}
+
+/// `((Number) data.getValue()).intValue()`
+pub(crate) fn int_of(data: &Data) -> Result<i32, Error> {
+    if let Ok(it) = self::data::<i8>(data) {
+        return Ok(it.into());
+    }
+    if let Ok(it) = self::data::<f32>(data) {
+        return Ok(it as i32);
+    }
+    if let Ok(it) = self::data::<i64>(data) {
+        return Ok(it as i32);
+    }
+    data_number(data)?.ok_or(NULL.into())
+}
+
 /// `data.getValue().equals(number)` with an `int`, which nothing else than an `Integer` is
 pub(crate) fn is_int(data: &Data, number: i32) -> Result<bool, Error> {
     if is_nothing(data) {

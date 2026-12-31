@@ -392,8 +392,8 @@ pub struct ObjectType {
 }
 
 impl ObjectType {
-    pub fn id(self) -> i32 {
-        self.id.into()
+    pub const fn id(self) -> i32 {
+        self.id as i32
     }
 
     pub fn data(self) -> i32 {
@@ -439,6 +439,36 @@ impl ObjectTypes {
     pub fn by_id(&self, id: i32, data: i32) -> Option<ObjectType> {
         let with = |data: i32| self.iter().find(|it| it.id() == id && it.data() == data);
         with(data).or_else(|| with(0))
+    }
+}
+
+/// What stands for a block or an item that a client before 1.12.2 doesn't know
+#[derive(Debug)]
+pub struct LegacyItem {
+    /// The id in the upper half and the data in the lower one, which are 0xFFFF for all
+    pub key: u32,
+    pub id: i32,
+    /// Or -1 to keep it
+    pub data: i16,
+    pub name: Option<&'static str>,
+}
+
+/// Both sorted by their keys
+#[derive(Debug)]
+pub struct LegacyItems {
+    pub items: &'static [LegacyItem],
+    pub blocks: &'static [LegacyItem],
+}
+
+impl LegacyItems {
+    /// The one with these data, or else the one for all
+    pub fn get(all: &'static [LegacyItem], id: i32, data: i32) -> Option<&'static LegacyItem> {
+        // `compress`: what is too large is cut off
+        let with = |data: i32| {
+            let key = (id << 16 | data & 0xFFFF) as u32;
+            all.binary_search_by_key(&key, |it| it.key).ok().and_then(|it| all.get(it))
+        };
+        with(data).or_else(|| with(-1))
     }
 }
 

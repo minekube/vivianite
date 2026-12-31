@@ -250,3 +250,11 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 123. **A component can be there with `null` as its value** (`Data::Null`), as a text without what belongs in it leaves it. It only is an error where somebody needs the value, so one after it with the same
     name can still replace it.
 124. **A handler that gives data of an entity another type also says of which version it is** (`Event::keeps_type`), as Java compares the types themselves and not their numbers.
+125. **A packet that is sent later without `skipCurrentPipeline` goes through the step that made it as well** (`Context::send_through_later`), as `scheduleSend(protocol, false)` does. The others start
+    behind it.
+126. **There are no holograms in the step to 1.11**, as `hologram-patch` is off as it is delivered. `EntityTracker1_11.removeEntity` has nothing to do then, so its hook does nothing.
+127. **Data of an entity whose type the version after doesn't have stay of the version before**, also when a step handled them. Java writes them with the type that they came with, so a client can get
+    a number that it doesn't know (the tag of 1.12 on 1.11.1).
+128. **An entity type of another version is never equal to one of this version**, also when both have the same name, as each version has objects of its own in Java. So the generator writes `false` for a
+    comparison across versions. The motion of the hook in 1.10 to 1.11 is the only one, and never runs in Java either.
+129. **In steps without names of entities, the player comes from the table of types.** Before 1.13 there is no list of entities to look the name up in.
