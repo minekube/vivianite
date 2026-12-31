@@ -46,7 +46,7 @@ impl Protocol for Protocol1_8To1_7_6_10 {
             registry.refuse(&error.to_string());
         }
         registry.start = Some(|context| {
-            context.start_ticks(crate::by_hand::v1_8_to_1_7_6_10::world::border, 1);
+            context.start_ticks(crate::connection::Of::Rewind, crate::by_hand::v1_8_to_1_7_6_10::world::border, 1);
             Ok(())
         });
     }

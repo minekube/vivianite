@@ -60,8 +60,18 @@ const MAX_TEXTS: u8 = 8;
 /// What a step does in each tick of the game
 type Tick = fn(&mut Context<'_>) -> Result<(), Error>;
 
+/// Whose step it is: ViaVersion, ViaBackwards or ViaRewind. In this order they start what they do in each tick, so it runs in this one
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Of {
+    Version,
+    Backwards,
+    Rewind,
+}
+
 #[derive(Clone, Copy)]
 struct Task {
+    of: Of,
+    /// The oldest one comes first
     step: usize,
     tick: Tick,
     /// It runs in the first of so many ticks
@@ -527,9 +537,11 @@ impl Context<'_> {
     }
 
     /// From now on this step does something in the ticks of the game, in the next one and then in the first of so many
-    pub(crate) fn start_ticks(&mut self, tick: Tick, period: i32) {
-        if !self.connection.ticks.iter().any(|it| it.step == self.step && std::ptr::fn_addr_eq(it.tick, tick)) {
-            self.connection.ticks.push(Task { step: self.step, tick, period, count: 0 });
+    pub(crate) fn start_ticks(&mut self, of: Of, tick: Tick, period: i32) {
+        let ticks = &mut self.connection.ticks;
+        if !ticks.iter().any(|it| it.step == self.step && std::ptr::fn_addr_eq(it.tick, tick)) {
+            let place = ticks.partition_point(|it| (it.of, it.step) <= (of, self.step));
+            ticks.insert(place, Task { of, step: self.step, tick, period, count: 0 });
         }
     }
 

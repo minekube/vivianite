@@ -706,7 +706,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         const own = world.known.byHand.get(`${step.name} ${task}.run/0`) ?? refuse(it, `what ${task} does in each tick`);
         const run = [...world.program.classes.values()].find((one) => one.simple === task)?.methods.find((one) => one.name === "run");
         world.usedByHand.set(own, (run ?? refuse(it, `${task}, which isn't there`)).node.body);
-        lines.push(`context.start_ticks(${own.path}::${own.name}, 1);`);
+        lines.push(`context.start_ticks(crate::connection::Of::${step.protocol.file.split("/")[0]!.slice(3)}, ${own.path}::${own.name}, 1);`);
       }
       // Java looks for it in each tick
       for (const task of world.program.classes.values()) {
@@ -716,7 +716,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         if (delay !== undefined && world.settingOf("ViaVersionConfig", delay) === 0) continue;
         const own = world.known.byHand.get(`${step.name} ${task.simple}.run/2`) ?? refuse(it, `what ${task.simple} does in each tick`);
         world.usedByHand.set(own, task.methods.find((one) => one.name === "run" && one.sig.length === 2)!.node.body);
-        lines.push(`context.start_ticks(${own.path}::${own.name}, 1);`);
+        lines.push(`context.start_ticks(crate::connection::Of::${step.protocol.file.split("/")[0]!.slice(3)}, ${own.path}::${own.name}, 1);`);
       }
       return true;
     };
@@ -730,7 +730,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         if (!task || made!.args.length > 0 || Number(delay?.c) !== 0 || Number(period?.c) % TICK !== 0 || unit?.n !== "MILLISECONDS") return refuse(it, "something that runs again and again");
         const own = world.known.byHand.get(`${step.name} ${task.simple}.run/0`) ?? refuse(it, `what ${task.simple} does in each tick`);
         world.usedByHand.set(own, task.methods.find((one) => one.name === "run" && one.sig.length === 0)!.node.body);
-        lines.push(`context.start_ticks(${own.path}::${own.name}, ${Number(period!.c) / TICK});`);
+        lines.push(`context.start_ticks(crate::connection::Of::${step.protocol.file.split("/")[0]!.slice(3)}, ${own.path}::${own.name}, ${Number(period!.c) / TICK});`);
       }
     }, providers.of);
     const found = this.attempt(() => {

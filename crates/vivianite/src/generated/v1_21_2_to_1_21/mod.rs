@@ -145,7 +145,7 @@ impl Protocol for Protocol1_21_2To1_21 {
             registry.refuse(&error.to_string());
         }
         registry.start = Some(|context| {
-            context.start_ticks(crate::by_hand::v1_21_2_to_1_21::packets::tick, 1);
+            context.start_ticks(crate::connection::Of::Backwards, crate::by_hand::v1_21_2_to_1_21::packets::tick, 1);
             Ok(())
         });
     }

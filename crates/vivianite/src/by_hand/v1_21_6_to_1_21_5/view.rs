@@ -9,6 +9,7 @@ use super::input::{Input, Value, fraction, number};
 use super::parts::Parts;
 use super::storage::{self, Dialogs, Shared, Step, TextAt, lock};
 use super::text::{fix_style, split, translate, translate_number, translate_with};
+use crate::connection::Of;
 use crate::generated::v1_21_6_to_1_21_5::RULES;
 use crate::item::components::{ITEM_NAME, LORE, TOOLTIP_DISPLAY1_21_5};
 use crate::item::{Component, Data, Item};
@@ -69,7 +70,7 @@ impl<'a, 'b> Views<'a, 'b> {
         let Views { context, mut all, open } = views;
         let open = open.filter(|it| *it < all.len()).map(|it| Box::new(all.swap_remove(it)));
         if open.as_ref().is_some_and(|it| it.waits()) {
-            context.start_ticks(tick, TICKS);
+            context.start_ticks(Of::Backwards, tick, TICKS);
         } else {
             context.stop_ticks();
         }

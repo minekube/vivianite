@@ -228,14 +228,15 @@ final class Session extends UserConnectionImpl {
             for (int i = 0; i < count; i++) {
                 FixedRandom.ticks++;
                 final PlayerStorage player = get(PlayerStorage.class);
+                new IdlePacketTask().run();
                 if (player != null) new PlayerPacketsTickTask().run(this, player);
                 final ChestDialogStorage storage = get(ChestDialogStorage.class);
                 if (storage == null || storage.phase() != ChestDialogStorage.Phase.WAITING_FOR_RESPONSE) waiting = 0;
                 else if (waiting++ % DIALOG_PERIOD == 0) storage.tick(this);
+                // As ViaRewindPlatform.init starts them
+                new WorldBorderUpdateTask().run();
                 new LevitationUpdateTask().run();
                 new CooldownIndicatorTask().run();
-                new IdlePacketTask().run();
-                new WorldBorderUpdateTask().run();
                 channel.runPendingTasks();
             }
             events.add(new Object[]{"=cancel"});

@@ -48,7 +48,7 @@ impl Protocol for Protocol1_8To1_9 {
             registry.refuse(&error.to_string());
         }
         registry.start = Some(|context| {
-            context.start_ticks(crate::by_hand::v1_8_to_1_9::movement::tick, 1);
+            context.start_ticks(crate::connection::Of::Version, crate::by_hand::v1_8_to_1_9::movement::tick, 1);
             Ok(())
         });
     }

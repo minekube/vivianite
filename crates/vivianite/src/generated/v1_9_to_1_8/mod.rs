@@ -50,8 +50,8 @@ impl Protocol for Protocol1_9To1_8 {
             registry.refuse(&error.to_string());
         }
         registry.start = Some(|context| {
-            context.start_ticks(crate::by_hand::v1_9_to_1_8::cooldown::levitate, 1);
-            context.start_ticks(crate::by_hand::v1_9_to_1_8::cooldown::tick, 1);
+            context.start_ticks(crate::connection::Of::Rewind, crate::by_hand::v1_9_to_1_8::cooldown::levitate, 1);
+            context.start_ticks(crate::connection::Of::Rewind, crate::by_hand::v1_9_to_1_8::cooldown::tick, 1);
             Ok(())
         });
     }
