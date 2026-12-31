@@ -96,7 +96,7 @@ const startServer = Effect.fn(function* (version: string) {
   const settings = {
     EULA: "TRUE", TYPE: "VANILLA", VERSION: version, ONLINE_MODE: "FALSE", MEMORY: "900M", VIEW_DISTANCE: "5", SIMULATION_DISTANCE: "4", SPAWN_PROTECTION: "0", ENABLE_RCON: "true",
     RCON_PASSWORD: "lab", MODE: "creative", LEVEL_TYPE: isBefore(version, "1.13") ? "FLAT" : "minecraft:flat", ENABLE_COMMAND_BLOCK: "TRUE", ENFORCE_SECURE_PROFILE: "FALSE", OPS: PLAYER,
-    MAX_TICK_TIME: "-1", ENABLE_AUTOPAUSE: "FALSE", PAUSE_WHEN_EMPTY_SECONDS: "0", ALLOW_FLIGHT: "TRUE", BROADCAST_RCON_TO_OPS: "FALSE",
+    MAX_TICK_TIME: "-1", ENABLE_AUTOPAUSE: "FALSE", PAUSE_WHEN_EMPTY_SECONDS: "0", ALLOW_FLIGHT: "TRUE", BROADCAST_RCON_TO_OPS: "FALSE", CREATE_CONSOLE_IN_PIPE: "TRUE",
   };
   yield* docker(["run", "-d", "--name", SERVER, ...LIMITS, "-m", "1500m", ...Object.entries(settings).flatMap((it) => ["-e", it.join("=")]), "-v", `${folder}:/data`, imageOf(version)]);
   yield* waitFor("the server", docker(["logs", SERVER]), (log) => log.includes("RCON running"), 240);
@@ -167,7 +167,19 @@ const startClient = Effect.fn(function* (version: string, address: string) {
 });
 
 /** Says for each command what the server answers */
-const say = (commands: readonly string[]) => docker(["exec", "-i", SERVER, "rcon-cli"], commands.join("\n") + "\n").pipe(Effect.map((it) => it.split("\n").map((it) => it.replace(/^> /, "").trim())));
+const say = (commands: readonly string[]) => docker(["exec", "-i", SERVER, "rcon-cli"], commands.join("\n") + "\n").pipe(
+  // 1.12.2 closes some connections before it has read anything
+  Effect.retry({ while: (it) => it.message.includes("Failed to connect to RCON"), schedule: Schedule.spaced("1 second"), times: 20 }),
+  Effect.map((it) => it.split("\n").map((it) => it.replace(/^> /, "").trim())));
+/** The remote console of servers before 1.13 runs commands beside the game, which ends the server sooner or later. Their own console doesn't. */
+const order = Effect.fn(function* (version: string, commands: readonly string[]) {
+  if (!isBefore(version, "1.13")) return yield* say(commands);
+  const log = docker(["logs", SERVER]).pipe(Effect.map((it) => it.split("\n")));
+  const seen = (yield* log).length;
+  yield* docker(["exec", "-i", "-u", "1000", SERVER, "sh", "-c", "cat > /tmp/minecraft-console-in"], commands.join("\n") + "\n");
+  yield* Effect.sleep("100 millis");
+  return (yield* log).slice(seen - 1).map((it) => it.replace(/^\[[^\]]*\] \[[^\]]*\]: /, ""));
+});
 const REFUSED = /^(Unknown|Incorrect|Expected|Invalid|Usage|Can't find|No such|Malformed|The entity UUID|.*<--\[HERE\]|There is no such|'.*' is not|Command not found)/;
 
 const isOnline = say(["list"]).pipe(Effect.map((it) => it.some((line) => line.includes(PLAYER))));
@@ -191,7 +203,7 @@ const program = Effect.gen(function* () {
   yield* startServer(server);
   const reports = yield* reportsOf(server);
   if (!isDirect) yield* (isJava ? startJava(server) : isGate ? startGate : startProgram("auto", options.includes("--record") ? join(LAB, "records", `${client}-on-${server}`) : undefined));
-  yield* say(PREPARE);
+  yield* order(server, PREPARE);
   // A client connects before it has loaded its models, and without a screen it doesn't wait with drawing them. So nobody answers it until then.
   const other = isDirect ? SERVER : PROXY;
   yield* docker(["pause", other]);
@@ -216,14 +228,14 @@ const program = Effect.gen(function* () {
   }
   yield* Console.log(`${client} on ${server} ${way}: joined`);
   yield* report(yield* complaints);
-  yield* say(PREPARE);
+  yield* order(server, PREPARE);
 
   let isWell = true;
   for (const { name, batches } of groups(reports).filter((it) => it.name.includes(only))) {
-    yield* say(PREPARE);
+    yield* order(server, PREPARE);
     let [said, refused] = [0, 0];
     for (const commands of batches) {
-      const answers = yield* say(commands);
+      const answers = yield* order(server, commands);
       said += commands.length;
       refused += answers.filter((it) => REFUSED.test(it)).length;
       yield* Effect.sleep(Duration.millis(150));
