@@ -14,12 +14,24 @@ const isLog = (it: Node) => it.k === "do" && it.a.k === "call" && /^(Protocol)?L
 
 type Setting = (node: Node) => string | number | boolean | null;
 
+/**
+ * What only a program at the side of the player has, which signs messages with the account it is logged in with, and what it gives the
+ * steps for that. We never have one.
+ */
+const isNeverThere = (node: Node | undefined): boolean =>
+  node?.k === "call" && node.n === "get" && /^(UserConnection|ViaProviders)$/.test(simple(node.o ?? "")) && /^(ChatSession1_\w+|SignableCommandArgumentsProvider)$/.test(simple(node.t ?? ""));
+
+const isNull = (it: Node): boolean => it.k === "lit" && it.c === undefined;
+
 const isConstant = (node: Node): node is Node & { c: boolean } => typeof node.c === "boolean";
 
 const NOT_NODES = new Set(["sig", "generics", "interfaces", "overrides"]);
 
 /** Changes a method in its place. `setting` gives the value of a call that asks for one, and `null` for all others. */
 export const prune = (root: Node, setting: Setting) => {
+  const missing = new Set([...walk(root)].filter((it) => it.k === "var" && isNeverThere(it.init)).map((it) => it.n));
+  const isMissing = (it: Node) => (it.k === "id" && missing.has(it.n)) || isNeverThere(it);
+
   const literal = (at: Node, c: string | number | boolean): Node => ({ k: "lit", l: at.l, t: at.t ?? "boolean", c });
 
   const expression = (node: Node): Node => {
@@ -28,6 +40,7 @@ export const prune = (root: Node, setting: Setting) => {
       if (of === "UserConnection" && node.n === "isClientSide") return literal(node, true);
       if (of === "UserConnection" && node.n === "isServerSide") return literal(node, false);
       if (/^ViaManager/.test(of) && node.n === "isDebug") return literal(node, false);
+      if (of === "UserConnection" && node.n === "has" && /ChatSession1_/.test(JSON.stringify(node.args[0]))) return literal(node, false);
       const it = setting(node);
       return it === null ? node : literal(node, it);
     }
@@ -35,6 +48,7 @@ export const prune = (root: Node, setting: Setting) => {
     // Whether something was logged already. We don't.
     if ((node.k === "id" || node.k === "sel") && node.n === "warned" && node.t === "boolean") return literal(node, true);
     if (node.k === "un" && node.op === "!" && isConstant(node.a)) return literal(node, !node.a.c);
+    if (node.k === "bin" && (node.op === "==" || node.op === "!=") && ((isMissing(node.a) && isNull(node.b)) || (isMissing(node.b) && isNull(node.a)))) return literal(node, node.op === "==");
     if (node.k === "bin" && (node.op === "&&" || node.op === "||")) {
       const wins = node.op === "||";
       if (isConstant(node.a)) return node.a.c === wins ? node.a : node.b;
@@ -59,6 +73,13 @@ export const prune = (root: Node, setting: Setting) => {
     const own = [...walk(loop)].filter((it) => it.k === "call" && simple(it.o ?? "") === "PacketWrapper");
     return own.every((it) => it.n === "user") && all.length > 0
       && all.every((it) => it.k === "do" && it.a.k === "assign" && it.a.a.k === "at" && it.a.a.a.k === "id" && it.a.a.a.n === list.n);
+  };
+
+  /** `items = wrapper.passthrough(TYPE); for (...) items[i] = change(items[i]);`: read, changed and written is the same */
+  const isPassedAndChanged = (read: Node, loop: Node): boolean => {
+    if (read.k !== "var" || read.init?.k !== "call" || read.init.n !== "passthrough" || simple(read.init.o ?? "") !== "PacketWrapper") return false;
+    if (/^(int|long|byte|short|float|double|boolean)\[]$/.test(read.t ?? "")) return false;
+    return isChangeOf(loop, { k: "do", l: read.l, a: { ...read.init, n: "write", args: [...read.init.args, { k: "id", l: read.l, n: read.n }] } });
   };
 
   /**
@@ -89,7 +110,14 @@ export const prune = (root: Node, setting: Setting) => {
     const out: Node[] = [];
     for (const it of all) {
       const flat = chosen(it);
-      if (!flat || flat.k === "nothing" || isLog(flat)) continue;
+      if (!flat || flat.k === "nothing" || isLog(flat) || (flat.k === "var" && isNeverThere(flat.init))) continue;
+      const last = out.at(-1);
+      if (last && isPassedAndChanged(last, flat)) {
+        const write: Node = { k: "do", l: last.l, a: { ...last.init, n: "write", t: "void", sig: [...last.init.sig, "java.lang.Object"], args: [...last.init.args, { k: "id", l: last.l, n: last.n, t: last.t ?? last.init.t }] } };
+        out.push({ ...last, init: { ...last.init, n: "read" } }, flat, write);
+        out.splice(-4, 1);
+        continue;
+      }
       out.push(...(flat !== it && flat.k === "block" ? statements(flat.all) : [flat]));
       if (out.length > 1 && isChangeOf(out.at(-1)!, out.at(-2)!)) out.push(...out.splice(-2).reverse());
       if (out.length > 1 && isPutOf(out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());

@@ -346,7 +346,7 @@ const changedItem = (direction: "client" | "server"): Entry => (body, node) => {
     return nothing(`if let Some(item) = ${it.mode !== "mut" ? `${paren(it.code)}.as_mut()` : it.of ? `${it.code}.as_deref_mut()` : it.code} {\n${change("item")};\n}`);
   }
   if (it.optional || isNull || node.args[1]!.isReplaced) {
-    const item = node.args[1]!.isReplaced && it.mode === "place" ? (it.optional ? `${it.code}.take()` : `std::mem::take(&mut ${it.code})`) : body.optionalOwned(it, node.args[1]!, node.t!).replace(/^Some\((.*)\)$/s, "$1");
+    const item = node.args[1]!.isReplaced && it.mode === "mut" ? (it.optional ? `${paren(it.code)}.map(std::mem::take)` : `std::mem::take(${it.code})`) : node.args[1]!.isReplaced && it.mode === "place" ? (it.optional ? `${it.code}.take()` : `std::mem::take(&mut ${it.code})`) : body.optionalOwned(it, node.args[1]!, node.t!).replace(/^Some\((.*)\)$/s, "$1");
     const given = it.optional ? `${paren(item)}.${body.world.hasNullItems(step, direction === "client" ? "server" : "client") ? "unwrap_or_else(Item::hole)" : "unwrap_or_default()"}` : item;
     return own(`{\nlet mut item = ${given};\n${code(change, "&mut item")};\n${isNull ? "item.or_nothing()" : "item"}\n}`, node.t!, isNull);
   }
@@ -707,7 +707,7 @@ export const API: Record<string, Entry> = {
     if (name === "handle1_19") return nothing(`rewriter::command::handle(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)}, &${commands})?`);
     return nothing(`registry.register(${body.copy(node.args[0]!)}, |wrapper, context| rewriter::command::handle(RULES, wrapper, context, &${commands}))`);
   }])),
-  "CommandRewriter.handleArgument/2": (body, node) => nothing(`${body.world.parsers(body, node)}(${body.expression(node.args[0]!).code}, ${context(body, node)}, ${body.text(body.expression(node.args[1]!), node.args[1]!)})?`),
+  "CommandRewriter.handleArgument/2": (body, node) => nothing(`${body.world.parsers(body, node, node.of?.k === "id" && node.of.n !== "super" && node.of.n !== "this" ? erased(node.of.t!) : body.around.dynamic)}(${body.expression(node.args[0]!).code}, ${context(body, node)}, ${body.text(body.expression(node.args[1]!), node.args[1]!)})?`),
   "CommandRewriter.handleSuggestionType/1": (body, node) => nothing(`${body.expression(node.args[0]!).code}.passthrough(STRING)?`),
   "CommandRewriter.handleArgumentType/1": (body, node) => own(`rewriter::command::new_name(RULES, ${body.text(body.expression(node.args[0]!), node.args[0]!)})`, node.t!, true),
   "CommandRewriter.handleArgumentType/2": (body, node) => own(`rewriter::command::new_name(RULES, ${body.text(body.expression(node.args[1]!), node.args[1]!)})`, node.t!, true),
@@ -915,7 +915,10 @@ export const API: Record<string, Entry> = {
   "PacketHandlers.map/2": (body, node) => {
     const [type, mapped] = [ofType(body, node.args[0]!), node.args[1]!];
     if (!body.program.is(mapped.t!, "com.viaversion.viaversion.api.type.Type")) return refuse(node, "a value that something else changes");
-    return nothing(`wrapper.passthrough_and_map(${type.code}, ${ofType(body, mapped).code})?`);
+    const to = ofType(body, mapped);
+    const [read, written] = [unboxed(inside(type)), unboxed(inside(to))];
+    if (isNumber(read) && isNumber(written) && read !== written) return nothing(`{\nlet value = wrapper.read(${type.code})?;\nwrapper.write(${to.code}, ${body.number("value", read, written)});\n}`);
+    return nothing(`wrapper.passthrough_and_map(${type.code}, ${to.code})?`);
   },
   "PacketHandlers.read/1": (body, node) => nothing(`wrapper.read(${ofType(body, node.args[0]!).code})?`),
   "PacketHandlers.create/2": (body, node) => {
@@ -951,7 +954,7 @@ export const API: Record<string, Entry> = {
     if (made.k !== "new" || made.body || !of) return refuse(node, "something that the connection keeps from now on");
     body.world.struct(of, node);
     if (body.world.isPutLater(of) && of.node.kind === "record") {
-      const values = [...of.fields].filter(([, it]) => !it.static).map(([name, it], index) => `${variable(name)}: ${body.owned(body.expression(made.args[index]!), made.args[index]!, it.t!)}`);
+      const values = [...of.fields].filter(([, it]) => !it.static).map(([name, it], index) => `${variable(name)}: ${body.world.isOptional(of, it) ? body.optionalOwned(body.expression(made.args[index]!), made.args[index]!, it.t!) : body.owned(body.expression(made.args[index]!), made.args[index]!, it.t!)}`);
       return nothing(`{\nlet value = ${body.types(of.name, node).rust} { ${values.join(", ")} };\n*${context(body, node)}.storage::<Option<_>>()? = Some(value)\n}`);
     }
     if (body.world.isPutLater(of) && made.args.length === 0) return nothing(`*${context(body, node)}.storage::<Option<_>>()? = Some(${body.types(of.name, node).rust}::default())`);
@@ -962,6 +965,11 @@ export const API: Record<string, Entry> = {
     const of = classLiteral(body, node.args[0]!);
     const code = `${context(body, node)}.storage::<Option<${body.types(of, node).rust}>>()?`;
     return isStatement(node) ? nothing(`*${code} = None`) : own(`${code}.take()`, of, true);
+  },
+  "UserConnection.has/1": (body, node) => {
+    const of = classLiteral(body, node.args[0]!);
+    if (!body.world.isPutLater(body.program.classes.get(erased(of))!)) return refuse(node, "whether the connection has something that it always has");
+    return own(`${context(body, node)}.storage::<Option<${body.types(of, node).rust}>>()?.is_some()`, "boolean");
   },
   "UserConnection.storables/1": (body, node) => symbol("stored", node.t!, context(body, node)),
   "UserConnection.get/1": (body, node) => symbol("stored", node.t!, context(body, node), true),
@@ -1350,6 +1358,9 @@ export const API: Record<string, Entry> = {
     nothing(`{\nlet options = Options { bits: ${body.copy(node.args[1]!, "byte")}, compression_threshold: ${body.copy(node.args[2]!, "int")} };\n${context(body, node)}.output(Output::${output}(options))\n}`)])),
 
   "StructuredEnchantmentRewriter.handleToServer/1": "rewriter::enchantments::to_server(RULES, $1m)?",
+  "UUID.equals/1": "($0 == $1)",
+  "new BitSetType/1": (body, node) => (node.args[0]!.c === 20 ? symbol("type", node.t!, "ACKNOWLEDGED_BIT_SET") : refuse(node, "a type of a set of bits")),
+  "CipherUtil.encryptNonce/2": "crate::rsa::encrypt_nonce($context, $1r, $2r)?",
   "UUID.toString/0": "java::uuid($0)",
   "UUIDUtil.parseUUID/1": "java::uuid_of($1s) -> own?",
   "UUID.fromString/1": (body, node) => own(`java::uuid_of(${body.text(body.expression(node.args[0]!), node.args[0]!)}).ok_or(NULL)?`, node.t!),
@@ -1599,6 +1610,7 @@ None => drop(${items}.remove(&${key.code})),
   "new BitSet/1": "Vec::<u8>::new()",
   "new BitSet/0": "Vec::<u8>::new()",
   "BitSet.set/1": (body, node) => nothing(`java::set_bit(${body.changeable(body.expression(node.of!, true), node.of!)}, ${body.copy(node.args[0]!, "int")})?`),
+  "BitSet.set/2": (body, node) => nothing(`(${body.copy(node.args[0]!, "int")}..${body.copy(node.args[1]!, "int")}).try_for_each(|bit| java::set_bit(${body.changeable(body.expression(node.of!, true), node.of!)}, bit))?`),
   "BitSet.get/1": "java::has_bit($0r, $1)",
   "BitSet.valueOf/1": "java::bits_of($1)",
   "BitSet.toLongArray/0": "java::longs_of($0r)",
@@ -1696,6 +1708,7 @@ None => drop(${items}.remove(&${key.code})),
   "ComponentRewriter.processText/2": processText,
   "ComponentRewriterBase.processText/2": processText,
   "Mappings.isIntIdIdentity/1": (body, node) => own(`rewriter::keeps_ids(${body.expression(node.args[0]!).code})`, "boolean"),
+  "ComponentUtil.plainToJson/1": (body, node) => own(`text::convert::plain_to_json(${body.text(body.expression(node.args[0]!), node.args[0]!)})`, node.t!.replace("JsonObject", "JsonElement")),
   "ComponentUtil.emptyJsonComponent/0": (_, node) => own("text::convert::empty_json()", node.t!.replace("JsonObject", "JsonElement")),
   "Base64.getEncoder/0": (_, node) => symbol("base64", node.t!),
   "Base64.getDecoder/0": (_, node) => symbol("base64", node.t!),

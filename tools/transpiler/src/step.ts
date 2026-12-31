@@ -45,6 +45,7 @@ const HOOKS: Hook[] = [
   { getter: "getComponentRewriter", method: "handleWrittenBookContents", rust: `handle_book(&self, _: Rules, ${CONTEXT}, components: &mut Compound)`, given: [user, changing("components", COMPOUND)] },
   { getter: "getComponentRewriter", method: "processCompoundTag", rust: `handle_text(&self, _: Rules, ${CONTEXT}, text: &mut Compound)`, given: [user, changing("text", COMPOUND)] },
   { getter: "getComponentRewriter", method: "handleTranslate", rust: `handle_translate(&self, _: Rules, ${CONTEXT}, key: &mut NbtText)`, given: [user, { code: "", type: COMPOUND, mode: "symbol", symbol: "the text around a key" }, changing("key", `${NBT}StringTag`)] },
+  { getter: "getComponentRewriter", method: "mappedTranslationKey", rust: "mapped_translation(&self, key: &str)", given: [{ code: "key", type: "java.lang.String", mode: "ref" }], gives: "Option<String>" },
   { getter: "getComponentRewriter", method: "handleHoverEvent", rust: `handle_hover_event(&self, _: Rules, ${CONTEXT}, event: &mut Compound)`, given: [user, changing("event", COMPOUND)] },
   { getter: "getComponentRewriter", method: "handleClickEvent", rust: `handle_click_event(&self, _: Rules, ${CONTEXT}, event: &mut Compound)`, given: [user, changing("event", COMPOUND)] },
   { getter: "getRecipeRewriter", method: "handleTag", rust: "recipe_tag(&self, _: Rules, wrapper: &mut Wrapper<'_>)", given: [changing("wrapper", WRAPPER)] },

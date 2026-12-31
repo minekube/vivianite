@@ -4,6 +4,7 @@
  */
 export const REGISTRATIONS: Record<string, { code: string; /** The class that a rewriter has to be, as its parts have another form in others */ needs?: string; /** Does nothing for steps that have no data */ isAboutData?: boolean }> = {
   "EntityRewriter.registerSetEntityData/1": { code: "rewriter::entity_data::register(registry, RULES, $1)" },
+  "EntityRewriter.registerSetEntityData/2": { code: "rewriter::entity_data::register_between(registry, RULES, $1, $2, $2)" },
   "EntityRewriter.registerSetEntityData/3": { code: "rewriter::entity_data::register_between(registry, RULES, $1, $2, $3)" },
   "EntityRewriter.registerRemoveEntities/1": { code: "rewriter::entity::register_remove_entities(registry, RULES, $1)" },
   "EntityRewriter.registerGameEvent/1": { code: "rewriter::entity::register_game_event(registry, $1)" },

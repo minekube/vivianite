@@ -4,7 +4,7 @@ import { type Around, asStatement, Body, isStatement, refuse, Refused, type Valu
 import { isUsed, API } from "./api.ts";
 import { snake, stepModule, string, variable } from "./names.ts";
 import { type Class, erased, type Method, type Node, parts, type Program, simple, typeArguments, walk } from "./tree.ts";
-import { element, entry, type RustType, Types } from "./types.ts";
+import { element, entry, isArray, type RustType, Types } from "./types.ts";
 import { prune } from "./prune.ts";
 import { Shared } from "./shared.ts";
 import { versionKey } from "./versions.ts";
@@ -805,7 +805,7 @@ export class Vivianite implements World {
     if (!method.node.body) return refuse(node, `${method.of.simple}.${method.name}/${method.sig.length}, which others implement`);
     const isInstance = !method.node.static;
     const dynamic = isInstance && life === "one" && receiver ? this.dynamic(receiver, body) : null;
-    if (isInstance && !dynamic && this.program.isOverridden(method)) return refuse(node, `${method.of.simple}.${method.name}/${method.sig.length}, which others have too`);
+    if (isInstance && !dynamic && this.program.isOverridden(method) && !this.known.byHand.has(`${body.around.step?.name} ${method.of.simple}.${method.name}/${method.sig.length}`)) return refuse(node, `${method.of.simple}.${method.name}/${method.sig.length}, which others have too`);
     // `Protocol1_20_3To1_20_5.MAPPINGS.blockName(id)`: the data say which step it is
     const step = body.around.step ?? (receiver?.symbol === "data" ? (this.steps.get(stepOf(method.of.file) ?? "") ?? null) : null);
     if (isInstance && life === "one" && !step) return refuse(node, `${method.of.simple}.${method.name}/${method.sig.length} of an unknown step`);
@@ -884,6 +884,7 @@ export class Vivianite implements World {
         }
         case "symbol": {
           const value = body.expression(argument);
+          if (parameter.symbol === "protocol" && value.symbol === "this" && this.program.is(argument.t!, PROTOCOL)) return void others.push("RULES");
           if (value.symbol !== parameter.symbol) return void refuse(argument, `${simple(it.t!)} as a parameter`);
           if (parameter.symbol === "tracked") return void others.push(value.code.split("|")[1]!);
           if (parameter.symbol !== "component") return void others.push(value.code);
@@ -1303,9 +1304,9 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     return it.k === "call" && !it.of && it.args.length === 1 && it.args[0].k === "id" && this.givesTheSame(this.program.method(it.o ?? "", it.n!, it.sig ?? []));
   }
 
-  parsers(body: Body, node: Node): string {
+  parsers(body: Body, node: Node, of: string): string {
     const step = body.around.step ?? refuse(node, "commands of an unknown step");
-    const known = this.program.classes.get(erased(body.around.dynamic))!;
+    const known = this.program.classes.get(erased(of))!;
     const key = `${known.name}@${step.name} parsers`;
     const module = this.moduleOf(known, step);
     const name = `parsers${known.outer ? `_${snake(known.simple.split(".").slice(1).join("_"))}` : ""}`;
@@ -1648,14 +1649,28 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     return of.node.kind === "record" && !isOwn && [...of.fields.values()].every((it) => it.static || /^(int|long|short|byte|char|boolean|java\.lang\.String)$/.test(it.t!));
   }
 
-  private isOptional(of: Class, field: Node): boolean {
+  isOptional(of: Class, field: Node): boolean {
     if (field.nullable) return true;
+    if (of.node.kind === "record" && isArray(field.t!) && this.isMadeWithout(of, field)) return true;
     // Records are made of what was read, and a tag may be the one that is none. Java only notices when somebody uses it.
     if (of.node.kind === "record" && !field.static && /^com\.viaversion\.nbt\.tag\.(Compound)?Tag$/.test(field.t!)) return true;
     const kind = this.types.of(field.t!)?.kind;
     if (kind === "copy" && !field.static && /[.]/.test(field.t!) && this.isEmptied(of, field.n!)) return true;
     // It is null until somebody gives it a value
     return of.node.kind !== "record" && !field.static && !field.init && !field.final && !/^(int|long|short|byte|char|float|double|boolean)$/.test(field.t!);
+  }
+
+  private readonly madeWithout = new Map<Node, boolean>();
+
+  /** Whether the step of a record gives it a `null` for this */
+  private isMadeWithout(of: Class, field: Node): boolean {
+    const known = this.madeWithout.get(field);
+    if (known !== undefined) return known;
+    const index = [...of.fields.values()].filter((it) => !it.static).indexOf(field);
+    const all = [...this.program.classes.values()].filter((it) => stepOf(it.file) === stepOf(of.file)).flatMap((it) => it.methods);
+    const is = all.some((it) => it.node.body && [...walk(it.node.body)].some((one) => one.k === "new" && erased(one.o ?? "") === of.name && isNull(one.args[index])));
+    this.madeWithout.set(field, is);
+    return is;
   }
 
   /** Whether a class takes the value of one of its fields away again */

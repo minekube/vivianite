@@ -142,7 +142,8 @@ export interface World {
   /** What a class does with the arguments of commands, as a constant */
   commands(body: Body, node: Node, of: string): string;
   /** What the constructors of a class of commands have registered */
-  parsers(body: Body, node: Node): string;
+  parsers(body: Body, node: Node, of: string): string;
+  isOptional(of: Class, field: Node): boolean;
   dispatch(node: Node, dynamic: string): Method | null;
   /** Something that a step is told while it registers its packets */
   /** Whether each connection has one from the beginning on */
@@ -205,6 +206,9 @@ const COMPARES: Record<string, string> = { "==": "!=", "!=": "==", "<": ">=", ">
 /** `name != null` */
 const isPresent = (it: Node, name: string) => it.k === "bin" && it.op === "!=" && it.a.k === "id" && it.a.n === name && it.b.k === "lit" && it.b.c === undefined;
 const isSame = (a: Node, b: Node): boolean => a.k === b.k && a.n === b.n && a.c === b.c && a.op === b.op && parts(a).length === parts(b).length && parts(a).every((it, index) => isSame(it, parts(b)[index]!));
+
+/** Whether a `continue` without a name goes on with a loop that stands in this */
+const isOfInnerLoop = (it: Node, root: Node): boolean => parts(root).some((one) => (["for", "each", "while"].includes(one.k) && [...walk(one)].includes(it)) || isOfInnerLoop(it, one));
 
 /** The assignment of `(it = something) != null` */
 const isKept = (node: Node): Node | null => {
@@ -927,6 +931,7 @@ export class Body {
       const of = this.present(this.expression(node.of), node, false);
       return { code: `${literals(of.code) ?? paren(of.code)}.len() as i32`, type: "int", mode: "own" };
     }
+    if (node.n === "this" && this.program.is(node.t!, "com.viaversion.viaversion.api.protocol.Protocol")) return { code: "", type: node.t!, mode: "symbol", symbol: "this" };
     if (node.s !== "field" && node.s !== "enum_constant") return refuse(node, `the name ${node.n}`);
     const isStatic = node.static || node.s === "enum_constant";
     return this.fieldOf(node, isStatic ? null : this.expression(node.of, change), change);
@@ -1089,6 +1094,12 @@ export class Body {
       const it = this.expression(node.a, change);
       return { ...it, code: it.code.replace(".note_of::", ".note::").replace(/\?$/, "") };
     }
+    // `it != null ? it : other`, and nobody asks for `it` afterwards
+    const asked = isPresent(node.if, node.a.n ?? "") && node.a.k === "id" ? this.variables.get(node.a) : undefined;
+    const found = asked && this.lookup(asked);
+    if (change && found?.optional && found.mode === "place" && this.kind(found.type, node) === "object" && this.isLast(asked!, node.a)) {
+      return { code: `(match ${found.code} { Some(it) => it, None => ${this.owned(this.expression(node.b), node.b, node.t!)} })`, type: node.t!, mode: "own" };
+    }
     return this.within(() => {
       const [condition, first, second] = this.isNegative(node.if) ? [this.negated(node.if), node.b, node.a] : [node.if, node.a, node.b];
       const code = this.condition(condition as Node);
@@ -1201,7 +1212,7 @@ export class Body {
     const isOf = (it: Node | undefined) => it?.k === "id" && this.variables.get(it) === of;
     const loop = all!.slice(at + 1).find((it) => [...walk(it)].some(isOf));
     if (!loop || !["for", "each"].includes(loop.k)) return null;
-    if ([...walk(loop.body)].some((it) => it.k === "continue" || (it.k === "break" && it.n) || it.k === "return")) return null;
+    if ([...walk(loop.body)].some((it) => (it.k === "continue" && (it.n || !isOfInnerLoop(it, loop.body))) || (it.k === "break" && it.n) || it.k === "return")) return null;
     const statements = (loop.body.k === "block" ? loop.body.all : [loop.body]) as Node[];
     if (statements.some((it) => it.k === "break")) return null;
     const uses = [...walk(loop.body)].filter(isOf);
@@ -1881,11 +1892,13 @@ export class Body {
   }
 
   private elementAssignment(node: Node, a: Node, op: string | undefined, b: Node): string {
+    // What is given away here is what gets the new value
+    if (b.k === "call" && a.a.k === "id" && a.i.k === "id") for (const it of b.args as Node[]) if (it.k === "at" && isSame(it, a)) it.isReplaced = true;
     const type = element(a.a.t!);
     const list = this.changeable(this.expression(a.a, true), a.a);
     const index = this.copy(a.i, "int");
     const value = op ? this.binary({ k: "bin", l: node.l, op, a, b, t: this.promoted(type, b.t!) }) : this.expression(b);
-    const code = this.owned(value, b, type);
+    const code = simple(type) === "Item" && value.optional ? `${paren(this.optionalOwned(value, b, type))}.unwrap_or_else(Item::hole)` : this.owned(value, b, type);
     return `*java::at_mut(${list}, ${index})? = ${type === "byte" ? `${paren(code)} as u8` : code};`;
   }
 
@@ -2637,7 +2650,10 @@ export class Body {
         if (wrapper && !this.variables.has(wrapper)) this.prepare(lambda, []);
         if (wrapper) this.parameter(this.variables.get(wrapper)!, { code: "wrapper", type: wrapper.t!, mode: "mut" });
         const code = lambda.body.k === "block" ? this.statements(lambda.body.all) : this.action(lambda.body);
-        return `|wrapper, context| {\n${code}\n${/return Ok\(\(\)\);\s*$/.test(code) ? "" : "Ok(())\n"}}`;
+        const inside = new Set([...walk(lambda)]);
+        // A number that the method around it was given
+        const hasGiven = [...inside].some((it) => it.k === "id" && this.variables.has(it) && !inside.has(this.variables.get(it)!.node) && this.lookup(this.variables.get(it)!)?.mode === "place");
+        return `${hasGiven ? "move " : ""}|wrapper, context| {\n${code}\n${/return Ok\(\(\)\);\s*$/.test(code) ? "" : "Ok(())\n"}}`;
       });
     } finally {
       this.targets.pop();
