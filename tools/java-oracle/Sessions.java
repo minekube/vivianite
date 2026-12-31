@@ -231,7 +231,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -713,6 +713,17 @@ final class Sessions {
         return true;
     }
 
+    private boolean around1_19_4(final List<Packet> played) {
+        if (!Around1_19_4.isMeant(client, server)) return true;
+        final var around = new Around1_19_4(random, tags, serverProtocol(), server);
+        for (int i = random.nextInt(4); i > 0; i--) {
+            if (session(played).getProtocolInfo().getServerState() != State.PLAY) return true;
+            final var tracker = last.getEntityTracker(serverProtocol().getClass());
+            if (!toClient(played, around.packets(tracker == null || !tracker.hasClientEntityId() ? 5 : tracker.clientEntityId()))) return false;
+        }
+        return true;
+    }
+
     private boolean around1_20_5(final List<Packet> played) {
         final var path = manager.getProtocolPath(client, server);
         final boolean isOld = path.getLast().protocol() instanceof Protocol1_20_3To1_20_5;
@@ -953,7 +964,16 @@ final class Sessions {
     }
 
     private boolean isWorth(final List<Packet> played, final Direction direction, final byte[] packet, final boolean mayFail) {
+        if (direction == Direction.CLIENTBOUND && hasNoText(played, packet)) return false;
         return mayFail || session(played).play(direction, packet).stream().noneMatch(it -> it[0].equals("=error"));
+    }
+
+    /** A server that says nothing about itself, or a menu without a title, not even an empty text. That is an error for one step, but two together don't see it (decision 70). */
+    private boolean hasNoText(final List<Packet> played, final byte[] packet) {
+        if (client.newerThan(ProtocolVersion.v1_19_3) || server.olderThan(ProtocolVersion.v1_20_3) ) return false;
+        final var types = serverProtocol().getPacketTypesProvider();
+        final int place = packet[0] == types.unmappedClientboundType(State.PLAY, "SERVER_DATA").getId() ? 1 : packet[0] == types.unmappedClientboundType(State.PLAY, "OPEN_SCREEN").getId() ? 3 : packet.length;
+        return place < packet.length && packet[place] == 0 && session(played).getProtocolInfo().getServerState() == State.PLAY;
     }
 
     private boolean mayFail() {
@@ -1058,6 +1078,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_19_4)) return com.viaversion.viaversion.api.type.types.version.Types1_19_3.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_20)) return com.viaversion.viaversion.api.type.types.version.Types1_19_4.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_20_2)) return com.viaversion.viaversion.api.type.types.version.Types1_20.ENTITY_DATA_TYPES.values();
         return server.olderThan(ProtocolVersion.v1_20_3) ? com.viaversion.viaversion.api.type.types.version.Types1_20_2.ENTITY_DATA_TYPES.values()
@@ -1082,7 +1103,7 @@ final class Sessions {
         if (tracker == null) return true;
         for (int i = random.nextInt(3); i > 0; i--) {
             final var made = new Chunks(random, tags, protocol.getMappingData(), client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
-            final boolean isWhole = random.nextBoolean();
+            final boolean isWhole = random.nextBoolean() || server.olderThan(ProtocolVersion.v1_19_4);
             final var packet = packet(types.unmappedClientboundType(State.PLAY, isWhole ? "LEVEL_CHUNK_WITH_LIGHT" : "CHUNKS_BIOMES"));
             if (isWhole) made.chunk(packet);
             else made.biomes(packet);

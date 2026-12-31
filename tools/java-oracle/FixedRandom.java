@@ -21,7 +21,7 @@ public final class FixedRandom {
     }
 
     public static int nextInt(final ThreadLocalRandom ignored, final int origin, final int bound) {
-        return (int) (origin + (RANDOM >>> 1) % ((long) bound - origin));
+        return (int) (origin + ((RANDOM >>> 1) + timesAsked("nextEntityId")) % ((long) bound - origin));
     }
 
     public static float nextFloat(final ThreadLocalRandom ignored) {
@@ -41,9 +41,13 @@ public final class FixedRandom {
         return Math.sqrt(-2 * Math.log(1 - chance)) * Math.cos(2 * Math.PI * chance);
     }
 
+    /** Whoever calls itself again because a number is taken gets the next one */
+    private static long timesAsked(final String method) {
+        final long calls = StackWalker.getInstance().walk(all -> all.filter(it -> it.getMethodName().equals(method)).count());
+        return Math.max(calls - 1, 0);
+    }
+
     public static UUID randomUUID() {
-        // Whoever asks again because this one is taken gets the next one
-        final long again = StackWalker.getInstance().walk(all -> all.filter(it -> it.getMethodName().equals("storeClickEvent")).count());
-        return new UUID((RANDOM & 0xffffffffffff0fffL) | 0x4000L, ((RANDOM & 0x3fffffffffffffffL) | 0x8000000000000000L) + Math.max(again - 1, 0));
+        return new UUID((RANDOM & 0xffffffffffff0fffL) | 0x4000L, ((RANDOM & 0x3fffffffffffffffL) | 0x8000000000000000L) + timesAsked("storeClickEvent"));
     }
 }

@@ -273,6 +273,9 @@ final class Before1_20_5 {
                     effects.put("particle", particle);
                 }
                 final CompoundTag tag = tags.compound("temperature", number());
+                // Another word for it since 1.19.4
+                if (!tags.oneIn(400)) tag.putString("precipitation", tags.any("none", "rain", "snow"));
+                if (!tags.oneIn(400)) tag.putBoolean("has_precipitation", tags.oneIn(2));
                 tag.put("effects", effects);
                 return tag;
             }

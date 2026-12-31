@@ -137,7 +137,8 @@ final class Tags {
         final String name = key.substring(1);
         if (oneIn(30)) tag.put("!minecraft:" + name, new CompoundTag());
         if (oneIn(30)) tag.put("!" + name, new CompoundTag());
-        if (oneIn(15)) tag.put(name, ((Supplier<Tag>) value).get());
+        // Java can have a component whose value is null, and only sees it if no other one replaces it (decision 70)
+        if (oneIn(15) && !name.endsWith("enchantments")) tag.put(name, ((Supplier<Tag>) value).get());
         tag.put((random.nextBoolean() ? "minecraft:" : "") + name, made);
     }
 

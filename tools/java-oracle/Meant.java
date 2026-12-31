@@ -32,6 +32,7 @@ final class Meant {
     private static final int SMITHING_TABLE = 21;
     /** The event of a jukebox that begins to play */
     private static final int PLAYS_RECORD = 1010;
+    private static final int BREAKS_BLOCK = 2001;
     /** Block entities in which steps change something */
     private static final Set<String> WITH_CONTENT = Set.of("sign", "hanging_sign", "shelf", "campfire", "vault", "decorated_pot", "skull", "banner");
     private static final List<String> HOSTS = List.of("beacon", "localhost", "localhost", "localhost", "localhost?a=b", "localhost?a=b\0FML2\0", "localhost\0FML", "a///b?c", "a///b?c///d\0e", "?");
@@ -71,7 +72,7 @@ final class Meant {
             if (packet.equals("ENTITY_EVENT") || packet.equals("SET_ENTITY_LINK")) made.writeInt(entity());
             else number(made, entity());
             if (packet.equals("ANIMATE")) made.writeByte(random.nextInt(7));
-            if (packet.equals("ENTITY_EVENT")) made.writeByte(any(29, 30, random.nextInt(100)));
+            if (packet.equals("ENTITY_EVENT")) made.writeByte(any(29, 30, 2, 33, 36, 37, 44, 57, random.nextInt(100)));
             if (packet.equals("UPDATE_MOB_EFFECT")) number(made, any(8, random.nextInt(40)));
             if (packet.equals("SET_EQUIPMENT")) equipment(made);
         } else {
@@ -255,6 +256,12 @@ final class Meant {
                         made.writeInt(PLAYS_RECORD);
                         Types.BLOCK_POSITION1_14.write(made, new BlockPosition(1, 2, 3));
                         made.writeInt(random.nextInt(4) == 0 ? random.nextInt(1500) : server.olderThan(ProtocolVersion.v1_21) ? record() : random.nextInt(20));
+                        break;
+                    }
+                    if (random.nextInt(3) == 0) {
+                        made.writeInt(BREAKS_BLOCK);
+                        Types.BLOCK_POSITION1_14.write(made, new BlockPosition(1, 2, 3));
+                        made.writeInt(random.nextInt(24000));
                         break;
                     }
                     final var events = dictionaries.getFirst().numbers().stream().filter(it -> it >= 1000 && it < 4000).toList();

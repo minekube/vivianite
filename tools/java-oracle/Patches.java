@@ -114,6 +114,48 @@ final class Patches {
         Files.write(file, changed);
     }
 
+    private static final String BOATS = "com/viaversion/viaversion/protocols/v1_21to1_21_2/rewriter/EntityPacketRewriter1_21_2.class";
+
+    /** And across packets: 1.21 to 1.21.2 sends the list of data that it keeps for a boat, so later steps change what it sends the next time. */
+    private static void copyBoatData(final JarFile jar, final Path classes) throws Exception {
+        final Path file = classes.resolve(BOATS);
+        final var list = ClassDesc.of("java.util.List");
+        final int[] copies = {0};
+        final var transform = ClassTransform.transformingMethodBodies(method -> !method.methodName().equalsString("handleEntityData"), (code, element) -> {
+            code.with(element);
+            if (!(element instanceof final InvokeInstruction call) || !call.name().equalsString("entityData") || !call.owner().asInternalName().endsWith("$BoatEntity")) return;
+            code.invokestatic(ClassDesc.of("Repairs"), "copy", MethodTypeDesc.of(list, list));
+            copies[0]++;
+        });
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(jar.getInputStream(jar.getEntry(BOATS)).readAllBytes()), transform);
+        if (copies[0] != 1) throw new IllegalStateException("the boats of 1.21 to 1.21.2 are sent " + copies[0] + " times, not once");
+        Files.createDirectories(file.getParent());
+        Files.write(file, changed);
+    }
+
+    private static final String TAGS = "com/viaversion/viaversion/api/type/types/misc/TagType.class";
+
+    /**
+     * A list with several kinds of tags has compounds around them when it is written, and none after it was read. Via makes some with
+     * them for steps that come later, so the hash of such a text is another one than if it had been sent. Here it always is the latter.
+     */
+    private static void hashWhatIsRead(final JarFile jar, final Path classes) throws Exception {
+        final Path file = classes.resolve(TAGS);
+        final var object = ClassDesc.of("java.lang.Object");
+        final int[] lists = {0};
+        final var transform = ClassTransform.transformingMethodBodies((code, element) -> {
+            if (element instanceof final InvokeInstruction call && call.name().equalsString("write") && call.owner().asInternalName().endsWith("$ListSerializer")) {
+                code.invokestatic(ClassDesc.of("Repairs"), "unwrap", MethodTypeDesc.of(object, object));
+                lists[0]++;
+            }
+            code.with(element);
+        });
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(jar.getInputStream(jar.getEntry(TAGS)).readAllBytes()), transform);
+        if (lists[0] != 1) throw new IllegalStateException("tags write " + lists[0] + " kinds of lists, not one");
+        Files.createDirectories(file.getParent());
+        Files.write(file, changed);
+    }
+
     /** Has to come before anything of Via is used. The jar lacks interfaces that javac wants, so this writes the classes itself. */
     static void write(final Path jarPath, final Path classes) throws Exception {
         try (var jar = new JarFile(jarPath.toFile())) {
@@ -122,6 +164,8 @@ final class Patches {
             fixRandom(jar, classes);
             copyParticles(classes);
             copyExplosionParticles(jar, classes);
+            copyBoatData(jar, classes);
+            hashWhatIsRead(jar, classes);
             for (final String[] names : CLASSES) {
                 final var parent = ClassFile.of().parse(jar.getInputStream(jar.getEntry(PACKAGE + names[1] + ".class")).readAllBytes());
                 final var parentName = ClassDesc.ofInternalName(PACKAGE + names[1]);
