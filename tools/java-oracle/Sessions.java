@@ -1210,6 +1210,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_13_2)) return com.viaversion.viaversion.api.type.types.version.Types1_13.ENTITY_DATA_TYPES.values();
         if (Around1_14.isBefore(server)) return com.viaversion.viaversion.api.type.types.version.Types1_13_2.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_16)) return com.viaversion.viaversion.api.type.types.version.Types1_14.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_17)) return com.viaversion.viaversion.api.type.types.version.Types1_16.ENTITY_DATA_TYPES.values();

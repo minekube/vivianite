@@ -30,6 +30,9 @@ final class Around1_14 {
     private static final List<String> RECIPES = List.of("crafting_shapeless", "crafting_shaped", "smelting", "crafting_special_banneraddpattern", "crafting_special_repairitem", "crafting_special_mapcloning", "blasting", "smoking", "campfire_cooking", "stonecutting");
     private static final List<String> SOUNDS = List.of("item.book.page_turn", "minecraft:entity.parrot.imitate.panda", "block.bamboo.break", "minecraft:block.bamboo.fall", "entity.parrot.imitate.enderman", "a:b");
     private static final List<String> SHOWN = List.of("\"{id:\\\"minecraft:stone\\\",Count:1b}\"", "\"{id:\\\"a\\\",tag:{display:{Lore:[\\\"\\u00a7cred\\\",\\\"b\\\"]}}}\"", "[{\"text\":\"{tag:{display:{Name:\\\"a\\\",Lore:[]}}}\"}]", "{\"text\":\"{\"}", "\"{tag:{display:{Lore:[1,2]}}}\"", "\"[1]\"");
+    /** Titles that 1.13 has to get as old text */
+    private static final List<String> FORMATTED = List.of("{\"translate\":\"container.chest\"}", "{\"translate\":\"container.chest\",\"color\":\"red\"}", "{\"text\":\"a\",\"bold\":true,\"extra\":[{\"text\":\"b\",\"color\":\"blue\"},\"c\"]}", "\"a\"",
+        "[\"a\",{\"text\":\"b\",\"italic\":true}]", "{\"text\":\"\"}", "{\"translate\":\"entity.minecraft.pig\",\"with\":[\"a\"]}", "{\"keybind\":\"key.jump\"}", "{\"a\":1}", "null");
     private static final int ME = 109, OTHER = 110;
 
     private final RandomGenerator random;
@@ -51,11 +54,15 @@ final class Around1_14 {
 
     /** Whether the step between them is there, and the server is near it */
     static boolean isMeant(final ProtocolVersion client, final ProtocolVersion server) {
-        return isBefore(client) != isBefore(server) && server.olderThan(ProtocolVersion.v1_15) && server.newerThanOrEqualTo(ProtocolVersion.v1_13);
+        return (isBefore(client) != isBefore(server) || isBefore(client)) && server.olderThan(ProtocolVersion.v1_15) && server.newerThanOrEqualTo(ProtocolVersion.v1_13);
     }
 
     List<Around1_19_3.Said> packets() {
         all.clear();
+        if (isBefore(client) && isBefore(server) && random.nextInt(3) != 0) {
+            around1_13();
+            return List.copyOf(all);
+        }
         switch (random.nextInt(12)) {
             case 0 -> menu();
             case 1 -> trades();
@@ -82,6 +89,149 @@ final class Around1_14 {
             }
         }
         return List.copyOf(all);
+    }
+
+    /** What the versions from 1.13 to 1.13.2 do in different ways */
+    private void around1_13() {
+        switch (random.nextInt(9)) {
+            case 0 -> {
+                final var asks = toServer("COMMAND_SUGGESTION");
+                number(asks, 1);
+                Types.STRING.write(asks, any(List.of("/a", "a", "/", "", "//a b")));
+                final var answer = toClient("COMMAND_SUGGESTIONS");
+                final int count = random.nextInt(3);
+                number(answer, 1, random.nextInt(-1, 5), 2, count);
+                for (int i = 0; i < count; i++) {
+                    Types.STRING.write(answer, "b");
+                    Types.OPTIONAL_COMPONENT.write(answer, random.nextBoolean() ? null : JsonParser.parseString(any(TITLES)));
+                }
+            }
+            case 1 -> {
+                final var book = toServer("EDIT_BOOK");
+                item(client).write(book, item());
+                book.writeBoolean(random.nextBoolean());
+                if (client.newerThan(ProtocolVersion.v1_13)) number(book, random.nextInt(2));
+            }
+            case 2 -> {
+                final var boss = toClient("BOSS_EVENT");
+                Types.UUID.write(boss, new UUID(1, random.nextInt(2)));
+                final int action = random.nextInt(6);
+                number(boss, action);
+                if (action == 0 || action == 3) Types.COMPONENT.write(boss, JsonParser.parseString(any(TITLES)));
+                if (action == 0 || action == 2) boss.writeFloat(1);
+                if (action == 0 || action == 4) number(boss, 1, 2);
+                if (action == 0 || action == 5) boss.writeByte(random.nextInt(random.nextInt(4) == 0 ? 256 : 8));
+            }
+            case 3 -> {
+                final var event = toClient("LEVEL_EVENT");
+                final int kind = any(List.of(2000, 2000, 1010, 2001, 1));
+                event.writeInt(kind);
+                position(server, event, random.nextInt(-9, 9), random.nextInt(256), 3);
+                event.writeInt(random.nextInt(kind == 2000 ? 10 : kind == 1010 ? 800 : 8600)).writeBoolean(false);
+            }
+            case 4 -> {
+                final var menu = toClient("OPEN_SCREEN").writeByte(1);
+                Types.STRING.write(menu, "minecraft:chest");
+                Types.COMPONENT.write(menu, JsonParser.parseString(any(FORMATTED)));
+                menu.writeByte(27);
+            }
+            case 5 -> {
+                final var commands = toClient("COMMANDS");
+                number(commands, 2);
+                commands.writeByte(0);
+                number(commands, 1, 1);
+                commands.writeByte(6);
+                number(commands, 0);
+                Types.STRING.write(commands, "a");
+                Types.STRING.write(commands, any(List.of("minecraft:dimension", "minecraft:column_pos", "minecraft:vec2", "minecraft:block_pos")));
+                number(commands, 0);
+            }
+            case 6 -> particles();
+            case 7 -> {
+                final var advancements = toClient("UPDATE_ADVANCEMENTS").writeBoolean(random.nextBoolean());
+                final int count = random.nextInt(3);
+                number(advancements, count);
+                for (int i = 0; i < count; i++) {
+                    Types.STRING.write(advancements, "a:" + i);
+                    Types.OPTIONAL_STRING.write(advancements, i == 0 ? null : "a:0");
+                    final boolean isShown = random.nextBoolean();
+                    advancements.writeBoolean(isShown);
+                    if (isShown) {
+                        Types.COMPONENT.write(advancements, JsonParser.parseString(any(TITLES)));
+                        Types.COMPONENT.write(advancements, JsonParser.parseString(any(TITLES)));
+                        write(advancements, item());
+                        number(advancements, 1);
+                        final int flags = random.nextInt(8);
+                        advancements.writeInt(flags);
+                        if ((flags & 1) != 0) Types.STRING.write(advancements, "minecraft:a.png");
+                        advancements.writeFloat(1).writeFloat(2);
+                    }
+                    Types.STRING_ARRAY.write(advancements, new String[] {"c"});
+                    number(advancements, 1);
+                    Types.STRING_ARRAY.write(advancements, new String[] {"c"});
+                }
+                number(advancements, 0, 0);
+            }
+            default -> things();
+        }
+    }
+
+    private void particles() {
+        final int kind = any(List.of(27, 27, 3, 20, 11, 1));
+        final var packet = toClient("LEVEL_PARTICLES");
+        packet.writeInt(kind).writeBoolean(false);
+        for (int i = 0; i < 7; i++) packet.writeFloat(i);
+        packet.writeInt(4);
+        particle(packet, kind);
+    }
+
+    private void particle(final ByteBuf packet, final int kind) {
+        if (kind == 27) write(packet, item());
+        if (kind == 3 || kind == 20) number(packet, random.nextInt(8600));
+        if (kind == 11) packet.writeFloat(1).writeFloat(0).writeFloat(0).writeFloat(1);
+    }
+
+    /** Data of things that shoot or carry a block, and an item and a particle as data */
+    private void things() {
+        final var kind = any(List.of(EntityTypes1_13.EntityType.ARROW, EntityTypes1_13.EntityType.SPECTRAL_ARROW, EntityTypes1_13.EntityType.TRIDENT, EntityTypes1_13.EntityType.MINECART,
+            EntityTypes1_13.EntityType.FALLING_BLOCK, EntityTypes1_13.EntityType.AREA_EFFECT_CLOUD, EntityTypes1_13.EntityType.ITEM));
+        spawn(OTHER, kind.getId());
+        final var data = toClient("SET_ENTITY_DATA");
+        number(data, OTHER);
+        for (int i = random.nextInt(1, 4); i > 0; i--) {
+            switch (random.nextInt(6)) {
+                case 0 -> {
+                    data.writeByte(7);
+                    number(data, 12);
+                    data.writeBoolean(false);
+                }
+                case 1 -> {
+                    data.writeByte(8);
+                    number(data, 1, random.nextInt(4));
+                }
+                case 2 -> {
+                    data.writeByte(9);
+                    number(data, any(List.of(1, 13)), random.nextInt(8600));
+                }
+                case 3 -> {
+                    final int particle = any(List.of(27, 27, 3, 20, 11, 1));
+                    data.writeByte(9);
+                    number(data, 15, particle);
+                    particle(data, particle);
+                }
+                case 4 -> {
+                    data.writeByte(6);
+                    number(data, 6);
+                    write(data, item());
+                }
+                default -> {
+                    data.writeByte(2);
+                    number(data, 5);
+                    Types.OPTIONAL_COMPONENT.write(data, random.nextBoolean() ? null : JsonParser.parseString(any(TITLES)));
+                }
+            }
+        }
+        data.writeByte(255);
     }
 
     private static void number(final ByteBuf packet, final int... numbers) {

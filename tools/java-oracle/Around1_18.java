@@ -88,7 +88,7 @@ final class Around1_18 {
         }
         if (random.nextInt(3) != 0) tag.putString("title", page(0, random.nextInt(4) == 0 ? 140 : 20));
         final Item item = random.nextInt(8) == 0 ? null : new DataItem(942, (byte) 1, random.nextInt(8) == 0 ? null : tag);
-        Types.ITEM1_13_2.write(edit, item);
+        Around1_14.item(client).write(edit, item);
         edit.writeBoolean(isSigned);
         Types.VAR_INT.writePrimitive(edit, random.nextInt(9));
     }
@@ -108,22 +108,22 @@ final class Around1_18 {
                     final boolean isMouse = random.nextInt(4) == 0;
                     final var set = toClient("CONTAINER_SET_SLOT").writeByte(isMouse ? -1 : random.nextInt(3));
                     state(set);
-                    Types.ITEM1_13_2.write(set.writeShort(isMouse ? -1 : 1), item());
+                    Around1_14.item(server).write(set.writeShort(isMouse ? -1 : 1), item());
                 }
                 case 4 -> {
                     final var set = toClient("CONTAINER_SET_CONTENT").writeByte(random.nextInt(3));
                     state(set);
                     final Item[] items = {item(), null, item()};
                     if (server.olderThan(ProtocolVersion.v1_17_1)) {
-                        Types.ITEM1_13_2_SHORT_ARRAY.write(set, items);
+                        (server.olderThan(ProtocolVersion.v1_13_2) ? Types.ITEM1_13_SHORT_ARRAY : Types.ITEM1_13_2_SHORT_ARRAY).write(set, items);
                     } else {
                         Types.ITEM1_13_2_ARRAY.write(set, items);
-                        Types.ITEM1_13_2.write(set, item());
+                        Around1_14.item(server).write(set, item());
                     }
                 }
                 default -> {
                     if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) return;
-                    Types.ITEM1_13_2.write(toServer("SET_CREATIVE_MODE_SLOT").writeShort(1), item());
+                    Around1_14.item(client).write(toServer("SET_CREATIVE_MODE_SLOT").writeShort(1), item());
                 }
             }
         }
@@ -138,12 +138,12 @@ final class Around1_18 {
         if (client.olderThan(ProtocolVersion.v1_17)) click.writeShort(random.nextInt());
         Types.VAR_INT.writePrimitive(click, random.nextBoolean() ? 0 : random.nextInt(6));
         if (client.olderThan(ProtocolVersion.v1_17)) {
-            Types.ITEM1_13_2.write(click, item());
+            Around1_14.item(client).write(click, item());
             return;
         }
         Types.VAR_INT.writePrimitive(click, 1);
-        Types.ITEM1_13_2.write(click.writeShort(2), item());
-        Types.ITEM1_13_2.write(click, item());
+        Around1_14.item(client).write(click.writeShort(2), item());
+        Around1_14.item(client).write(click, item());
     }
 
     private void state(final ByteBuf packet) {
