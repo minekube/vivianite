@@ -96,6 +96,8 @@ const SHARED_RECIPES = new Set([...Object.keys(RECIPES), "RecipeRewriter", "Reci
 /** Tasks for what waits for a time that is a setting: without one nothing waits */
 /** Milliseconds */
 const TICK = 50;
+/** What `ViaManagerImpl` does in each tick with something that a step keeps */
+const WATCHERS: Record<string, { task: string; setting: string }> = { MovementTracker: { task: "IdlePacketTask", setting: "isSimulatePlayerTick" } };
 const DELAYED_TASKS: Record<string, string> = { TabCompleteTask: "get1_13TabCompleteDelay" };
 
 /** Classes that read a file once, which tools/data does */
@@ -687,6 +689,16 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const of = world.program.classes.get(erased(given.t ?? given.o!));
       if (!of || world.life(of) !== "stored") return refuse(it, "what is kept for a connection");
       if (given.k === "new" && !(given.args as Node[]).every((one) => one.k === "id" && one.n === user)) return refuse(it, "something that is kept with more than its connection");
+      // `ViaManagerImpl.init` starts it for all connections, if there can be a server that old
+      const watcher = WATCHERS[of.simple];
+      if (watcher) {
+        const { task, setting } = watcher;
+        if (world.settingOf("ViaVersionConfig", setting) !== true) return refuse(it, `${task}, which isn't on`);
+        const own = world.known.byHand.get(`${step.name} ${task}.run/0`) ?? refuse(it, `what ${task} does in each tick`);
+        const run = [...world.program.classes.values()].find((one) => one.simple === task)?.methods.find((one) => one.name === "run");
+        world.usedByHand.set(own, (run ?? refuse(it, `${task}, which isn't there`)).node.body);
+        lines.push(`context.start_ticks(${own.path}::${own.name}, 1);`);
+      }
       // Java looks for it in each tick
       for (const task of world.program.classes.values()) {
         const above = task.node.super as string | undefined;

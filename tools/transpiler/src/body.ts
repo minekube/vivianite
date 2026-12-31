@@ -189,6 +189,7 @@ export interface World {
   givenHandler(body: Body, node: Node): [Body, Node];
   fieldHandler(body: Body, node: Node): string | null;
   transformer(body: Body, node: Node, read?: Node): string | null;
+  transforms(body: Body, node: Node, count: number): { types: Value[]; type: string; call: (wrapper: string, value: string) => string } | null;
   /** The table of entities that a class uses, if there is only one */
   onlyEntities(of: Class): string | null;
   entityTable(step: Step | null): string | null;
@@ -1350,7 +1351,7 @@ export class Body {
       return { code: isFew(type) ? `java::Few::from([${all.join(", ")}])` : `vec![${all.join(", ")}]`, type, mode: "own" };
     }
     if (isFew(type)) refuse(node, "an array of vectors without its values");
-    const zero = isNumber(inside) ? (inside === "boolean" ? "false" : inside === "float" || inside === "double" ? "0.0" : "0") : simple(inside) === "Item" ? "Item::default()" : node.sizes.length > 1 ? this.array({ ...node, t: inside, sizes: node.sizes.slice(1) }).code : null;
+    const zero = isNumber(inside) ? (inside === "boolean" ? "false" : inside === "float" || inside === "double" ? "0.0" : "0") : simple(inside) === "Item" ? "Item::hole()" : node.sizes.length > 1 ? this.array({ ...node, t: inside, sizes: node.sizes.slice(1) }).code : null;
     if (node.sizes[0].c === 0) return { code: "Vec::new()", type, mode: "own" };
     if (zero === null) return refuse(node, `an empty array of ${simple(inside)}`);
     return { code: `java::array(${zero}${inside === "byte" ? "_u8" : ""}, ${this.copy(node.sizes[0], "int")})?`, type, mode: "own" };
@@ -1696,7 +1697,7 @@ export class Body {
     this.blocks.push({ k: "block", l: 0, all });
     try {
       const done = new Set<Node>();
-      const left = all.filter((it) => !this.preparations.has(it) && !(isWithoutLast && it === all.at(-1)));
+      const left = this.listsLast(all.filter((it) => !this.preparations.has(it) && !(isWithoutLast && it === all.at(-1))));
       let isOver = false;
       return left.flatMap((it, index) => {
         if (isOver) return [];
@@ -1716,6 +1717,18 @@ export class Body {
     } finally {
       this.blocks.pop();
     }
+  }
+
+  /** What is only read from the packet can be read in any order. A list that is changed later holds the packet, so the numbers come first. */
+  private listsLast(all: Node[]): Node[] {
+    const isRead = (it: Node | undefined) => it?.k === "var" && it.init?.k === "call" && `${simple(it.init.o ?? "")}.${it.init.n}` === "PacketWrapper.get";
+    const isList = (it: Node) => /^java\.util\.List\b|^com\..*\[\]$/.test(it.t ?? "");
+    const sorted = [...all];
+    for (let place = 0; place + 1 < sorted.length; place++) {
+      const [it, next] = [sorted[place]!, sorted[place + 1]!];
+      if (isRead(it) && isRead(next) && isList(it) && !isList(next)) [sorted[place], sorted[place + 1]] = [next, it];
+    }
+    return sorted;
   }
 
   /** Values of components are read from their bytes. In Java they are the same objects, so what has changed them has changed the component. */

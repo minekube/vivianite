@@ -567,6 +567,20 @@ const generate = Effect.gen(function* () {
   });
   define("DATA_INDEXES_1_9", "DataIndexes", `DataIndexes(&[${indexes.join(", ")}])`);
 
+  // `SoundEffectMappings1_9`: what the sounds of 1.8 are called since 1.9. Of two with one name the last one counts.
+  const sounds1_9 = new TextDecoder().decode(yield* read(DATA_INDEXES, "SoundEffectMappings1_9.java"));
+  const oldSounds = yield* attempt("SoundEffectMappings1_9.java", () => {
+    const categories = ["MASTER", "MUSIC", "RECORD", "WEATHER", "BLOCK", "HOSTILE", "NEUTRAL", "PLAYER", "AMBIENT", "VOICE"];
+    const constants = sounds1_9.slice(sounds1_9.indexOf("{") + 1, sounds1_9.indexOf(";", sounds1_9.indexOf("enum "))).split("\n").map((it) => it.trim()).map((it) => it.replace(/\s*\/\/.*$/, "")).filter(Boolean);
+    const made = new Map(constants.map((line) => {
+      const [, name, next, category, isIgnored] = /^[A-Z0-9_]+\("([^"]+)", "([^"]+)", SoundCategories1_8\.([A-Z]+)(, true)?\)[,;]?$/.exec(line) ?? [];
+      if (!name || !categories.includes(category!)) throw new Error(`${line} isn't understood`);
+      return [name, `OldSound { name: "${name}", new: "${next}", category: ${categories.indexOf(category!)}, is_of_breaking: ${name.startsWith("dig.") || !!isIgnored} }`] as const;
+    }));
+    return [...made].sort(([a], [b]) => byBytes(a, b)).map(([, it]) => it);
+  });
+  define("OLD_SOUNDS_1_8", "OldSounds", `OldSounds(&[${oldSounds.join(", ")}])`);
+
   // Without the setting for more of them
   define("CHANNELS_1_12_TO_1_13", "TextMap", `TextMap(${pool.texts(Object.entries(yield* json<Record<string, string>>("channelmappings-1.13.json")).sort(([a], [b]) => byBytes(a, b)).flat())})`);
 
@@ -616,7 +630,7 @@ const generate = Effect.gen(function* () {
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
 use super::connections::{Attached, BlockKind, Connections};
-use super::{CustomModels, DataIndex, DataIndexes, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, LegacyItem, LegacyItems, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
+use super::{CustomModels, DataIndex, DataIndexes, OldSound, OldSounds, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, LegacyItem, LegacyItems, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
 

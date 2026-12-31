@@ -67,6 +67,11 @@ export const prune = (root: Node, setting: Setting) => {
   const missing = new Set([...walk(root)].filter((it) => it.k === "var" && isNeverThere(it.init)).map((it) => it.n));
   const isMissing = (it: Node) => (it.k === "id" && missing.has(it.n)) || isNeverThere(it);
 
+  /** `boolean isShown = config.isShown()`, for a setting that is known */
+  const settled = new Map<string, string | number | boolean | undefined>();
+  const isSettled = (it: Node) => it.k === "var" && it.t === "boolean" && !!it.init && isConstant(it.init) && !assigned.has(it.n);
+  const assigned = new Set([...walk(root)].filter((it) => it.k === "assign" && it.a.k === "id").map((it) => it.a.n));
+
   const literal = (at: Node, c: string | number | boolean | undefined): Node => ({ k: "lit", l: at.l, t: at.t ?? "boolean", c });
 
   const expression = (node: Node): Node => {
@@ -83,6 +88,7 @@ export const prune = (root: Node, setting: Setting) => {
     // Blocks know their neighbours from the packets of the server, there is no other way to ask for them
     if (node.k === "is" && simple(node.type ?? "") === "PacketBlockConnectionProvider") return literal(node, true);
     if (node.c !== undefined) return node;
+    if (node.k === "id" && node.s !== "field" && node.t === "boolean" && settled.has(node.n!)) return literal(node, settled.get(node.n!));
     // Whether something was logged already. We don't.
     if ((node.k === "id" || node.k === "sel") && node.n === "warned" && node.t === "boolean") return literal(node, true);
     if (node.k === "un" && node.op === "!" && isConstant(node.a)) return literal(node, !node.a.c);
@@ -148,7 +154,7 @@ export const prune = (root: Node, setting: Setting) => {
     const out: Node[] = [];
     for (const it of all) {
       const flat = chosen(it);
-      if (!flat || flat.k === "nothing" || isLog(flat) || (flat.k === "var" && isNeverThere(flat.init))) continue;
+      if (!flat || flat.k === "nothing" || isLog(flat) || (flat.k === "var" && isNeverThere(flat.init)) || isSettled(flat)) continue;
       const last = out.at(-1);
       if (last && isPassedAndChanged(last, flat)) {
         const write: Node = { k: "do", l: last.l, a: { ...last.init, n: "write", t: "void", sig: [...last.init.sig, "java.lang.Object"], args: [...last.init.args, { k: "id", l: last.l, n: last.n, t: last.t ?? last.init.t }] } };
@@ -214,6 +220,11 @@ export const prune = (root: Node, setting: Setting) => {
       if (it && chosen(it) !== it) node[key] = chosen(it) ?? { k: "block", l: it.l, all: [] };
     }
     if (node.k === "if" && node.else?.k === "block" && node.else.all.length === 0) node.else = undefined;
+    // Two variables in one method can have the same name if they never see each other
+    if (node.k === "var") {
+      if (isSettled(node)) settled.set(node.n!, node.init.c);
+      else settled.delete(node.n!);
+    }
     return expression(node);
   };
   visit(root);

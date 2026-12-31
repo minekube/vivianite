@@ -91,6 +91,8 @@ export interface ByHand {
   content: string;
   /** Whether it gives a part of what it is given, see [World.partOf] */
   isPart: boolean;
+  /** Which of its parameters can be nothing, the last one first */
+  takesNothing: boolean[];
   /** Whether it wants to have the context first, also where Java doesn't know the connection */
   takesContext: boolean;
 }
@@ -599,6 +601,9 @@ export class Vivianite implements World {
     // An item with components is empty instead
     if (/^handleItemTo(Client|Server)$/.test(method.name) && this.program.family(method.of.name).some((one) => /^(Structured)?ItemRewriter$/.test(one.simple))) return false;
     if (it.nullable) return true;
+    // Who has written it by hand has seen that somebody gives it nothing
+    const step = stepOf(method.of.file);
+    if (step && this.known.byHand.get(`${stepModule(step)} ${method.of.simple}.${method.name}/${method.sig.length}`)?.takesNothing[method.sig.length - 1 - index]) return true;
     // A method that catches everything catches also that something isn't there
     const [only, ...others] = (method.node.body?.all ?? []) as Node[];
     if (only?.k === "try" && others.length === 0 && /^java\.lang\.String$|\.nbt\.tag\.\w+$/.test(erased(it.t!))) return true;
@@ -1221,18 +1226,28 @@ export class Vivianite implements World {
       if (gives?.k === "lit" && gives.c !== undefined) return gives.c;
       // Nobody starts us with properties of Java
       const isAlsoProperty = gives?.k === "bin" && gives.op === "||" && `${simple(gives.b.o ?? "")}.${gives.b.n}` === "Boolean.getBoolean";
-      const field = (isAlsoProperty ? gives.a.n : gives?.n) as string | undefined;
-      const all = it.methods.flatMap((one) => (one.node.body ? [...walk(one.node.body)] : []));
-      const given = field && all.find((one) => one.k === "assign" && one.a.n === field && one.b.k === "call" && /^get(Boolean|Int|String|Double|SerializedComponent)$/.test(one.b.n!));
-      if (!given) continue;
-      const [key, otherwise] = given.b.args as Node[];
-      const written = this.known.settings.get(String(key!.c));
-      const value = written ?? otherwise?.c;
-      if (given.b.n === "getSerializedComponent") return value === undefined || value === "" ? undefined : null;
-      if (value === undefined) return null;
-      return given.b.n === "getBoolean" ? String(value) === "true" : given.b.n === "getString" ? String(value) : Number(value);
+      // `preventCollision && autoTeam`
+      if (gives?.k === "bin" && gives.op === "&&") {
+        const both = [gives.a, gives.b].map((one: Node) => this.settingIn(it, one.n)?.value);
+        return both.every((one) => typeof one === "boolean") ? both.every(Boolean) : null;
+      }
+      const found = this.settingIn(it, isAlsoProperty ? gives.a.n : gives?.n);
+      if (found) return found.value;
     }
     return null;
+  }
+
+  /** What a field of the settings has if nobody writes anything else */
+  private settingIn(it: Class, field: string | undefined): { value: string | number | boolean | undefined | null } | null {
+    const all = it.methods.flatMap((one) => (one.node.body ? [...walk(one.node.body)] : []));
+    const given = field && all.find((one) => one.k === "assign" && one.a.n === field && one.b.k === "call" && /^get(Boolean|Int|String|Double|SerializedComponent)$/.test(one.b.n!));
+    if (!given) return null;
+    const [key, otherwise] = given.b.args as Node[];
+    const written = this.known.settings.get(String(key!.c));
+    const value = written ?? otherwise?.c;
+    if (given.b.n === "getSerializedComponent") return { value: value === undefined || value === "" ? undefined : null };
+    if (value === undefined) return { value: null };
+    return { value: given.b.n === "getBoolean" ? String(value) === "true" : given.b.n === "getString" ? String(value) : Number(value) };
   }
 
   hasVersion(name: string): boolean {
@@ -1575,7 +1590,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if ((node.k !== "id" && !(node.k === "sel" && node.static)) || node.s !== "field") return null;
     for (let of: Class | null | undefined = this.program.classes.get(erased(node.o ?? "")) ?? body.around.of; of; of = of.outer) {
       const field = of.fields.get(node.n!);
-      if (field) return field.init && this.life(of) === "one" ? { field, inner: new Body(this, { ...body.around, of, dynamic: of.name }) } : null;
+      if (field) return field.init && (this.life(of) === "one" || node.k === "sel") ? { field, inner: new Body(this, { ...body.around, of, dynamic: of.name }) } : null;
     }
     return null;
   }
@@ -1589,18 +1604,28 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   /** `map(dimensionTransformer)`: a value that is changed into another one */
   transformer(body: Body, node: Node, read?: Node): string | null {
+    const it = this.transforms(body, node, read ? 1 : 2);
+    if (!it) return null;
+    const [from, to] = [...(read ? [body.expression(read)] : []), ...it.types] as [Value, Value];
+    return `{\nlet value = wrapper.read(${from.code})?;\nlet value = ${it.call("wrapper", "value")};\nwrapper.write(${to.code}, value);\n}`;
+  }
+
+  /** What it changes a value with, `transform` of its own */
+  transforms(body: Body, node: Node, count: number): { types: Value[]; type: string; call: (wrapper: string, value: string) => string } | null {
     const found = this.inField(body, node);
     const init = (node.k === "new" ? node : found?.field.init) as Node | undefined;
     const of = init?.k === "new" && init.body ? this.program.classes.get(init.body.n!) : undefined;
-    if (!init || !of || this.program.above(of)?.simple !== "ValueTransformer" || init.args.length !== (read ? 1 : 2)) return null;
+    if (!init || !of || this.program.above(of)?.simple !== "ValueTransformer" || init.args.length !== count) return null;
     const inner = found?.inner ?? body;
     const method = of.methods.find((it) => it.name === "transform" && it.sig[0] === WRAPPER) ?? refuse(node, "a transformer that doesn't transform");
-    if ([...walk(method.node.body)].some((it) => it.n === "this" || it.s === "field")) return refuse(node, "a transformer that needs something");
+    if ([...walk(method.node.body)].some((it) => it.n === "this" || (it.s === "field" && !it.static && it.n !== "protocol"))) return refuse(node, "a transformer that needs something");
     method.node.static = true;
-    const [from, to] = [...(read ? [body.expression(read)] : []), ...(init.args as Node[]).map((it) => inner.expression(it))] as [Value, Value];
     const given = (code: string, type: string, mode: "mut" | "own"): Node => ({ k: "given", l: node.l, t: type, value: { code, type, mode } });
-    const call: Node = { k: "call", l: node.l, static: true, o: of.name, n: method.name, sig: method.sig, t: method.node.t!, args: [given("wrapper", WRAPPER, "mut"), given("value", method.sig[1]!, "own")] };
-    return `{\nlet value = wrapper.read(${from.code})?;\nlet value = ${inner.owned(inner.expression(call), call, method.node.t!)};\nwrapper.write(${to.code}, value);\n}`;
+    const call = (wrapper: string, value: string) => {
+      const it: Node = { k: "call", l: node.l, static: true, o: of.name, n: method.name, sig: method.sig, t: method.node.t!, args: [given(wrapper, WRAPPER, "mut"), given(value, method.sig[1]!, "own")] };
+      return inner.owned(this.call(inner, it, method, null), it, method.node.t!);
+    };
+    return { types: (init.args as Node[]).map((it) => inner.expression(it)), type: method.node.t!, call };
   }
 
   /** The types that a step knows its entities by */
@@ -1910,7 +1935,14 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         const optional = this.isOptional(of, it);
         names.push(`pub(crate) ${name}: ${optional ? `Option<${type.rust}>` : type.rust},`);
         if (!hasDefault) continue;
-        const code = this.first(of, it, settled.get(it.n!) ?? it.init) ?? "Default::default()";
+        const init = settled.get(it.n!) ?? it.init;
+        // The parts of a tracker have little to do with each other, so some of them can be written by hand
+        const code = init && this.program.is(of.name, `${VIA}api.data.entity.EntityTracker`) ? this.attempted(() => this.first(of, it, init) ?? "Default::default()") : (this.first(of, it, init) ?? "Default::default()");
+        if (code === null) {
+          names.pop();
+          names.push(`// ${name}: ${simple(it.t!)}`);
+          continue;
+        }
         if (code.includes("?")) refuse(it, "a first value that can fail");
         defaults.push(`${name}: ${code},`);
       }
@@ -2223,6 +2255,9 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const all: Node[][] = [];
     let isPut = false;
     const constant = (c: number | string): Node => ({ k: "lit", l: at.l, c, t: typeof c === "string" ? "java.lang.String" : "int" });
+    // Another map of the class that is filled together with this one, and may be asked how many it has
+    const together = new Map<string, Set<unknown>>();
+    const putInto = (it: Node): string | null => (it.k === "call" && it.n === "put" && it.of?.k === "id" && it.of.s === "field" && it.of.n !== field.n ? it.of.n! : null);
     type Known = Map<string, Node>;
     const value = (it: Node, known: Known): Node => {
       if (it.c !== undefined) return it;
@@ -2244,6 +2279,12 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       }
       if (it.k === "call" && it.of?.k === "id" && known.get(it.of.n!)?.k === "entry") return (known.get(it.of.n!)![/Key$/.test(it.n!) ? "a" : "b"]) as Node;
       if (it.k === "call" && it.n === "size" && it.of && isIt(it.of)) return constant(new Set(all.map((one) => one[0]!.c)).size);
+      if (it.k === "call" && it.n === "size" && it.of?.k === "id" && it.of.s === "field") {
+        const name = it.of.n!;
+        const isPutHere = (one: Method) => !!one.node.body && [...walk(one.node.body)].some((call) => putInto(call) === name);
+        const isElsewhere = of.methods.some((one) => isPutHere(one) && !helpers.has(one)) || blocks.some((one) => [...walk(one)].some((call) => putInto(call) === name));
+        return isElsewhere ? refused() : constant(together.get(name)?.size ?? 0);
+      }
       if (it.k === "call" && it.n === "namespaced" && simple(it.o ?? "") === "Key") {
         const inside = value(it.args[0], known).c;
         return typeof inside === "string" ? constant(inside.includes(":") ? inside : `minecraft:${inside}`) : refused();
@@ -2261,6 +2302,8 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         }
         return;
       }
+      const other = putInto(it);
+      if (other) together.set(other, (together.get(other) ?? new Set()).add(value(it.args[0], known).c));
       if (!changes(it)) return;
       isPut = true;
       if (it.k === "block") return (it.all as Node[]).forEach((one) => run(one, known));
@@ -2610,7 +2653,7 @@ ${inner.code}.write(output, &it)
 
   /** Whether the client or the server of a step can have no item at all, which there is before 1.20.5 */
   hasNullItems(step: Pick<Step, "java">, direction: "client" | "server"): boolean {
-    const [, major, minor, patch] = (direction === "client" ? /to(\d+)_(\d+)(?:_(\d+))?$/ : /^v(\d+)_(\d+)(?:_(\d+))?to/).exec(step.java)!;
+    const [, major, minor, patch] = (direction === "client" ? /to(\d+)_(\d+)(?:_(\d+))?(?:_\d+)?$/ : /^v(\d+)_(\d+)(?:_(\d+))?(?:_\d+)?to/).exec(step.java)!;
     return Number(major) === 1 && (Number(minor) < 20 || (minor === "20" && Number(patch ?? 0) < 5));
   }
 

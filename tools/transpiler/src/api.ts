@@ -426,6 +426,10 @@ const filled = (body: Body, node: Node, change: boolean) => {
 };
 const keyOf = (body: Body, node: Node, type: string) => isText(type) ? body.text(body.expression(node), node) : `&${paren(body.owned(body.expression(node), node, type))}`;
 
+/** `set.contains(&key)`. If both are asked from the connection the key comes first. */
+const withKey = (place: string, does: string, key: string, rest = "") =>
+  /\bcontext\b/.test(place) && /^&.*\bcontext\b/.test(key) ? `{\nlet key = ${key.slice(1)};\n${place}.${does}(&key)${rest}\n}` : `${place}.${does}(${key})${rest}`;
+
 const mapEntries = (of: string): [string, Entry][] => Object.entries({
   "put/2": (body, node) => {
     const [key, value] = entry(node.of!.t!)!;
@@ -437,14 +441,14 @@ const mapEntries = (of: string): [string, Entry][] => Object.entries({
     const found = isConstants(body, node.of!) ? entryOf(body, node, false).code : `${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).copied()`;
     return own(`${found}.unwrap_or(${body.copy(node.args[1]!, value)})`, value);
   },
-  "remove/1": (body, node) => own(`${filled(body, node, true)}.remove(${keyOf(body, node.args[0]!, entry(node.of!.t!)![0])})`, node.t!, true),
+  "remove/1": (body, node) => own(withKey(filled(body, node, true), "remove", keyOf(body, node.args[0]!, entry(node.of!.t!)![0])), node.t!, true),
   "size/0": "$0.len() as i32",
   "isEmpty/0": "$0.is_empty()",
   "clear/0": "*$0.clear()",
   "get/1": mapGet,
   "getInt/1": mapGet,
   "forEach/1": forEachPair,
-  "containsKey/1": (body, node, change) => own(isConstants(body, node.of!) ? `${entryOf(body, node, change).code}.is_some()` : `${filled(body, node, false)}.contains(${keyOf(body, node.args[0]!, entry(node.of!.t!)![0])})`, "boolean"),
+  "containsKey/1": (body, node, change) => own(isConstants(body, node.of!) ? `${entryOf(body, node, change).code}.is_some()` : withKey(filled(body, node, false), "contains", keyOf(body, node.args[0]!, entry(node.of!.t!)![0])), "boolean"),
 } as Record<string, Entry>).map(([name, it]) => [`${of}.${name}`, it]);
 
 const forEachPair: Entry = (body, node) => {
@@ -717,6 +721,7 @@ export const API: Record<string, Entry> = {
     return nothing(code.includes(`${to}.value`) ? `{\nlet value = ${code};\njava::set_data(&mut ${to}, value)?;\n}` : `java::set_data(&mut ${to}, ${code})?`);
   },
   "ChunkType1_9_3.forEnvironment/1": (body, node) => symbol("type", node.t!, `crate::chunk::old::chunk_1_9_3(${body.copy(node.args[0]!)})`),
+  "ChunkType1_8.forEnvironment/1": (body, node) => symbol("type", node.t!, `crate::chunk::old::chunk_1_8(${body.copy(node.args[0]!)})`),
   "ChunkType1_9_1.forEnvironment/1": (body, node) => symbol("type", node.t!, `crate::chunk::old::chunk_1_9_1(${body.copy(node.args[0]!)})`),
   "ChunkType1_13.forEnvironment/1": (body, node) => symbol("type", node.t!, `crate::chunk::old::chunk_1_13(${body.copy(node.args[0]!)})`),
   "BlockRewriter.legacy/1": (_, node) => symbol("rewriter", node.t!, "RULES"),
@@ -745,7 +750,7 @@ export const API: Record<string, Entry> = {
     if ((isPosition || (value.k === "lit" && value.c === undefined)) && node.args[1]!.n === "optionalBlockPositionType") {
       return own(`java::entity_data(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!)}, ${isPosition ? body.optionalOwned(body.expression(value), value, value.t!) : "None::<BlockPosition>"})`, node.t!);
     }
-    if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String)|com\.viaversion\.viaversion\.api\.minecraft\.(Particle|Quaternion|item\.DataItem))$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
+    if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String)|com\.viaversion\.viaversion\.api\.minecraft\.(Particle|Quaternion|item\.(Data)?Item))$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
     if (/^optional|State/.test(node.args[1]!.n ?? "")) return refuse(node, "data of an entity that can be nothing");
     return own(`java::entity_data(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!)}, ${exact(body.owned(body.expression(value), value), value.t)})`, node.t!);
   },
@@ -1152,6 +1157,7 @@ export const API: Record<string, Entry> = {
     return nothing(isUsed(value, to) ? `{\nlet value = ${value};\n${code}value)?\n}` : `${code}${value})?`);
   },
   "PacketWrapper.is/2": (body, node) => own(`${packet(body, node).code}.is(${ofType(body, node.args[0]!).code}, ${index(body, node.args[1]!)})`, "boolean"),
+  "EntityTrackerBase.user/0": (body, node) => symbol("user", node.t!, context(body, node)),
   "PacketWrapper.user/0": (body, node) => symbol("user", node.t!, context(body, node)),
   "PacketWrapper.cancel/0": "*$0.cancel()",
   "PacketWrapper.isCancelled/0": "$0.is_cancelled()",
@@ -1264,7 +1270,7 @@ export const API: Record<string, Entry> = {
   "UserConnection.getProtocolInfo/0": (body, node) => symbol("info", node.t!, context(body, node)),
   "ProtocolInfo.serverProtocolVersion/0": "$0.route().server()",
   "ProtocolInfo.protocolVersion/0": "$0.route().client()",
-  "ProtocolInfo.getUsername/0": "$0.connection.username.as_deref() -> ref?",
+  "ProtocolInfo.getUsername/0": "$0.connection.username.clone() -> own?",
   "ProtocolInfo.getUuid/0": "$0.connection.uuid -> own?",
   "ProtocolInfo.setClientState/1": "*$0.connection.client_state = $1",
   "ProtocolInfo.setServerState/1": "*$0.connection.server_state = $1",
@@ -1531,6 +1537,7 @@ export const API: Record<string, Entry> = {
   "Byte.shortValue/0": "$0 as i16",
   "Integer.shortValue/0": "$0 as i16",
   "Integer.intValue/0": "$0",
+  "Float.intValue/0": "($0 as i32)",
   "Integer.floatValue/0": "$0 as f32",
   "Number.intValue/0": (body, node) => {
     if (node.of!.k === "cast" && simple(node.of!.a.o ?? "") === "EntityData") return own(`java::int_of(${numberIn(body, node)})?`, "int");
@@ -1765,7 +1772,10 @@ export const API: Record<string, Entry> = {
   // Lists, sets and maps
   ...Object.fromEntries(["Map", "HashMap", "Object2ObjectMap", "Object2ObjectOpenHashMap", "Int2IntMap", "Int2IntFunction", "Int2ObjectMap", "Int2ObjectFunction", "Object2IntMap", "Object2IntFunction"].flatMap(mapEntries)),
   ...Object.fromEntries(["Set", "HashSet", "IntSet", "IntCollection", "LongSet", "LongCollection"].flatMap(setEntries)),
+  ...Object.fromEntries(mapEntries("Int2ObjectLinkedOpenHashMap")),
   "new Object2ObjectArrayMap/0": "java::Map::in_line()",
+  "new Int2ObjectLinkedOpenHashMap/0": "java::Map::in_line()",
+  "Int2ObjectLinkedOpenHashMap.removeFirst/0": (body, node) => own(`${filled(body, node, true)}.remove_first()?`, entry(node.of!.t!)![1]),
   "IntCollection.removeIf/1": removeIf,
   "Collection.removeIf/1": removeIf,
   "Collections.addAll/2": (body, node) => {
@@ -1835,7 +1845,7 @@ export const API: Record<string, Entry> = {
   "Queue.isEmpty/0": "$0.is_empty()",
   "Collection.isEmpty/0": "$0.is_empty()",
   "System.currentTimeMillis/0": (body, node) => own(`${context(body, node)}.now()`, "long"),
-  "new HashMap/1": (_, node) => (node.sig[0] === "int" ? own("java::Map::default()", node.t!) : refuse(node, "a copy of a map")),
+  "new HashMap/1": (body, node) => (node.sig[0] === "int" ? own(node.args[0]!.k === "lit" ? `java::Map::of_size(${node.args[0]!.c})` : `java::Map::with_room(${body.copy(node.args[0]!, "int")})?`, node.t!) : refuse(node, "a copy of a map")),
   "new HashSet/1": (_, node) => (node.sig[0] === "int" ? own("java::Set::default()", node.t!) : refuse(node, "a copy of a set")),
   "new LinkedHashMap/0": "java::Map::in_line()",
   "new LinkedHashSet/0": "java::Set::in_line()",
@@ -2178,6 +2188,19 @@ None => drop(${items}.remove(&${key.code})),
     const [from, to] = [body.copy(node.args[1]!), body.copy(node.args[2]!)];
     return own(isText(node.sig![0]!) ? `text::convert::convert_json_text(&NbtText::from(${body.text(json, node.args[0]!)}), ${from}, ${to})?` : `text::convert::convert_json(${body.shared(json, node.args[0]!)}, ${from}, ${to})?`, node.t!);
   },
+  "ComponentUtil.convertJsonOrEmpty/3": (body, node) =>
+    own(`text::convert::convert_json_or_empty(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}), ${body.copy(node.args[1]!)}, ${body.copy(node.args[2]!)})?`, node.t!),
+  // `STRING_TO_JSON.write(wrapper, line)`
+  "ValueTransformer.write/2": (body, node) => {
+    const it = (node.of && body.world.transforms(body, node.of, 1)) ?? refuse(node, "a transformer that isn't known");
+    const wrapper = body.expression(node.args[0]!, true).code;
+    return nothing(`{\nlet value = ${body.owned(body.expression(node.args[1]!), node.args[1]!)};\nlet value = ${it.call(wrapper, "value")};\n${wrapper}.write(${it.types[0]!.code}, value);\n}`);
+  },
+  "ValueTransformer.transform/2": (body, node) => {
+    const it = (node.of && body.world.transforms(body, node.of, 1)) ?? refuse(node, "a transformer that isn't known");
+    return own(it.call(body.changeable(body.expression(node.args[0]!, true), node.args[0]!), body.owned(body.expression(node.args[1]!), node.args[1]!)), it.type);
+  },
+  "new JsonPrimitive/1": (body, node) => (isText(node.sig[0]!) ? own(`Json::Text((${body.text(body.expression(node.args[0]!), node.args[0]!)}).into())`, node.t!) : refuse(node, "JSON that isn't a text")),
   "new JsonObject/0": "Json::Object(crate::json::Object::default())",
   "JsonObject.addProperty/2": (body, node) => {
     if (!isText(node.sig![1]!)) return refuse(node, "a property that isn't a text");
