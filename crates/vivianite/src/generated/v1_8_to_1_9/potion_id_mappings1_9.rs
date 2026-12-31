@@ -42,6 +42,45 @@ pub(crate) static POTION_ID_TO_NAME: [(i32, &str); 36] = [
     (8270, "long_invisibility"),
 ];
 
+pub(crate) static POTION_INDEX: [(i32, i32); 36] = [
+    (-1, 0),
+    (0, 1),
+    (16, 4),
+    (32, 3),
+    (64, 2),
+    (8193, 28),
+    (8194, 14),
+    (8195, 12),
+    (8196, 25),
+    (8198, 5),
+    (8200, 34),
+    (8201, 31),
+    (8202, 17),
+    (8203, 9),
+    (8204, 23),
+    (8205, 19),
+    (8206, 7),
+    (8225, 30),
+    (8226, 16),
+    (8228, 27),
+    (8229, 22),
+    (8233, 33),
+    (8235, 11),
+    (8236, 24),
+    (8257, 29),
+    (8258, 15),
+    (8259, 13),
+    (8260, 26),
+    (8261, 21),
+    (8262, 6),
+    (8264, 35),
+    (8265, 32),
+    (8266, 18),
+    (8267, 10),
+    (8269, 20),
+    (8270, 8),
+];
+
 pub(crate) static POTION_NAME_TO_ID: [(&str, i32); 36] = [
     ("awkward", 16),
     ("empty", -1),
@@ -163,4 +202,24 @@ pub(crate) fn potion_name_from_damage(damage: i16) -> Result<String, Error> {
         }
     }
     return Ok(String::from(id));
+}
+
+pub(crate) fn get_new_potion_id(mut old_id: i32) -> Result<i32, Error> {
+    if old_id >= 16384 {
+        old_id = old_id.wrapping_sub(8192);
+    }
+    let mut index = java::find(&POTION_INDEX, old_id).unwrap_or(-1);
+    if index != (-1) {
+        return Ok(index);
+    }
+    old_id = java::find(&POTION_NAME_TO_ID, &*potion_name_from_damage(old_id as i16)?).ok_or(NULL)?;
+    return Ok((if {
+        index = java::find(&POTION_INDEX, old_id).unwrap_or(-1);
+        index
+    } != (-1)
+    {
+        index
+    } else {
+        0
+    }));
 }

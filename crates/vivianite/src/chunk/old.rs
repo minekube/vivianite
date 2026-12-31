@@ -11,7 +11,7 @@ use crate::state::Environment;
 use crate::types::{Array, BOOLEAN, CompoundTag, INT, LongArray, Named, Type, VarInt, VarIntArray};
 use crate::{Error, ErrorKind, Input};
 
-boxed!(OldChunk, Vec<Option<Compound>>);
+boxed!(OldChunk, Vec<OldChunk>, Vec<Option<Compound>>);
 
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/chunks/BaseChunk.java
 #[derive(Debug, Clone)]
@@ -399,7 +399,46 @@ impl OldChunkType {
     }
 }
 
+/// Many whole chunks at once, which a server before 1.9 can send: first what they are, then what is in them
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/BulkChunkType1_8.java
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ManyChunks;
+
+pub(crate) const CHUNKS_1_8: &Named<ManyChunks> = {
+    static TYPE: Named<ManyChunks> = Named::new("chunks", ManyChunks);
+    &TYPE
+};
+
+impl Type for ManyChunks {
+    type Value = Vec<OldChunk>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Self::Value, Error> {
+        let has_sky = BOOLEAN.read(input)?;
+        let count = VarInt::get_length(input)?;
+        let heads = (0..count).map(|_| Ok(((INT.read(input)?, INT.read(input)?), input.i16()? as u16)));
+        let heads: Vec<_> = heads.collect::<Result<_, Error>>()?;
+        heads.into_iter().map(|(place, bits)| OldChunk::read_inside(input, place, bits, true, has_sky)).collect()
+    }
+
+    fn write(&self, output: &mut Vec<u8>, all: &Self::Value) -> Result<(), Error> {
+        let has_sky = all.iter().flat_map(|it| it.light.iter().flatten()).any(|it| it.sky.is_some());
+        BOOLEAN.write(output, &has_sky)?;
+        VarInt::put_length(output, all.len())?;
+        for it in all {
+            INT.write(output, &it.x)?;
+            INT.write(output, &it.z)?;
+            output.extend_from_slice(&(it.bits() as u16).to_be_bytes());
+        }
+        all.iter().try_for_each(|it| it.write_1_8(output))
+    }
+}
+
 impl OldChunk {
+    /// Whether it says that the client should forget it, before 1.9
+    pub(crate) fn is_forgotten(&self) -> bool {
+        self.biomes.is_some() && self.bits() == 0
+    }
+
     fn bits(&self) -> i32 {
         self.mask.first().map_or(0, |it| *it as i32)
     }

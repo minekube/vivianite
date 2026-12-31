@@ -1,4 +1,5 @@
 use crate::ProtocolVersion;
+use crate::by_hand::v1_8_to_1_9::movement;
 use crate::entity_data::EntityData;
 use crate::generated::v1_21_to_1_21_2::RULES;
 use crate::generated::v1_21_to_1_21_2::chunk_load_tracker::ChunkLoadTracker;
@@ -10,7 +11,7 @@ use crate::packet::Direction;
 use crate::packets::clientbound_play_1_21_2 as to_client;
 use crate::rewriter;
 use crate::types::{BYTE, CHUNK_POSITION, DOUBLE, STRING, VAR_INT};
-use crate::{Context, Error, ErrorKind, Wrapper};
+use crate::{Context, Error, Wrapper};
 
 const MAX_HEALTH: i32 = 18;
 
@@ -32,7 +33,8 @@ pub(crate) fn handle_entity_data(context: &mut Context<'_>, entity: i32, all: &m
 pub(crate) fn client_tick_end(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     wrapper.cancel();
     if context.route().server() <= ProtocolVersion::V1_8 {
-        return Err(ErrorKind::NotPorted("the movement that 1.8 servers want in each tick").into());
+        let is_known = context.world().client_entity.is_some();
+        return context.as_step("Protocol1_8To1_9", |it| movement::end_tick(it, is_known));
     }
     Ok(())
 }

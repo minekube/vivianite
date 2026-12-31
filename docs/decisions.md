@@ -143,7 +143,7 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     noted in the item says it (`has_shared_name`). An item that a server sends in this form itself misses a second backup of the same name.
 70. **A tag that isn't there is an error where a step makes a text or a tag of it.** The names of an item, its lore or the state of a debug stick can say "no tag" with the id 0.
     No server sends that. Java writes the word `null` for some of them, and fails for others. What only goes through stays as it is.
-    So the text of a server or the title of a menu has to be there for a client before 1.19.4 too, and the name of who says something for one before 1.19.3. Java misses that such a one is none when two steps come together. The same is true for enchantments without `levels` in the tag of an item:
+    So the text of a server or the title of a menu or an objective has to be there for a client before 1.19.4 too, and the name of who says something for one before 1.19.3. Java misses that such a one is none when two steps come together. The same is true for enchantments without `levels` in the tag of an item:
     they are an error, also if the component comes a second time.
 71. **What Java keeps in a `static {}` block is translated too, or refused.** The generator left such blocks out without a word until 1.20.5. Maps that are filled there with
     constants become tables. Where a step goes through all of such a `HashMap`, a second table has the order that Java has.
@@ -266,3 +266,15 @@ Newest last. A decision that changes gets a new entry, the old one stays.
      packets: hits, titles, mining.
 133. **`trackPlayer` and `setClientEntityId` are two things.** The first one forgets what was known of the player, also when another entity has taken its id. The second one keeps it.
 134. **What isn't there in the data of an entity is `null` whatever its type is**, so a place that isn't there counts as no owner.
+135. **What is in the hand of a player on a server of 1.8 is nothing**, as `HandItemProvider` says it without a platform, and ViaProxy, on which vialite is built, has no other one either. So the packet for using
+     an item says no item, and no shield appears for a client that blocks with a sword. Which chunks are loaded and what is in which slot isn't remembered, as only settings that are off ask for it
+     (`chunk-border-fix`, `show-shield-when-sword-in-hand`).
+136. **Compression that a server of 1.8 begins in the game comes out as `Output::ReadFromServer` and `Output::WriteToServer`**, the same way as the options of 26.4, as the library has no channel that
+     `CompressionProvider` could change. A platform at the side of the server throws there.
+137. **Boss bars of 1.8 are known by their entity**, not by their object as in Java. Their packets are those of `CommonBoss`, and only what this step does with one is ported.
+138. **Interactions with blocks are forgotten after 250 ms or when there are 1,000 newer ones.** Java has a cache of Guava, which throws some away a little earlier if there are nearly as many.
+139. **A `HashMap` that is made with a size has the order of one with this size** (`Map::with_room`), which can be seen in the attributes of a player on 1.8.
+140. **A part of a tracker can be written by hand**, and only that field is missing in the generated struct then. Whoever asks for it in generated code gets an error of the compiler.
+141. **Neighbours of a chunk that comes again** (1.12.2 to 1.13): Java sends the chunk to the client first and goes through its sections then. The step
+    to 1.18 has filled the empty ones in the same object by that time, so a client of 1.18 or newer gets the updates beside all 16. We ask for the
+    version of the client instead of keeping the chunk.

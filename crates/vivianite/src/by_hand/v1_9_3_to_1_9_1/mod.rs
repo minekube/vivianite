@@ -6,7 +6,7 @@ use crate::java::{NULL, Tags as _, tag_to_int, tag_to_short};
 use crate::packets::clientbound_play_1_9::UPDATE_SIGN;
 use crate::packets::clientbound_play_1_9_3::BLOCK_ENTITY_DATA;
 use crate::types::{BLOCK_POSITION1_8, BlockPosition, NAMED_COMPOUND_TAG, STRING, UNSIGNED_BYTE};
-use crate::{Context, Error, Wrapper};
+use crate::{Context, Error, ProtocolVersion, Wrapper};
 
 // Instead of: Protocol1_9_3To1_9_1.registerPackets/0 BLOCK_ENTITY_DATA #1f98acba
 pub(crate) fn block_entity(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
@@ -31,7 +31,9 @@ pub(crate) fn block_entity(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Re
 pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let environment = context.world().environment;
     let mut chunk = wrapper.read(chunk_1_9_3(environment))?;
-    let entities = std::mem::take(&mut chunk.block_entities);
+    // The step to 1.8 looks at all of them again, though they aren't written
+    let is_asked_again = context.route().client() < ProtocolVersion::V1_9;
+    let entities = if is_asked_again { chunk.block_entities.clone() } else { std::mem::take(&mut chunk.block_entities) };
     wrapper.write(chunk_1_9_1(environment), chunk);
     for tag in entities {
         let tag = tag.ok_or(NULL)?;

@@ -1648,7 +1648,7 @@ pub(crate) fn update_block_entity_tag(
         let mut items_tag = tag.list_of_mut("Items", TagKind::Compound);
         if let Some(items_tag) = items_tag.as_deref_mut() {
             let size = java::min(items_tag.tags().len() as i32, 256);
-            let mut items = java::array(Item::default(), size)?;
+            let mut items = java::array(Item::hole(), size)?;
             let mut highest_slot: i32 = 0;
             for i in 0..size {
                 let item_tag = java::compound_tag_mut(java::tag_at_mut(&mut *items_tag, i)?)?;
@@ -1660,7 +1660,7 @@ pub(crate) fn update_block_entity_tag(
                 let slot = item_tag.byte("Slot") as i32;
                 highest_slot = java::clamp(slot, highest_slot, 255);
             }
-            let mut filtered_items = java::array(Item::default(), highest_slot.wrapping_add(1))?;
+            let mut filtered_items = java::array(Item::hole(), highest_slot.wrapping_add(1))?;
             (&mut filtered_items).fill(Item::default());
             for i in 0..size {
                 let item = java::at(&items, i)?;

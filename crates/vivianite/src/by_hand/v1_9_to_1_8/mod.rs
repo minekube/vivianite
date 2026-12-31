@@ -9,18 +9,21 @@ use crate::chunk::BLOCKS_PER_SECTION;
 use crate::chunk::old::{OldChunk, SECTIONS, SectionLight, chunk_1_8, chunk_1_9_1};
 use crate::chunk::{Palette, Section};
 use crate::generated::v1_9_to_1_8::RULES;
-use crate::generated::v1_9_to_1_8::command_block_state::decorate_command;
+use crate::generated::v1_9_to_1_8::command_block_state::{decorate_command, is_command_block};
 use crate::generated::v1_9_to_1_8::command_block_state_storage::{self, CommandBlockStateStorage};
 use crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker;
 use crate::generated::v1_9_to_1_8::window_tracker::WindowTracker;
 use crate::item::Item;
 use crate::java::{self, NULL};
 use crate::json::Json;
-use crate::nbt::Tag;
+use crate::nbt::{Compound, Tag};
 use crate::packets::clientbound_play_1_8::{CHAT, CONTAINER_SET_SLOT, OPEN_SCREEN, SET_HEALTH};
+use crate::packets::clientbound_play_1_9::BLOCK_ENTITY_DATA;
 use crate::rewriter::legacy_items;
 use crate::state::Environment;
-use crate::types::{BLOCK_POSITION1_8, BYTE, COMPONENT, FLOAT, INT, NAMED_COMPOUND_TAG, SHORT, STRING, UNSIGNED_BYTE, VAR_INT};
+use crate::types::{
+    BLOCK_POSITION1_8, BYTE, BlockPosition, COMPONENT, FLOAT, INT, NAMED_COMPOUND_TAG, SHORT, STRING, UNSIGNED_BYTE, VAR_INT,
+};
 use crate::version_types::{ITEM1_8_SHORT_ARRAY, OPTIONAL_ITEM1_8};
 use crate::{Context, Error, Wrapper};
 
@@ -38,11 +41,22 @@ pub(crate) fn forget_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>)
     Ok(())
 }
 
-/// Block entities are never in a chunk of 1.9, so what Java does with them has nothing to do
+/// Block entities are only in the chunk of a newer server, whose steps hand it on with what a chunk of 1.9 doesn't say
 // Instead of: WorldPacketRewriter1_9.registerPackets/0 LEVEL_CHUNK #6cef2150
 pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let environment = context.world().environment;
     let mut chunk = wrapper.read(chunk_1_9_1(environment))?;
+    for tag in chunk.block_entities.iter_mut() {
+        let tag = tag.as_mut().ok_or(NULL)?;
+        let Some(position) = position_of(tag)? else { continue };
+        let section = usize::try_from(position.y >> 4).ok().and_then(|it| chunk.sections.get(it)?.as_ref());
+        let place = (position.y & 0xF) << 8 | (position.z & 0xF) << 4 | position.x & 0xF;
+        let state = section.map_or(Ok(-1), |it| it.blocks.id(place as usize))?;
+        if is_command_block(state)? {
+            command_block_state_storage::store_or_remove(context, position, state)?;
+            decorate_command(Some(tag), state)?;
+        }
+    }
     for section in chunk.sections.iter_mut().flatten() {
         section.blocks.try_set_ids(|it| legacy_items::block_id(RULES, it))?;
     }
@@ -57,8 +71,34 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
         }
         chunk.light = vec![Some(SectionLight { block: dark(), sky })];
     }
+    let entities = std::mem::take(&mut chunk.block_entities);
     wrapper.write(chunk_1_8(environment), chunk);
+    for tag in entities.into_iter().flatten() {
+        let (Some(position), Some(id)) = (position_of(&tag)?, tag.get("id")) else { continue };
+        let Tag::String(id) = id else { return Err(NULL.into()) };
+        let action = match &*id.to_utf8() {
+            "minecraft:mob_spawner" => 1,
+            "minecraft:command_block" => 2,
+            "minecraft:beacon" => 3,
+            "minecraft:skull" => 4,
+            "minecraft:flower_pot" => 5,
+            "minecraft:banner" => 6,
+            _ => continue,
+        };
+        let mut packet = Wrapper::new(BLOCK_ENTITY_DATA);
+        packet.write(BLOCK_POSITION1_8, position);
+        packet.write(UNSIGNED_BYTE, action);
+        packet.write(NAMED_COMPOUND_TAG, Some(tag));
+        context.send_through_later(packet);
+    }
     Ok(())
+}
+
+/// Nothing if it says none. Java wants whole numbers.
+fn position_of(tag: &Compound) -> Result<Option<BlockPosition>, Error> {
+    let (Some(x), Some(y), Some(z)) = (tag.get("x"), tag.get("y"), tag.get("z")) else { return Ok(None) };
+    let (Tag::Int(x), Tag::Int(y), Tag::Int(z)) = (x, y, z) else { return Err(NULL.into()) };
+    Ok(Some(BlockPosition { x: *x, y: *y, z: *z }))
 }
 
 const BREWING_STAND: &str = "minecraft:brewing_stand";

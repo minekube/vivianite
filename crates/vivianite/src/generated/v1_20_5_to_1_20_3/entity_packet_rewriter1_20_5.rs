@@ -78,7 +78,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 }
             }
         } else if &*registry_key == "dimension_type" {
-            let mut dimension_data_map = java::Map::default();
+            let mut dimension_data_map = java::Map::with_room(entries.len() as i32)?;
             let mut keys: Vec<String> = Vec::new();
             for i in 0..(entries.len() as i32) {
                 let entry = java::at_mut(&mut entries, i)?;

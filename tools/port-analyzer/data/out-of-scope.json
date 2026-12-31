@@ -19,5 +19,6 @@
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/ViaBackwardsPlatform.java": "platform code",
   "ViaBackwards/common/src/main/java-templates/": "version of the plugin",
   "ViaRewind/common/src/main/java/com/viaversion/viarewind/ViaRewindPlatformImpl.java": "platform code",
-  "ViaRewind/common/src/main/java/com/viaversion/viarewind/api/ViaRewindPlatform.java": "platform code"
+  "ViaRewind/common/src/main/java/com/viaversion/viarewind/api/ViaRewindPlatform.java": "platform code",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_8to1_9/data/ArmorTypes1_8.java": "only the listener for Bukkit uses it"
 }

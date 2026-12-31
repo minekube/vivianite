@@ -1846,6 +1846,8 @@ pub(crate) struct Map<K, V> {
     next: u64,
     /// So many it once had, which says how large the table in Java is
     most: usize,
+    /// The places that it began with
+    room: usize,
     order: Order,
 }
 
@@ -1857,7 +1859,18 @@ impl<K, V> Default for Map<K, V> {
 
 impl<K, V> Map<K, V> {
     fn with(order: Order) -> Self {
-        Self { all: std::collections::BTreeMap::new(), next: 0, most: 0, order }
+        Self { all: std::collections::BTreeMap::new(), next: 0, most: 0, room: 16, order }
+    }
+
+    /// `new HashMap<>(size)`, which can have another order
+    pub(crate) fn of_size(size: usize) -> Self {
+        // More than it can ever have
+        Self { room: size.min(MAX_REMEMBERED * 2).next_power_of_two(), ..Self::default() }
+    }
+
+    /// The same with a number from somewhere
+    pub(crate) fn with_room(size: i32) -> Result<Self, Error> {
+        usize::try_from(size).map(Self::of_size).map_err(|_| thrown())
     }
 
     pub(crate) fn in_line() -> Self {
@@ -1904,6 +1917,15 @@ impl<K: Hash, V> Map<K, V> {
         self.all.remove(key).map(|it| it.1)
     }
 
+    /// The one that came first
+    pub(crate) fn remove_first(&mut self) -> Result<V, Error>
+    where
+        K: Clone,
+    {
+        let first = self.all.iter().min_by_key(|(_, it)| it.0).map(|(key, _)| key.clone());
+        first.and_then(|it| self.all.remove(&it)).map(|it| it.1).ok_or(NULL.into())
+    }
+
     pub(crate) fn contains<Q: Ord + ?Sized>(&self, key: &Q) -> bool
     where
         K: std::borrow::Borrow<Q>,
@@ -1935,8 +1957,8 @@ impl<K: Hash, V> Map<K, V> {
 
     /// `entrySet`, in the order of Java
     pub(crate) fn entries(&self) -> Result<impl Iterator<Item = (&K, &V)>, Error> {
-        let mut size = 16_usize;
-        while self.most > size / 4 * 3 {
+        let mut size = self.room;
+        while self.most > size * 3 / 4 {
             size *= 2;
         }
         let place = |key: &K| {

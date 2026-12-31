@@ -594,6 +594,12 @@ impl Context<'_> {
         state.ok_or(ErrorKind::Malformed("a step that doesn't take part"))?.storage()
     }
 
+    /// Does something as another step of the way, by the name of its class in Java. Nothing if it doesn't take part.
+    pub(crate) fn as_step(&mut self, step: &str, run: impl FnOnce(&mut Context<'_>) -> Result<(), Error>) -> Result<(), Error> {
+        let Some(step) = self.route().place_of(step) else { return Ok(()) };
+        run(&mut Context { connection: self.connection, step })
+    }
+
     pub(crate) fn add_entity(&mut self, id: i32, of_type: EntityType) -> Result<(), Error> {
         self.connection.entities.add(self.step, id, of_type)
     }

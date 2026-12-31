@@ -10,7 +10,7 @@ pub(crate) struct DimensionScaleStorage {
 
 impl Default for DimensionScaleStorage {
     fn default() -> Self {
-        Self { dimension_scales: java::Map::default() }
+        Self { dimension_scales: java::Map::of_size(4) }
     }
 }
 

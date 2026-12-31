@@ -18,12 +18,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             let component = wrapper.read(COMPONENT)?.to_text().to_utf8().into_owned();
             wrapper.write(
                 COMPONENT,
-                crate::generated::api::component_util::convert_json_or_empty(
-                    Some(&*component),
-                    SerializerVersion::V1_12,
-                    SerializerVersion::V1_9,
-                )?
-                .ok_or(NULL)?,
+                text::convert::convert_json_or_empty(&NbtText::from(&*component), SerializerVersion::V1_12, SerializerVersion::V1_9)?,
             );
         }
         Ok(())

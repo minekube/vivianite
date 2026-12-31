@@ -338,7 +338,9 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     let server = server(context);
     context.storage::<BlockConnectionStorage>()?.connect_blocks(server, &mut chunk)?;
     let (x, z) = (chunk.x, chunk.z);
-    let sections: Vec<i32> = (0..).zip(&chunk.sections).filter(|it| it.1.is_some()).map(|it| it.0).collect();
+    // Java has given the chunk away by the time it looks, and 1.18 puts empty sections where a whole chunk has none
+    let is_filled = chunk.biomes.is_some() && context.route().client() >= ProtocolVersion::V1_18;
+    let sections: Vec<i32> = (0..).zip(&chunk.sections).filter(|it| is_filled || it.1.is_some()).map(|it| it.0).collect();
     wrapper.write(chunk_1_13(environment), chunk);
     context.send_now(wrapper, Clientbound)?;
     for section in sections {

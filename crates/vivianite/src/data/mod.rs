@@ -526,6 +526,28 @@ impl DataIndexes {
     }
 }
 
+/// A sound that a server of 1.8 names
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_8to1_9/data/SoundEffectMappings1_9.java
+#[derive(Debug)]
+pub struct OldSound {
+    pub name: &'static str,
+    pub new: &'static str,
+    // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_8to1_9/data/SoundCategories1_8.java
+    pub category: i32,
+    /// Since 1.9 the client makes this sound itself when it breaks a block
+    pub is_of_breaking: bool,
+}
+
+/// Sorted by their names
+#[derive(Debug)]
+pub struct OldSounds(pub &'static [OldSound]);
+
+impl OldSounds {
+    pub fn get(&self, name: &str) -> Option<&'static OldSound> {
+        self.0.binary_search_by_key(&name, |it| it.name).ok().and_then(|it| self.0.get(it))
+    }
+}
+
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_13to1_12_2/data/BackwardsItemMappings.java
 /// Which model of a resource pack stands for an item that the client doesn't have
 #[derive(Debug)]

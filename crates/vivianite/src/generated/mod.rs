@@ -172,6 +172,7 @@ pub(crate) static STEPS: &[&dyn crate::protocol::Protocol] = &[
     &v1_15_1_to_1_15::Protocol1_15_1To1_15,
     &v1_14_4_to_1_15::Protocol1_14_4To1_15,
     &v1_15_to_1_14_4::Protocol1_15To1_14_4,
+    &v1_8_to_1_9::Protocol1_8To1_9,
     &v1_9_to_1_8::Protocol1_9To1_8,
     &v1_9_to_1_9_1::Protocol1_9To1_9_1,
     &v1_9_1_to_1_9::Protocol1_9_1To1_9,

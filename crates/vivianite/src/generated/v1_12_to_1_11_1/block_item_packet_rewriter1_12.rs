@@ -217,14 +217,13 @@ pub(crate) fn handle_sign_text(context: &mut Context<'_>, tag: &mut Compound) ->
         let Some(line_tag) = line_tag.as_deref_mut() else {
             continue;
         };
-        let mut json = crate::generated::api::component_util::convert_json_or_empty(
-            Some(&*line_tag.to_utf8().into_owned()),
+        let mut json = text::convert::convert_json_or_empty(
+            &NbtText::from(&*line_tag.to_utf8().into_owned()),
             SerializerVersion::V1_12,
             SerializerVersion::V1_12,
         )?;
-        rewriter::text::process_text(RULES, context, json.as_mut())?;
-        *(&mut *line_tag) =
-            (&*java::text_of(SerializerVersion::V1_9, SerializerVersion::V1_9.read_json(json.as_ref().ok_or(NULL)?)?.as_ref())?).into();
+        rewriter::text::process_text(RULES, context, Some(&mut json))?;
+        *(&mut *line_tag) = (&*java::text_of(SerializerVersion::V1_9, SerializerVersion::V1_9.read_json(&json)?.as_ref())?).into();
     }
     Ok(())
 }

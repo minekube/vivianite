@@ -24,7 +24,7 @@ pub(crate) fn read_item_tags(wrapper: &mut Wrapper<'_>, context: &mut Context<'_
             context
                 .storage::<crate::generated::v1_21_2_to_1_21::backwards_storables1_21_2::BackwardsStorables1_21_2>()?
                 .item_tag_storage
-                .item_tags = java::Map::default();
+                .item_tags = java::Map::with_room(tags_size)?;
         }
         for _ in 0..tags_size {
             let key = wrapper.passthrough(STRING)?.to_string();
