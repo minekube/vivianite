@@ -480,8 +480,9 @@ impl LegacyItems {
     }
 }
 
-/// What one thing of the data of an entity was in 1.8, and what it is in 1.9
+/// What one thing of the data of an entity was in 1.8, and what it is in 1.9, or the same for 1.7 and 1.8
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_8to1_9/data/EntityDataIndex1_9.java
+// Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/protocol/v1_8to1_7_6_10/data/EntityDataIndex1_7_6_10.java
 #[derive(Debug, PartialEq, Eq)]
 pub struct DataIndex {
     /// As it is called in Java

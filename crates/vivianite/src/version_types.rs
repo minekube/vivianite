@@ -4,7 +4,7 @@ use crate::chunk::ChunkFormat;
 use crate::entity_data::EntityDataType;
 use crate::item::{Component, Components, Item, ItemFormat, ItemType, LazyComponents, OptionalItemType};
 use crate::particle::{LazyReaders, ParticleType};
-use crate::types::{Array, Named, Type};
+use crate::types::{Array, Named, PackedTag, Type};
 use crate::{Error, ErrorKind, Input};
 use std::sync::LazyLock;
 
@@ -62,6 +62,12 @@ impl VersionTypes {
         self
     }
 
+    /// A list of them couldn't be empty
+    pub(crate) const fn before_1_8(mut self) -> Self {
+        self.entity_data.inner_mut().is_never_empty = true;
+        self.before_1_9()
+    }
+
     pub(crate) const fn new(
         version: &'static Self,
         template: ItemFormat,
@@ -103,7 +109,7 @@ impl VersionTypes {
             particles: Named::new("particles", Array(particle)),
             entity_data: Named::new(
                 "data of an entity",
-                EntityDataType { item, particle, kinds: entity_data, version, is_in_one_byte: false },
+                EntityDataType { item, particle, kinds: entity_data, version, is_in_one_byte: false, is_never_empty: false },
             ),
             chunk,
         }
@@ -139,7 +145,15 @@ pub(crate) static ITEM1_13_SHORT_ARRAY: Named<ShortItems> =
 pub(crate) static ITEM1_8_SHORT_ARRAY: Named<ShortItems> =
     Named::new("ITEM1_8_SHORT_ARRAY", ShortItems(ItemType(ItemFormat::WithData, &NO_COMPONENTS)));
 
+/// What `RewindTypes` has for clients before 1.8
+pub(crate) static COMPRESSED_NBT: Named<PackedTag> = Named::new("COMPRESSED_NBT", PackedTag);
+pub(crate) static COMPRESSED_NBT_ITEM: Named<OptionalItemType> =
+    Named::new("COMPRESSED_NBT_ITEM", OptionalItemType(ItemFormat::Packed, &NO_COMPONENTS));
+pub(crate) static COMPRESSED_NBT_ITEM_ARRAY: Named<ShortItems> =
+    Named::new("COMPRESSED_NBT_ITEM_ARRAY", ShortItems(ItemType(ItemFormat::Packed, &NO_COMPONENTS)));
+
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemShortArrayType.java
+// Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/api/type/item/ItemArrayType.java
 pub(crate) struct ShortItems(ItemType);
 
 impl Type for ShortItems {

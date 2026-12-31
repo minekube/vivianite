@@ -162,11 +162,15 @@ pub(crate) struct EntityDataType {
     pub(crate) version: &'static VersionTypes,
     /// Before 1.9 the kind and the index were in one byte
     pub(crate) is_in_one_byte: bool,
+    /// A client before 1.8 always gets something
+    pub(crate) is_never_empty: bool,
 }
 
 const END: u8 = 255;
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/entitydata/EntityDataType1_8.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/entitydata/OldEntityDataType.java
+// Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/api/type/entitydata/EntityDataType.java
+// Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/api/type/entitydata/EntityDataListType.java
 const OLD_END: u8 = 127;
 
 impl EntityDataType {
@@ -276,6 +280,9 @@ impl Type for EntityDataType {
                 VarInt::put(output, data.kind);
             }
             data.of.map_or(self, |it| &it.entity_data).write_value(output, data)?;
+        }
+        if value.is_empty() && self.is_never_empty {
+            output.extend_from_slice(&[0, 0]); // The byte 0 for the first index
         }
         output.push(if self.is_in_one_byte { OLD_END } else { END });
         Ok(())

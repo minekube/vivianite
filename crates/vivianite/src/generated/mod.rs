@@ -88,6 +88,8 @@ pub(crate) mod v1_21_9_to_1_21_11;
 pub(crate) mod v1_21_9_to_1_21_7;
 pub(crate) mod v1_21_to_1_20_5;
 pub(crate) mod v1_21_to_1_21_2;
+pub(crate) mod v1_7_6_10_to_1_7_2_5;
+pub(crate) mod v1_8_to_1_7_6_10;
 pub(crate) mod v1_8_to_1_9;
 pub(crate) mod v1_9_1_to_1_9;
 pub(crate) mod v1_9_1_to_1_9_3;
@@ -172,6 +174,8 @@ pub(crate) static STEPS: &[&dyn crate::protocol::Protocol] = &[
     &v1_15_1_to_1_15::Protocol1_15_1To1_15,
     &v1_14_4_to_1_15::Protocol1_14_4To1_15,
     &v1_15_to_1_14_4::Protocol1_15To1_14_4,
+    &v1_7_6_10_to_1_7_2_5::Protocol1_7_6_10To1_7_2_5,
+    &v1_8_to_1_7_6_10::Protocol1_8To1_7_6_10,
     &v1_8_to_1_9::Protocol1_8To1_9,
     &v1_9_to_1_8::Protocol1_9To1_8,
     &v1_9_to_1_9_1::Protocol1_9To1_9_1,

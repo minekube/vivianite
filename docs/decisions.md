@@ -278,3 +278,24 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 141. **Neighbours of a chunk that comes again** (1.12.2 to 1.13): Java sends the chunk to the client first and goes through its sections then. The step
     to 1.18 has filled the empty ones in the same object by that time, so a client of 1.18 or newer gets the updates beside all 16. We ask for the
     version of the client instead of keeping the chunk.
+142. **What a client of 1.7 gets packed has other bytes than in Java, but the same content.** Chunks and the tags of items are compressed, and zlib and
+    `miniz_oxide` (MIT, zlib or Apache, without `unsafe`) take other ways to the same end. The tests unpack both sides and compare everything else as it
+    is, also the lengths inside. The sums at the end of what a client packed aren't checked, as in Java, which never reads up to there.
+143. **A tag that a client of 1.7 packed has 2 MiB at most when it is unpacked**, or a few bytes could ask for gigabytes. And one of ours with more than
+    32,767 packed bytes ends the connection, where Java writes a length that is cut off and the client reads something else.
+144. **A client of 1.7 has no compression**, so what a server of 1.8 says about it is only `Output::ReadFromServer` and `Output::WriteToServer`.
+    `TrackingCompressionHandlerProvider` of ViaRewind takes it out of the channel of the client in both directions with the next packet, for which the
+    library has no reason.
+145. **Texts of more than one line for clients of 1.7 are split with a budget.** Each part of a line gets a copy of the whole style, so a text of some
+    kilobytes could become gigabytes. All copies for one message have about 16 MiB. A text without a line that ends isn't split at all, as nothing would
+    change.
+146. **Titles, bars above the hotbar and the list of players have no other way to be shown to a client of 1.7.** `TitleRenderProvider` is for platforms,
+    and without one ViaRewind leaves them out too.
+147. **The scheduler of Via stands still in the oracle.** Its tasks for each tick would send packets from another thread whenever they want. The sessions
+    run them with `>tick`.
+148. **Holograms are a number in the tracker, and everything else about them is in a storage** (`Holograms`). In Java they have the connection and send
+    packets themselves. The generated code only copies the number (`isHandle`).
+149. **A path has as many steps as it needs.** Via alone stops at 50, which is just enough for 1.8 on 26.4.1, and ViaLegacy takes this limit away for
+    ViaProxy, on which vialite is built. So clients of 1.7 can join new servers here too.
+150. **An order of a `HashMap` depends on how something came in.** `put` adds behind the others of the same place, `computeIfAbsent` before them.
+    `Map::or_put` does the same: which of two teams with the same player decides about the name above it is seen by clients of 1.7.

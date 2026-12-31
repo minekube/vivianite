@@ -9,6 +9,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+miniz_oxide.workspace = true
 vivianite-nbt.workspace = true
 
 [lints]

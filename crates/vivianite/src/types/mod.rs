@@ -7,6 +7,7 @@ pub(crate) mod filterable;
 mod holder_set;
 mod nbt;
 mod number;
+pub(crate) mod old;
 mod optional;
 mod position;
 mod sound;
@@ -20,6 +21,7 @@ pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, LengthPrefixedTag, 
 pub use number::{
     Boolean, Byte, Double, Float, Int, Long, OptionalVarInt, Short, UnsignedByte, UnsignedInt, UnsignedShort, VarInt, VarLong,
 };
+pub use old::{PackedTag, PositionWithHeight, ShortByteArray, ShortIntArray};
 pub use optional::Optional;
 pub use position::{
     BlockChange, BlockFace, BlockPosition, BlockPosition1_8, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition, GlobalPosition,
@@ -240,6 +242,12 @@ types! {
     BLOCK_POSITION1_14: BlockPosition1_14 = BlockPosition1_14;
     OPTIONAL_POSITION1_8: Optional<BlockPosition1_8> = Optional(BlockPosition1_8);
     OPTIONAL_POSITION_1_14: Optional<BlockPosition1_14> = Optional(BlockPosition1_14);
+    BYTE_POSITION: PositionWithHeight = PositionWithHeight::Byte;
+    U_BYTE_POSITION: PositionWithHeight = PositionWithHeight::UnsignedByte;
+    SHORT_POSITION: PositionWithHeight = PositionWithHeight::Short;
+    INT_POSITION: PositionWithHeight = PositionWithHeight::Int;
+    SHORT_BYTE_ARRAY: ShortByteArray = ShortByteArray;
+    INT_ARRAY: ShortIntArray = ShortIntArray;
     GLOBAL_POSITION: GlobalPosition = GlobalPosition;
     OPTIONAL_GLOBAL_POSITION: Optional<GlobalPosition> = Optional(GlobalPosition);
     LOW_PRECISION_VECTOR: LowPrecisionVector = LowPrecisionVector;

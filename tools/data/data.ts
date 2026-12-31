@@ -22,6 +22,7 @@ const BIOMES = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaver
 const REWIND = assets("ViaRewind");
 const LEGACY_COLORS = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_12to1_11_1/data");
 const DATA_INDEXES = join(ROOT, "upstream/ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_8to1_9/data");
+const OLDER_DATA_INDEXES = join(ROOT, "upstream/ViaRewind/common/src/main/java/com/viaversion/viarewind/protocol/v1_8to1_7_6_10/data");
 const ENTITY_TYPES = join(ROOT, "upstream/ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entities");
 
 class DataError extends Data.TaggedError("DataError")<{ message: string }> {}
@@ -566,6 +567,25 @@ const generate = Effect.gen(function* () {
     });
   });
   define("DATA_INDEXES_1_9", "DataIndexes", `DataIndexes(&[${indexes.join(", ")}])`);
+
+  // `EntityDataIndex1_7_6_10`: the same between 1.7 and 1.8
+  const source1_7 = new TextDecoder().decode(yield* read(OLDER_DATA_INDEXES, "EntityDataIndex1_7_6_10.java"));
+  const older = yield* attempt("EntityDataIndex1_7_6_10.java", () => {
+    const names = { "1_7_6_10": ["BYTE", "SHORT", "INT", "FLOAT", "STRING", "ITEM", "POSITION"], "1_8": ["BYTE", "SHORT", "INT", "FLOAT", "STRING", "ITEM", "BLOCK_POSITION", "ROTATIONS"] };
+    const all = [...source1_7.slice(source1_7.indexOf("{") + 1, source1_7.indexOf("private static")).matchAll(/([A-Z][A-Z0-9_]*)\(([^)]*)\)/g)];
+    return all.map(([, name, inside]) => {
+      const [of, index, old, ...given] = inside!.split(",").map((it) => it.trim());
+      const kind = (it: string | undefined, version: keyof typeof names) => {
+        const found = names[version].indexOf(it?.startsWith(`EntityDataTypes${version}.`) ? it.split(".")[1]! : "");
+        if (found < 0) throw new Error(`${name}: ${it} is no type`);
+        return `Some(${found})`;
+      };
+      const next = given.length === 2 ? given[0] : index;
+      if (!/^-?\d+$/.test(index!) || !/^\d+$/.test(next!) || given.length > 2) throw new Error(`${name} isn't understood`);
+      return `DataIndex { name: "${name}", of: "${of}", old: ${index}, old_kind: ${old === "null" ? "None" : kind(old, "1_7_6_10")}, new: ${next}, new_kind: ${kind(given.at(-1), "1_8")} }`;
+    });
+  });
+  define("DATA_INDEXES_1_7", "DataIndexes", `DataIndexes(&[${older.join(", ")}])`);
 
   // `SoundEffectMappings1_9`: what the sounds of 1.8 are called since 1.9. Of two with one name the last one counts.
   const sounds1_9 = new TextDecoder().decode(yield* read(DATA_INDEXES, "SoundEffectMappings1_9.java"));

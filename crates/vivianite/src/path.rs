@@ -149,13 +149,11 @@ steps! {
     Protocol1_9To1_8: V1_8 => V1_9,
 }
 
-/// More steps than this are never tried
-const MAX_STEPS: usize = 50;
-
 /// The steps from the client's version to the server's, the one next to the client first. `None` if there is no way, and nothing in it
 /// if the versions are the same.
 ///
 /// It goes from the client on and never away from the server's version, unless a single step leads there.
+/// No version is asked twice, so it can't be longer than there are versions.
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocol/ProtocolManagerImpl.java
 pub fn find_path(client: ProtocolVersion, server: ProtocolVersion) -> Option<Vec<Step>> {
     if client == server {
@@ -165,9 +163,6 @@ pub fn find_path(client: ProtocolVersion, server: ProtocolVersion) -> Option<Vec
     let mut visited = HashSet::from([client]);
     let mut queue = VecDeque::from([(client, Vec::new())]);
     while let Some((version, path)) = queue.pop_front() {
-        if path.len() > MAX_STEPS {
-            continue;
-        }
         let next = || STEPS.iter().filter(|it| it.clients.contains(&version));
         let with = |step: &Step| path.iter().copied().chain([*step]).collect::<Vec<_>>();
         if let Some(direct) = next().find(|it| it.server == server) {

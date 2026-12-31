@@ -9,7 +9,7 @@ pub(crate) mod rewrite;
 pub(crate) mod shape;
 
 use crate::data::{Mapped, Names};
-use crate::types::{CompoundTag, Named, Type, VarInt};
+use crate::types::{CompoundTag, Named, PackedTag, Type, VarInt};
 use crate::value::{Stored, boxed};
 use crate::{Error, ErrorKind, Input, Value};
 use shape::{Copying, Shape};
@@ -72,6 +72,9 @@ pub(crate) enum ItemFormat {
     Numbered,
     /// [`ItemFormat::Numbered`] with two more bytes before the tag: until 1.12.2 the variant of a block or the damage
     WithData,
+    /// [`ItemFormat::WithData`] with a packed tag, before 1.8
+    // Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/api/type/item/ItemType.java
+    Packed,
 }
 
 /// The components of a version by their ids
@@ -513,14 +516,18 @@ impl ItemFormat {
 
     /// Its id is two bytes
     fn is_numbered(self) -> bool {
-        matches!(self, ItemFormat::Numbered | ItemFormat::WithData)
+        matches!(self, ItemFormat::Numbered | ItemFormat::WithData | ItemFormat::Packed)
+    }
+
+    fn has_data(self) -> bool {
+        matches!(self, ItemFormat::WithData | ItemFormat::Packed)
     }
 
     /// How its tag is written, if it has one
     pub(crate) fn tag(self) -> Option<CompoundTag> {
         match self {
             ItemFormat::Tagged => Some(CompoundTag { is_trusted: false, has_name: false }),
-            ItemFormat::NamedTagged | ItemFormat::Numbered | ItemFormat::WithData => {
+            ItemFormat::NamedTagged | ItemFormat::Numbered | ItemFormat::WithData | ItemFormat::Packed => {
                 Some(CompoundTag { is_trusted: false, has_name: true })
             }
             _ => None,
@@ -537,8 +544,9 @@ impl ItemFormat {
             };
             let Some(id) = id else { return Ok(Some(Item::hole())) };
             let amount = input.i8()?.into();
-            let data = if self == ItemFormat::WithData { input.i16()? } else { 0 };
-            return Ok(Some(Item { id, amount, data, tag: tag.read(input)?, ..Item::default() }));
+            let data = if self.has_data() { input.i16()? } else { 0 };
+            let tag = if self == ItemFormat::Packed { PackedTag.read(input)? } else { tag.read(input)? };
+            return Ok(Some(Item { id, amount, data, tag, ..Item::default() }));
         }
         if self.is_optional() && input.i8()? == 0 {
             return Ok(None);
@@ -585,10 +593,14 @@ impl ItemFormat {
                     VarInt::put(output, item.id);
                 }
                 output.push(item.amount as u8);
-                if self == ItemFormat::WithData {
+                if self.has_data() {
                     output.extend_from_slice(&item.data.to_be_bytes());
                 }
-                tag.write(output, &item.tag)?;
+                if self == ItemFormat::Packed {
+                    PackedTag.write(output, &item.tag)?;
+                } else {
+                    tag.write(output, &item.tag)?;
+                }
             }
             return Ok(());
         }

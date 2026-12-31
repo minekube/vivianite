@@ -8,6 +8,7 @@ use super::{
 };
 use crate::nbt::Compound;
 use crate::state::Environment;
+use crate::types::old::deflated;
 use crate::types::{Array, BOOLEAN, CompoundTag, INT, LongArray, Named, Type, VarInt, VarIntArray};
 use crate::{Error, ErrorKind, Input};
 
@@ -433,7 +434,107 @@ impl Type for ManyChunks {
     }
 }
 
+/// One chunk for a client before 1.8, which nobody has to read
+// Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/api/type/chunk/ChunkType1_7_6.java
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PackedChunk;
+
+/// Many of them at once
+// Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/api/type/chunk/BulkChunkType1_7_6.java
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ManyPackedChunks;
+
+pub(crate) static PACKED_CHUNK: Named<PackedChunk> = Named::new("chunk", PackedChunk);
+pub(crate) static PACKED_CHUNKS: Named<ManyPackedChunks> = Named::new("chunks", ManyPackedChunks);
+
+const NOT_READ: ErrorKind = ErrorKind::Malformed("a chunk that Java can't read");
+
+impl Type for PackedChunk {
+    type Value = OldChunk;
+
+    fn read(&self, _: &mut Input<'_>) -> Result<OldChunk, Error> {
+        Err(NOT_READ.into())
+    }
+
+    fn write(&self, output: &mut Vec<u8>, chunk: &OldChunk) -> Result<(), Error> {
+        let mut content = Vec::new();
+        let high_bits = chunk.write_1_7(&mut content, chunk.has_sky())?;
+        INT.write(output, &chunk.x)?;
+        INT.write(output, &chunk.z)?;
+        BOOLEAN.write(output, &chunk.biomes.is_some())?;
+        output.extend_from_slice(&(chunk.bits() as u16).to_be_bytes());
+        output.extend_from_slice(&high_bits.to_be_bytes());
+        let packed = deflated(&content);
+        output.extend_from_slice(&(packed.len() as u32).to_be_bytes());
+        output.extend(packed);
+        Ok(())
+    }
+}
+
+impl Type for ManyPackedChunks {
+    type Value = Vec<OldChunk>;
+
+    fn read(&self, _: &mut Input<'_>) -> Result<Self::Value, Error> {
+        Err(NOT_READ.into())
+    }
+
+    fn write(&self, output: &mut Vec<u8>, all: &Self::Value) -> Result<(), Error> {
+        let has_sky = all.iter().any(OldChunk::has_sky);
+        let mut content = Vec::new();
+        let high_bits = all.iter().map(|it| it.write_1_7(&mut content, has_sky)).collect::<Result<Vec<_>, _>>()?;
+        let packed = deflated(&content);
+        output.extend_from_slice(&(all.len() as u16).to_be_bytes());
+        output.extend_from_slice(&(packed.len() as u32).to_be_bytes());
+        BOOLEAN.write(output, &has_sky)?;
+        output.extend(packed);
+        for (it, high_bits) in all.iter().zip(high_bits) {
+            INT.write(output, &it.x)?;
+            INT.write(output, &it.z)?;
+            output.extend_from_slice(&(it.bits() as u16).to_be_bytes());
+            output.extend_from_slice(&high_bits.to_be_bytes());
+        }
+        Ok(())
+    }
+}
+
+/// Two numbers in each byte, the first one below
+fn halves(output: &mut Vec<u8>, blocks: &[i32], shift: u32) {
+    output.extend(blocks.as_chunks().0.iter().map(|[one, other]| (one >> shift & 0xF | (other >> shift & 0xF) << 4) as u8));
+}
+
 impl OldChunk {
+    fn has_sky(&self) -> bool {
+        self.light.iter().flatten().any(|it| it.sky.is_some())
+    }
+
+    /// `ChunkType1_7_6.serialize`. What it gives back is which sections have blocks with a number of more than twelve bits.
+    fn write_1_7(&self, output: &mut Vec<u8>, has_sky: bool) -> Result<u16, Error> {
+        let bits = self.bits();
+        let mut sections = Vec::new();
+        for (place, section) in self.sections.iter().enumerate().filter(|it| bits >> it.0 & 1 != 0) {
+            let blocks = &section.as_ref().ok_or(crate::java::NULL)?.blocks;
+            let blocks = (0..BLOCKS_PER_SECTION).map(|it| blocks.id(it)).collect::<Result<Vec<_>, _>>()?;
+            sections.push((place, blocks, self.light.get(place).and_then(Option::as_ref).ok_or(NO_LIGHT)?));
+        }
+        for (_, blocks, _) in &sections {
+            output.extend(blocks.iter().map(|it| (it >> 4) as u8));
+        }
+        sections.iter().for_each(|it| halves(output, &it.1, 0));
+        sections.iter().for_each(|it| output.extend_from_slice(it.2.block.as_slice()));
+        if has_sky {
+            for (_, _, light) in &sections {
+                output.extend_from_slice(light.sky.as_deref().unwrap_or(&[0; BLOCKS_PER_SECTION / 2]));
+            }
+        }
+        let mut high_bits = 0;
+        for (place, blocks, _) in sections.iter().filter(|it| it.1.iter().any(|it| it >> 12 != 0)) {
+            high_bits |= 1 << place;
+            halves(output, blocks, 12);
+        }
+        output.extend(self.biomes.iter().flatten().map(|it| *it as u8));
+        Ok(high_bits)
+    }
+
     /// Whether it says that the client should forget it, before 1.9
     pub(crate) fn is_forgotten(&self) -> bool {
         self.biomes.is_some() && self.bits() == 0

@@ -402,6 +402,11 @@ pub(crate) trait Rewriters: Send + Sync {
         None
     }
 
+    /// What a step does before it knows which entity the player is, `EntityTracker.setClientEntityId`
+    fn before_client_entity(&self) -> Option<entity::BeforeRemove> {
+        None
+    }
+
     fn after_clear(&self) -> Option<entity::AfterClear> {
         None
     }

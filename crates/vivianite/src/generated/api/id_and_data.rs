@@ -7,6 +7,10 @@ pub(crate) fn get_id(raw_data: i32) -> Result<i32, Error> {
     return Ok(raw_data >> 4);
 }
 
+pub(crate) fn get_data(raw_data: i32) -> Result<i32, Error> {
+    return Ok(raw_data & 15);
+}
+
 pub(crate) fn to_raw_data(id: i32) -> Result<i32, Error> {
     return Ok(id << 4);
 }

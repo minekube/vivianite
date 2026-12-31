@@ -235,6 +235,54 @@ fn authenticates(request: &KeyRequest) -> bool {
     }
 }
 
+/// What clients before 1.8 get is packed, and two libraries pack the same in different ways. So everything is compared as it was before, and
+/// lengths of what is packed are left out.
+fn unpacked(event: &str) -> String {
+    let Some((name, packet)) = event.split_once(' ').filter(|it| matches!(it.0, "+to-client" | "=pass")) else { return event.to_owned() };
+    let mut packet = bytes(packet);
+    let unpack = |from: &[u8]| miniz_oxide::inflate::decompress_to_vec_zlib(from).unwrap();
+    let number = |from: &[u8]| from.iter().fold(0, |all, it| all << 8 | usize::from(*it));
+    match packet.as_slice() {
+        // x, z, whether it is whole, two masks, the length
+        [0x21, rest @ ..] => {
+            let (head, content) = rest.split_at(17);
+            let (content, more) = content.split_at(number(&head[13..]));
+            packet = [&[0x21], &head[..13], &unpack(content), more].concat();
+        }
+        // How many, the length, whether there is light of the sky. Behind it x, z and two masks of each.
+        [0x26, rest @ ..] => {
+            let (head, content) = rest.split_at(7);
+            let (content, places) = content.split_at(number(&head[2..6]));
+            packet = [&[0x26], &head[..2], &head[6..], &unpack(content), places].concat();
+        }
+        // The length of a payload, behind its name
+        [0x3F, length, rest @ ..] => {
+            let (channel, content) = rest.split_at((*length).into());
+            // Now and then the server says more than there should be
+            if number(&content[..2]) == content.len() - 2 {
+                packet = [&[0x3F], channel, &content[2..]].concat();
+            }
+        }
+        _ => {}
+    }
+    // Tags of items, which are the only ones that are packed for themselves
+    let mut plain = Vec::new();
+    let mut rest = packet.as_slice();
+    while let [first, others @ ..] = rest {
+        if let [_, _, 0x1F, 0x8B, 8, ..] = rest
+            && let Some(tag) = rest.get(12..number(&rest[..2]) + 2 - 8)
+            && let Ok(tag) = miniz_oxide::inflate::decompress_to_vec(tag)
+        {
+            plain.extend(tag);
+            rest = &rest[number(&rest[..2]) + 2..];
+        } else {
+            plain.push(*first);
+            rest = others;
+        }
+    }
+    format!("{name} {}", hex(&plain))
+}
+
 /// Plays what Java has written down and expects the same packets at the same places.
 ///
 /// Gives how many packets are equal, and how often each thing that has no port yet has ended a session
@@ -243,6 +291,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
     let mut lines = lines.iter().enumerate().peekable();
     let mut session = None;
     let mut chain = None;
+    let mut is_packed = false;
     let mut packets = 0;
     let mut not_ported = BTreeMap::new();
     while let Some((number, line)) = lines.next() {
@@ -254,6 +303,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
                 };
                 Route::with_settings(version(&line[1]), version(&line[2]), settings).unwrap()
             };
+            is_packed = line[1].parse::<i32>().unwrap() < 47 && line[0] == "session";
             TICKS.set(0);
             session = Some(connect(Arc::new(route), Box::new(|| RANDOM), time));
             continue;
@@ -344,6 +394,9 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
             *not_ported.entry((*what).to_owned()).or_default() += 1;
             session = None;
             continue;
+        }
+        if is_packed && ours != expected {
+            [&mut ours, &mut expected].into_iter().flatten().for_each(|it| *it = unpacked(it));
         }
         assert_eq!(ours, expected, "{place}\n{result:?}");
         packets += 1;

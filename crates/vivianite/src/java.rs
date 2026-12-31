@@ -168,6 +168,12 @@ pub(crate) fn remove_from<T>(list: &mut Vec<T>, place: i32) -> Result<T, Error> 
 }
 
 /// `List.subList(...).clear()`
+/// `List.remove` of a text, which only takes the first one away
+pub(crate) fn remove_first_of(list: &mut Vec<String>, text: &str) -> bool {
+    let place = list.iter().position(|it| it == text);
+    place.is_some_and(|it| !list.remove(it).is_empty() || text.is_empty())
+}
+
 pub(crate) fn remove_part<T>(list: &mut Vec<T>, places: std::ops::Range<i32>) -> Result<(), Error> {
     let places = index(places.start)?..index(places.end)?;
     if places.start > places.end || places.end > list.len() {
@@ -1710,6 +1716,12 @@ pub(crate) fn remove_from_map<K: Hash + Clone, V>(
     Ok(!removed.is_empty())
 }
 
+/// `values().remove`: only the first entry with this value goes
+pub(crate) fn remove_value<K: Hash + Clone>(from: &mut Map<K, String>, value: &str) -> Result<bool, Error> {
+    let key = from.entries()?.into_iter().find(|it| it.1 == value).map(|it| it.0.clone());
+    Ok(key.is_some_and(|it| from.remove(&it).is_some()))
+}
+
 /// `anyMatch`
 pub(crate) fn any<T>(all: impl Iterator<Item = T>, mut is: impl FnMut(T) -> Result<bool, Error>) -> Result<bool, Error> {
     for it in all {
@@ -1745,7 +1757,7 @@ pub(crate) fn put_all(tag: &mut Compound, other: &Compound) {
 }
 
 /// How much a server or a client can make a step remember
-const MAX_REMEMBERED: usize = 1 << 16;
+pub(crate) const MAX_REMEMBERED: usize = 1 << 16;
 
 const TOO_MUCH: ErrorKind = ErrorKind::Limit("what a step remembers");
 
@@ -1841,9 +1853,9 @@ impl Hash for crate::types::BlockPosition {
 /// A map that has a limit
 #[derive(Debug, Clone)]
 pub(crate) struct Map<K, V> {
-    /// With the order in which they came
-    all: std::collections::BTreeMap<K, (u64, V)>,
-    next: u64,
+    /// With the order in which they came, below zero for those that go before all others in their place
+    all: std::collections::BTreeMap<K, (i64, V)>,
+    next: i64,
     /// So many it once had, which says how large the table in Java is
     most: usize,
     /// The places that it began with
@@ -1884,16 +1896,31 @@ impl<K, V> Map<K, V> {
 
 impl<K: Hash, V> Map<K, V> {
     pub(crate) fn put(&mut self, key: K, value: V) -> Result<Option<V>, Error> {
+        self.put_at(key, value, self.next)
+    }
+
+    fn put_at(&mut self, key: K, value: V, came: i64) -> Result<Option<V>, Error> {
         if let Some(known) = self.all.get_mut(&key) {
             return Ok(Some(std::mem::replace(&mut known.1, value)));
         }
         if self.all.len() >= MAX_REMEMBERED {
             return Err(TOO_MUCH.into());
         }
-        self.all.insert(key, (self.next, value));
+        self.all.insert(key, (came, value));
         self.next += 1;
         self.most = self.most.max(self.all.len());
         Ok(None)
+    }
+
+    /// `computeIfAbsent`. In a place of the table that several share, a `HashMap` puts it first, and `put` puts it last.
+    pub(crate) fn or_put(&mut self, key: K, value: V) -> Result<&mut V, Error>
+    where
+        K: Clone,
+    {
+        if !self.all.contains_key(&key) {
+            self.put_at(key.clone(), value, if matches!(self.order, Order::Hash) { -1 - self.next } else { self.next })?;
+        }
+        self.all.get_mut(&key).map(|it| &mut it.1).ok_or(NULL.into())
     }
 
     pub(crate) fn get<Q: Ord + ?Sized>(&self, key: &Q) -> Option<&V>

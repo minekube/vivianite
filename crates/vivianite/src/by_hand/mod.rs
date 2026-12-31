@@ -1,5 +1,6 @@
 //! What tools/transpiler can't write, step by step. `// Instead of:` says for which Java a function stands.
 
+pub(crate) mod api;
 pub(crate) mod v1_10_to_1_11;
 pub(crate) mod v1_11_1_to_1_12;
 pub(crate) mod v1_11_to_1_10;
@@ -46,6 +47,8 @@ pub(crate) mod v1_21_9_to_1_21_11;
 pub(crate) mod v1_21_9_to_1_21_7;
 pub(crate) mod v1_21_to_1_20_5;
 pub(crate) mod v1_21_to_1_21_2;
+pub(crate) mod v1_7_6_10_to_1_7_2_5;
+pub(crate) mod v1_8_to_1_7_6_10;
 pub(crate) mod v1_8_to_1_9;
 pub(crate) mod v1_9_1_to_1_9_3;
 pub(crate) mod v1_9_3_to_1_10;

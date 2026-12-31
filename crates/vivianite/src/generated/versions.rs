@@ -425,6 +425,17 @@ pub(crate) static TYPES_1_13: VersionTypes = VersionTypes::tagged(
     NO_CHUNK,
 );
 
+static READERS_1_7: LazyReaders = LazyLock::new(Vec::new);
+pub(crate) static TYPES_1_7: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_7,
+    ItemFormat::Packed,
+    ItemFormat::Packed,
+    &READERS_1_7,
+    &[Kind::Fixed(1), Kind::Fixed(2), Kind::Fixed(4), Kind::Fixed(4), Kind::String, Kind::Item, Kind::Fixed(12)],
+    NO_CHUNK,
+)
+.before_1_8();
+
 static READERS_1_8: LazyReaders = LazyLock::new(Vec::new);
 pub(crate) static TYPES_1_8: VersionTypes = VersionTypes::tagged(
     &TYPES_1_8,
