@@ -11,7 +11,7 @@ use crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8;
 use crate::java::{self, Event, Others};
 use crate::packets::clientbound_play_1_7_2_5::{ADD_MOB, REMOVE_ENTITIES, ROTATE_HEAD, SET_ENTITY_DATA, SET_ENTITY_LINK, TELEPORT_ENTITY};
 use crate::types::{BOOLEAN, BYTE, INT, SHORT, UNSIGNED_BYTE, VAR_INT};
-use crate::version_types::TYPES_1_7;
+use crate::version_types::{TYPES_1_7, TYPES_1_8};
 use crate::{Context, Error, Wrapper};
 
 /// Which one, by its id. What it is stands in the connection, as it sends packets itself.
@@ -161,7 +161,8 @@ pub(super) fn sync(context: &mut Context<'_>, this: &VirtualHologramEntity, new:
     with(context, this, |context, entity, it| {
         for data in new {
             it.data.retain(|known| known.0.index != data.index);
-            it.data.push((data.clone(), None));
+            // What the step before has made has the types of 1.8 too, but only a step that rewrites it says so
+            it.data.push((EntityData { of: data.of.or(Some(&TYPES_1_8)), ..data.clone() }, None));
         }
         // Those that were rewritten once have the types of 1.7, which Java doesn't take for the same
         for (data, _) in it.data.iter().filter(|it| it.0.of.is_some()) {
@@ -276,7 +277,7 @@ fn send_data(context: &mut Context<'_>, it: &Hologram) -> Result<(), Error> {
 fn data_of_zombie(context: &mut Context<'_>, it: &Hologram) -> Result<Vec<EntityData>, Error> {
     let mut all: Vec<_> = it.data.iter().map(|it| &it.0).filter(|it| (0..=9).contains(&it.index)).cloned().collect();
     if it.is_small {
-        all.push(EntityData { of: Some(&crate::version_types::TYPES_1_8), ..java::entity_data(12, kind::BYTE, 1_i8) });
+        all.push(EntityData { of: Some(&TYPES_1_8), ..java::entity_data(12, kind::BYTE, 1_i8) });
     }
     for place in 0..all.len() {
         let Some(data) = all.get_mut(place) else { break };
