@@ -332,8 +332,8 @@ pub(crate) struct ChunkFormat {
     biomes: PaletteKind,
     /// Until 1.21.5 the maps of heights are in a tag, and each palette says how long it is
     is_old: bool,
-    /// Until 1.20.2 tags have a name
-    has_names: bool,
+    /// Until 1.20.2 tags have a name, also those of a block on its own
+    pub(crate) has_names: bool,
 }
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_18.java

@@ -320,6 +320,9 @@ fn handle_identifiers(rules: Rules, components: &mut Compound) {
 
 /// `passthroughAndProcess`
 pub(crate) fn passthrough(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    if rules.has_json_texts() {
+        return passthrough_json(rules, wrapper, context);
+    }
     process(rules, context, wrapper.passthrough(TRUSTED_TAG)?.as_mut())
 }
 

@@ -5,7 +5,9 @@ use crate::chunk::{BLOCKS_PER_SECTION, BlockEntity, Chunk, ChunkFormat, ChunkTyp
 use crate::nbt::Compound;
 use crate::protocol::Registry;
 use crate::types::Named;
-use crate::types::{BLOCK_POSITION1_14, INT, LONG, TRUSTED_COMPOUND_TAG, UNSIGNED_BYTE, VAR_INT, VAR_LONG_BLOCK_CHANGE_ARRAY};
+use crate::types::{
+    BLOCK_POSITION1_14, INT, LONG, NAMED_COMPOUND_TAG, TRUSTED_COMPOUND_TAG, UNSIGNED_BYTE, VAR_INT, VAR_LONG_BLOCK_CHANGE_ARRAY,
+};
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 use std::sync::Arc;
 
@@ -91,12 +93,14 @@ pub(crate) fn register_block_entity_data_1_18(registry: &mut Registry, rules: Ru
             return Ok(());
         };
         wrapper.write(VAR_INT, new);
+        let has_name = rules.version_types().is_some_and(|(before, _)| before.chunk.has_names);
+        let tag_type = if has_name { NAMED_COMPOUND_TAG } else { TRUSTED_COMPOUND_TAG };
         // Its place is only known in a chunk
-        let mut entity = BlockEntity { xz: 0, y: 0, of_type: new, tag: wrapper.read(TRUSTED_COMPOUND_TAG)? };
+        let mut entity = BlockEntity { xz: 0, y: 0, of_type: new, tag: wrapper.read(tag_type)? };
         if entity.tag.is_some() {
             rules.handle_block_entity(context, &mut entity)?;
         }
-        wrapper.write(TRUSTED_COMPOUND_TAG, entity.tag);
+        wrapper.write(tag_type, entity.tag);
         Ok(())
     });
 }

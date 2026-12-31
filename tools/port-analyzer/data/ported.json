@@ -15,6 +15,7 @@
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_20_2to1_20/storage/ConfigurationPacketStorage.java": "35635057235f017e1058d29a522db4fe09488f01",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_20_5to1_20_3/provider/NoopTransferProvider.java": "4e84cd8645c8ed0b2190c385624eb79718207ada",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_20_5to1_20_3/provider/TransferProvider.java": "8daf39af6be3a5af8dd3f7bde6119f6f5629914e",
+  "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_20to1_19_4/data/BackwardsMappingData1_20.java": "04a3cc9685aa7c265b0441eabfb1cdb495a15cb6",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_21_2to1_21/storage/RecipeStorage.java": "f815f6541c5a9a5c9856930cfa4713f8bba93463",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_21_6to1_21_5/data/Button.java": "06b6316eb7eef3d90c46a9f52ae61504122736ca",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_21_6to1_21_5/data/Dialog.java": "774624c9bfb0158a59e7182c5db7df9be76c7e72",

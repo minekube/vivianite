@@ -1,6 +1,8 @@
+use crate::item::Item;
 use crate::types::{AsType, Named, REMAINING_BYTES, RemainingBytes, Type, TypeRef, VarInt};
 use crate::value::Stored;
 use crate::{Error, ErrorKind, Input, PacketType, Value};
+use std::any::TypeId;
 use std::collections::VecDeque;
 
 /// Where a packet keeps its values. A connection uses the same one for each packet, so that numbers need no allocation.
@@ -151,6 +153,10 @@ impl<'a> Wrapper<'a> {
         let Some(mut entry) = self.unread.pop_front() else { return read(&mut self.input).map(Next::Read) };
         if !entry.of_type.is(ENCODED) {
             check(&entry, of_type)?;
+            let wanted = of_type.to_ref().output();
+            if entry.of_type.output() != wanted {
+                entry = Entry { of_type: of_type.to_ref(), value: Item::convert(entry.value, wanted), position: 0 };
+            }
             return Ok(Next::Written(entry));
         }
         let bytes = entry.encoded()?;
@@ -215,6 +221,18 @@ impl<'a> Wrapper<'a> {
             (&mut last.next().ok_or_else(wrong)?.value, &mut b.value)
         };
         Ok((Stored::as_mut(a).ok_or_else(wrong)?, Stored::as_mut(b).ok_or_else(wrong)?))
+    }
+
+    /// The same, for a value that is needed after others have passed: [`Self::at`] finds it again
+    pub(crate) fn passthrough_place<T: AsType>(&mut self, of_type: T) -> Result<usize, Error> {
+        self.passthrough(of_type)?;
+        // Where nothing is written it would be gone
+        if self.reads_only { Err(ErrorKind::WrongType { found: "nothing" }.into()) } else { Ok(self.written.len().saturating_sub(1)) }
+    }
+
+    pub(crate) fn at<T: AsType>(&mut self, _: T, place: usize) -> Result<&mut <T::Type as Type>::Value, Error> {
+        let value = self.written.get_mut(place).and_then(|it| Stored::as_mut(&mut it.value));
+        value.ok_or_else(|| ErrorKind::WrongType { found: "another value" }.into())
     }
 
     /// Reads with one type and writes with another one that has the same values
@@ -360,7 +378,10 @@ fn wrong_type<T: AsType>(found: &TypeRef, wanted: &T) -> Error {
 
 fn check<T: AsType>(entry: &Entry, wanted: &T) -> Result<(), Error> {
     let found = &entry.of_type;
-    if found.is(wanted.named()) || (found.base() == wanted.named().base() && found.output() == wanted.to_ref().output()) {
+    let is_same = |one: TypeId, other: TypeId| {
+        one == other || [TypeId::of::<Item>(), TypeId::of::<Option<Item>>()].iter().all(|it| [one, other].contains(it))
+    };
+    if found.is(wanted.named()) || (found.base() == wanted.named().base() && is_same(found.output(), wanted.to_ref().output())) {
         return Ok(());
     }
     Err(wrong_type(found, wanted))

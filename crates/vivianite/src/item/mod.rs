@@ -10,9 +10,10 @@ pub(crate) mod shape;
 
 use crate::data::{Mapped, Names};
 use crate::types::{CompoundTag, Named, Type, VarInt};
-use crate::value::boxed;
-use crate::{Error, ErrorKind, Input};
+use crate::value::{Stored, boxed};
+use crate::{Error, ErrorKind, Input, Value};
 use shape::{Copying, Shape};
+use std::any::TypeId;
 use std::sync::LazyLock;
 use vivianite_nbt::{Compound, Limiter};
 
@@ -413,6 +414,17 @@ impl Item {
         Self { amount: i32::MIN, ..Self::default() }
     }
 
+    /// The step before may have written [`ItemType`] where this one wants [`OptionalItemType`], or the other way round
+    pub(crate) fn convert(value: Value, wanted: TypeId) -> Value {
+        if wanted == TypeId::of::<Option<Item>>() && Item::as_ref(&value).is_some() {
+            Item::from_value(value).and_then(Item::or_nothing).into_value()
+        } else if wanted == TypeId::of::<Item>() && <Option<Item> as Stored>::as_ref(&value).is_some() {
+            <Option<Item>>::from_value(value).flatten().unwrap_or_else(Item::hole).into_value()
+        } else {
+            value
+        }
+    }
+
     pub(crate) fn is_hole(&self) -> bool {
         self.id == 0 && self.amount == i32::MIN
     }
@@ -658,6 +670,11 @@ pub(crate) struct OptionalItemType(pub(crate) ItemFormat, pub(crate) &'static La
 
 impl Type for OptionalItemType {
     type Value = Option<Item>;
+
+    /// Before 1.20.5 Java has one type for both
+    fn base(&self) -> TypeId {
+        if self.0.tag().is_some() { TypeId::of::<ItemType>() } else { TypeId::of::<Self>() }
+    }
 
     fn read(&self, input: &mut Input<'_>) -> Result<Option<Item>, Error> {
         let item = self.0.read(input, self.1)?;

@@ -55,6 +55,10 @@ impl Entities {
         self.slot(step, id).map(|it| EntityType::from_index((it & !SENT_DATA) - 1))
     }
 
+    pub(crate) fn has_sent(&self, step: usize, id: i32) -> bool {
+        self.slot(step, id).is_some_and(|it| it & SENT_DATA != 0)
+    }
+
     /// Whether the client has got data of an entity before. From now on it has.
     pub(crate) fn mark_sent(&mut self, step: usize, id: i32) -> bool {
         let Some(place) = self.rows.get_mut(&id).and_then(|it| it.get_mut(step)).filter(|it| **it != 0) else { return false };

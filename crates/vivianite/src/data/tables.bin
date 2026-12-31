@@ -5489,3 +5489,38 @@ step_sound minecraft:entity.baby_pig.step 	eat_sound minecraft:entity.baby_pi
  minecraft:visual/moon_phase	 	keyframes
     ticks     value 	full_moon  ticks  ]À value waning_gibbous  ticks  »€ value third_quarter  ticks @ value waning_crescent  ticks w  value new_moon  ticks ÔÀ value waxing_crescent  ticks 2€ value first_quarter  ticks @ value waxing_gibbous    
  minecraft:villager_schedule period_ticks  ]À  
+   type minecraft:trim_pattern	 value
+    name minecraft:coast id    
+ element template_item ,minecraft:coast_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.coast  asset_id minecraft:coast   name minecraft:dune id   
+ element template_item +minecraft:dune_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.dune  asset_id minecraft:dune   name minecraft:eye id   
+ element template_item *minecraft:eye_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.eye  asset_id minecraft:eye   name minecraft:host id   
+ element template_item +minecraft:host_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.host  asset_id minecraft:host   name minecraft:raiser id   
+ element template_item -minecraft:raiser_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.raiser  asset_id minecraft:raiser   name minecraft:rib id   
+ element template_item *minecraft:rib_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.rib  asset_id minecraft:rib   name minecraft:sentry id   
+ element template_item -minecraft:sentry_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.sentry  asset_id minecraft:sentry   name minecraft:shaper id   
+ element template_item -minecraft:shaper_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.shaper  asset_id minecraft:shaper   name minecraft:silence id   
+ element template_item .minecraft:silence_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.silence  asset_id minecraft:silence   name minecraft:snout id   	
+ element template_item ,minecraft:snout_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.snout  asset_id minecraft:snout   name minecraft:spire id   
+
+ element template_item ,minecraft:spire_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.spire  asset_id minecraft:spire   name minecraft:tide id   
+ element template_item +minecraft:tide_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.tide  asset_id minecraft:tide   name minecraft:vex id   
+ element template_item *minecraft:vex_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.vex  asset_id minecraft:vex   name minecraft:ward id   
+ element template_item +minecraft:ward_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.ward  asset_id minecraft:ward   name minecraft:wayfinder id   
+ element template_item 0minecraft:wayfinder_armor_trim_smithing_template
+ description 	translate  trim_pattern.minecraft.wayfinder  asset_id minecraft:wayfinder   name minecraft:wild id   
+ element template_item +minecraft:wild_armor_trim_smithing_template
+ description 	translate trim_pattern.minecraft.wild  asset_id minecraft:wild   

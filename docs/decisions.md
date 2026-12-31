@@ -162,3 +162,5 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     not the bytes.
 83. **Stored answers are only renewed when something of them is wrong.** A change to what the oracle makes up changes all of them, which is about 40 MB in the history of the
     repository each time. While steps are ported only those of new pairs are added, and the longest chain replaces the shorter ones.
+84. **Nothing is sent after an error** (`Connection::clientbound`). Java still runs what a step has scheduled for later, on a connection that it is about to close.
+85. **`Item` and `Option<Item>` become each other between two steps before 1.20.5** (`Item::convert`), as Java has one type for both. Other values of another type are an error.

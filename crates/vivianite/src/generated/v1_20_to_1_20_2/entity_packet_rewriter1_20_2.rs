@@ -193,8 +193,8 @@ pub(crate) fn register_respawn1_19_of_entity_rewriter(registry: &mut Registry, p
 }
 
 pub(crate) fn track_biome_size_of_entity_rewriter(context: &mut Context<'_>, registry_: &mut Compound) -> Result<(), Error> {
-    let biomes = crate::generated::api::tag_util::get_registry_entries(&mut *registry_, "worldgen/biome")?;
-    context.world().biomes = biomes.tags().len() as i32;
+    let mut biomes = rewriter::nbt::entries(&mut *registry_, "worldgen/biome");
+    context.world().biomes = biomes.as_deref_mut().ok_or(NULL)?.tags().len() as i32;
     Ok(())
 }
 

@@ -1105,6 +1105,16 @@ impl Others<'_> {
 
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/entitydata/EntityDataFilter.java
 impl Event<'_, '_> {
+    /// `hasExtraData`: whether this handler or one before it has made more data
+    pub(crate) fn has_extra(&self) -> bool {
+        self.extra.len() > self.others.extra_before
+    }
+
+    /// `dataAtIndex(index) != null`
+    pub(crate) fn has_at(&mut self, index: i32) -> Result<bool, Error> {
+        Ok(self.data.index == index || self.others.at(index, self.extra)?.is_some())
+    }
+
     /// Whether it is of this type or one of its family
     pub(crate) fn is_a(&self, wanted: crate::data::EntityType) -> bool {
         self.of_type.is_some_and(|it| self.types.is_or_has_parent(it, wanted))
@@ -1166,6 +1176,18 @@ data_values! {
     bool: crate::types::Boolean, Kind::Boolean => Kind::Boolean;
     i64: crate::types::VarLong, Kind::VarLong => Kind::VarLong;
     String: crate::types::STRING, Kind::String => Kind::String;
+}
+
+impl DataValue for crate::generated::api::quaternion::Quaternion {
+    fn of(data: &Data) -> Option<Self> {
+        let Data::Bytes(Kind::Fixed(16), bytes) = data else { return None };
+        let mut numbers = bytes.as_chunks::<4>().0.iter().map(|it| f32::from_be_bytes(*it));
+        Some(Self { x: numbers.next()?, y: numbers.next()?, z: numbers.next()?, w: numbers.next()? })
+    }
+
+    fn into_data(self) -> Data {
+        Data::Bytes(Kind::Fixed(16), [self.x, self.y, self.z, self.w].into_iter().flat_map(f32::to_be_bytes).collect())
+    }
 }
 
 /// The variant of a wolf or a painting by its number, which is all that steps ask for or make of one

@@ -251,7 +251,7 @@ pub(crate) fn send_initial_player_info_update(
 ) -> Result<(), Error> {
     let mut player_info = Wrapper::new(packets::clientbound_play_1_21_6::PLAYER_INFO_UPDATE);
     let mut actions = Vec::<u8>::new();
-    for i in 0..8 {
+    for i in 0_i32..8 {
         java::set_bit(&mut actions, i)?;
     }
     player_info.write(PROFILE_ACTIONS_ENUM1_21_4, actions);

@@ -337,7 +337,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.replace(packets::clientbound_play_1_21_2::PLAYER_INFO_UPDATE, |wrapper, context| {
         let actions = wrapper.read(PROFILE_ACTIONS_ENUM1_21_2)?;
         let mut updated_actions = Vec::<u8>::new();
-        for i in 0..6 {
+        for i in 0_i32..6 {
             if java::has_bit(&actions, i) {
                 java::set_bit(&mut updated_actions, i)?;
             }

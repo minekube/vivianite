@@ -40,6 +40,11 @@ pub(crate) fn find_compounds<'a>(tag: &'a mut Compound, key: &str) -> Option<&'a
     find_if(tag, key, |it| it.as_list().is_some_and(|it| is_list_of(it, TagKind::Compound)))?.as_list_mut()
 }
 
+/// `getRegistryEntries`: the entries of a registry in the packet of a login
+pub(crate) fn entries<'a>(tag: &'a mut Compound, key: &str) -> Option<&'a mut List> {
+    list_of(find_compound(tag, key)?, "value", TagKind::Compound)
+}
+
 /// `containsNamespaced`
 pub(crate) fn contains(tag: &Compound, key: &str) -> bool {
     tag.iter().any(|(name, _)| PREFIXES.iter().any(|it| is_named(name, it, key)))

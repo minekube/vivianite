@@ -54,6 +54,11 @@ pub(crate) trait Rewriters: Send + Sync {
         true
     }
 
+    /// Whether the packets have the texts as JSON, as before 1.20.3
+    fn has_json_texts(&self) -> bool {
+        false
+    }
+
     /// How the texts are written, `None` since 1.21.5
     fn old_texts(&self) -> Option<text::OldTexts> {
         None
@@ -336,6 +341,11 @@ pub(crate) type Rules = &'static dyn Rewriters;
 /// `!Mappings.isIntIdIdentity`
 pub(crate) fn changes_ids(registry: &Option<Mapped>) -> bool {
     registry.as_ref().is_some_and(|it| !it.ids.is_identity())
+}
+
+/// `Mappings.isIntIdIdentity`
+pub(crate) fn keeps_ids(registry: Option<&Mapped>) -> bool {
+    registry.is_none_or(|it| it.ids.is_identity())
 }
 
 /// `!Mappings.isFullIdentity`

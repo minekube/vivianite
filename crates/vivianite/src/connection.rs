@@ -579,6 +579,11 @@ impl Context<'_> {
         self.connection.entities.remove(self.step, id);
     }
 
+    /// `hasSentEntityData`
+    pub(crate) fn has_sent(&self, entity: i32) -> bool {
+        self.connection.entities.has_sent(self.step, entity)
+    }
+
     /// `hasSentEntityData` and then `sentEntityData(true)`
     pub(crate) fn mark_sent(&mut self, entity: i32) -> bool {
         self.connection.entities.mark_sent(self.step, entity)
