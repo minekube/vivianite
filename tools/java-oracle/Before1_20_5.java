@@ -25,6 +25,9 @@ final class Before1_20_5 {
     }
 
     /** No world is higher, and a component that is read again has only 12 bits for it */
+    /** As in {@link Items}: the item 0 is the one that we give back */
+    boolean knowsTrimItems = true;
+
     private Supplier<Tag> height() {
         return () -> new com.viaversion.nbt.tag.IntTag(((com.viaversion.nbt.tag.NumberTag) tags.number()).asInt() % 2048);
     }
@@ -174,7 +177,10 @@ final class Before1_20_5 {
     private Tag material() {
         final CompoundTag tag = tags.compound("item_model_index", number(), "override_armor_materials", (Supplier<Tag>) () -> tags.compound("iron", tags.plain("a"), "minecraft:gold", tags.plain("b"), "3", tags.plain("c"), "33", tags.plain("d")));
         if (!tags.oneIn(12)) tag.putString("asset_name", "a");
-        if (!tags.oneIn(12)) tag.put("ingredient", tags.of(tags.items).get());
+        if (!tags.oneIn(12)) {
+            final var item = tags.of(tags.items).get();
+            tag.put("ingredient", knowsTrimItems ? item : new StringTag("minecraft:air"));
+        }
         if (!tags.oneIn(12)) tag.put("description", tags.text(1, false));
         if (tags.oneIn(4)) tag.putInt("VV|Id", random.nextInt(1300));
         return tag;

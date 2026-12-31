@@ -135,6 +135,46 @@ final class Patches {
         Files.write(file, changed);
     }
 
+    private static final String REGISTRIES = "com/viaversion/viabackwards/protocol/v1_20_2to1_20/storage/ConfigurationPacketStorage.class";
+
+    /** The registries of 1.20.2 to 1.20 too: what later steps put into them is still there if the server sends another login without a configuration. */
+    private static void copyRegistries(final JarFile jar, final Path classes) throws Exception {
+        final Path file = classes.resolve(REGISTRIES);
+        final var tag = ClassDesc.of("com.viaversion.nbt.tag.CompoundTag");
+        final int[] copies = {0};
+        final var transform = ClassTransform.transformingMethodBodies(method -> method.methodName().equalsString("registry"), (code, element) -> {
+            if (element instanceof java.lang.classfile.instruction.ReturnInstruction) {
+                code.invokestatic(ClassDesc.of("Repairs"), "copy", MethodTypeDesc.of(tag, tag));
+                copies[0]++;
+            }
+            code.with(element);
+        });
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(jar.getInputStream(jar.getEntry(REGISTRIES)).readAllBytes()), transform);
+        if (copies[0] != 1) throw new IllegalStateException("the registries of 1.20.2 to 1.20 are given " + copies[0] + " times, not once");
+        Files.createDirectories(file.getParent());
+        Files.write(file, changed);
+    }
+
+    private static final String BLOCK_STATES = "com/viaversion/viaversion/api/minecraft/item/data/BlockStateProperties.class";
+
+    /** A copy of a map is as large as it has to be, so its entries have another order than those of the map */
+    private static void copyInOrder(final JarFile jar, final Path classes) throws Exception {
+        final Path file = classes.resolve(BLOCK_STATES);
+        final var states = ClassDesc.of("com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties");
+        final int[] copies = {0};
+        final var transform = ClassTransform.transformingMethodBodies(method -> method.methodName().equalsString("copy") && method.methodType().equalsString("()" + states.descriptorString()), (code, element) -> {
+            if (element instanceof java.lang.classfile.instruction.ReturnInstruction) {
+                code.pop().aload(0).invokestatic(ClassDesc.of("Repairs"), "copy", MethodTypeDesc.of(states, states));
+                copies[0]++;
+            }
+            code.with(element);
+        });
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(jar.getInputStream(jar.getEntry(BLOCK_STATES)).readAllBytes()), transform);
+        if (copies[0] != 1) throw new IllegalStateException("states of blocks are copied " + copies[0] + " times, not once");
+        Files.createDirectories(file.getParent());
+        Files.write(file, changed);
+    }
+
     private static final String TAGS = "com/viaversion/viaversion/api/type/types/misc/TagType.class";
 
     /**
@@ -168,6 +208,8 @@ final class Patches {
             copyParticles(classes);
             copyExplosionParticles(jar, classes);
             copyBoatData(jar, classes);
+            copyRegistries(jar, classes);
+            copyInOrder(jar, classes);
             hashWhatIsRead(jar, classes);
             for (final String[] names : CLASSES) {
                 final var parent = ClassFile.of().parse(jar.getInputStream(jar.getEntry(PACKAGE + names[1] + ".class")).readAllBytes());

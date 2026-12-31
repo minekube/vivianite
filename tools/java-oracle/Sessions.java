@@ -3,6 +3,7 @@ import com.viaversion.viabackwards.protocol.v1_21_2to1_21.Protocol1_21_2To1_21;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.Protocol1_21_6To1_21_5;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ChestDialogStorage;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ClickEvents;
+import com.viaversion.viaversion.api.data.MappingData;
 import com.viaversion.viaversion.api.minecraft.RegistryEntry;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_20_5;
 import com.viaversion.viaversion.api.minecraft.item.HashedStructuredItem;
@@ -80,6 +81,8 @@ final class Sessions {
     private final Before1_20_5 before;
     private final Around1_20_2 around1_20_2;
     private final Items items;
+    /** What the ids of the server mean: those of its step, or of the next one if it doesn't change any */
+    private final MappingData data;
     private final Meant meant;
     /** Ids of the server, and those that a step mentions */
     private final List<Integer> entityTypes = new ArrayList<>();
@@ -105,6 +108,7 @@ final class Sessions {
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         if (server.olderThan(ProtocolVersion.v1_21_5)) tags.before1_21_5();
         this.before = new Before1_20_5(random, tags);
+        before.knowsTrimItems = client.olderThan(ProtocolVersion.v1_21_5);
         this.around1_20_2 = new Around1_20_2(random, before, server);
         if (server.olderThan(ProtocolVersion.v1_20_5)) tags.before1_20_5(before);
         tags.addTranslations(dictionaries.getFirst().words());
@@ -112,8 +116,9 @@ final class Sessions {
         if (server.equalTo(ProtocolVersion.v1_20_5) && items != null) tags.wholeItems(() -> last == null ? null : items.shown(last));
         if (items != null) items.knowsTrimItems = client.olderThan(ProtocolVersion.v1_21_5);
         this.dialogs = manager.getProtocolPath(client, server).getFirst().protocol() instanceof Protocol1_21_6To1_21_5 ? new Dialogs(random, tags) : null;
-        this.meant = new Meant(random, dictionaries, tags, serverProtocol(), client, server, items);
-        final var data = manager.getProtocolPath(client, server).getLast().protocol().getMappingData();
+        this.data = Stream.of(manager.getProtocolPath(client, server).reversed(), manager.getProtocolPath(ProtocolVersion.v26_4, server).reversed())
+            .flatMap(List::stream).map(it -> it.protocol().getMappingData()).filter(Objects::nonNull).findFirst().orElse(null);
+        this.meant = new Meant(random, dictionaries, tags, serverProtocol(), data, client, server, items);
         if (data == null || data.getEntityMappings() == null) return;
         for (int id = 0; id < data.getEntityMappings().size(); id++) {
             final String name = data.getEntityMappings().identifier(id);
@@ -130,10 +135,10 @@ final class Sessions {
         if (!(rewriter instanceof com.viaversion.viaversion.rewriter.EntityRewriter<?, ?>)) return;
         final var field = com.viaversion.viaversion.rewriter.EntityRewriter.class.getDeclaredField("entityDataFilters");
         field.setAccessible(true);
-        final var mappings = serverProtocol().getMappingData().getEntityMappings();
+        final var mappings = data.getEntityMappings();
         for (final int id : new java.util.TreeSet<>(entityTypes)) {
             // Entities have the types of the newer version
-            final var type = rewriter.typeFromId(client.newerThan(server) ? mappings.getNewId(id) : id);
+            final var type = rewriter.typeFromId(client.newerThan(server) && serverProtocol().getMappingData() != null ? mappings.getNewId(id) : id);
             if (type == null) continue;
             for (final var filter : (List<com.viaversion.viaversion.rewriter.entitydata.EntityDataFilter>) field.get(rewriter)) {
                 if (filter.type() == null) continue;
@@ -1017,7 +1022,7 @@ final class Sessions {
             }
             Types.VAR_INT.readPrimitive(chat);
             return Types.TRUSTED_TAG.read(chat) == null;
-        } catch (final RuntimeException e) {
+        } catch (final RuntimeException | OutOfMemoryError e) {
             // It fails anyway
             return false;
         }
@@ -1150,7 +1155,7 @@ final class Sessions {
         // The steps between 26.4 and 26.4.1 have none, and look at no chunk
         if (tracker == null) return true;
         for (int i = random.nextInt(3); i > 0; i--) {
-            final var made = new Chunks(random, tags, protocol.getMappingData(), client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
+            final var made = new Chunks(random, tags, data, client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
             final boolean isWhole = random.nextBoolean() || server.olderThan(ProtocolVersion.v1_19_4);
             final var packet = packet(types.unmappedClientboundType(State.PLAY, isWhole ? "LEVEL_CHUNK_WITH_LIGHT" : "CHUNKS_BIOMES"));
             if (isWhole) made.chunk(packet);

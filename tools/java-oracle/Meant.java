@@ -1,3 +1,4 @@
+import com.viaversion.viaversion.api.data.MappingData;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
@@ -45,15 +46,17 @@ final class Meant {
     private final List<Dictionary> dictionaries;
     private final Tags tags;
     private final Protocol<?, ?, ?, ?> ofServer;
+    private final MappingData data;
     private final ProtocolVersion client;
     private final ProtocolVersion server;
     private final Items items;
 
-    Meant(final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Protocol<?, ?, ?, ?> ofServer, final ProtocolVersion client, final ProtocolVersion server, final Items items) {
+    Meant(final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Protocol<?, ?, ?, ?> ofServer, final MappingData data, final ProtocolVersion client, final ProtocolVersion server, final Items items) {
         this.random = random;
         this.dictionaries = dictionaries;
         this.tags = tags;
         this.ofServer = ofServer;
+        this.data = data;
         this.client = client;
         this.server = server;
         this.items = items;
@@ -123,7 +126,7 @@ final class Meant {
                     final int count = random.nextInt(1, 4);
                     number(made, 1, count);
                     for (int i = 0; i < count; i++) {
-                        for (int one = 0; one < 3; one++) items.write(made, false);
+                        for (int one = 0; items != null && one < 3; one++) items.write(made, false);
                         made.writeBoolean(random.nextBoolean());
                         made.writeZero(4 * 6);
                     }
@@ -321,7 +324,7 @@ final class Meant {
 
     /** An item that a jukebox plays */
     private int record() {
-        final var names = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getFullItemMappings();
+        final var names = data == null ? null : data.getFullItemMappings();
         if (names == null) return item();
         final int[] records = java.util.stream.IntStream.range(0, names.size()).filter(it -> names.identifier(it) != null && names.identifier(it).contains("music_disc_")).toArray();
         return records.length == 0 ? item() : any(records);
@@ -339,7 +342,7 @@ final class Meant {
 
     private void items(final ByteBuf packet, final int count) {
         for (int i = 0; i < count; i++) {
-            if (server.olderThan(ProtocolVersion.v1_20_5)) items.write(packet, false);
+            if (items != null && server.olderThan(ProtocolVersion.v1_20_5)) items.write(packet, false);
             else number(packet, random.nextInt(1, 3), item(), 0, 0);
         }
     }
@@ -442,14 +445,14 @@ final class Meant {
 
     /** The id of one of those with data that has changed */
     void particle(final ByteBuf packet) {
-        final var names = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getParticleMappings();
+        final var names = data == null ? null : data.getParticleMappings();
         if (names != null) number(packet, Math.max(0, names.id(PARTICLES.get(random.nextInt(PARTICLES.size())))));
     }
 
     /** With three speeds and a kind of randomness, as it is since 26.3. Some are sent one by one to a client without that. */
     private void particles(final ByteBuf packet) {
         if (server.olderThan(ProtocolVersion.v1_20_5)) {
-            final var names = ofServer.getMappingData().getParticleMappings();
+            final var names = data.getParticleMappings();
             final int id = random.nextBoolean() ? random.nextInt(names.size()) : names.id(PARTICLES.get(random.nextInt(PARTICLES.size())));
             number(packet, id);
             packet.writeBoolean(false);
@@ -463,7 +466,7 @@ final class Meant {
             return;
         }
         if (!isSince26_3()) return;
-        number(packet, ofServer.getMappingData().getParticleMappings().id("flame"), 0, 1);
+        number(packet, data.getParticleMappings().id("flame"), 0, 1);
         for (int i = 0; i < 3; i++) packet.writeDouble(random.nextInt(100));
         for (int i = 0; i < 3; i++) packet.writeFloat(random.nextInt(4));
         final boolean isSame = random.nextBoolean();
@@ -472,13 +475,13 @@ final class Meant {
     }
 
     private boolean isSince26_3() {
-        final var particles = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getParticleMappings();
+        final var particles = data == null ? null : data.getParticleMappings();
         return particles != null && particles.id("orange_poplar_leaves") != -1;
     }
 
     /** Of a saddle, which is data of the entity in older versions */
     void equipment(final ByteBuf packet) {
-        final var names = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getFullItemMappings();
+        final var names = data == null ? null : data.getFullItemMappings();
         if (names == null || random.nextInt(3) == 0) return;
         final boolean isMore = random.nextBoolean();
         packet.writeByte(isMore ? 7 | 0x80 : 7);
@@ -575,7 +578,7 @@ final class Meant {
     }
 
     private void blockEntity(final ByteBuf packet) {
-        final var types = ofServer.getMappingData() == null ? null : ofServer.getMappingData().getBlockEntityMappings();
+        final var types = data == null ? null : data.getBlockEntityMappings();
         if (types == null) return;
         int id = random.nextInt(types.size());
         for (int tries = 0; tries < 8 && (types.identifier(id) == null || !WITH_CONTENT.contains(Key.stripMinecraftNamespace(types.identifier(id)))); tries++) id = random.nextInt(types.size());

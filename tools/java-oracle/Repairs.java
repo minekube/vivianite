@@ -1,9 +1,12 @@
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
 import com.viaversion.viaversion.util.Copyable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** What {@link Patches} puts into classes of Via */
 public final class Repairs {
@@ -14,6 +17,18 @@ public final class Repairs {
         final List<EntityData> copies = new ArrayList<>();
         for (final EntityData it : all) copies.add(new EntityData(it.id(), it.dataType(), it.value() instanceof final Tag tag ? tag.copy() : Copyable.copy(it.value())));
         return copies;
+    }
+
+    /** Registries that later steps can change without changing those that are kept */
+    public static CompoundTag copy(final CompoundTag registries) {
+        return registries.copy();
+    }
+
+    /** One entry after the other, so that the map grows like the first one */
+    public static BlockStateProperties copy(final BlockStateProperties states) {
+        final Map<String, String> copy = new HashMap<>();
+        states.properties().forEach(copy::put);
+        return new BlockStateProperties(copy);
     }
 
     /** What stands in a compound because the list has several kinds of tags, as if it had been read */
