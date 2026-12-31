@@ -119,6 +119,8 @@ export interface Around {
 
 /** What the rest of the generator knows and does */
 export interface World {
+  /** Whether a method can give `null` */
+  optionalResult(method: Method): boolean;
   /** The name of the pairs of a map of constants in the order in which Java gives them */
   inOrder(field: Node, at: Node): string;
   isEasyToCompare(of: Class): boolean;
@@ -146,6 +148,8 @@ export interface World {
   /** What the constructors of a class of commands have registered */
   parsers(body: Body, node: Node, of: string): string;
   isOptional(of: Class, field: Node): boolean;
+  /** Whether a step has another answer to `getNewBlockStateId` than its data */
+  hasOwnStates(step: Step, of?: string): boolean;
   dispatch(node: Node, dynamic: string): Method | null;
   /** Something that a step is told while it registers its packets */
   /** Whether each connection has one from the beginning on */
@@ -163,6 +167,7 @@ export interface World {
   partByHand(body: Body, node: Node, part: string): string | null;
   hasPart(body: Body, part: string): boolean;
   fillsByHand(of: Class, node: Node): boolean;
+  isByHand(step: Step | null, of: string): boolean;
   /** Whether a method tells its step something about registries, besides everything else that it does */
   configures(method: Method): boolean;
   /** Whether a step has data that change ids */
@@ -549,9 +554,52 @@ export class Body {
     return [...of.changes].map((it) => this.order.get(it) ?? from + 1).every((it) => it <= from || it > last);
   }
 
+  /**
+   * Whether `tag.getListTag("A")` stays as it is, because only what the tag has under other names changes inside after it. The tag itself can
+   * get and lose things.
+   */
+  private isBesideChanges(of: Variable, at: Node): boolean {
+    const all = [...this.variables.values()];
+    const calls = [...this.order.keys()].filter((it) => it.k === "call" && it.of) as Call[];
+    /** What is done with a variable, from the inside: `item.tag().getListTag("A").add(...)` */
+    const chain = (of: Node) => {
+      const chain: Call[] = [];
+      for (let next = calls.find((it) => it.of === of); next; next = calls.find((it) => it.of === chain.at(-1))) chain.push(next);
+      return chain;
+    };
+    const keyOf = (root: Node, isWhole: boolean): string | null | undefined => {
+      for (const it of chain(root)) {
+        if (/^get\w*Tag$/.test(it.n!)) return it.args[0]?.c as string | undefined;
+        if (!isWhole && /^(put|remove|clear|set)/.test(it.n!)) return null;
+        if (it.args.length > 0) return undefined;
+      }
+      return undefined;
+    };
+    const variable = all.find((it) => it.node.init === at);
+    const root = this.rootNode(at);
+    const own = keyOf(root, true);
+    if (typeof own !== "string" || !variable || variable.mutated || !of.changes || ((root.loops ?? []) as Node[]).length !== of.loops.length) return false;
+    const from = this.order.get(root) ?? 0;
+    return [...of.changes].filter((it) => (this.order.get(it) ?? Infinity) > from).every((it) => {
+      let changed = this.variables.get(it);
+      let node = it;
+      // What was taken out of it into a variable, perhaps through others
+      for (let i = 0; changed && changed !== of && i < 8; i++) {
+        const loop = calls.length > 0 ? [...this.order.keys()].find((one) => one.k === "each" && one.var === changed!.node) : undefined;
+        const init: Node | undefined = changed.node.init ?? loop?.in;
+        if (!init) return false;
+        node = this.rootNode(init);
+        changed = this.variables.get(node);
+      }
+      if (changed !== of) return false;
+      const key = keyOf(node, node !== it);
+      return key !== undefined && key !== own;
+    });
+  }
+
   /** Whether something in what is taken from a variable is another one later. What a tag has can come and go without that. */
   private changesInside(of: Variable, at: Node): boolean {
-    if (this.isPutBack(at) || this.isCopiedFirst(at) || this.isGoneBefore(of, at)) return false;
+    if (this.isPutBack(at) || this.isCopiedFirst(at) || this.isGoneBefore(of, at) || this.isBesideChanges(of, at)) return false;
     // Nobody changes the bits that are in a packet, and what comes after them in it are other values
     if (at.k === "call" && /^passthrough/.test(at.n!) && simple(at.t!) === "BitSet" && [...this.variables.values()].some((it) => it.node.init === at && !it.mutated)) return false;
     return (at.k === "id" || !!of.isDeep) && this.changesAfter(of, this.rootNode(at));
@@ -561,6 +609,16 @@ export class Body {
 
   /** What stands in a `return` */
   private readonly returned = new Set<Node>();
+
+  /** Whether somebody compares it with `null` */
+  private isAsked(of: Variable): boolean {
+    return of.uses.some((it) => this.compared.has(it));
+  }
+
+  private mayGiveNull(node: Node): boolean {
+    const method = node.nullable ? null : this.program.method(node.o ?? "", node.n!, node.sig ?? []);
+    return !!node.nullable || (!!method && this.world.optionalResult(method));
+  }
 
   /** Whether a place compares a variable with `null` */
   private isCompared(node: Node): boolean {
@@ -1033,6 +1091,12 @@ export class Body {
       const known = this.decided(node);
       if (known !== null) return String(known);
       const it = isNull(b) ? a : b;
+      // `data.getValue() == null`, where the type isn't said yet
+      if (it.k === "call" && it.of && /\.EntityData$/.test(it.o ?? "") && /^(value|getValue)$/.test(it.n!) && it.t === "java.lang.Object") {
+        // Since 1.20.5 an item that isn't there is an object too
+        if (!(Number(/1_(\d+)/.exec(this.around.step?.name ?? "")?.[1]) < 20)) return refuse(node, "whether data of an entity are null");
+        return `${op === "==" ? "" : "!"}java::is_null(&${paren(this.expression(it.of).code)}.value)`;
+      }
       // What a variable already holds can't be asked for again while it can change
       const holder = it.k === "call" && it.of?.k === "id" && it.args.length === 0 ? [...new Set(this.variables.values())].find((one) => one.mutated && one.assigned.length === 0 && one.node.init?.k === "call" &&
         one.node.init.n === it.n && one.node.init.of?.k === "id" && this.variables.get(one.node.init.of) === this.variables.get(it.of) && this.lookup(one)?.mode === "mut") : undefined;
@@ -1180,6 +1244,7 @@ export class Body {
     if (isNumber(from) && isNumber(to)) return { code: this.number(this.owned(value, node.a), from, to), type: to, mode: "own" };
     if (from === "java.lang.Object" && value.code.startsWith("java::data(") && to === "int") return { ...value, code: value.code.replace("data(", "data_number("), type: node.t!, optional: true };
     if (from === "java.lang.Object" && value.code.startsWith("java::data(")) return { ...value, code: value.code.replace("data(", `data::<${this.types(to, node).rust}>(`), type: to };
+    if (value.symbol === "value of a tag" && isText(to)) return { code: `java::string_tag(${value.code})?.to_utf8()`, type: to, mode: "own" };
     if (value.mode === "symbol") return { ...value, type: node.t! };
     if (simple(from) === "Tag" && simple(to) === "NumberTag" && !change) {
       // Nothing stays nothing, and is no number for the one who asks for it
@@ -1374,6 +1439,7 @@ export class Body {
     const change = of?.mutated ?? false;
     const wanted = node.pattern ? (node.pattern.t as string) : (node.type as string);
     const value = this.expression(node.a, change);
+    if (value.symbol === "value of a tag" && isText(wanted) && !of) return `let Tag::String(_) = ${value.code}`;
     if (value.mode === "symbol") return refuse(node, `whether ${value.symbol} is a ${simple(wanted)}`);
     if (simple(wanted) === "AttributeModifiers1_21.OverrideText") {
       if (of) this.bind(of, { code: of.rust, type: wanted, mode: "ref", of });
@@ -1495,6 +1561,7 @@ export class Body {
       }
     }
     if (APPLIES.test(key)) return this.apply(node);
+    if (node.n === "values" && parameters === 0 && this.program.classes.get(erased(node.o ?? ""))?.node.kind === "enum" && !/^EntityTypes/.test(simple(node.o ?? ""))) key = "Enum.values/0";
     if (!(key in API) && !(key in REGISTRATIONS) && !this.world.dynamic(receiver ?? { code: "", type: "", mode: "own" }, this)) {
       for (const it of this.program.family(erased(node.o ?? ""))) {
         // What stands closer to it wins
@@ -1809,6 +1876,13 @@ export class Body {
     return inner.statements(all);
   }
 
+  /** Whether a variable is the value of these data of an entity */
+  isValueOf(node: Node, data: Node): boolean {
+    const init = this.variables.get(node)?.node.init as Node | undefined;
+    const it = init?.k === "cast" ? (init.a as Node) : init;
+    return it?.k === "call" && /^(value|getValue)$/.test(it.n!) && it.of?.k === "id" && data.k === "id" && this.variables.get(it.of) === this.variables.get(data);
+  }
+
   /**
    * After something has gone into another thing it is found there. `path` says how. `false` if a variable stands for it where that isn't true.
    */
@@ -1923,6 +1997,8 @@ export class Body {
     const target = place.mode === "mut" || place.mode === "ref" ? `*${place.code}` : place.code;
     const value = this.expression(b);
     if (place.optional) return `${target} = ${this.optionalOwned(value, b, type)};`;
+    // Whoever asks later would find that it is there
+    if (value.optional && a.k === "id" && this.variables.has(a) && this.isAsked(this.variables.get(a)!)) return refuse(node, "a variable that is null later");
     return `${target} = ${this.owned(value, b, type)};`;
   }
 
@@ -1942,7 +2018,7 @@ export class Body {
     // A number of any kind is of the kind that it gets
     const type = node.t === "java.lang.Number" && node.init && of.assigned.length === 0 ? this.expression(node.init).type : node.t!;
     const name = of.rust;
-    const isNullLater = of.assigned.some((it) => it.b?.k === "lit" && it.b.c === undefined);
+    const isNullLater = of.assigned.some((it) => it.b?.k === "lit" && it.b.c === undefined) || (this.isAsked(of) && of.assigned.some((it) => it.b?.k === "call" && this.mayGiveNull(it.b)));
     if (!node.init) {
       // It has a value only where a condition gives it one
       if (of.assigned.length === 1 && this.kept.has(of.assigned[0]!)) return "";
@@ -2179,6 +2255,8 @@ export class Body {
     if (!of.mutated && of.assigned.length === 0 && meanwhile.length === 0) return null;
     if (meanwhile.length === 0 && of.assigned.length === 0) return null;
     const isSame = (it: Node | undefined) => !!it && (it.c !== undefined ? it.c === key.c || (isUtil && it.c === `minecraft:${key.c}`) : it.k === "id" && this.variables.get(it) === this.variables.get(key));
+    // The name of what a step keeps for itself is no name of Minecraft
+    const canBeSame = (it: Node) => it.c === undefined && !(it.k === "call" && it.n === "nbtTagName" && key.c !== undefined);
     // All that is given to it has to go into the same place at once
     for (const assigned of of.assigned) {
       const [block, index] = this.around_(assigned);
@@ -2190,8 +2268,8 @@ export class Body {
     }
     for (const it of this.calls) {
       if (this.order.get(it)! < from || this.order.get(it)! > to || this.pending.has(it) || !/^(put|remove|removeUnchecked|clear|rename)/.test(it.n!)) continue;
-      if (/^remove(Namespaced|DataComponents)$/.test(it.n!) && it.args[0]?.k === "id" && this.root(it.args[0]) === source && it.args.slice(1).some((one: Node) => isSame(one) || one.c === undefined)) return null;
-      if (it.of && this.root(it.of) === source && it.of.k === from_.k && (it.args.length === 0 || isSame(it.args[0]) || it.args[0].c === undefined)) return null;
+      if (/^remove(Namespaced|DataComponents)$/.test(it.n!) && it.args[0]?.k === "id" && this.root(it.args[0]) === source && it.args.slice(1).some((one: Node) => isSame(one) || canBeSame(one))) return null;
+      if (it.of && this.root(it.of) === source && it.of.k === from_.k && (it.args.length === 0 || isSame(it.args[0]) || canBeSame(it.args[0]))) return null;
     }
     const holder = this.expression(from_, true);
     if (holder.mode === "ref") return null;

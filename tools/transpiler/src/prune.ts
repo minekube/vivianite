@@ -28,12 +28,28 @@ const isConstant = (node: Node): node is Node & { c: boolean } => typeof node.c 
 
 const NOT_NODES = new Set(["sig", "generics", "interfaces", "overrides"]);
 
+/** `if (it != null || (it = something) != null)`, where it gets the other value only if it has none */
+const otherwise = (test: Node): { name: Node; to: Node } | null => {
+  if (test.k !== "bin" || test.op !== "||") return null;
+  const [first, last] = [test.a as Node, test.b as Node];
+  const isThere = (it: Node) => it.k === "bin" && it.op === "!=" && isNull(it.b);
+  if (!isThere(first) || !isThere(last) || first.a.k !== "id" || last.a.k !== "assign" || last.a.op || last.a.a.k !== "id" || last.a.a.n !== first.a.n) return null;
+  return { name: first.a, to: last.a };
+};
+
 /** `T it; if (other || (it = something) == null) return;` is a check for each, and in between it gets its value */
 export const splitChecks = (root: Node) => {
   for (const block of walk(root)) {
     if (!Array.isArray(block.all) || (block.k !== "block" && block.k !== "case")) continue;
     for (let index = 1; index < block.all.length; index++) {
       const [before, it] = [block.all[index - 1], block.all[index]] as [Node, Node];
+      const again = it.k === "if" ? otherwise(it.if) : null;
+      if (again) {
+        const { name, to } = again;
+        block.all.splice(index, 1, { k: "if", l: it.l, if: { ...it.if.a, op: "==" }, then: { k: "do", l: it.l, a: to } } as unknown as Node, { ...it, if: { ...it.if.b, a: name } } as Node);
+        index++;
+        continue;
+      }
       if (before.k !== "var" || before.init || it.k !== "if" || it.else || !leaves(it.then) || it.if.k !== "bin" || it.if.op !== "||") continue;
       const last = it.if.b as Node;
       const given = last.k === "bin" && last.op === "==" && isNull(last.b) && last.a.k === "assign" && !last.a.op && last.a.a.k === "id" && last.a.a.n === before.n ? (last.a as Node) : null;
@@ -59,10 +75,13 @@ export const prune = (root: Node, setting: Setting) => {
       if (of === "UserConnection" && node.n === "isClientSide") return literal(node, true);
       if (of === "UserConnection" && node.n === "isServerSide") return literal(node, false);
       if (/^ViaManager/.test(of) && node.n === "isDebug") return literal(node, false);
+      if (of === "ConnectionData" && node.n === "needStoreBlocks") return literal(node, true);
       if (of === "UserConnection" && node.n === "has" && /ChatSession1_/.test(JSON.stringify(node.args[0]))) return literal(node, false);
       const it = setting(node);
       return it === null ? node : literal(node, it);
     }
+    // Blocks know their neighbours from the packets of the server, there is no other way to ask for them
+    if (node.k === "is" && simple(node.type ?? "") === "PacketBlockConnectionProvider") return literal(node, true);
     if (node.c !== undefined) return node;
     // Whether something was logged already. We don't.
     if ((node.k === "id" || node.k === "sel") && node.n === "warned" && node.t === "boolean") return literal(node, true);

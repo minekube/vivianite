@@ -26,7 +26,7 @@ const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v2
   "v1_21_5to1_21_6", "v1_21_6to1_21_7", "v1_21_7to1_21_6", "v1_21_7to1_21_9",
   "v1_21_9to1_21_11", "v1_21_11to1_21_9", "v1_21_11to26_1", "v26_1to1_21_11",
   "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2", "v1_21to1_21_2", "v1_21_2to1_21", "v1_20_5to1_21", "v1_21to1_20_5", "v1_20_3to1_20_5", "v1_20_5to1_20_3", "v1_20_2to1_20_3", "v1_20_3to1_20_2", "v1_20to1_20_2", "v1_20_2to1_20", "v1_19_4to1_20", "v1_20to1_19_4", "v1_19_1to1_19_3", "v1_19_3to1_19_1", "v1_19to1_19_1", "v1_19_1to1_19", "v1_18_2to1_19", "v1_19to1_18_2", "v1_18to1_18_2", "v1_18_2to1_18", "v1_17_1to1_18", "v1_18to1_17_1", "v1_17to1_17_1", "v1_17_1to1_17", "v1_16_4to1_17", "v1_17to1_16_4", "v1_16_1to1_16_2", "v1_16_2to1_16_1", "v1_16_3to1_16_4", "v1_16_4to1_16_3", "v1_16_2to1_16_3", "v1_16_3to1_16_2", "v1_16to1_16_1", "v1_16_1to1_16", "v1_15_2to1_16", "v1_16to1_15_2", "v1_15_1to1_15_2", "v1_15_2to1_15_1", "v1_15to1_15_1", "v1_15_1to1_15", "v1_14_4to1_15", "v1_15to1_14_4",
-  "v1_13to1_13_1", "v1_13_1to1_13", "v1_13_1to1_13_2", "v1_13_2to1_13_1", "v1_13_2to1_14", "v1_14to1_13_2", "v1_14to1_14_1", "v1_14_1to1_14", "v1_14_1to1_14_2", "v1_14_2to1_14_1", "v1_14_2to1_14_3", "v1_14_3to1_14_2", "v1_14_3to1_14_4", "v1_14_4to1_14_3", "v1_19_3to1_19_4", "v1_19_4to1_19_3"];
+  "v1_12_2to1_13", "v1_13to1_12_2", "v1_13to1_13_1", "v1_13_1to1_13", "v1_13_1to1_13_2", "v1_13_2to1_13_1", "v1_13_2to1_14", "v1_14to1_13_2", "v1_14to1_14_1", "v1_14_1to1_14", "v1_14_1to1_14_2", "v1_14_2to1_14_1", "v1_14_2to1_14_3", "v1_14_3to1_14_2", "v1_14_3to1_14_4", "v1_14_4to1_14_3", "v1_19_3to1_19_4", "v1_19_4to1_19_3"];
 
 const USAGE = `bun run transpile <command>
   read              reads the Java again, after the pins have moved
@@ -72,15 +72,15 @@ const readByHand = Effect.gen(function* () {
       partly.add(/^\/\/ Partly from: (.*)$/.exec(line)?.[1] ?? "");
       const method = /^\/\/ Needs: ([\w.]+\/\d+|\w+\.[A-Z_]+)$/.exec(line)?.[1];
       if (method) needs.push({ step, method });
-      const it = /^\/\/ Instead of: ([\w.]+\/\d+|[A-Z]\w*)(?: ([\w/]+))? #(\w+)$/.exec(line);
+      const it = /^ *\/\/ Instead of: ([\w.]+\/\d+|[A-Z]\w*)(?: ([\w/]+))? #(\w+)$/.exec(line);
       if (!it) {
         if (line.includes("Instead of:")) yield* new TranspilerError({ message: `${file}:${index + 1} says nothing that can be read` });
         continue;
       }
-      const head = lines.slice(index).find((one) => /^pub\(crate\) (fn|struct) /.test(one)) ?? "";
-      const name = /^pub\(crate\) (?:fn|struct) (\w+)/.exec(head)?.[1];
+      const head = lines.slice(index).find((one) => /^ *pub(?:\(crate\))? (fn|struct) /.test(one)) ?? "";
+      const name = /^ *pub(?:\(crate\))? (?:fn|struct) (\w+)/.exec(head)?.[1];
       if (!name) return yield* new TranspilerError({ message: `${file}:${index + 1} is about no function` });
-      all.set(`${step} ${it[1]}${it[2] ? `#${it[2]}` : ""}`, { path: ["crate::by_hand", ...path].join("::"), name, content: it[3]!, isPart: head.includes("-> Result<&'a mut Compound, Error>") });
+      all.set(`${step} ${it[1]}${it[2] ? `#${it[2]}` : ""}`, { path: ["crate::by_hand", ...path].join("::"), name, content: it[3]!, isPart: head.includes("-> Result<&'a mut Compound, Error>"), takesContext: /^pub\(crate\) fn \w+\((context|_): &mut Context<'_>, /.test(head) });
     }
   }
   return { all, partly, needs, code };

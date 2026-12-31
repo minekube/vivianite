@@ -64,6 +64,8 @@ const KNOWN: Record<string, RustType> = {
   [`${MINECRAFT}data.StructuredDataKey`]: { kind: "symbol", rust: "&'static Component" },
   [`${MINECRAFT}entitydata.EntityData`]: { kind: "object", rust: "EntityData" },
   [`${MINECRAFT}entitydata.EntityDataType`]: { kind: "copy", rust: "i32" },
+  [`${MINECRAFT}entitydata.types.EntityDataTypes1_12`]: { kind: "copy", rust: "i32" },
+  [`${MINECRAFT}entitydata.types.EntityDataTypes1_9`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entities.EntityType`]: { kind: "copy", rust: "EntityType" },
   [`${MINECRAFT}BlockFace`]: { kind: "copy", rust: "crate::types::BlockFace" },
   [`${MINECRAFT}BlockPosition`]: { kind: "copy", rust: "BlockPosition" },

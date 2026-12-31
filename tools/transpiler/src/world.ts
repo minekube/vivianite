@@ -91,6 +91,8 @@ export interface ByHand {
   content: string;
   /** Whether it gives a part of what it is given, see [World.partOf] */
   isPart: boolean;
+  /** Whether it wants to have the context first, also where Java doesn't know the connection */
+  takesContext: boolean;
 }
 
 /**
@@ -537,15 +539,55 @@ export class Vivianite implements World {
     return !!method && index >= 0 && this.inPlace(method) === method.node.params[index]?.n;
   }
 
+  /** Methods whose result somebody compares with `null`. Not all that give what a map may not have say so with `@Nullable`. */
+  private get askedFor(): Set<Method> {
+    if (this.compared) return this.compared;
+    const compared = (this.compared = new Set<Method>());
+    const add = (it: Node | undefined) => {
+      const method = it?.k === "call" && !it.nullable ? this.program.method(it.o ?? "", it.n!, it.sig ?? []) : null;
+      if (method) compared.add(method);
+    };
+    for (const of of this.program.classes.values()) for (const { node } of of.methods) {
+      if (!node.body) continue;
+      const all = [...walk(node.body)];
+      for (const it of all) {
+        if (it.k !== "bin" || (it.op !== "==" && it.op !== "!=") || isNull(it.a) === isNull(it.b)) continue;
+        const one = (isNull(it.a) ? it.b : it.a) as Node;
+        if (one.k === "assign") add(one.b);
+        add(one);
+        if (one.k !== "id" || one.s !== "local_variable") continue;
+        for (const from of all) {
+          if (from.k === "var" && from.n === one.n) add(from.init);
+          if (from.k === "assign" && from.a.k === "id" && from.a.n === one.n) add(from.b);
+        }
+      }
+    }
+    return compared;
+  }
+
+  private compared: Set<Method> | null = null;
+
   optionalResult(method: Method): boolean {
     if (method.node.nullable) return true;
     if (!method.node.body) return false;
+    const mayBeNothing = (it: Node): boolean => {
+      if (it.k !== "call" || /^(int|boolean)$/.test(it.t!)) return false;
+      if (it.n === "get" && /Map$/.test(simple(it.of?.t ?? ""))) return true;
+      const next = this.program.method(it.o ?? "", it.n!, it.sig ?? []);
+      return !!next && next !== method && this.optionalResult(next);
+    };
+    // Whoever calls it may know only the class above
+    const isAsked = () => [...this.program.family(method.of.name)].some((of) => of.methods.some((it) => it.name === method.name && it.sig.length === method.sig.length && this.askedFor.has(it)));
+    if (isAsked() && [...walk(method.node.body)].some((it) => it.k === "return" && it.a && mayBeNothing(it.a))) return true;
     // Before 1.14 nothing stands for a type that nobody knows
     const isType = (it: Node) => it.k === "call" && it.n === "findById" && /\.EntityTypes1_1\d\.EntityType$/.test(it.o ?? "");
-    const gives = (it: Node): boolean => isNull(it) || isType(it) || (it.k === "cond" && (gives(it.a) || gives(it.b))) || (it.k === "call" && (!!it.nullable || isOwn(it)));
-    // A tag that another method of the same object gives
+    // `case "a" -> null`
+    const inCase = (it: Node): boolean => (it.k === "block" ? [...walk(it)].some((one) => one.k === "yield" && gives(one.a)) : gives(it.k === "yield" || it.k === "do" ? it.a : it));
+    const gives = (it: Node): boolean => isNull(it) || isType(it) || (it.k === "choose" && (it.cases as Node[]).some((one) => one.body && inCase(one.body))) || (it.k === "cond" && (gives(it.a) || gives(it.b))) || (it.k === "call" && (!!it.nullable || isOwn(it)));
+    // A tag that another method of the same object gives, or all that it does is to ask another one
     const isOwn = (it: Node): boolean => {
-      if (it.of || !/^com\.viaversion\.nbt\.tag\.Tag$/.test(method.node.t ?? "")) return false;
+      const isOnly = method.node.body?.all?.length === 1 && !/^(int|boolean|float|double|long|byte|short|void)$/.test(method.node.t ?? "");
+      if (it.of || !(isOnly || /^com\.viaversion\.nbt\.tag\.Tag$/.test(method.node.t ?? ""))) return false;
       const next = this.program.method(it.o ?? "", it.n!, it.sig ?? []);
       return !!next && next !== method && this.optionalResult(next);
     };
@@ -1014,7 +1056,7 @@ export class Vivianite implements World {
     const own = this.known.byHand.get(`${step?.name ?? (stepOf(method.of.file) ? stepModule(stepOf(method.of.file)!) : "api")} ${method.of.simple}.${method.name}/${method.sig.length}`);
     if (own) {
       this.usedByHand.set(own, method.node.body);
-      return Object.assign(it, { byHand: true, code: "", name: own.name, module: own.path });
+      return Object.assign(it, { byHand: true, code: "", name: own.name, module: own.path, context: it.context || own.takesContext });
     }
     this.current.push(`${method.name}/${method.sig.length}`);
     try {
@@ -1158,6 +1200,12 @@ export class Vivianite implements World {
     return `${of.file.split("/").at(-1)}:${error.at.l} ${error.shape}`;
   }
 
+  /** The same by its name */
+  settingOf(config: string, name: string) {
+    const of = [...this.program.classes.values()].find((it) => it.simple === config)!;
+    return this.setting({ k: "call", l: 0, n: name, o: of.name, args: [], sig: [] } as unknown as Node);
+  }
+
   /** The value of a setting if it is the same for everybody */
   private setting(node: Node): string | number | boolean | undefined | null {
     if (OUR_SETTINGS.includes(node.n!) || !/^(ViaVersion|ViaBackwards|ViaRewind)Config$/.test(simple(node.o ?? "")) || node.args.length > 0) return null;
@@ -1184,6 +1232,12 @@ export class Vivianite implements World {
 
   hasVersion(name: string): boolean {
     return this.known.versions.has(name);
+  }
+
+  /** Whether the new states of blocks are found by hand, by these data if they are named */
+  hasOwnStates(step: Step, of?: string): boolean {
+    if (of) return this.known.byHand.has(`${step.name} ${of}.getNewBlockStateId/1`);
+    return [...this.known.byHand.keys()].some((title) => title.startsWith(`${step.name} `) && title.endsWith(".getNewBlockStateId/1"));
   }
 
   /** Whether a step has data that change ids */
@@ -1297,6 +1351,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
           const isNullable = type === TAG && !!result.optional;
           const value: Node = { k: "given", l: how.l, t: type, value: { code: "value", type, mode: "own", optional: isNullable } };
           const set = (API["StructuredDataContainer.set/2"] as (body: Body, node: Node, change: boolean) => Value)(body, { k: "call", l: call.l, n: "set", t: "void", sig: [], of: entries, args: [call.args[0]!, value] }, false).code;
+          if (result.optional && !isNullable) return register(kind, name, `{\nlet Some(value) = ${body.optionalOwned(result, how, type)} else {\nentries.put_null(&${key.code});\nreturn Ok(());\n};\n${set};\nOk(())\n}`);
           return register(kind, name, `{\nlet value = ${isNullable ? body.optionalOwned(result, how, type) : body.owned(result, how, type)};\n${set};\nOk(())\n}`);
         } catch (error) {
           if (!(error instanceof Refused)) throw error;
@@ -1417,9 +1472,17 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     return all.length === 1 ? (all[0]!.node.body as Node) : undefined;
   }
 
+  /** Whether methods of a class are written by hand */
+  isByHand(step: Step | null, of: string): boolean {
+    return [...this.known.byHand.keys()].some((it) => it === `${step?.name} ${of}` || it.startsWith(`${step?.name} ${of}.`));
+  }
+
   /** Whether a statement does nothing but fill fields that are written by hand */
   fillsByHand(of: Class, node: Node): boolean {
     const all = [...of.fields.keys()].filter((it) => this.known.byHand.has(`${stepOf(of.file) ? stepModule(stepOf(of.file)!) : "api"} ${of.simple}.${it}/0`));
+    const put = node.k === "do" && node.a.k === "call" && node.a.n === "put" && node.a.of?.k === "id" && node.a.of.s === "field" ? of.fields.get(node.a.of.n) : null;
+    // They are constants then, see [World.puts]
+    if (put && !put.static && !all.includes(put.n!) && this.current.at(-1) === "registerRewrites/0") return this.filled(of, put, node) !== null;
     const name = all.find((it) => this.filling(of, it).includes(node));
     if (name) this.fieldByHand(of, name);
     return name !== undefined;
@@ -1578,6 +1641,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       for (const it of walk(method.node.body)) if (it.k === "call" && !it.of && !it.o && of.methods.some((one) => one !== method && one.name === it.n)) Object.assign(it, { o: of.name, static: true });
       for (const it of of.methods) if (it !== method && !it.node.static && ![...walk(it.node.body)].some((one) => one.n === "this" || one.s === "field")) it.node.static = true;
       return body.handler({ k: "lambda", l: node.l, params: [], body: method.node.body });
+    }
+    if (node.k === "sel" && node.static) {
+      const own = this.fieldByHand(this.program.classes.get(erased(node.o ?? "")) ?? refuse(node, `${node.n} as a handler`), node.n!);
+      return own ?? refuse(node, `${simple(node.o ?? "?")}.${node.n} as a handler`);
     }
     if (node.k === "ref") {
       // `PacketWrapper::cancel`
@@ -1832,10 +1899,12 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (title === "Types") {
       const type = this.known.types.get(name);
       if (!type) {
-        if (/^ITEM1_13(_2)?_SHORT_ARRAY$/.test(name)) return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
-        const arrays = { ITEM1_20_2_ARRAY: "1_20_3", ITEM1_13_2_ARRAY: "1_20", ITEM1_13_ARRAY: "1_13" }[name];
+        if (/^ITEM1_(8|13(_2)?)_SHORT_ARRAY$/.test(name)) return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
+        const arrays = { ITEM1_20_2_ARRAY: "1_20_3", ITEM1_13_2_ARRAY: "1_20", ITEM1_13_ARRAY: "1_13", ITEM1_8_ARRAY: "1_12", }[name];
         if (arrays) return { code: `&TYPES_${arrays}.items`, type: node.t!, mode: "symbol", symbol: "type" };
-        if (/^ITEM1_(20_2|13_2|13)$/.test(name)) return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
+        const list = /^ENTITY_DATA_LIST(1_12)$/.exec(name)?.[1];
+        if (list) return { code: `&TYPES_${list}.entity_data`, type: node.t!, mode: "symbol", symbol: "type" };
+        if (/^ITEM1_(20_2|13_2|13|8)$/.test(name)) return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
         const of = this.program.classes.get(erased(owner))!;
         const field = of.fields.get(name);
         return field?.init?.k === "new" ? this.typeField(of, field, node) : refuse(node, `Types.${name}`);
@@ -1859,6 +1928,11 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       if (name === "ENTITY_DATA_TYPES") return { code: types, type: node.t!, mode: "symbol", symbol: "entity data types" };
       const part = ({ PARTICLE: "particle", ENTITY_DATA_LIST: "entity_data" } as Record<string, string>)[name] ?? refuse(node, `${title}.${name}`);
       return { code: `&${types}.${part}`, type: node.t!, mode: "symbol", symbol: "type" };
+    }
+    // Before 1.13 they were the constants of an enum, in the order of their numbers
+    if (/^EntityDataTypes1_(9|12)$/.test(title)) {
+      const place = [...this.program.classes.get(erased(owner))!.fields.values()].filter((it) => it.s === "enum_constant").findIndex((it) => it.n === name);
+      return place === -1 ? refuse(node, `${title}.${name}`) : { ...own(`${place}`), type: "com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType", literal: true };
     }
     if (/^VersionedTypes/.test(title)) return { code: `TYPES_${name.slice(1)}`, type: node.t!, mode: "symbol", symbol: "version" };
     if (receiver?.symbol === "entity data types") {
@@ -2080,21 +2154,122 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     return { code: `&${module}::${name}`, type, mode: "ref", static: true };
   }
 
-  /** What a class puts into a map as soon as it is there. Everything else that a class does then is refused where the field is asked for. */
+  /** What a class puts into a map or a set as soon as it is there. Everything else that a class does with it then is refused where the field is asked for. */
+  /** What is in a map that another class fills with constants, `Other.getMap().entrySet()` */
+  private entriesOf(node: Node, at: Node): Node[][] | null {
+    if (node.k !== "call" || !/[eE]ntrySet$/.test(node.n!) || !node.of) return null;
+    const get = node.of;
+    const method = get.k === "call" && get.args.length === 0 ? this.program.method(get.o ?? "", get.n!, get.sig ?? []) : null;
+    const only = method?.node.body?.all.length === 1 && method.node.body.all[0].k === "return" ? (method.node.body.all[0].a as Node) : null;
+    const of = method?.of ?? (get.k === "sel" ? this.program.classes.get(erased(get.o ?? "")) : undefined);
+    const field = of?.fields.get((only ?? get).n ?? "");
+    return of && field?.static ? this.puts(of, field, at) : null;
+  }
+
   private puts(of: Class, field: Node, at: Node): Node[][] | null {
-    const isIt = (it: Node) => it.k === "id" && it.n === field.n && it.s === "field";
-    // To call it, to give it away, or to put something at a place of it
-    const changes = (it: Node) => (it.k === "call" && [it.of, ...(it.args as Node[])].some((one) => one && isIt(one))) || (it.k === "assign" && [...walk(it.a)].some(isIt));
-    const blocks = field.static ? (of.node.members as Node[]).filter((it) => it.k === "block" && it.static) : of.methods.filter((it) => it.name === "<init>").map((it) => it.node.body as Node);
-    if (!field.static) for (const it of of.methods) for (const one of it.node.body && it.name !== "<init>" ? walk(it.node.body) : []) {
-      if (one.k === "call" && one.of && isIt(one.of) && !/^(get|getOrDefault|containsKey|contains|isEmpty|size)$/.test(one.n!)) return refuse(at, `${field.n}, which a class changes later`);
-    }
-    const uses = blocks.flatMap((it) => (it.all as Node[]).filter((one) => [...walk(one)].some(changes)));
-    if (uses.length === 0) return null;
-    return uses.map((it) => {
-      const call = it.k === "do" ? (it.a as Node) : it;
-      return call?.k === "call" && call.n === "put" && call.of && isIt(call.of) ? (call.args as Node[]) : refuse(at, `${field.n}, which a class fills in another way than with constants`);
+    // A rewriter runs both once, before there is a packet
+    const isFirst = (it: Method) => it.name === "<init>" || it.name === "registerRewrites";
+    const isIt = (it: Node) => it.n === field.n && ((it.k === "id" && it.s === "field") || (it.k === "sel" && (it.o === of.name || it.of?.n === "this")));
+    const refused = () => refuse(at, `${field.n}, which a class fills in another way than with constants`);
+    const own = (it: Node) => (it.k === "call" && (!it.of || it.of.s === "class" || it.of.n === "this") && it.o === of.name ? this.program.method(of.name, it.n!, it.sig ?? []) : null);
+    // To call it, to give it away, or to put something at a place of it, also in a method that helps
+    const changes = (it: Node, seen: Method[] = []): boolean => [...walk(it)].some((one) => {
+      if ((one.k === "call" && [one.of, ...(one.args as Node[])].some((part) => part && isIt(part))) || (one.k === "assign" && [...walk(one.a)].some(isIt))) return true;
+      const helper = own(one);
+      return !!helper?.node.body && !seen.includes(helper) && changes(helper.node.body, [...seen, helper]);
     });
+    const blocks = field.static ? (of.node.members as Node[]).filter((it) => it.k === "block" && it.static) : of.methods.filter((it) => isFirst(it) && it.node.body).map((it) => it.node.body as Node);
+    const others = of.methods.filter((it) => it.node.body && (field.static || !isFirst(it)));
+    const helpers = new Set<Method>();
+    const all: Node[][] = [];
+    let isPut = false;
+    const constant = (c: number | string): Node => ({ k: "lit", l: at.l, c, t: typeof c === "string" ? "java.lang.String" : "int" });
+    type Known = Map<string, Node>;
+    const value = (it: Node, known: Known): Node => {
+      if (it.c !== undefined) return it;
+      if (it.k === "id" && known.has(it.n!)) return known.get(it.n!)!;
+      if (it.k === "cast") {
+        const inside = value(it.a, known);
+        const bits = ({ byte: 24, short: 16, int: 0 } as Record<string, number>)[it.t!];
+        return typeof inside.c === "number" && bits !== undefined ? constant((inside.c << bits) >> bits) : refused();
+      }
+      if (it.k === "bin") {
+        const [a, b] = [value(it.a, known).c, value(it.b, known).c];
+        if (it.op === "+" && (typeof a === "string" || typeof b === "string")) return constant(`${a}${b}`);
+        const compute: Record<string, (a: number, b: number) => number> = {
+          "+": (a, b) => (a + b) | 0, "-": (a, b) => (a - b) | 0, "*": Math.imul, "|": (a, b) => a | b, "&": (a, b) => a & b, "<<": (a, b) => a << b,
+          "<": (a, b) => +(a < b), "<=": (a, b) => +(a <= b),
+        };
+        return typeof a === "number" && typeof b === "number" && compute[it.op] ? constant(compute[it.op]!(a, b)) : refused();
+      }
+      if (it.k === "call" && it.of?.k === "id" && known.get(it.of.n!)?.k === "entry") return (known.get(it.of.n!)![/Key$/.test(it.n!) ? "a" : "b"]) as Node;
+      if (it.k === "call" && it.n === "size" && it.of && isIt(it.of)) return constant(new Set(all.map((one) => one[0]!.c)).size);
+      if (it.k === "call" && it.n === "namespaced" && simple(it.o ?? "") === "Key") {
+        const inside = value(it.args[0], known).c;
+        return typeof inside === "string" ? constant(inside.includes(":") ? inside : `minecraft:${inside}`) : refused();
+      }
+      return refused();
+    };
+    const run = (it: Node, known: Known): void => {
+      if (it.k === "do" || it.k === "expr") return run(it.a, known);
+      if (it.k === "var" && it.init) {
+        // What the class keeps of others is no matter
+        try {
+          known.set(it.n!, value(it.init, known));
+        } catch (error) {
+          if (!(error instanceof Refused) || changes(it.init)) throw error;
+        }
+        return;
+      }
+      if (!changes(it)) return;
+      isPut = true;
+      if (it.k === "block") return (it.all as Node[]).forEach((one) => run(one, known));
+      if (it.k === "call" && it.of && isIt(it.of)) {
+        if (it.n === "defaultReturnValue") return;
+        const count = it.n === "put" ? 2 : it.n === "add" ? 1 : refused();
+        const given = (it.args as Node[]).map((one) => value(one, known));
+        return given.length === count ? void all.push(given) : refused();
+      }
+      const helper = own(it);
+      if (helper?.node.body) {
+        helpers.add(helper);
+        return run(helper.node.body, new Map((helper.node.params as Node[]).map((one, index) => [one.n!, this.attempted(() => value(it.args[index], known)) ?? ({ k: "none", l: at.l } as Node)])));
+      }
+      if (it.k === "for" && it.init.length === 1 && it.next.length === 1) {
+        const [first, next] = [it.init[0] as Node, (it.next[0].a ?? it.next[0]) as Node];
+        if (first.k !== "var" || !first.init || next.k !== "un" || !next.op.includes("++") || next.a?.n !== first.n) return refused();
+        for (let i = value(first.init, known).c as number, count = 0; value(it.while ?? refused(), new Map([...known, [first.n!, constant(i)]])).c; i++) {
+          if (++count > 100_000) return refused();
+          run(it.body, new Map([...known, [first.n!, constant(i)]]));
+        }
+        return;
+      }
+      if (it.k === "each") {
+        const entries = this.entriesOf(it.in, at) ?? refused();
+        // Their order isn't known here
+        const before = all.length;
+        for (const [a, b] of entries) run(it.body, new Map([...known, [it.var.n!, { k: "entry", l: at.l, a, b } as Node]]));
+        const keys = all.slice(before).map((one) => one[0]!.c);
+        return new Set(keys).size === keys.length ? undefined : refused();
+      }
+      return refused();
+    };
+    for (const it of blocks) run(it, new Map());
+    // Nobody may do so afterwards
+    for (const it of others) if (!helpers.has(it)) for (const one of walk(it.node.body)) {
+      const isRead = one.k !== "call" || !one.of || !isIt(one.of) || !/^(put|add|remove|clear|compute|merge|replace|set|retain|poll|push|pop)/.test(one.n!);
+      if (!isRead || (own(one) && helpers.has(own(one)!))) return refuse(at, `${field.n}, which a class changes later`);
+    }
+    return isPut ? all : null;
+  }
+
+  private attempted<T>(what: () => T): T | null {
+    try {
+      return what();
+    } catch (error) {
+      if (error instanceof Refused) return null;
+      throw error;
+    }
   }
 
   /** A tag that a class fills once and then only copies: made anew each time, by what the class does when it is there */
@@ -2118,9 +2293,12 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   private filled(of: Class, field: Node, at: Node) {
     const all = this.puts(of, field, at);
-    if (!all) return null;
+    if (!all?.length) return null;
     const init = field.init as Node;
-    const made = (init.k === "new" || (init.k === "call" && init.n === "create")) && init.args.length === 0 && new Set(all.map((it) => it[0]!.c)).size === all.length ? this.pairs(all) : null;
+    // The last value of a key counts. How many are expected doesn't.
+    const isEmpty = (init.k === "new" || (init.k === "call" && init.n === "create")) && (init.args as Node[]).every((it) => typeof it.c === "number");
+    const last = [...new Map(all.map((it) => [it[0]!.c, it])).values()];
+    const made = !isEmpty ? null : all[0]!.length === 1 ? this.list(last.map((it) => it[0]!)) : this.pairs(last);
     return made ?? refuse(at, `what is put into ${field.n}`);
   }
 
