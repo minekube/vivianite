@@ -39,6 +39,8 @@ final class Chunks {
     private final int sections, states, blockBits, biomes, biomeEntries, maxBiomeBits;
     /** Until 1.12.2 a block was its number and 4 bits of data, and a biome one byte */
     private final boolean isBefore1_13;
+    /** They were packets of their own */
+    private final boolean hasBlockEntities;
     /** Few different ones, so that the answers of Java can be compressed */
     private final long[] cells = new long[6];
 
@@ -47,6 +49,7 @@ final class Chunks {
         this.tags = tags;
         this.data = data;
         this.sections = sections;
+        this.hasBlockEntities = server.newerThanOrEqualTo(ProtocolVersion.v1_9_3);
         this.isBefore1_13 = server.olderThan(ProtocolVersion.v1_13);
         this.states = isBefore1_13 ? 256 << 4 : data.getBlockStateMappings().size();
         this.blockBits = MathUtil.ceilLog2(states);
@@ -142,7 +145,7 @@ final class Chunks {
             }
         }
         withLength(packet, inside);
-        blockEntities1_17(packet);
+        if (hasBlockEntities) blockEntities1_17(packet);
     }
 
     private CompoundTag heights() {

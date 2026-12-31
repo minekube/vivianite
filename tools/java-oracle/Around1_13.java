@@ -661,7 +661,9 @@ final class Around1_13 {
 
     private void rest() {
         switch (random.nextInt(9)) {
-            case 8 -> advancements();
+            case 8 -> {
+                if (server.newerThanOrEqualTo(ProtocolVersion.v1_12)) advancements();
+            }
             case 0 -> {
                 final var painting = toClient("ADD_PAINTING");
                 number(painting, ME);
@@ -683,7 +685,7 @@ final class Around1_13 {
                 }
             }
             case 2 -> {
-                if (!isOld) return;
+                if (!isOld || server.olderThan(ProtocolVersion.v1_12)) return;
                 final var recipes = toClient("RECIPE");
                 final int action = random.nextInt(3);
                 number(recipes, action);
@@ -727,6 +729,7 @@ final class Around1_13 {
                 if ((flags & 2) != 0) Types.STRING.write(stop, any(SOUNDS));
             }
             default -> {
+                if (server.olderThan(ProtocolVersion.v1_12_1)) return;
                 final var ghost = toClient("PLACE_GHOST_RECIPE").writeByte(1);
                 if (isOld) number(ghost, 5);
                 else Types.STRING.write(ghost, "minecraft:a");

@@ -1,6 +1,9 @@
 import com.viaversion.nbt.stringified.SNBT;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityType;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_9;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_10;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_11;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_12;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_13;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_14;
@@ -528,11 +531,25 @@ final class Around1_14 {
     }
 
     static List<Integer> entityTypes(final ProtocolVersion of) {
-        return Stream.<EntityType>of(isBefore1_13(of) ? EntityTypes1_12.EntityType.values() : EntityTypes1_13.EntityType.values()).filter(it -> !it.isAbstractType() && it.getId() >= 0).map(EntityType::getId).sorted().toList();
+        return Stream.<EntityType>of(entities(of)).filter(it -> !it.isAbstractType() && it.getId() >= 0).map(EntityType::getId).sorted().toList();
+    }
+
+    private static EntityType[] entities(final ProtocolVersion of) {
+        if (of.olderThan(ProtocolVersion.v1_10)) return EntityTypes1_9.EntityType.values();
+        if (of.olderThan(ProtocolVersion.v1_11)) return EntityTypes1_10.EntityType.values();
+        if (of.olderThan(ProtocolVersion.v1_12)) return EntityTypes1_11.EntityType.values();
+        return isBefore1_13(of) ? EntityTypes1_12.EntityType.values() : EntityTypes1_13.EntityType.values();
+    }
+
+    private static ObjectType[] objects(final ProtocolVersion of) {
+        if (of.olderThan(ProtocolVersion.v1_10)) return EntityTypes1_9.ObjectType.values();
+        if (of.olderThan(ProtocolVersion.v1_11)) return EntityTypes1_10.ObjectType.values();
+        if (of.olderThan(ProtocolVersion.v1_12)) return EntityTypes1_11.ObjectType.values();
+        return isBefore1_13(of) ? EntityTypes1_12.ObjectType.values() : EntityTypes1_13.ObjectType.values();
     }
 
     private static ObjectType object(final ProtocolVersion of, final int type) {
-        for (final ObjectType it : isBefore1_13(of) ? EntityTypes1_12.ObjectType.values() : EntityTypes1_13.ObjectType.values()) if (it.getType().getId() == type) return it;
+        for (final ObjectType it : objects(of)) if (it.getType().getId() == type) return it;
         return null;
     }
 

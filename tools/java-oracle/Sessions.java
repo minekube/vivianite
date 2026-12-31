@@ -244,7 +244,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played) || !around1_13(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played) || !around1_13(played) || !around1_9(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -818,6 +818,19 @@ final class Sessions {
         return true;
     }
 
+    private boolean around1_9(final List<Packet> played) {
+        if (!Around1_9.isMeant(client, server)) return true;
+        for (int i = random.nextInt(client.olderThan(ProtocolVersion.v1_13) ? 28 : 12); i > 0; i--) {
+            session(played);
+            final var world = last.<com.viaversion.viaversion.api.connection.ProtocolStorables>storables(serverProtocol()).clientWorld();
+            final boolean hasSky = world != null && world.getEnvironment() == com.viaversion.viaversion.api.minecraft.Environment.NORMAL;
+            final var tracker = last.getEntityTracker(serverProtocol().getClass());
+            final var around = new Around1_9(random, serverProtocol(), clientProtocol(), client, server, tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId(), hasSky);
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
+        }
+        return true;
+    }
+
     private boolean around1_18(final List<Packet> played) {
         if (!Around1_18.isMeant(client, server)) return true;
         final var around = new Around1_18(random, serverProtocol(), clientProtocol(), client, server);
@@ -1224,6 +1237,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_12)) return com.viaversion.viaversion.api.minecraft.entitydata.types.EntityDataTypes1_9.values();
         if (server.olderThan(ProtocolVersion.v1_13)) return com.viaversion.viaversion.api.minecraft.entitydata.types.EntityDataTypes1_12.values();
         if (server.olderThan(ProtocolVersion.v1_13_2)) return com.viaversion.viaversion.api.type.types.version.Types1_13.ENTITY_DATA_TYPES.values();
         if (Around1_14.isBefore(server)) return com.viaversion.viaversion.api.type.types.version.Types1_13_2.ENTITY_DATA_TYPES.values();
