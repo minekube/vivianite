@@ -1,5 +1,7 @@
 //! Chunks: their blocks and biomes stay packed as they came, as most steps change only the palettes
 
+pub(crate) mod old;
+
 use crate::nbt::Compound;
 use crate::types::{CompoundTag, INT, Type, VarInt};
 use crate::value::boxed;
@@ -253,12 +255,14 @@ struct PaletteType {
     global_bits: u32,
     /// Whether the number of cells is in front of them
     has_lengths: bool,
+    /// Since 1.18 there is only the id if it is the same everywhere
+    can_be_single: bool,
 }
 
 impl PaletteType {
     fn read(&self, input: &mut Input<'_>) -> Result<Palette, Error> {
         let bits: u32 = input.u8()?.into();
-        if bits == 0 {
+        if bits == 0 && self.can_be_single {
             let palette = Palette::single(VarInt::get(input)?);
             self.cells(input, 0)?;
             return Ok(palette);
@@ -280,7 +284,7 @@ impl PaletteType {
         }
         let ids = (0..length).map(|_| VarInt::get(input)).collect::<Result<_, _>>()?;
         let cells = self.cells(input, cells(entries, bits)?)?;
-        Ok(Palette { ids, indexes: cells.map_or(Indexes::Zero, |it| Indexes::Packed { cells: it.to_vec(), bits }) })
+        Ok(Palette { ids, indexes: cells.map_or(Indexes::Zero, |it| Indexes::Packed { cells: self.copied(it, bits), bits }) })
     }
 
     /// The numbers that all indexes are in. `None` if there are not as many as there have to be, which Java ignores.
@@ -290,12 +294,27 @@ impl PaletteType {
         Ok((length == expected).then_some(bytes))
     }
 
+    /// What no index has in a cell stays there since 1.18, and is nothing before
+    fn copied(&self, cells: &[u8], bits: u32) -> Vec<u8> {
+        let per_cell = 64 / bits.max(1);
+        if self.can_be_single || per_cell * bits == 64 {
+            return cells.to_vec();
+        }
+        let mask = |indexes: u32| (1_u64 << (indexes * bits)) - 1;
+        let in_last = (self.kind.entries as u32 - 1) % per_cell + 1;
+        let cells = cells.as_chunks().0;
+        let masks = std::iter::repeat_n(mask(per_cell), cells.len().saturating_sub(1)).chain([mask(in_last)]);
+        cells.iter().zip(masks).flat_map(|(it, mask)| (u64::from_be_bytes(*it) & mask).to_be_bytes()).collect()
+    }
+
     fn write_length(&self, output: &mut Vec<u8>, length: usize) -> Result<(), Error> {
         if self.has_lengths { VarInt::put_length(output, length) } else { Ok(()) }
     }
 
     fn write(&self, output: &mut Vec<u8>, palette: &Palette) -> Result<(), Error> {
-        if let [id] = palette.ids.as_slice() {
+        if let [id] = palette.ids.as_slice()
+            && self.can_be_single
+        {
             output.push(0);
             VarInt::put(output, *id);
             return self.write_length(output, 0);
@@ -316,7 +335,8 @@ impl PaletteType {
         self.write_length(output, cells(entries, needed)?)?;
         match &palette.indexes {
             Indexes::Zero => output.resize(output.len() + cells(entries, needed)? * 8, 0),
-            Indexes::Packed { cells, bits } if *bits == needed => output.extend_from_slice(cells),
+            Indexes::Packed { cells, bits } if *bits == needed && self.can_be_single => output.extend_from_slice(cells),
+            Indexes::Packed { cells, bits } if *bits == needed => output.extend(self.copied(cells, *bits)),
             Indexes::Packed { cells, bits } => pack(output, needed, unpack(cells, *bits, entries)),
             Indexes::Unpacked(all) => pack(output, needed, all.iter().map(|it| u64::from(*it))),
         }
@@ -339,6 +359,8 @@ pub(crate) struct ChunkFormat {
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_18.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/block/BlockEntityType1_18.java
 pub(crate) const CHUNK_1_18: ChunkFormat = ChunkFormat { has_names: true, ..CHUNK_1_20_2 };
+/// Until 1.17.1, where a chunk is an [old::OldChunk]. This only says how the tag of a block on its own is.
+pub(crate) const NO_CHUNK: ChunkFormat = CHUNK_1_18;
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_20_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_18.java
 pub(crate) const CHUNK_1_20_2: ChunkFormat = ChunkFormat { has_fluids: false, biomes: BIOMES, is_old: true, has_names: false };
@@ -373,7 +395,7 @@ pub(crate) struct ChunkType {
 
 impl ChunkType {
     fn palettes(&self) -> (PaletteType, PaletteType) {
-        let blocks = PaletteType { kind: BLOCKS, global_bits: self.block_bits, has_lengths: self.format.is_old };
+        let blocks = PaletteType { kind: BLOCKS, global_bits: self.block_bits, has_lengths: self.format.is_old, can_be_single: true };
         (blocks, PaletteType { kind: self.format.biomes, global_bits: self.biome_bits, ..blocks })
     }
 
@@ -469,7 +491,10 @@ pub(crate) struct ChunkBiomesType {
 
 impl ChunkBiomesType {
     pub(crate) fn new(format: ChunkFormat, sections: i32, biome_bits: u32) -> Self {
-        Self { kind: PaletteType { kind: format.biomes, global_bits: biome_bits, has_lengths: format.is_old }, sections }
+        Self {
+            kind: PaletteType { kind: format.biomes, global_bits: biome_bits, has_lengths: format.is_old, can_be_single: true },
+            sections,
+        }
     }
 }
 
@@ -493,7 +518,7 @@ impl Type for ChunkBiomesType {
 mod tests {
     use super::*;
 
-    const KIND: PaletteType = PaletteType { kind: BIOMES, global_bits: 5, has_lengths: false };
+    const KIND: PaletteType = PaletteType { kind: BIOMES, global_bits: 5, has_lengths: false, can_be_single: true };
 
     fn again(palette: &Palette) -> (Vec<u8>, Vec<i32>) {
         let mut bytes = Vec::new();

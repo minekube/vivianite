@@ -192,3 +192,9 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     that were read (`EntityDataType::write`). A type for another class of values is an error there, as in Java, and then the data is left out.
 94. **1.19 to 1.18.2 counts how often an entity got blindness or darkness** (`by_hand/v1_19_to_1_18_2/effects.rs`), as one stands for the other. Java keeps an entry for each time and
     has no limit. We have two numbers for each entity, and at most 65,536 entities.
+95. **The light of chunks is kept for clients of 1.18 on older servers** (`by_hand/v1_17_1_to_1_18/light.rs`), as it comes in a packet of its own before the chunk. Java does this
+    with the setting `cache-1_17-light` as it is delivered. We keep the bytes of the packet, and a part with the same light everywhere is two of them. At most 65,536 chunks and
+    128 MiB for each connection, Java has no limit.
+96. **Bits that a chunk before 1.18 has left over are zero when it is copied** (`Section::copied`): Java reads the cells and writes them again, and what stands between or behind them
+    is lost. From 1.18 on nobody looks at the cells of a chunk that only changes its form, so there they stay.
+97. **A null for a parameter that doesn't say `@Nullable` is an error at the call** in what is generated. Where Java only looks at it later, or never, the handler is written by hand.

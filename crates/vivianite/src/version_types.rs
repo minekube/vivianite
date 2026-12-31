@@ -2,9 +2,10 @@
 
 use crate::chunk::ChunkFormat;
 use crate::entity_data::EntityDataType;
-use crate::item::{Component, Components, ItemFormat, ItemType, LazyComponents, OptionalItemType};
+use crate::item::{Component, Components, Item, ItemFormat, ItemType, LazyComponents, OptionalItemType};
 use crate::particle::{LazyReaders, ParticleType};
-use crate::types::{Array, Named};
+use crate::types::{Array, Named, Type};
+use crate::{Error, ErrorKind, Input};
 use std::sync::LazyLock;
 
 pub(crate) use crate::generated::versions::*;
@@ -99,3 +100,24 @@ pub(crate) static OPTIONAL_ITEM1_13_2: Named<OptionalItemType> =
     Named::new("ITEM1_13_2", OptionalItemType(ItemFormat::NamedTagged, &NO_COMPONENTS));
 pub(crate) static OPTIONAL_ITEM1_20_2: Named<OptionalItemType> =
     Named::new("ITEM1_20_2", OptionalItemType(ItemFormat::Tagged, &NO_COMPONENTS));
+
+/// Items with their number in two bytes, as in a container until 1.17
+pub(crate) static ITEM1_13_2_SHORT_ARRAY: Named<ShortItems> =
+    Named::new("ITEM1_13_2_SHORT_ARRAY", ShortItems(ItemType(ItemFormat::NamedTagged, &NO_COMPONENTS)));
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemShortArrayType.java
+pub(crate) struct ShortItems(ItemType);
+
+impl Type for ShortItems {
+    type Value = Vec<Item>;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<Vec<Item>, Error> {
+        let length = usize::try_from(input.i16()?).map_err(|_| ErrorKind::Malformed("the number of items"))?;
+        (0..length).map(|_| self.0.read(input)).collect()
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &Vec<Item>) -> Result<(), Error> {
+        output.extend_from_slice(&(value.len() as i16).to_be_bytes());
+        value.iter().try_for_each(|it| self.0.write(output, it))
+    }
+}

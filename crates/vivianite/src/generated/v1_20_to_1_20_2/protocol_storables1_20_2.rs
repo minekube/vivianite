@@ -12,11 +12,7 @@ pub(crate) struct ProtocolStorables1_20_2 {
 
 impl Default for ProtocolStorables1_20_2 {
     fn default() -> Self {
-        Self {
-            configuration_state: crate::by_hand::v1_20_to_1_20_2::bridge::ConfigurationState::default(),
-            last_resource_pack: Default::default(),
-            last_tags: Default::default(),
-        }
+        Self { configuration_state: Default::default(), last_resource_pack: Default::default(), last_tags: Default::default() }
     }
 }
 

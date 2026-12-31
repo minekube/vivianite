@@ -146,13 +146,12 @@ pub(crate) fn at<T>(list: &[T], place: i32) -> Result<&T, Error> {
 }
 
 /// `List.remove(int)`
-pub(crate) fn remove_from<T>(list: &mut Vec<T>, place: i32) -> Result<(), Error> {
+pub(crate) fn remove_from<T>(list: &mut Vec<T>, place: i32) -> Result<T, Error> {
     let place = index(place)?;
     if place >= list.len() {
         return Err(ErrorKind::Malformed("an index beyond the end").into());
     }
-    list.remove(place);
-    Ok(())
+    Ok(list.remove(place))
 }
 
 /// `List.add(int, ...)`
