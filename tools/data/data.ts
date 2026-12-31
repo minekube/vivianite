@@ -21,6 +21,7 @@ const OLD_ITEMS = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/via
 const BIOMES = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_16_2to1_16_1/data");
 const REWIND = assets("ViaRewind");
 const LEGACY_COLORS = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_12to1_11_1/data");
+const DATA_INDEXES = join(ROOT, "upstream/ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_8to1_9/data");
 const ENTITY_TYPES = join(ROOT, "upstream/ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entities");
 
 class DataError extends Data.TaggedError("DataError")<{ message: string }> {}
@@ -542,6 +543,30 @@ const generate = Effect.gen(function* () {
     define(`LEGACY_ITEMS_${constant(version)}`, "LegacyItems", tables);
   }
 
+  // `EntityDataIndex1_9`: what became of the data of entities
+  const source1_9 = new TextDecoder().decode(yield* read(DATA_INDEXES, "EntityDataIndex1_9.java"));
+  const indexes = yield* attempt("EntityDataIndex1_9.java", () => {
+    const kinds = (name: string) => [...["BYTE", "SHORT", "INT", "FLOAT", "STRING", "ITEM", "BLOCK_POSITION", "ROTATIONS"].entries()].find(([, it]) => it === name)?.[0];
+    const newKinds = ["BYTE", "VAR_INT", "FLOAT", "STRING", "COMPONENT", "ITEM", "BOOLEAN", "ROTATIONS", "BLOCK_POSITION", "OPTIONAL_BLOCK_POSITION", "DIRECTION", "OPTIONAL_UUID", "OPTIONAL_BLOCK_STATE"];
+    const constants = [...source1_9.slice(source1_9.indexOf("{") + 1, source1_9.indexOf("private static")).replace(/\/\/.*$/gm, "").matchAll(/([A-Z][A-Z0-9_]*)\(([^)]*)\)/g)];
+    return constants.map(([, name, inside]) => {
+      const [of, ...given] = inside!.split(",").map((it) => it.trim());
+      const kind = (it: string | undefined) => {
+        const [, version, name] = /^EntityDataTypes(1_8|1_9)\.(\w+)$/.exec(it ?? "") ?? [];
+        const found = version === "1_8" ? kinds(name!) : newKinds.indexOf(name ?? "");
+        if (found === undefined || found < 0) throw new Error(`${name}: ${it} is no type`);
+        return `Some(${found})`;
+      };
+      // Those that are new have no type of 1.8, and the others the index of 1.9 only where it is another one
+      const isNew = given.length === 2;
+      const [index, old, next] = isNew ? [-1, "None", given[0]] : [Number(given[0]), kind(given[1]), given.length === 4 ? given[2] : given[0]];
+      const type = given.at(-1) === "null" ? "None" : kind(given.at(-1));
+      if (!Number.isInteger(index) || !/^\d+$/.test(next!) || given.length > 4) throw new Error(`${name} isn't understood`);
+      return `DataIndex { name: "${name}", of: "${of}", old: ${index}, old_kind: ${old}, new: ${next}, new_kind: ${type} }`;
+    });
+  });
+  define("DATA_INDEXES_1_9", "DataIndexes", `DataIndexes(&[${indexes.join(", ")}])`);
+
   // Without the setting for more of them
   define("CHANNELS_1_12_TO_1_13", "TextMap", `TextMap(${pool.texts(Object.entries(yield* json<Record<string, string>>("channelmappings-1.13.json")).sort(([a], [b]) => byBytes(a, b)).flat())})`);
 
@@ -591,7 +616,7 @@ const generate = Effect.gen(function* () {
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
 use super::connections::{Attached, BlockKind, Connections};
-use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, LegacyItem, LegacyItems, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
+use super::{CustomModels, DataIndex, DataIndexes, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, LegacyItem, LegacyItems, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
 

@@ -30,7 +30,7 @@ export const versionKey = (program: Program, keys: string, name: string, hasTemp
 };
 
 const KINDS: Record<string, string> = {
-  "Types.BYTE": "Fixed(1)", "Types.VAR_INT": "VarInt", "Types.VAR_LONG": "VarLong", "Types.FLOAT": "Fixed(4)", "Types.STRING": "String",
+  "Types.BYTE": "Fixed(1)", "Types.SHORT": "Fixed(2)", "Types.INT": "Fixed(4)", "Types.VECTOR": "Fixed(12)", "Types.VAR_INT": "VarInt", "Types.VAR_LONG": "VarLong", "Types.FLOAT": "Fixed(4)", "Types.STRING": "String",
   "Types.TRUSTED_TAG": "Text", "Types.COMPONENT": "Json", "Types.OPTIONAL_COMPONENT": "OptionalJson", "Types.TRUSTED_OPTIONAL_TAG": "OptionalText", "Types.BOOLEAN": "Boolean", "Types.ROTATIONS": "Fixed(12)",
   "Types.BLOCK_POSITION1_14": "Fixed(8)", "Types.BLOCK_POSITION1_8": "Position1_8", "Types.OPTIONAL_POSITION1_8": "OptionalPosition1_8", "Types.OPTIONAL_POSITION_1_14": "Optional(8)", "Types.OPTIONAL_UUID": "Optional(16)",
   "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "OptionalVarInt",
@@ -46,7 +46,7 @@ const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalB
 const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17", "1_16", "1_14", "1_13_2", "1_13"];
 
 /** Before them everything stood in `Types`, and the types of data in enums */
-const OLDER: Record<string, { item: string; entities: string }> = { "1_12": { item: "WithData", entities: "EntityDataTypes1_12" }, "1_9": { item: "WithData", entities: "EntityDataTypes1_9" } };
+const OLDER: Record<string, { item: string; entities: string }> = { "1_8": { item: "WithData", entities: "EntityDataTypes1_8" }, "1_12": { item: "WithData", entities: "EntityDataTypes1_12" }, "1_9": { item: "WithData", entities: "EntityDataTypes1_9" } };
 
 export const versionNumber = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */
@@ -66,7 +66,7 @@ export class Versions {
       const of = program.classes.get(`${API}minecraft.entitydata.types.${entities}`)!;
       const kinds = [...of.fields].filter(([, it]) => it.init?.k === "new" && simple(it.t ?? "") === entities).map(([title, it]) => (title === "OPTIONAL_BLOCK_STATE" ? "OptionalBlockState" : KINDS[name(it.init.args[0])]) ?? refuse(it, `the type ${name(it.init.args[0])} of data of ${entities}`));
       this.known.set(version, `static READERS_${version}: LazyReaders = LazyLock::new(Vec::new);
-pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(&TYPES_${version}, ItemFormat::${item}, ItemFormat::${item}, &READERS_${version}, &[${kinds.map((it) => `Kind::${it}`).join(", ")}], NO_CHUNK);`);
+pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(&TYPES_${version}, ItemFormat::${item}, ItemFormat::${item}, &READERS_${version}, &[${kinds.map((it) => `Kind::${it}`).join(", ")}], NO_CHUNK)${version === "1_8" ? ".before_1_9()" : ""};`);
     }
     for (const [title, field] of all.fields) {
       const version = title.slice(1);

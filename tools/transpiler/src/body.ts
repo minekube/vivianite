@@ -10,7 +10,7 @@ import { paren, snake, string, variable } from "./names.ts";
 import { leaves } from "./prune.ts";
 import { REGISTRATIONS } from "./registrations.ts";
 import { type Class, erased, type Method, type Node, parts, type Program, simple, walk } from "./tree.ts";
-import { element, entry, isArray, isList, isNumber, isSet, isText, type Kind, type Types, unboxed } from "./types.ts";
+import { element, entry, isArray, isFew, isList, isNumber, isSet, isText, type Kind, type Types, unboxed } from "./types.ts";
 
 export class Refused extends Error {
   /** The class where it stands, if it isn't the one that is translated */
@@ -205,6 +205,7 @@ const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|
 
 /** Which of what they are given the entries of `API` change that are functions */
 const CHANGED: Record<string, number[]> = {
+  "ChatUtil.jsonToLegacy/1": [0],
   "EntityRewriter.handleEntityData/3": [1],
   "EntityRewriterBase.handleEntityData/3": [1],
   "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1], "BlockRewriter.handleBlockEntity/2": [1],
@@ -1346,8 +1347,9 @@ export class Body {
     const inside = element(type);
     if (node.values) {
       const all = (node.values as Node[]).map((it) => (inside === "byte" ? `${paren(this.copy(it, "byte"))} as u8` : this.owned(this.expression(it), it, inside)));
-      return { code: `vec![${all.join(", ")}]`, type, mode: "own" };
+      return { code: isFew(type) ? `java::Few::from([${all.join(", ")}])` : `vec![${all.join(", ")}]`, type, mode: "own" };
     }
+    if (isFew(type)) refuse(node, "an array of vectors without its values");
     const zero = isNumber(inside) ? (inside === "boolean" ? "false" : inside === "float" || inside === "double" ? "0.0" : "0") : simple(inside) === "Item" ? "Item::default()" : node.sizes.length > 1 ? this.array({ ...node, t: inside, sizes: node.sizes.slice(1) }).code : null;
     if (node.sizes[0].c === 0) return { code: "Vec::new()", type, mode: "own" };
     if (zero === null) return refuse(node, `an empty array of ${simple(inside)}`);

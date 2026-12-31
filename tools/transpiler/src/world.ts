@@ -572,7 +572,7 @@ export class Vivianite implements World {
     if (!method.node.body) return false;
     const mayBeNothing = (it: Node): boolean => {
       if (it.k !== "call" || /^(int|boolean)$/.test(it.t!)) return false;
-      if (it.n === "get" && /Map$/.test(simple(it.of?.t ?? ""))) return true;
+      if ((it.n === "get" && /Map$/.test(simple(it.of?.t ?? ""))) || (/^(peek|poll)$/.test(it.n!) && /Queue$/.test(simple(it.of?.t ?? "")))) return true;
       const next = this.program.method(it.o ?? "", it.n!, it.sig ?? []);
       return !!next && next !== method && this.optionalResult(next);
     };
@@ -724,6 +724,8 @@ export class Vivianite implements World {
   }
 
   private needsContext(method: Method): boolean {
+    // The event has it
+    if (method.sig.some((_, index) => this.parameter(method, index)?.how === "event")) return false;
     if (method.sig.some((_, index) => ["wrapper", "context"].includes(this.parameter(method, index)?.how ?? ""))) return true;
     // Random numbers come from the connection
     const inside = method.node.body ? [...walk(method.node.body)] : [];
@@ -1097,6 +1099,7 @@ export class Vivianite implements World {
     let context: string | null = null;
     let hasWrapper = false;
     const item = (node.params as Node[]).find((it) => erased(it.t!) === ITEM);
+    const ofEvent = method.sig.some((_, index) => this.parameter(method, index)?.how === "event");
     (node.params as Node[]).forEach((it, index) => {
       const code = variable(it.n!);
       const type = it.t!;
@@ -1108,8 +1111,8 @@ export class Vivianite implements World {
           context = "context";
           return void known.push({ code: "wrapper", type, mode: "mut" });
         case "context":
-          context = "context";
-          return void known.push({ code: "context", type, mode: "symbol", symbol: parameter.symbol });
+          context = ofEvent ? "event.context" : "context";
+          return void known.push({ code: context, type, mode: "symbol", symbol: parameter.symbol });
         case "event":
           context = "event.context";
           others.push("event: &mut Event<'_, '_>");
@@ -1781,15 +1784,37 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
   }
 
   /** The value that stands behind a field in its class */
-  private first(of: Class, field: Node): string | null {
+  private first(of: Class, field: Node, init: Node | undefined = field.init): string | null {
     const own = this.program.classes.get(erased(field.t!));
     // What is by hand starts as it is by itself
     if (own && this.structByHand(own)) return null;
-    if (!field.init) return null;
+    if (!init) return null;
     const body = new Body(this, { of, step: null, dynamic: of.name, self: null, context: null, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
-    body.prepare(field.init, []);
-    const value = body.expression(field.init);
-    return this.isOptional(of, field) ? body.optionalOwned(value, field.init, field.t!) : body.owned(value, field.init, field.t!);
+    body.prepare(init, []);
+    const value = body.expression(init);
+    return this.isOptional(of, field) ? body.optionalOwned(value, init, field.t!) : body.owned(value, init, field.t!);
+  }
+
+  /** What a constructor without parameters puts into the fields, also with methods of the class: `this.reset()`. The first statement that does something else is refused. */
+  private madeWith(of: Class, constructor: Method): Map<string, Node> {
+    const values = new Map<string, Node>();
+    const run = (method: Method, depth: number) => {
+      for (const it of (method.node.body?.all ?? []) as Node[]) {
+        const what = it.k === "do" ? (it.a as Node) : it;
+        const isOwn = !what.of || (what.of as Node).n === "this";
+        if (what.k === "call" && ["super", "<init>"].includes(what.n!)) continue;
+        const field = what.k === "assign" && (what.op ?? "=") === "=" ? of.fields.get(what.a.n as string) : undefined;
+        if (field && !field.static && (what.a.k === "id" ? what.a.s === "field" : what.a.k === "sel" && what.a.of.n === "this") && ![...walk(what.b)].some((one) => one.k === "id" && one.s !== "class" && !(one.s === "field" && of.fields.get(one.n!)?.static))) {
+          values.set(what.a.n as string, what.b);
+          continue;
+        }
+        const next = what.k === "call" && isOwn && what.args.length === 0 && what.o === of.name ? this.program.method(of.name, what.n!, []) : null;
+        if (!next || depth > 4) return refuse(it, `what a ${of.simple} does when it is made`);
+        run(next, depth + 1);
+      }
+    };
+    run(constructor, 0);
+    return values;
   }
 
   /** Whether `==` says the same as the `equals` that the compiler makes, which isn't so for numbers with a point */
@@ -1857,6 +1882,8 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const isRecord = of.node.kind === "record";
     const constructors = of.methods.filter((it) => it.name === "<init>");
     const hasDefault = !isRecord && (constructors.length === 0 || constructors.some((it) => it.sig.length === 0) || (this.program.is(of.name, `${VIA}api.connection.StoredObject`) && constructors.every((it) => it.node.body?.all.length === 1)) || (this.program.is(of.name, `${VIA}api.data.entity.EntityTracker`) && constructors.every((it) => it.node.body?.all.length === 1)));
+    const plain = hasDefault && this.life(of) === "stored" ? constructors.find((it) => it.sig.length === 0 && it.node.body) : undefined;
+    const settled = plain ? this.madeWith(of, plain) : new Map<string, Node>();
     const all = [...of.fields.values()].filter((it) => !it.static);
     // The types of fields are structs too. `false` if there is none for one of them.
     const isThere = (type: string) => (type.match(/[\w.]+/g) ?? []).every((one) => {
@@ -1883,7 +1910,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         const optional = this.isOptional(of, it);
         names.push(`pub(crate) ${name}: ${optional ? `Option<${type.rust}>` : type.rust},`);
         if (!hasDefault) continue;
-        const code = this.first(of, it) ?? "Default::default()";
+        const code = this.first(of, it, settled.get(it.n!) ?? it.init) ?? "Default::default()";
         if (code.includes("?")) refuse(it, "a first value that can fail");
         defaults.push(`${name}: ${code},`);
       }
@@ -1892,8 +1919,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       throw error;
     }
     const derived = isRecord ? (this.types.of(of.name)?.kind === "copy" ? "Debug, Clone, Copy, PartialEq" : this.isEasyToCompare(of) ? "Debug, Clone, PartialEq" : "Debug, Clone") : "Debug, Clone";
+    // A packet can neither be shown nor copied
+    const holdsPackets = names.some((it) => it.includes("Wrapper<"));
     const title = this.name(of);
-    const code = `#[derive(${derived})]\npub(crate) struct ${title} {\n${names.join("\n")}\n}`;
+    const code = `${holdsPackets ? "" : `#[derive(${derived})]\n`}pub(crate) struct ${title} {\n${names.join("\n")}\n}`;
     this.structs.set(of.name, !hasDefault ? code : `${code}\n\nimpl Default for ${title} {\nfn default() -> Self {\nSelf {\n${defaults.join("\n")}\n}\n}\n}`);
   }
 
@@ -1912,7 +1941,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         if (/^ITEM1_(8|13(_2)?)_SHORT_ARRAY$/.test(name)) return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
         const arrays = { ITEM1_20_2_ARRAY: "1_20_3", ITEM1_13_2_ARRAY: "1_20", ITEM1_13_ARRAY: "1_13", ITEM1_8_ARRAY: "1_12", }[name];
         if (arrays) return { code: `&TYPES_${arrays}.items`, type: node.t!, mode: "symbol", symbol: "type" };
-        const list = /^ENTITY_DATA_LIST(1_9|1_12)$/.exec(name)?.[1];
+        const list = /^ENTITY_DATA_LIST(1_8|1_9|1_12)$/.exec(name)?.[1];
         if (list) return { code: `&TYPES_${list}.entity_data`, type: node.t!, mode: "symbol", symbol: "type" };
         if (/^ITEM1_(20_2|13_2|13|8)$/.test(name)) return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
         const of = this.program.classes.get(erased(owner))!;
@@ -1940,7 +1969,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       return { code: `&${types}.${part}`, type: node.t!, mode: "symbol", symbol: "type" };
     }
     // Before 1.13 they were the constants of an enum, in the order of their numbers
-    if (/^EntityDataTypes1_(9|12)$/.test(title)) {
+    if (/^EntityDataTypes1_(8|9|12)$/.test(title)) {
       const place = [...this.program.classes.get(erased(owner))!.fields.values()].filter((it) => it.s === "enum_constant").findIndex((it) => it.n === name);
       return place === -1 ? refuse(node, `${title}.${name}`) : { ...own(`${place}`), type: "com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType", literal: true };
     }
@@ -2022,7 +2051,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (receiver.fields?.has(name)) return receiver.fields.get(name)!();
     if (receiver.mode === "symbol") return refuse(node, `${title}.${name} of ${receiver.symbol}`);
     this.struct(of, node);
-    return { code: `${receiver.code}.${variable(name)}`, type, mode: "place", optional };
+    return { code: `${receiver.code.replace(/^\*/, "")}.${variable(name)}`, type, mode: "place", optional };
   }
 
   /** What the data of a step read from a file of their own */
@@ -2066,7 +2095,8 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const inside = (of: Class) => new Body(this, { of, step, dynamic: body.around.dynamic, self: null, context: null, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
     let from = inside(step.protocol);
     from.prepare(node, []);
-    const enter = (method: Method, args: Node[]): Body => {
+    // The variables of a constructor only count when the value itself is given there
+    const enter = (method: Method, args: Node[], variables: boolean): Body => {
       const next = inside(method.of);
       // Only what is asked for has to be known
       const attempt = (action: () => void) => {
@@ -2077,7 +2107,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         }
       };
       next.prepare(method.node.body, method.node.params).forEach((it, index) => attempt(() => next.parameter(it, from.expression(args[index]!))));
-      for (const it of method.node.body.all as Node[]) if (it.k === "var") attempt(() => next.statements([it]));
+      if (variables) for (const it of method.node.body.all as Node[]) if (it.k === "var") attempt(() => next.statements([it]));
       return next;
     };
     // A method that makes it
@@ -2085,7 +2115,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       const method = this.program.method(node.o!, node.n!, node.sig!) ?? refused();
       const [only] = method.node.body.all as Node[];
       if (only?.k !== "return") return refused();
-      from = enter(method, node.args);
+      from = enter(method, node.args, false);
       node = only.a;
     }
     if (node.k !== "new") return refused();
@@ -2093,11 +2123,9 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     for (;;) {
       const constructor = of.methods.find((it) => it.name === "<init>" && it.sig.join() === node.sig!.join()) ?? refused();
       const all = constructor.node.body.all as Node[];
-      from = enter(constructor, node.args);
-      if (of === owner) {
-        const given = all.find((it) => it.k === "do" && it.a.k === "assign" && (it.a.a.n as string) === name)?.a.b as Node | undefined;
-        if (given) return from.expression(given);
-      }
+      const given = of === owner ? (all.find((it) => it.k === "do" && it.a.k === "assign" && (it.a.a.n as string) === name)?.a.b as Node | undefined) : undefined;
+      from = enter(constructor, node.args, given !== undefined);
+      if (given) return from.expression(given);
       const call = all[0]?.k === "do" && all[0].a.k === "call" && ["super", "this", "<init>"].includes(all[0].a.n!) ? (all[0].a as Node) : refused();
       node = call;
       if (erased(call.o!) !== of.name) of = this.program.classes.get(erased(call.o!)) ?? refused();
@@ -2184,7 +2212,8 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const own = (it: Node) => (it.k === "call" && (!it.of || it.of.s === "class" || it.of.n === "this") && it.o === of.name ? this.program.method(of.name, it.n!, it.sig ?? []) : null);
     // To call it, to give it away, or to put something at a place of it, also in a method that helps
     const changes = (it: Node, seen: Method[] = []): boolean => [...walk(it)].some((one) => {
-      if ((one.k === "call" && [one.of, ...(one.args as Node[])].some((part) => part && isIt(part))) || (one.k === "assign" && [...walk(one.a)].some(isIt))) return true;
+      // How many there are is also asked while others are filled
+      if ((one.k === "call" && !(one.n === "size" && one.args.length === 0) && [one.of, ...(one.args as Node[])].some((part) => part && isIt(part))) || (one.k === "assign" && [...walk(one.a)].some(isIt))) return true;
       const helper = own(one);
       return !!helper?.node.body && !seen.includes(helper) && changes(helper.node.body, [...seen, helper]);
     });

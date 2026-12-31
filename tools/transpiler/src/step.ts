@@ -94,6 +94,8 @@ const RECIPES: Record<string, string> = { RecipeDisplayRewriter: "V1_21_2", Reci
 const SHARED_RECIPES = new Set([...Object.keys(RECIPES), "RecipeRewriter", "RecipeRewriter1_19_3", "RecipeRewriter1_19_4", "RecipeRewriter1_20_3", "RecipeRewriter1_20_5"]);
 
 /** Tasks for what waits for a time that is a setting: without one nothing waits */
+/** Milliseconds */
+const TICK = 50;
 const DELAYED_TASKS: Record<string, string> = { TabCompleteTask: "get1_13TabCompleteDelay" };
 
 /** Classes that read a file once, which tools/data does */
@@ -155,6 +157,10 @@ const unrolled = (statements: Node[]): Node[] => {
   });
 };
 
+/** A constant for a map or a set of the class. Whoever asks for it gets it with these or is refused. */
+const isConstantPut = (one: Node) =>
+  one.k === "do" && one.a.k === "call" && ["put", "add"].includes(one.a.n!) && one.a.of?.k === "id" && one.a.of.s === "field" && (one.a.args as Node[]).every((given) => given.c !== undefined);
+
 export class StepWriter {
   readonly refusals: Refusal[] = [];
   private readonly body: Body;
@@ -181,8 +187,10 @@ export class StepWriter {
       const found = [...this.world.program.classes.values()].find((it) => stepOf(it.file) === this.step.java && it.simple === of);
       return this.world.converters(found!, this.step);
     }
-    const found = [...this.world.program.classes.values()].filter((it) => stepOf(it.file) === this.step.java && it.simple === of)
-      .flatMap((it) => it.methods).find((it) => it.name === name && it.sig.length === Number(count) && it.node.body);
+    // Or of another step, if only one has a class of this name
+    const all = [...this.world.program.classes.values()].filter((it) => it.simple === of);
+    const own = all.filter((it) => stepOf(it.file) === this.step.java);
+    const found = (own.length > 0 || all.length > 1 ? own : all).flatMap((it) => it.methods).find((it) => it.name === name && it.sig.length === Number(count) && it.node.body);
     if (!found) throw new Error(`${this.step.name} has no ${title}`);
     const it = this.world.write(found, this.step, found.of.name);
     if (it.refused) throw new Error(`${title} is needed, but ${it.refused.shape} in line ${it.refused.at.l} of ${it.refused.of.simple}`);
@@ -317,10 +325,10 @@ serverbound_to: &[${server}],
   private tracker(): string[] {
     const { program, known, usedByHand } = this.world;
     const init = this.step.protocol.methods.find((it) => it.name === "init" && it.node.body);
-    const calls = init ? [...walk(init.node.body)].filter((it) => it.k === "call" && it.n === "addEntityTracker") : [];
+    const calls = init ? [...walk(init.node.body)].filter((it) => it.k === "call" && /^(add|set)EntityTracker$/.test(it.n!)) : [];
     return calls.flatMap((call) => {
       // Without one it is the tracker that all have
-      const made = call.args[1] as Node | undefined;
+      const made = (call.args as Node[])[call.n === "addEntityTracker" ? 1 : 0];
       const of = made?.k === "new" ? program.classes.get(erased(made.o ?? made.t!)) : null;
       if (!of || !stepOf(of.file)) return [];
       return of.methods.flatMap((it) => {
@@ -461,7 +469,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const init = protocol.methods.find((it) => it.name === "init" && it.node.body);
     if (init && [...walk(init.node.body)].some((it) => (it.k === "call" && it.n === "addItemHasher") || (it.k === "new" && simple(it.o ?? it.t!) === "ItemHasherBase"))) parts.push("fn hashes_items(&self) -> bool {\ntrue\n}");
     if (this.own("getItemRewriter")) {
-      parts.push(`fn backup_name(&self) -> &'static str {\n${string(`${protocol.file.startsWith("ViaVersion/") ? "VV" : "VB"}|${protocol.simple}`)}\n}`);
+      parts.push(`fn backup_name(&self) -> &'static str {\n${string(`${{ ViaVersion: "VV", ViaBackwards: "VB", ViaRewind: "VR" }[protocol.file.split("/")[0]!]}|${protocol.simple}`)}\n}`);
       const items = this.attempt(() => this.rewriter("getItemRewriter"));
       if (items && [...world.program.family(items.type)].some((it) => it.simple === "BackwardsFullStructuredItemRewriter")) parts.push("fn keeps_hashes(&self) -> bool {\ntrue\n}");
       if (items && this.doesNothing(items.type, "handleRewritables")) parts.push("fn rewrites_components(&self) -> bool {\nfalse\n}");
@@ -561,9 +569,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
   private lost() {
     for (const [, of, it] of this.constructed()) if (!this.isRewriter(of) && of.name !== this.step.protocol.name) {
       const isConverter = (one: Node) => one.k === "do" && one.a.k === "call" && /^register(Empty)?$/.test(one.a.n!) && simple(one.a.args[0]?.t ?? "").startsWith("StructuredDataKey");
-      // Whoever asks for the map gets it with these or is refused
-      const isPut = (one: Node) => one.k === "do" && one.a.k === "call" && one.a.n === "put" && one.a.of?.k === "id" && one.a.of.s === "field" && (one.a.args as Node[]).every((given) => given.c !== undefined);
-      const lost = (it.node.body.all as Node[]).find((one) => !isConverter(one) && !isPut(one) && (one.k !== "do" || (one.a.k === "call" && !/^(super|this|<init>)$/.test(one.a.n!))));
+      const lost = (it.node.body.all as Node[]).find((one) => !isConverter(one) && !isConstantPut(one) && (one.k !== "do" || (one.a.k === "call" && !/^(super|this|<init>)$/.test(one.a.n!))));
       if (lost) this.problems.push(this.note(new Refused(lost, `what a ${of.simple} does when it is made`), of));
     }
   }
@@ -597,6 +603,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
           continue;
         }
         if (one.k === "do" && one.a.k === "assign" && (one.a.b.k === "id" || one.a.b.n === "nbtTagName")) continue;
+        if (isConstantPut(one)) continue;
         const code = this.attempt(() => body.statements([one]), of);
         if (code?.trim()) lines.push(code);
       }
@@ -692,6 +699,19 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       }
       return true;
     };
+    // `getScheduler().scheduleRepeating(new SomeTask(), 0, 50, TimeUnit.MILLISECONDS)`, for all connections at once
+    const providers = step.protocol.methods.find((it) => it.name === "register" && simple(it.sig[0] ?? "") === "ViaProviders" && it.node.body);
+    if (providers) this.attempt(() => {
+      for (const it of walk(providers.node.body)) {
+        if (it.k !== "call" || it.n !== "scheduleRepeating") continue;
+        const [made, delay, period, unit] = it.args as Node[];
+        const task = made?.k === "new" ? world.program.classes.get(erased(made.o ?? made.t!)) : undefined;
+        if (!task || made!.args.length > 0 || Number(delay?.c) !== 0 || Number(period?.c) % TICK !== 0 || unit?.n !== "MILLISECONDS") return refuse(it, "something that runs again and again");
+        const own = world.known.byHand.get(`${step.name} ${task.simple}.run/0`) ?? refuse(it, `what ${task.simple} does in each tick`);
+        world.usedByHand.set(own, task.methods.find((one) => one.name === "run" && one.sig.length === 0)!.node.body);
+        lines.push(`context.start_ticks(${own.path}::${own.name}, ${Number(period!.c) / TICK});`);
+      }
+    }, providers.of);
     const found = this.attempt(() => {
       const all = (init.node.body.all as Node[]).filter((it) => !isStored(it));
       const isAsked = (it: Node) => it.k !== "var" || all.some((other) => other !== it && [...walk(other)].some((one) => one.k === "id" && one.n === it.n));
@@ -757,12 +777,12 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const above = (constructor.body.all as Node[]).find((it) => it.k === "do" && it.a.k === "call" && it.a.n === "super")?.a ?? refuse(constructor, "the types of names");
       // Up to 1.19 all have those of 1.14
       const isOld = above.args.length === 1;
-      const from = isOld ? family.find((it) => it.simple === "EntityRewriter" || it.simple === "LegacyEntityRewriter")! : of;
+      const from = isOld ? family.find((it) => /^(VR|Legacy)?EntityRewriter$/.test(it.simple))! : of;
       const inside = isOld ? from.methods.find((it) => it.name === "<init>" && it.sig.length === 1)!.node : constructor;
       const given = isOld ? (inside.body.all[0].a as Node) : above;
       if (given.args.length !== 3) return void refuse(above, "the types of names");
       if (isOld) {
-        const [name, isShown] = (given.args as Node[]).slice(1).map((it) => (/^EntityDataTypes1_(9|12)$/.test(simple(it.o ?? "")) ? this.body.expression(it).code : undefined) ?? world.program.classes.get(erased(it.o ?? ""))?.fields.get(it.n!)?.init?.args?.[0]?.c ?? refuse(above, "the types of names"));
+        const [name, isShown] = (given.args as Node[]).slice(1).map((it) => (/^EntityDataTypes1_(8|9|12)$/.test(simple(it.o ?? "")) ? this.body.expression(it).code : undefined) ?? world.program.classes.get(erased(it.o ?? ""))?.fields.get(it.n!)?.init?.args?.[0]?.c ?? refuse(above, "the types of names"));
         parts.push(`fn entity_name_types(&self) -> (i32, i32) {\n(${name}, ${isShown})\n}`);
         return;
       }
@@ -811,6 +831,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         // Whoever asks for what it reads is translated or refused
         if (it.name === "objectTypeFromId" || it.name === "loadExtras" || program.above(of)?.simple === "PacketHandlers") continue;
         if (it.name === "register" && simple(it.sig[0] ?? "") === "ViaProviders") continue;
+        // Our tables always have what there is
+        if (it.name === "hasMappingDataToLoad" && it.node.body.all.length === 1 && it.node.body.all[0].k === "return" && it.node.body.all[0].a?.c === true) continue;
         // The same for whoever gives it a value, or that is by hand
         if (it.name === "transform" && [...program.family(of.name)].some((one) => one.simple === "ValueTransformer")) continue;
         if (it === this.isReplacing || it === this.loading || (it.name === "onMappingDataLoaded" && this.isOnlyTypes(it))) continue;

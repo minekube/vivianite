@@ -27,6 +27,9 @@ const NBT = "com.viaversion.nbt.tag.";
 const API = "com.viaversion.viaversion.api.";
 const MINECRAFT = `${API}minecraft.`;
 
+/** The moves of an entity are one or two, for each packet that moves one, so they need no list */
+export const isFew = (type: string) => type === `${MINECRAFT}Vector[]`;
+
 const KNOWN: Record<string, RustType> = {
   "java.lang.String": { kind: "text", rust: "String" },
   "java.lang.Object": { kind: "value", rust: "()" },
@@ -66,6 +69,7 @@ const KNOWN: Record<string, RustType> = {
   [`${MINECRAFT}entitydata.EntityDataType`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entitydata.types.EntityDataTypes1_12`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entitydata.types.EntityDataTypes1_9`]: { kind: "copy", rust: "i32" },
+  [`${MINECRAFT}entitydata.types.EntityDataTypes1_8`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entities.EntityType`]: { kind: "copy", rust: "EntityType" },
   [`${MINECRAFT}BlockFace`]: { kind: "copy", rust: "crate::types::BlockFace" },
   [`${MINECRAFT}BlockPosition`]: { kind: "copy", rust: "BlockPosition" },
@@ -197,7 +201,7 @@ export class Types {
     if (number) return { kind: "copy", rust: number };
     if (isArray(type)) {
       const inside = type === "byte[]" ? "u8" : this.of(element(type))?.rust;
-      return inside === undefined ? null : { kind: "object", rust: `Vec<${inside}>` };
+      return inside === undefined ? null : { kind: "object", rust: isFew(type) ? `java::Few<${inside}>` : `Vec<${inside}>` };
     }
     if (/^[TVXY]$/.test(type)) return { kind: "value", rust: type };
     const name = erased(type);

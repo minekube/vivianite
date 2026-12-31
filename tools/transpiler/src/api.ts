@@ -1276,6 +1276,7 @@ export const API: Record<string, Entry> = {
   "UserConnection.disconnect/1": (body, node) => nothing(`${context(body, node)}.disconnect(${body.text(body.expression(node.args[0]!), node.args[0]!)})`),
 
   // Entities
+  "EntityTracker.hasEntity/1": "$0.entity($1).is_some()",
   "EntityTracker.clientEntityId/0": "$0.world().client_entity.ok_or(NULL)?",
   "EntityTracker.hasClientEntityId/0": "$0.world().client_entity.is_some()",
   "EntityTracker.currentWorld/0": "$0.world().name.as_deref() -> ref?",
@@ -1303,7 +1304,7 @@ export const API: Record<string, Entry> = {
   },
   "EntityTracker.removeEntity/1": "rewriter::entity::remove($rules, $0, $1)?",
   "EntityTracker.clearEntities/0": "rewriter::entity::clear_others($0, $rules)?",
-  "EntityTracker.setClientEntityId/1": "rewriter::entity::track_player($0, $rules, $1)?",
+  "EntityTracker.setClientEntityId/1": "rewriter::entity::set_client_entity($0, $rules, $1)?",
   "EntityTracker.entity/1": (body, node) => symbol("tracked", node.t!, `${body.expression(node.of!).code}|${body.copy(node.args[0]!)}`, true),
   "TrackedEntity.entityType/0": (body, node) => {
     const [connection, id] = body.expression(node.of!).code.split("|");
@@ -1427,6 +1428,7 @@ export const API: Record<string, Entry> = {
     return own(`java::equals_ignore_case(&java::substring(${body.text(body.expression(node.of!), node.of!)}, 0, Some(${body.copy(node.args[4]!)}))?, Some(${body.text(body.expression(prefix), prefix)}))`, "boolean");
   },
   "Ints.tryParse/1": (body, node) => own(`java::try_parse(${body.text(body.expression(node.args[0]!), node.args[0]!)})`, "java.lang.Integer", true),
+  "String.toLowerCase/0": "java::lower_case($0s)",
   "String.toLowerCase/1": "java::lower_case($0s)",
   "String.toUpperCase/1": "java::upper_case($0s)",
   "String.concat/1": "format!(\"{}{}\", $0s, $1)",
@@ -1831,6 +1833,7 @@ export const API: Record<string, Entry> = {
   "Queue.poll/0": (body, node) => own(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.poll()`, node.t!, true),
   "Queue.peek/0": (body, node) => ({ code: `${paren(body.present(body.expression(node.of!), node, false).code)}.peek()`, type: node.t!, mode: "ref", optional: true }),
   "Queue.isEmpty/0": "$0.is_empty()",
+  "Collection.isEmpty/0": "$0.is_empty()",
   "System.currentTimeMillis/0": (body, node) => own(`${context(body, node)}.now()`, "long"),
   "new HashMap/1": (_, node) => (node.sig[0] === "int" ? own("java::Map::default()", node.t!) : refuse(node, "a copy of a map")),
   "new HashSet/1": (_, node) => (node.sig[0] === "int" ? own("java::Set::default()", node.t!) : refuse(node, "a copy of a set")),
@@ -1843,7 +1846,7 @@ export const API: Record<string, Entry> = {
   "new IntLinkedOpenHashSet/1": (body, node) => (node.sig[0] === "int" ? own("java::Set::in_line()", node.t!) : own(`java::Set::of_line(${body.expression(node.args[0]!).code}.iter().copied())?`, node.t!)),
   // The order of the library depends on what was removed, so it is the one in which they came, decision 16
   "new Int2IntOpenHashMap/0": "java::Map::in_line()",
-  "new Int2ObjectOpenHashMap/0": "java::Map::without_order()",
+  "new Int2ObjectOpenHashMap/0": "java::Map::in_line()",
   "List.remove/1": (body, node) => (node.sig[0] === "int" ? own(`java::remove_from(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")})?`, element(node.of!.t!)) : refuse(node, "to remove something from a list")),
   "List.add/2": (body, node) => nothing(`java::insert_at(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")}, ${body.owned(body.expression(node.args[1]!), node.args[1]!, element(node.of!.t!))})?`),
   "List.get/1": (body, node) => {
@@ -1855,7 +1858,8 @@ export const API: Record<string, Entry> = {
     [`${of}.size/0`, "$0.len() as i32"], [`${of}.isEmpty/0`, "$0.is_empty()"], [`${of}.clear/0`, "*$0.clear()"], [`${of}.contains/1`, "$0.contains(&$1)"],
   ])),
   "new IntArrayList/0": "Vec::<i32>::new()",
-  "new IntArrayList/1": (_, node) => (node.sig[0] === "int" ? own("Vec::<i32>::new()", node.t!) : refuse(node, "a copy of a collection")),
+  "new IntArrayList/1": (body, node) =>
+    node.sig[0] === "int" ? own("Vec::<i32>::new()", node.t!) : node.sig[0] === "int[]" ? own(body.owned(body.expression(node.args[0]!), node.args[0]!), node.t!) : (refuse(node, "a copy of a collection")),
   ...Object.fromEntries(["IntList", "IntArrayList", "AbstractIntList"].flatMap((of): [string, Entry][] => [
     [`${of}.add/1`, "*$0.push($1)"], [`${of}.getInt/1`, (body: Body, node: Call) => own(`*java::at(&${paren(body.present(body.expression(node.of!), node, false).code)}, ${body.copy(node.args[0]!, "int")})?`, "int")], [`${of}.toIntArray/0`, "$0.clone()"],
   ])),
@@ -2145,6 +2149,9 @@ None => drop(${items}.remove(&${key.code})),
   "ComponentUtil.legacyToJson/1": (body, node) => own(`text::convert::legacy_to_json(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}))?`, node.t!),
   "ComponentUtil.legacyToJsonString/1": (body, node) => own(`text::convert::legacy_to_json_text(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}), false)?.to_utf8().into_owned()`, node.t!),
   "ComponentUtil.legacyToJsonString/2": (body, node) => own(`text::convert::legacy_to_json_text(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}), ${body.copy(node.args[1]!)})?.to_utf8().into_owned()`, node.t!),
+  "ChatUtil.jsonToLegacy/1": (body, node) => own(isText(node.sig![0]!)
+    ? `rewriter::legacy_texts::json_text_to_text(${context(body, node)}, ${body.text(body.expression(node.args[0]!), node.args[0]!)})?.to_utf8().into_owned()`
+    : `rewriter::legacy_texts::json_to_text(${context(body, node)}, ${body.changeable(body.expression(node.args[0]!, true), node.args[0]!)})?.to_utf8().into_owned()`, node.t!),
   "ComponentUtil.jsonToLegacy/1": (body, node) => (isText(node.sig![0]!) ? own(`text::convert::json_text_to_legacy(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}))?.to_utf8().into_owned()`, node.t!) : own(`text::convert::json_to_legacy(${body.shared(body.expression(node.args[0]!), node.args[0]!)})?.to_utf8().into_owned()`, node.t!)),
   "ComponentUtil.emptyJsonComponent/0": (_, node) => own("text::convert::empty_json()", node.t!.replace("JsonObject", "JsonElement")),
   "Base64.getEncoder/0": (_, node) => symbol("base64", node.t!),
