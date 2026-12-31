@@ -116,12 +116,14 @@ final class Sessions {
         if (server.equalTo(ProtocolVersion.v1_20_5) && items != null) tags.wholeItems(() -> last == null ? null : items.shown(last));
         if (items != null) items.knowsTrimItems = client.olderThan(ProtocolVersion.v1_21_5);
         this.dialogs = manager.getProtocolPath(client, server).getFirst().protocol() instanceof Protocol1_21_6To1_21_5 ? new Dialogs(random, tags) : null;
-        this.data = Stream.of(manager.getProtocolPath(client, server), manager.getProtocolPath(ProtocolVersion.v26_4, server))
+        final var known = Stream.of(client, ProtocolVersion.v26_4).map(it -> manager.getProtocolPath(it, server));
+        // The step to 1.12.2 knows little of what there is in 1.13
+        this.data = (Around1_14.isBefore1_13(client) && !Around1_14.isBefore1_13(server) ? known.skip(1) : known)
             // There is none from a version to itself
             .filter(Objects::nonNull).map(List::reversed).flatMap(List::stream).map(it -> it.protocol().getMappingData()).filter(Objects::nonNull).findFirst().orElse(null);
         this.meant = new Meant(random, dictionaries, tags, serverProtocol(), data, client, server, items);
         if (Around1_14.isBefore(server)) {
-            entityTypes.addAll(Around1_14.entityTypes());
+            entityTypes.addAll(Around1_14.entityTypes(server));
             findPlaces();
             return;
         }
@@ -242,7 +244,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played) || !around1_13(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -804,6 +806,18 @@ final class Sessions {
         return true;
     }
 
+    private boolean around1_13(final List<Packet> played) {
+        if (!Around1_13.isMeant(client, server)) return true;
+        for (int i = random.nextInt(16); i > 0; i--) {
+            session(played);
+            final var world = last.<com.viaversion.viaversion.api.connection.ProtocolStorables>storables(serverProtocol()).clientWorld();
+            final boolean hasSky = world != null && world.getEnvironment() == com.viaversion.viaversion.api.minecraft.Environment.NORMAL;
+            final var around = new Around1_13(random, serverProtocol(), clientProtocol(), client, server, hasSky);
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
+        }
+        return true;
+    }
+
     private boolean around1_18(final List<Packet> played) {
         if (!Around1_18.isMeant(client, server)) return true;
         final var around = new Around1_18(random, serverProtocol(), clientProtocol(), client, server);
@@ -1146,8 +1160,8 @@ final class Sessions {
             final var from = isMeant ? List.copyOf(places.keySet()) : entityTypes;
             final var chosen = !often.isEmpty() && random.nextInt(4) == 0 ? often : from;
             final int type = chosen.get(random.nextInt(chosen.size()));
-            final boolean isObject = !Around1_14.isBefore(server) || Around1_14.isObject(type);
-            if (Around1_14.isBefore(server) && isObject) Around1_14.object(random, spawn, type);
+            final boolean isObject = !Around1_14.isBefore(server) || Around1_14.isObject(server, type);
+            if (Around1_14.isBefore(server) && isObject) Around1_14.object(server, random, spawn, type);
             else Types.VAR_INT.writePrimitive(spawn, type);
             if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, isObject ? "ADD_ENTITY" : "ADD_MOB").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
             for (int i = 0; i < 2; i++) {
@@ -1210,6 +1224,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_13)) return com.viaversion.viaversion.api.minecraft.entitydata.types.EntityDataTypes1_12.values();
         if (server.olderThan(ProtocolVersion.v1_13_2)) return com.viaversion.viaversion.api.type.types.version.Types1_13.ENTITY_DATA_TYPES.values();
         if (Around1_14.isBefore(server)) return com.viaversion.viaversion.api.type.types.version.Types1_13_2.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_16)) return com.viaversion.viaversion.api.type.types.version.Types1_14.ENTITY_DATA_TYPES.values();

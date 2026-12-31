@@ -19,7 +19,7 @@ import java.util.SplittableRandom;
 
 /**
  * Writes down what the real Via does: {@code Oracle <folder of Via> <folder for the answers> <effort> [<client>-on-<server>]}.
- * With a pair of versions it only writes their sessions.
+ * With a pair of versions it only writes their sessions, with {@code components} or {@code connections} only that file.
  *
  * The same effort gives the same answers. The small one is stored in the repository for the tests, a larger one finds more.
  */
@@ -36,10 +36,11 @@ public final class Oracle {
         {"1.16.3", "1.16.4"}, {"1.16.4", "1.16.3"}, {"1.16.2", "1.16.3"}, {"1.16.3", "1.16.2"}, {"1.16.1", "1.16.2"}, {"1.16.2", "1.16.1"}, {"1.16", "1.16.1"}, {"1.16.1", "1.16"},
         {"1.15.2", "1.16"}, {"1.16", "1.15.2"}, {"1.15.1", "1.15.2"}, {"1.15.2", "1.15.1"}, {"1.15", "1.15.1"}, {"1.15.1", "1.15"}, {"1.14.4", "1.15"}, {"1.15", "1.14.4"},
         {"1.14.3", "1.14.4"}, {"1.14.4", "1.14.3"}, {"1.14.2", "1.14.3"}, {"1.14.3", "1.14.2"}, {"1.14.1", "1.14.2"}, {"1.14.2", "1.14.1"}, {"1.14", "1.14.1"}, {"1.14.1", "1.14"}, {"1.13.2", "1.14"}, {"1.14", "1.13.2"}, {"1.13.1", "1.13.2"}, {"1.13.2", "1.13.1"}, {"1.13", "1.13.1"}, {"1.13.1", "1.13"},
+        {"1.12.2", "1.13"}, {"1.13", "1.12.2"},
         // The hashes of items go through steps that keep them for the one before 1.21.5
         {"1.21.2", "1.21.5"},
         // All steps there are, one after the other
-        {"1.13", "26.4.1"}, {"26.4.1", "1.13"},
+        {"1.12.2", "26.4.1"}, {"26.4.1", "1.12.2"},
     };
 
     /** Those of the ported steps that change the components of items */
@@ -60,6 +61,10 @@ public final class Oracle {
             final ProtocolManager manager = ViaHost.start(new File(args[0]));
             if ("components".equals(only)) {
                 Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
+                System.exit(0);
+            }
+            if ("connections".equals(only)) {
+                BlockConnections.write(answers.resolve("connections.txt"), manager, effort);
                 System.exit(0);
             }
             if (only == null) tables(answers, manager, effort);
@@ -91,6 +96,7 @@ public final class Oracle {
         types(answers.resolve("types.txt"), effort);
         Texts.write(answers.resolve("texts.txt"), effort);
         Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
+        BlockConnections.write(answers.resolve("connections.txt"), manager, effort);
     }
 
     /** {@code <named|unnamed> <input> <what it is written as, or "error">} */

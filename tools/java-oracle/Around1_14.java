@@ -1,16 +1,18 @@
 import com.viaversion.nbt.stringified.SNBT;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.entities.EntityType;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_12;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_13;
-import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_14;
+import com.viaversion.viaversion.api.minecraft.entities.ObjectType;
 import com.viaversion.viaversion.api.minecraft.item.DataItem;
 import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.protocol.packet.Direction;
 import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Type;
+import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viaversion.protocols.v1_13_2to1_14.Protocol1_13_2To1_14;
 import io.netty.buffer.ByteBuf;
@@ -19,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
-import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /** How things were written before 1.14, and packets that the steps around 1.14 change */
 final class Around1_14 {
@@ -95,6 +97,7 @@ final class Around1_14 {
     private void around1_13() {
         switch (random.nextInt(9)) {
             case 0 -> {
+                if (isBefore1_13(client)) return;
                 final var asks = toServer("COMMAND_SUGGESTION");
                 number(asks, 1);
                 Types.STRING.write(asks, any(List.of("/a", "a", "/", "", "//a b")));
@@ -107,6 +110,7 @@ final class Around1_14 {
                 }
             }
             case 1 -> {
+                if (isBefore1_13(client)) return;
                 final var book = toServer("EDIT_BOOK");
                 item(client).write(book, item());
                 book.writeBoolean(random.nextBoolean());
@@ -256,9 +260,9 @@ final class Around1_14 {
         return packet;
     }
 
-    /** Until 1.13.1 the id of an item was a short, and -1 none */
+    /** Until 1.13.1 the id of an item was a short, and -1 none. Until 1.12.2 a number of its kind or of its damage followed. */
     static Type<Item> item(final ProtocolVersion of) {
-        return of.olderThan(ProtocolVersion.v1_13_2) ? Types.ITEM1_13 : Types.ITEM1_13_2;
+        return isBefore1_13(of) ? Types.ITEM1_8 : of.olderThan(ProtocolVersion.v1_13_2) ? Types.ITEM1_13 : Types.ITEM1_13_2;
     }
 
     private Item item() {
@@ -320,7 +324,7 @@ final class Around1_14 {
             packet.writeBoolean(true);
             if (server.newerThanOrEqualTo(ProtocolVersion.v1_14_3)) packet.writeBoolean(true);
         }
-        if (client.olderThan(ProtocolVersion.v1_20_2) && random.nextBoolean()) number(toServer("SELECT_TRADE"), 1);
+        if (client.olderThan(ProtocolVersion.v1_20_2) && !isBefore1_13(client) && random.nextBoolean()) number(toServer("SELECT_TRADE"), 1);
     }
 
     private void ingredients(final ByteBuf packet, final int count) {
@@ -357,12 +361,12 @@ final class Around1_14 {
     }
 
     private void spawn(final int id, final int type) {
-        final boolean isThing = isBefore(server) && isObject(type) || !isBefore(server) && (type == EntityTypes1_14.FIREWORK_ROCKET.getId() || type == EntityTypes1_14.ARROW.getId() || type == EntityTypes1_14.CHEST_MINECART.getId() || type == EntityTypes1_14.TNT_MINECART.getId() || type == EntityTypes1_14.EXPERIENCE_ORB.getId());
+        final boolean isThing = isBefore(server) && isObject(server, type) || !isBefore(server) && (type == EntityTypes1_14.FIREWORK_ROCKET.getId() || type == EntityTypes1_14.ARROW.getId() || type == EntityTypes1_14.CHEST_MINECART.getId() || type == EntityTypes1_14.TNT_MINECART.getId() || type == EntityTypes1_14.EXPERIENCE_ORB.getId());
         final var packet = toClient(isThing ? "ADD_ENTITY" : "ADD_MOB");
         number(packet, id);
         Types.UUID.write(packet, new UUID(1, id));
         if (isThing && isBefore(server)) {
-            object(random, packet, type);
+            object(server, random, packet, type);
             return;
         }
         number(packet, type);
@@ -496,7 +500,7 @@ final class Around1_14 {
         } else {
             number(toClient("OPEN_BOOK"), random.nextInt(2));
         }
-        if (client.newerThanOrEqualTo(ProtocolVersion.v1_16_2)) return;
+        if (client.newerThanOrEqualTo(ProtocolVersion.v1_16_2) || isBefore1_13(client)) return;
         final var update = toServer("RECIPE_BOOK_UPDATE");
         final int kind = random.nextInt(3);
         number(update, kind);
@@ -519,28 +523,27 @@ final class Around1_14 {
         (isBefore(of) ? Types.BLOCK_POSITION1_8 : Types.BLOCK_POSITION1_14).write(packet, new BlockPosition(x, y, z));
     }
 
-    static List<Integer> entityTypes() {
-        return IntStream.range(0, 200).filter(it -> type(it) != null).boxed().toList();
+    static boolean isBefore1_13(final ProtocolVersion version) {
+        return version.olderThan(ProtocolVersion.v1_13);
     }
 
-    private static EntityType type(final int id) {
-        for (final var it : EntityTypes1_13.EntityType.values()) if (!it.isAbstractType() && it.getId() == id) return it;
-        return null;
+    static List<Integer> entityTypes(final ProtocolVersion of) {
+        return Stream.<EntityType>of(isBefore1_13(of) ? EntityTypes1_12.EntityType.values() : EntityTypes1_13.EntityType.values()).filter(it -> !it.isAbstractType() && it.getId() >= 0).map(EntityType::getId).sorted().toList();
     }
 
-    private static EntityTypes1_13.ObjectType object(final int type) {
-        for (final var it : EntityTypes1_13.ObjectType.values()) if (it.getType().getId() == type) return it;
+    private static ObjectType object(final ProtocolVersion of, final int type) {
+        for (final ObjectType it : isBefore1_13(of) ? EntityTypes1_12.ObjectType.values() : EntityTypes1_13.ObjectType.values()) if (it.getType().getId() == type) return it;
         return null;
     }
 
     /** Things had numbers of their own, and data that said which of them it is */
-    static boolean isObject(final int type) {
-        return object(type) != null;
+    static boolean isObject(final ProtocolVersion of, final int type) {
+        return object(of, type) != null;
     }
 
     /** All of a thing after its unique id */
-    static void object(final RandomGenerator random, final ByteBuf packet, final int type) {
-        final var object = object(type);
+    static void object(final ProtocolVersion of, final RandomGenerator random, final ByteBuf packet, final int type) {
+        final var object = object(of, type);
         packet.writeByte(object.getId());
         packet.writeDouble(random.nextInt(9)).writeDouble(2).writeDouble(3).writeByte(random.nextInt(256)).writeByte(random.nextInt(256));
         packet.writeInt(object.getId() == 10 ? object.getData() : random.nextInt(random.nextBoolean() ? 8 : 9000)).writeShort(random.nextInt(5)).writeShort(2).writeShort(3);

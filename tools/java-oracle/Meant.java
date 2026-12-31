@@ -464,6 +464,7 @@ final class Meant {
 
     /** With three speeds and a kind of randomness, as it is since 26.3. Some are sent one by one to a client without that. */
     private void particles(final ByteBuf packet) {
+        if (Around1_14.isBefore1_13(server)) return;
         if (server.olderThan(ProtocolVersion.v1_20_5)) {
             final var names = data.getParticleMappings();
             final int id = random.nextBoolean() ? random.nextInt(names.size()) : names.id(PARTICLES.get(random.nextInt(PARTICLES.size())));

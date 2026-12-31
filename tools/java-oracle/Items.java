@@ -250,7 +250,7 @@ final class Items {
                     // Java fails for a bee that is nothing, but only where it copies it
                     container.data().get(key).copy();
                     return;
-                } catch (final RuntimeException | StackOverflowError e) {
+                } catch (final RuntimeException | StackOverflowError | OutOfMemoryError e) { // Made up lengths can be huge
                     container.data().remove(key);
                 }
             }

@@ -36,7 +36,9 @@ final class Chunks {
     /** The client reads from the masks how many parts there are */
     private final boolean countsLight;
     private final MappingData data;
-    private final int sections, blockBits, biomes, biomeEntries, maxBiomeBits;
+    private final int sections, states, blockBits, biomes, biomeEntries, maxBiomeBits;
+    /** Until 1.12.2 a block was its number and 4 bits of data, and a biome one byte */
+    private final boolean isBefore1_13;
     /** Few different ones, so that the answers of Java can be compressed */
     private final long[] cells = new long[6];
 
@@ -45,11 +47,13 @@ final class Chunks {
         this.tags = tags;
         this.data = data;
         this.sections = sections;
-        this.blockBits = MathUtil.ceilLog2(data.getBlockStateMappings().size());
+        this.isBefore1_13 = server.olderThan(ProtocolVersion.v1_13);
+        this.states = isBefore1_13 ? 256 << 4 : data.getBlockStateMappings().size();
+        this.blockBits = MathUtil.ceilLog2(states);
         this.biomes = biomes;
         final boolean isForEachBlock = server.newerThanOrEqualTo(ProtocolVersion.v26_4);
         final boolean seeksBeds = client.olderThan(ProtocolVersion.v26_2) && server.newerThanOrEqualTo(ProtocolVersion.v26_2);
-        this.remembers = seeksBeds || Around1_14.isBefore(client) && !Around1_14.isBefore(server) || client.newerThanOrEqualTo(ProtocolVersion.v26_1) && server.olderThan(ProtocolVersion.v26_1);
+        this.remembers = seeksBeds || Around1_14.isBefore1_13(client) || Around1_14.isBefore1_13(server) || Around1_14.isBefore(client) && !Around1_14.isBefore(server) || client.newerThanOrEqualTo(ProtocolVersion.v26_1) && server.olderThan(ProtocolVersion.v26_1);
         this.countsFluids = server.newerThanOrEqualTo(ProtocolVersion.v26_1);
         this.hasLengths = server.olderThan(ProtocolVersion.v1_21_5);
         this.hasNames = server.olderThan(ProtocolVersion.v1_20_2);
@@ -81,7 +85,7 @@ final class Chunks {
         for (int i = 0; i < sections; i++) {
             inside.writeShort(random.nextInt(BLOCKS));
             if (countsFluids) inside.writeShort(random.nextInt(4) == 0 ? random.nextInt(BLOCKS) : 0);
-            palette(inside, BLOCKS, 4, 8, blockBits, data.getBlockStateMappings().size(), 10);
+            palette(inside, BLOCKS, 4, 8, blockBits, states, 10);
             palette(inside, biomeEntries, 1, maxBiomeBits, MathUtil.ceilLog2(biomes), biomes, 4);
         }
         withLength(packet, inside);
@@ -123,7 +127,7 @@ final class Chunks {
         for (int i = 0; i < sections; i++) {
             if ((mask >> i & 1) == 0) continue;
             if (!isBefore1_14) inside.writeShort(random.nextInt(BLOCKS));
-            palette(inside, BLOCKS, 4, 8, isBefore1_16 ? 14 : 15, data.getBlockStateMappings().size(), 4);
+            palette(inside, BLOCKS, 4, 8, isBefore1_13 ? 13 : isBefore1_16 ? 14 : 15, states, 4);
             for (int kind = 0; isBefore1_14 && kind < (hasSky ? 2 : 1); kind++) {
                 final byte[] light = new byte[2048];
                 if (random.nextInt(3) != 0) java.util.Arrays.fill(light, (byte) random.nextInt(256));
@@ -131,7 +135,12 @@ final class Chunks {
                 inside.writeBytes(light);
             }
         }
-        if (isWhole && hasFlatBiomes) for (int i = 0; i < 256; i++) inside.writeInt(random.nextInt(100));
+        if (isWhole && hasFlatBiomes) {
+            for (int i = 0; i < 256; i++) {
+                if (isBefore1_13) inside.writeByte(random.nextInt(256));
+                else inside.writeInt(random.nextInt(100));
+            }
+        }
         withLength(packet, inside);
         blockEntities1_17(packet);
     }
@@ -202,7 +211,7 @@ final class Chunks {
         Types.VAR_INT.writePrimitive(packet, count);
         for (int i = 0; i < count; i++) {
             packet.writeShort(random.nextInt());
-            Types.VAR_INT.writePrimitive(packet, random.nextInt(data.getBlockStateMappings().size()));
+            Types.VAR_INT.writePrimitive(packet, random.nextInt(states));
         }
     }
 
@@ -286,6 +295,12 @@ final class Chunks {
         if (random.nextInt(5) == 0) {
             output.writeByte(random.nextInt(4) == 0 ? random.nextInt(maxBits + 1, 256) : Math.max(globalBits, maxBits + 1));
             bits = globalBits;
+            if (isBefore1_13) {
+                // There is a palette all the same, and nobody looks at it
+                final int size = random.nextInt(4) == 0 ? random.nextInt(4) : 0;
+                Types.VAR_INT.writePrimitive(output, size);
+                for (int i = 0; i < size; i++) Types.VAR_INT.writePrimitive(output, i);
+            }
         } else {
             bits = random.nextInt(random.nextInt(4) == 0 ? 1 : minBits, random.nextInt(4) == 0 ? maxBits + 1 : Math.min(maxBits, 5) + 1);
             output.writeByte(bits);

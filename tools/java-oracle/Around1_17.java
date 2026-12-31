@@ -1,4 +1,5 @@
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_12;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_13;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_14;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_15;
@@ -131,7 +132,7 @@ final class Around1_17 {
         Types.VAR_INT.writePrimitive(frame, entity());
         Types.UUID.write(frame, new UUID(1, 1));
         if (Around1_14.isBefore(server)) {
-            Around1_14.object(random, frame, EntityTypes1_13.EntityType.ITEM_FRAME.getId());
+            Around1_14.object(server, random, frame, (Around1_14.isBefore1_13(server) ? EntityTypes1_12.EntityType.ITEM_FRAME : EntityTypes1_13.EntityType.ITEM_FRAME).getId());
             return;
         }
         Types.VAR_INT.writePrimitive(frame, server.olderThan(ProtocolVersion.v1_15) ? EntityTypes1_14.ITEM_FRAME.getId() : server.olderThan(ProtocolVersion.v1_16) ? EntityTypes1_15.ITEM_FRAME.getId() : isBefore1_16_2() ? EntityTypes1_16.ITEM_FRAME.getId() : isOld() ? EntityTypes1_16_2.ITEM_FRAME.getId() : random.nextBoolean() ? EntityTypes1_17.GLOW_ITEM_FRAME.getId() : EntityTypes1_17.ITEM_FRAME.getId());
@@ -177,7 +178,7 @@ final class Around1_17 {
 
     /** With colors that are new in 1.17 */
     private void map() {
-        if (server.newerThanOrEqualTo(ProtocolVersion.v1_20_3)) return;
+        if (server.newerThanOrEqualTo(ProtocolVersion.v1_20_3) || Around1_14.isBefore1_13(server)) return;
         final var map = toClient("MAP_ITEM_DATA");
         Types.VAR_INT.writePrimitive(map, 1);
         map.writeByte(2);

@@ -126,6 +126,7 @@ final class Around1_19 {
 
     /** One command with an argument of each of some kinds, which had names before 1.19 */
     private void commands() {
+        if (Around1_14.isBefore1_13(server)) return;
         final var ids = server.olderThan(ProtocolVersion.v1_19) || ofServer.getMappingData() == null ? null : ofServer.getMappingData().getArgumentTypeMappings();
         if (ids == null && server.newerThanOrEqualTo(ProtocolVersion.v1_19)) return;
         for (final String name : ARGUMENTS) {

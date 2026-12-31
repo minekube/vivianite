@@ -68,7 +68,7 @@ final class Around1_18 {
 
     /** An item until 1.17, and only its texts since 1.17.1 */
     private void book() {
-        if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_5)) return;
+        if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_5) || client.olderThan(ProtocolVersion.v1_13)) return;
         final int pages = random.nextInt(12) == 0 ? 203 : random.nextInt(4);
         final boolean isSigned = random.nextBoolean();
         final var edit = toServer("EDIT_BOOK");
@@ -115,7 +115,7 @@ final class Around1_18 {
                     state(set);
                     final Item[] items = {item(), null, item()};
                     if (server.olderThan(ProtocolVersion.v1_17_1)) {
-                        (server.olderThan(ProtocolVersion.v1_13_2) ? Types.ITEM1_13_SHORT_ARRAY : Types.ITEM1_13_2_SHORT_ARRAY).write(set, items);
+                        (Around1_14.isBefore1_13(server) ? Types.ITEM1_8_SHORT_ARRAY : server.olderThan(ProtocolVersion.v1_13_2) ? Types.ITEM1_13_SHORT_ARRAY : Types.ITEM1_13_2_SHORT_ARRAY).write(set, items);
                     } else {
                         Types.ITEM1_13_2_ARRAY.write(set, items);
                         Around1_14.item(server).write(set, item());
