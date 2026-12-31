@@ -189,7 +189,7 @@ const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|
 
 /** Which of what they are given the entries of `API` change that are functions */
 const CHANGED: Record<string, number[]> = {
-  "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1],
+  "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1], "BlockRewriter.handleBlockEntity/2": [1],
   "ComponentRewriter.processText/2": [1], "ComponentRewriterBase.processText/2": [1],
   "TagUtil.getNamespacedCompoundTag/2": [0], "ComponentRewriterBase.processTag/2": [1], "ComponentRewriterBase.handleShowItem/3": [1, 2], "TagUtil.getNamespacedCompoundTagList/2": [0],
 };
@@ -464,7 +464,7 @@ export class Body {
       (node.args as Node[]).forEach((it, index) => {
         // Which function it is depends on who calls this
         if (APPLIES.test(key) || (index === 1 && /\.handleItemTo(Client|Server)\/2$/.test(key))) return change(it);
-        if (typeof api === "string" ? new RegExp(`\\$${index + 1}m`).test(api) : api ? CHANGED[key]?.includes(index) : method ? this.world.mutates(method, index) : false) change(it, key === "StructuredItemRewriter.removeBackupTag/2" || (!!method && !api && it.k === "id" && !this.world.mutatesDeeply(method, index)));
+        if (typeof api === "string" ? new RegExp(`\\$${index + 1}m`).test(api) : api ? CHANGED[key]?.includes(index) : method ? this.world.mutates(method, index) || CHANGED[key]?.includes(index) : false) change(it, key === "StructuredItemRewriter.removeBackupTag/2" || (!!method && !api && it.k === "id" && !this.world.mutatesDeeply(method, index)));
       });
     }
     for (let again = true; again;) {
@@ -512,6 +512,12 @@ export class Body {
     if (!variable || !copy || others.length > 0 || copy.b?.k !== "call" || copy.b.n !== "copy" || this.variables.get(copy.b.of) !== variable) return false;
     const place = this.order.get(copy) ?? Infinity;
     return [...(variable.changes ?? [])].every((it) => it === copy || (this.order.get(it) ?? 0) >= place);
+  }
+
+  /** Whether nobody asks for a variable after this */
+  isLastUse(node: Node): boolean {
+    const of = this.variables.get(node);
+    return !!of && this.isLast(of, node);
   }
 
   /** Whether nobody looks at what a variable got any more when the thing that it came from changes */
@@ -1427,7 +1433,7 @@ export class Body {
     let receiver: Value | null = null;
     const isSuper = node.of?.k === "id" && node.of.n === "super";
     let key = `${simple(node.o ?? "?")}.${node.n}/${parameters}`;
-    const isOne = !node.static && !!this.program.classes.get(erased(node.o ?? "")) && this.types(node.o!, node, true).kind === "symbol";
+    const isOne = !node.static && key !== "PacketHandler.handle/1" && !!this.program.classes.get(erased(node.o ?? "")) && this.types(node.o!, node, true).kind === "symbol";
     if (isSuper) {
       receiver = { ...this.self(node), symbol: "super" };
       if (method) key = `${simple(method.of.name)}.${node.n}/${parameters}`;
@@ -1872,6 +1878,8 @@ export class Body {
       this.bind(of, { code: name, type, mode: "place", of, optional: isNullLater });
       return `let ${of.assigned.length > 1 || of.mutated || of.assigned.some((it) => (it.loops ?? it.a?.loops ?? []).length > of.loops.length) ? "mut " : ""}${name}: ${isNullLater ? `Option<${rust}>` : rust};`;
     }
+    // `PacketHandler.handle` looks at how it is made
+    if (node.init.k === "call" && simple(type) === "PacketHandler" && node.init.args.length > 0 && of.assigned.length === 0) return "";
     if (node.init.k === "lambda" || node.init.k === "ref") {
       if (of.assigned.length > 0) return refuse(node, "a function that changes");
       this.bind(of, { code: "", type, mode: "symbol", symbol: "function", function: node.init, of });

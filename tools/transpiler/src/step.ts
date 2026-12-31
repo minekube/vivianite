@@ -664,6 +664,9 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
   /** What tells the replacements of entities is not a method that nobody asks for */
   private isReplacing: Method | null = null;
 
+  /** `Protocol.transform` by hand */
+  private transform: string | null = null;
+
   /** Methods that Java calls through a class above, and nothing here does: of the protocol, and of all classes that the step makes objects of */
   private unasked() {
     const { program } = this.world;
@@ -678,6 +681,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       if (stepOf(of.file) !== this.step.java && !own.has(of.name)) continue;
       for (const it of of.methods) {
         const above = it.node.overrides as string[] | undefined;
+        // `return Outer.this.mappedItemType()`: the shared code takes those of the rewriter of items anyway
+        if (of.outer && /^(mapped)?[iI]tem(Array)?Type$/.test(it.name) && program.is(of.name, `${VIA}rewriter.RecipeRewriter`) && it.node.body?.all.length === 1 && it.node.body.all[0].a?.n === it.name) continue;
         if (seen.has(it) || !it.node.body || !above?.some((one) => /via(version|backwards|rewind)\./.test(one)) || reached.has(it) || READ.test(it.name)) continue;
         // Another one below it is called in its place
         if (program.method(name, it.name, it.sig) !== it) continue;
@@ -685,6 +690,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         const own = this.world.known.byHand.get(`${this.step.name} ${of.simple}.${it.name}/${it.sig.length}`);
         if (own) {
           this.world.usedByHand.set(own, it.node.body);
+          if (it.name === "transform") this.transform = `${own.path}::${own.name}`;
           continue;
         }
         // Whoever asks for what it reads is translated or refused
@@ -750,6 +756,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     if (constructed.length > 0) start = `let result = (|| -> Result<(), Error> {\n${constructed.join("\n")}\nOk(())\n})();\nif let Err(error) = result {\nregistry.refuse(&error.to_string());\n}\n${start}`;
     const rules = this.rules();
     this.unasked();
+    if (this.transform) start = `registry.transform = Some(${this.transform});\n${start}`;
     const functions = world.configured.filter((it) => it.step === step && !it.refused && it.code !== "").map((it) => it.code);
     const refused = this.problems.map((it) => `registry.refuse(${string(it)});`);
     const root = [

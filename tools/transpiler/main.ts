@@ -25,7 +25,7 @@ const WORK = join(ROOT, "target/transpiler/generated");
 const STEPS = ["v26_1to26_2", "v26_2to26_1", "v26_3to26_4", "v26_4to26_4_1", "v26_4_1to26_4", "v26_4to26_3",
   "v1_21_5to1_21_6", "v1_21_6to1_21_7", "v1_21_7to1_21_6", "v1_21_7to1_21_9",
   "v1_21_9to1_21_11", "v1_21_11to1_21_9", "v1_21_11to26_1", "v26_1to1_21_11",
-  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2", "v1_21to1_21_2", "v1_21_2to1_21", "v1_20_5to1_21", "v1_21to1_20_5", "v1_20_3to1_20_5", "v1_20_5to1_20_3", "v1_20_2to1_20_3", "v1_20_3to1_20_2"];
+  "v1_21_9to1_21_7", "v26_2to26_3", "v26_3to26_2", "v1_21_6to1_21_5", "v1_21_5to1_21_4", "v1_21_4to1_21_5", "v1_21_2to1_21_4", "v1_21_4to1_21_2", "v1_21to1_21_2", "v1_21_2to1_21", "v1_20_5to1_21", "v1_21to1_20_5", "v1_20_3to1_20_5", "v1_20_5to1_20_3", "v1_20_2to1_20_3", "v1_20_3to1_20_2", "v1_20to1_20_2", "v1_20_2to1_20"];
 
 const USAGE = `bun run transpile <command>
   read              reads the Java again, after the pins have moved
@@ -71,13 +71,13 @@ const readByHand = Effect.gen(function* () {
       partly.add(/^\/\/ Partly from: (.*)$/.exec(line)?.[1] ?? "");
       const method = /^\/\/ Needs: ([\w.]+\/\d+|\w+\.[A-Z_]+)$/.exec(line)?.[1];
       if (method) needs.push({ step, method });
-      const it = /^\/\/ Instead of: ([\w.]+\/\d+)(?: ([\w/]+))? #(\w+)$/.exec(line);
+      const it = /^\/\/ Instead of: ([\w.]+\/\d+|[A-Z]\w*)(?: ([\w/]+))? #(\w+)$/.exec(line);
       if (!it) {
         if (line.includes("Instead of:")) yield* new TranspilerError({ message: `${file}:${index + 1} says nothing that can be read` });
         continue;
       }
-      const head = lines.slice(index).find((one) => one.startsWith("pub(crate) fn ")) ?? "";
-      const name = /^pub\(crate\) fn (\w+)/.exec(head)?.[1];
+      const head = lines.slice(index).find((one) => /^pub\(crate\) (fn|struct) /.test(one)) ?? "";
+      const name = /^pub\(crate\) (?:fn|struct) (\w+)/.exec(head)?.[1];
       if (!name) return yield* new TranspilerError({ message: `${file}:${index + 1} is about no function` });
       all.set(`${step} ${it[1]}${it[2] ? `#${it[2]}` : ""}`, { path: ["crate::by_hand", ...path].join("::"), name, content: it[3]!, isPart: head.includes("-> Result<&'a mut Compound, Error>") });
     }

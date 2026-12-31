@@ -52,6 +52,8 @@ const send = (how: string) => (body: Body, node: Call): Value => {
   const it = packet(body, node);
   const context = body.around.context ?? refuse(node, "a connection while a step is registered");
   if (!isOwnPacket(it)) return nothing(`${context}.${how}(${it.code})${how === "send_later" ? "" : "?"}`);
+  // One that was made here, and not the one that is handled
+  if (how === "send_later" && it.code !== "wrapper" && body.isLastUse(node.of!)) return nothing(`${context}.send_later(${it.code}.take())`);
   return how === "send_later" ? refuse(node, "sending the packet itself later") : nothing(`${context}.send_now(${it.code}, Direction::${how === "send_to_server" ? "Serverbound" : "Clientbound"})?`);
 };
 
@@ -514,10 +516,11 @@ export const API: Record<string, Entry> = {
   "EntityDataFilter.Builder.handler/1": filtered((body, node, name) => dataHandler(body, node.args[0]!, name)),
   "EntityDataFilter.Builder.mapDataType/1": filtered((body, node, name) => {
     const given: Value = { code: "event.data.kind", type: "int", mode: "own" };
-    return `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.data.kind = (|| -> Result<i32, Error> ${body.function(node.args[0]!, [given], "int")})()?;\nOk(())\n}`;
+    const code = body.function(node.args[0]!, [given], "int");
+    return `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.data.kind = (|| -> Result<i32, Error> ${code.startsWith("{") ? code : `{\n${code}\n}`})()?;\nOk(())\n}`;
   }),
   // A type that isn't there is a mistake of whoever has sent it
-  "AbstractEntityDataTypes.byId/1": (body, node) => own(`rewriter::entity_data::known_kind(RULES, ${body.copy(node.args[0]!)})?`, node.t!),
+  "AbstractEntityDataTypes.byId/1": (body, node) => own(`rewriter::entity_data::known_kind(RULES, ${body.copy(node.args[0]!)})?`, "com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType"),
   "EntityDataFilter.Builder.cancel/1": filtered((_, __, name) => `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.cancel();\nOk(())\n}`, (body, node) => ({ index: body.copy(node.args[0]!) })),
   "new EntityScaleHelper/2": (body, node) => symbol("scale helper", node.t!, body.copy(node.args[1]!)),
   "EntityScaleHelper.addBabyScale/3": (body, node) => {
@@ -774,6 +777,10 @@ export const API: Record<string, Entry> = {
   "StructuredItemRewriter.handleItemToServer/2": changedItem("server"),
   "BackwardsFullStructuredItemRewriter.handleItemToServer/2": changedItem("server"),
   "Chunk.blockEntities/0": "$0.block_entities -> place",
+  "new BlockEntityImpl/4": (body, node) => {
+    const [xz, y, type, tag] = node.args as [Node, Node, Node, Node];
+    return own(`BlockEntity { xz: ${body.copy(xz)}, y: ${body.copy(y)}, of_type: ${body.copy(type)}, tag: ${body.optionalOwned(body.expression(tag), tag, tag.t!)} }`, node.t!);
+  },
   "BlockEntity.withTypeId/1": "BlockEntity { of_type: $1, ..$0.clone() }",
   "Chunk.getX/0": "$0.x",
   "Chunk.getZ/0": "$0.z",
@@ -891,6 +898,7 @@ export const API: Record<string, Entry> = {
     const isPast = node.args[1]!.c;
     return typeof isPast === "boolean" ? (send(isPast ? "send" : "send_through") as Extract<Entry, Function>)(body, node, change) : refuse(node, "a packet whose way isn't known");
   },
+  "PacketWrapper.sendFuture/1": send("send"),
   "PacketWrapper.sendToServer/1": send("send_to_server"),
   "PacketWrapper.scheduleSend/1": send("send_later"),
   "PacketWrapper.scheduleSendToServer/1": send("send_later"),
@@ -925,6 +933,11 @@ export const API: Record<string, Entry> = {
   // The connection
   "Objects.requireNonNull/1": (body, node, change) => body.present(body.expression(node.args[0]!, change), node, change),
   "Objects.requireNonNull/2": (body, node, change) => body.present(body.expression(node.args[0]!, change), node, change),
+  // What goes wrong there only costs the packet
+  "PacketHandlers.handlerSoftFail/1": (body, node, change) => {
+    const { code } = (API["PacketHandlers.handler/1"] as Extract<Entry, Function>)(body, node, change);
+    return nothing(`{\nlet result = (|| -> Result<(), Error> {\n${code};\nOk(())\n})();\njava::or_cancel(wrapper, result)?\n}`);
+  },
   "UserConnection.getEntityTracker/1": tracker,
   "EntityRewriter.tracker/1": tracker,
   // Only what says something by being there
@@ -937,6 +950,7 @@ export const API: Record<string, Entry> = {
       const values = [...of.fields].filter(([, it]) => !it.static).map(([name, it], index) => `${variable(name)}: ${body.owned(body.expression(made.args[index]!), made.args[index]!, it.t!)}`);
       return nothing(`{\nlet value = ${body.types(of.name, node).rust} { ${values.join(", ")} };\n*${context(body, node)}.storage::<Option<_>>()? = Some(value)\n}`);
     }
+    if (body.world.isPutLater(of) && made.args.length === 0) return nothing(`*${context(body, node)}.storage::<Option<_>>()? = Some(${body.types(of.name, node).rust}::default())`);
     if (of.fields.size > 0) return refuse(node, "something that the connection keeps from now on");
     return nothing(`${context(body, node)}.storage::<${body.types(of.name, node).rust}>()?`);
   },
@@ -947,6 +961,8 @@ export const API: Record<string, Entry> = {
   "ProtocolInfo.protocolVersion/0": "$0.route().client()",
   "ProtocolInfo.getUsername/0": "$0.connection.username.as_deref() -> ref?",
   "ProtocolInfo.getUuid/0": "$0.connection.uuid -> own?",
+  "ProtocolInfo.setClientState/1": "*$0.connection.client_state = $1",
+  "ProtocolInfo.setServerState/1": "*$0.connection.server_state = $1",
   "ProtocolInfo.getClientState/0": "$0.connection.client_state",
   "ProtocolInfo.getServerState/0": "$0.connection.server_state",
   "UserConnection.isClientSide/0": () => own("true", "boolean"),
@@ -1093,6 +1109,12 @@ export const API: Record<string, Entry> = {
   },
   "Integer.toString/1": "$1.to_string()",
   "String.valueOf/1": (body, node) => (node.sig![0] === "int" ? own(`${body.copy(node.args[0]!)}.to_string()`, node.t!) : refuse(node, `the text of a ${node.sig![0]}`)),
+  "Arrays.copyOf/2": (body, node) => {
+    const [list, length] = node.args as [Node, Node];
+    const text = (it: Node) => JSON.stringify(it, (key, value) => (key === "loops" || key === "lambdas" ? undefined : value));
+    if (length.k !== "sel" || length.n !== "length" || text(length.of) !== text(list)) return refuse(node, "a part of a list");
+    return own(`${paren(body.present(body.expression(list), list, false).code)}.to_vec()`, node.t!);
+  },
   "Arrays.fill/2": (body, node) => nothing(`${paren(body.changeable(body.expression(node.args[0]!, true), node.args[0]!))}.fill(${body.owned(body.expression(node.args[1]!), node.args[1]!, element(node.args[0]!.t!))})`),
   "Float.intBitsToFloat/1": "f32::from_bits($1 as u32)",
   "Float.floatToIntBits/1": "java::float_bits($1)",
@@ -1120,6 +1142,8 @@ export const API: Record<string, Entry> = {
   "MathUtil.clamp/3": (body, node) => own(`java::clamp(${node.args.map((it, i) => body.copy(it, node.sig[i])).join(", ")})`, node.t!),
   "MathUtil.ceilLog2/1": "ceil_log2($1) as i32",
   "Integer.byteValue/0": "$0 as i8",
+  "Short.byteValue/0": "$0 as i8",
+  "Byte.shortValue/0": "$0 as i16",
   "Integer.shortValue/0": "$0 as i16",
   "Integer.intValue/0": "$0",
   "Integer.floatValue/0": "$0 as f32",
@@ -1424,6 +1448,7 @@ export const API: Record<string, Entry> = {
   "StructuredDataContainer.get/1": getComponent,
   "StructuredDataContainer.set/2": setComponent,
   "StructuredDataContainer.setIdLookup/2": (body, node) => nothing(`${paren(body.changeable(body.expression(node.of!, true), node.of!).replace(/^&mut /, ""))}.set_lookup(rewriter::item::lookup(${body.expression(node.args[0]!).code}, ${body.copy(node.args[1]!)}))`),
+  "new ChunkPosition/2": "ChunkPosition::new($1, $2)",
   "ChunkPosition.chunkX/0": "$0.x()",
   "ChunkPosition.chunkZ/0": "$0.z()",
   "StructuredDataContainer.getNonEmptyData/1": (body, node) => {
@@ -1503,10 +1528,15 @@ None => drop(${items}.remove(&${key.code})),
     return typeof name.c === "string" && id !== -1 ? { ...own(String(id), "int"), literal: true } : refuse(node, "a name of an enum that isn't known here");
   },
   "Function.identity/0": (body, node) => ({ code: "", type: node.t!, mode: "symbol", symbol: "function", function: identity(typeArguments(node.t!)[0] ?? "java.lang.Object") }),
+  "new UUID/2": "java::uuid_of_halves($1, $2)",
   "PacketHandler.handle/1": (body, node) => {
     const it = body.expression(node.args[0]!);
-    if (node.of!.k === "call") {
-      const [inner, given] = body.world.givenHandler(body, node.of!);
+    // One that is made outside of the handler
+    const outer = node.of!.k === "id" ? body.world.declared.get(node.of!) : undefined;
+    const of = outer?.init?.k === "call" ? (outer.init as Node) : node.of!;
+    if (of.k === "call") {
+      const [inner, given] = body.world.givenHandler(body, of);
+      if (given.k === "lambda") return nothing(`{\n${inner.inline(given, [{ code: "wrapper", type: it.type, mode: "mut" }], false)}\n}`);
       if (given.k !== "ref") return refuse(node, "a handler that is called at once");
       return inner.expression({ ...given, k: "call", t: "void", args: [{ k: "given", l: node.l, t: it.type, value: it }] });
     }

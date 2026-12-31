@@ -72,6 +72,19 @@ export const prune = (root: Node, setting: Setting) => {
     return names.includes(first.n) && !names.includes(second.n) && [...walk(change)].every((it) => it.k !== "call" || simple(it.o ?? "") !== "PacketWrapper" || it.n === "user");
   };
 
+  /**
+   * `tag.put("list", list); for (it : list) change(it);`: Java puts a list into a tag and changes it there. As the loop doesn't look at
+   * the tag, it can also be changed first.
+   */
+  const isPutOf = (put: Node, loop: Node): boolean => {
+    const call = put.a as Node;
+    if (put.k !== "do" || call.k !== "call" || call.n !== "put" || simple(call.o ?? "") !== "CompoundTag" || call.args[1]?.k !== "id" || !call.of) return false;
+    if (loop.k !== "each" || loop.in.k !== "id" || !simple(loop.in.t ?? "").startsWith("ListTag")) return false;
+    const used = new Set([...walk(call.of)].filter((it) => it.k === "id").map((it) => it.n));
+    const inside = [...walk(loop.body)];
+    return inside.some((it) => it.k === "call" && /^(put|remove|set)/.test(it.n!)) && inside.every((it) => it.k !== "return" && !(it.k === "id" && used.has(it.n)));
+  };
+
   const statements = (all: Node[]): Node[] => {
     const out: Node[] = [];
     for (const it of all) {
@@ -79,6 +92,7 @@ export const prune = (root: Node, setting: Setting) => {
       if (!flat || flat.k === "nothing" || isLog(flat)) continue;
       out.push(...(flat !== it && flat.k === "block" ? statements(flat.all) : [flat]));
       if (out.length > 1 && isChangeOf(out.at(-1)!, out.at(-2)!)) out.push(...out.splice(-2).reverse());
+      if (out.length > 1 && isPutOf(out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());
       if (out.length > 2 && isOfFirst(out.at(-3)!, out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());
       if (leaves(out.at(-1))) break;
     }

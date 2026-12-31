@@ -262,6 +262,8 @@ export class Vivianite implements World {
   private custom(name: string): RustType | null {
     const of = this.program.classes.get(name);
     if (!of) return null;
+    const byHand = this.structByHand(of);
+    if (byHand) return { kind: "object", rust: `${byHand.path}::${byHand.name}` };
     const life = this.life(of);
     if (life === "one") return { kind: "symbol", rust: "" };
     if (life === "many") return null;
@@ -344,7 +346,7 @@ export class Vivianite implements World {
     const known = this.putLater.get(of);
     if (known !== undefined) return known;
     const all = this.putBy(of) ? [] : [...this.program.classes.values()].filter((it) => stepOf(it.file) !== null && stepOf(it.file) === stepOf(of.file)).flatMap((it) => it.methods);
-    const isLater = all.some((it) => it.name !== "init" && it.node.body && [...walk(it.node.body)].some((one) => one.k === "call" && one.n === "put" && one.args.length === 1 && one.args[0].k === "new" && one.args[0].args.length > 0 && erased(one.args[0].o) === of.name));
+    const isLater = all.some((it) => it.name !== "init" && it.node.body && [...walk(it.node.body)].some((one) => one.k === "call" && one.n === "put" && one.args.length === 1 && one.args[0].k === "new" && [...of.fields.values()].some((field) => !field.static) && erased(one.args[0].o) === of.name));
     this.putLater.set(of, isLater);
     return isLater;
   }
@@ -760,7 +762,7 @@ export class Vivianite implements World {
       inner.prepare(all[0]!.a, []);
       return inner.expression(all[0]!.a);
     }
-    const getter = this.getter(method);
+    const getter = this.known.byHand.has(`${stepOf(method.of.file) ? stepModule(stepOf(method.of.file)!) : "api"} ${method.of.simple}.${method.name}/${method.sig.length}`) ? null : this.getter(method);
     if (getter) {
       const field = method.of.fields.get(getter)!;
       return this.field(body, { ...node, k: "sel", n: getter, t: node.t! }, method.of.name, getter, field.static || !receiver || receiver.mode === "symbol" ? (field.static ? null : receiver) : body.present(receiver, node, false));
@@ -875,7 +877,7 @@ export class Vivianite implements World {
           // Something of an entity is a part of the connection, too
           if (written.context && parameter.rust.kind !== "copy" && !parameter.change && !parameter.taken) {
             const value = body.expression(argument);
-            if (/\.note(_of)?::</.test(value.code)) {
+            if (/\.(note(_of)?|storage(_of)?)::</.test(value.code)) {
               const name = `given_${others.length}_of_entity`;
               early.push(`let ${name} = ${parameter.optional ? body.optionalOwned(value, argument, it.t!) : body.owned(value, argument, it.t!)};`);
               return void others.push(parameter.optional ? `${name}.as_ref()` : `&${name}`);
@@ -1337,7 +1339,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
   /** A field that is filled while a step is registered, if a function by hand has what is in it: `Class.field/0` */
   fieldByHand(of: Class, name: string): string | null {
     const own = this.known.byHand.get(`${stepOf(of.file) ? stepModule(stepOf(of.file)!) : "api"} ${of.simple}.${name}/0`);
-    if (!own || !of.fields.has(name)) return null;
+    if (!own || !of.fields.has(name) || of.methods.some((it) => it.name === name && it.sig.length === 0)) return null;
     // It stands for all that says what is in it
     this.usedByHand.set(own, { k: "block", l: 0, all: this.filling(of, name) });
     return `${own.path}::${own.name}`;
@@ -1473,6 +1475,12 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       return body.handler({ k: "lambda", l: node.l, params: [], body: method.node.body });
     }
     if (node.k === "ref") {
+      // `PacketWrapper::cancel`
+      const own = API[`${simple(node.o ?? "")}.${node.n}/0`];
+      if (node.o === WRAPPER && typeof own === "string" && own.startsWith("*")) {
+        const of: Node = { k: "given", l: node.l, t: WRAPPER, value: { code: "wrapper", type: WRAPPER, mode: "mut" } };
+        return `|wrapper, _| {\n${body.template(own, { ...node, k: "call", args: [], of }, false).code};\nOk(())\n}`;
+      }
       const receiver = node.static ? null : node.of ? body.expression(node.of) : body.self(node);
       const found = receiver && this.dynamic(receiver, body) ? this.dispatch(node, this.dynamic(receiver, body)!) : this.program.method(node.o ?? "", node.n!, node.sig ?? []);
       if (!found) return refuse(node, `${simple(node.o ?? "?")}.${node.n} as a handler`);
@@ -1542,6 +1550,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         context = "context";
         return void known.push({ code: "context", type: one.t!, mode: "symbol", symbol: parameter.symbol });
       }
+      if (parameter.how === "wrapper") {
+        others.unshift("wrapper: &mut Wrapper<'_>");
+        return void known.push({ code: "wrapper", type: one.t!, mode: "mut" });
+      }
       if (parameter.how !== "value") return void refuse(one, `${simple(one.t!)} for a constructor`);
       // What it is given stays in the object
       const { rust, optional } = parameter;
@@ -1564,7 +1576,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       const optional = this.isOptional(of, field);
       const full = optional ? `Option<${rust.rust}>` : rust.rust;
       const start = this.first(of, field) ?? (field.final ? null : "Default::default()");
-      return `let ${field.final ? "" : "mut "}this_${snake(field.n!)}: ${full}${start === null ? "" : ` = ${start}`};`;
+      return `let ${field.final ? "?" : "mut "}this_${snake(field.n!)}: ${full}${start === null ? "" : ` = ${start}`};`;
     });
     const all = (node.body.all as Node[]).filter((one) => !isRegister(one));
     if (all.length === 1 && all[0]!.k === "do" && all[0]!.a.k === "call" && all[0]!.a.n === "this") {
@@ -1576,7 +1588,13 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (isAbove(all[0]) && all[0]!.a.args.length > 0) refuse(all[0]!, "a constructor that calls another one");
     const code = body.statements(isAbove(all[0]) ? all.slice(1) : all);
     if (/return /.test(code)) refuse(node, "a constructor that returns");
-    const parameters = [...(context ? ["context: &mut Context<'_>"] : []), ...others];
+    // One that is only filled here
+    fields.forEach((field, index) => {
+      const isFilled = new RegExp(`\\bthis_${snake(field.n!)}\\.(push|put|insert|add|extend)\\b`).test(code);
+      lines[index] = lines[index]!.replace(/^let \?/, isFilled ? "let mut " : "let ");
+    });
+    if (!/\bcontext\b/.test(code)) it.context = false;
+    const parameters = [...(context && it.context ? ["context: &mut Context<'_>"] : []), ...others];
     return `pub(crate) fn ${name}(${parameters.join(", ")}) -> Result<${type}, Error> {\n${lines.join("\n")}\n${code}\nOk(${type} { ${fields.map((field) => `${variable(field.n!)}: this_${snake(field.n!)}`).join(", ")} })\n}`;
   }
 
@@ -1610,8 +1628,18 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     return of.methods.some((it) => it.node.body && [...walk(it.node.body)].some((one) => one.k === "assign" && one.a.n === name && isNull(one.b)));
   }
 
+  /** What stands for a class whose objects are kept in another way: `// Instead of: Class #hash`, for all of its fields */
+  private structByHand(of: Class): ByHand | undefined {
+    return this.known.byHand.get(`${stepOf(of.file) ? stepModule(stepOf(of.file)!) : "api"} ${of.simple}`);
+  }
+
   struct(of: Class, at: Node) {
     if (this.structs.has(of.name)) return;
+    const byHand = this.structByHand(of);
+    if (byHand) {
+      this.usedByHand.set(byHand, { k: "block", l: 0, all: [...of.fields.values()] });
+      return;
+    }
     if (of.node.kind === "enum") {
       const constants = [...of.fields.values()].filter((it) => it.s === "enum_constant").map((it) => `${it.n},`);
       this.structs.set(of.name, `#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n#[allow(non_camel_case_types, clippy::upper_case_acronyms)]\npub(crate) enum ${this.name(of)} {\n${constants.join("\n")}\n}`);
@@ -1680,8 +1708,8 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (title === "Types") {
       const type = this.known.types.get(name);
       if (!type) {
-        if (name === "ITEM1_20_2_ARRAY") return { code: "&TYPES_1_20_3.items", type: node.t!, mode: "symbol", symbol: "type" };
-        if (name === "ITEM1_20_2") return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
+        if (name === "ITEM1_20_2_ARRAY" || name === "ITEM1_13_2_ARRAY") return { code: `&TYPES_${name === "ITEM1_13_2_ARRAY" ? "1_20" : "1_20_3"}.items`, type: node.t!, mode: "symbol", symbol: "type" };
+        if (name === "ITEM1_20_2" || name === "ITEM1_13_2") return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
         const of = this.program.classes.get(erased(owner))!;
         const field = of.fields.get(name);
         return field?.init?.k === "new" ? this.typeField(of, field, node) : refuse(node, `Types.${name}`);
