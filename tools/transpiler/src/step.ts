@@ -405,12 +405,14 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const getters = ["getEntityRewriter", "getItemRewriter", "getBlockRewriter", "getComponentRewriter", "getParticleRewriter", "getTagRewriter", "getRegistryDataRewriter", "getRecipeRewriter"];
     if (!this.own("getMappingData") && getters.every((it) => !this.own(it)) && !world.configured.some((it) => it.step === step)) return null;
     const parts: string[] = [`fn is_backwards(&self) -> bool {\n${step.isBackwards}\n}`];
+    const items = this.own("getItemRewriter") ? this.attempt(() => this.rewriter("getItemRewriter"))?.type : undefined;
+    if (step.isBackwards && items && !world.program.family(erased(items)).some((it) => /^Backwards(Structured)?ItemRewriter(Base)?$/.test(it.simple))) parts.push("fn backs_up_items(&self) -> bool {\nfalse\n}");
     if (step.table) parts.push(`fn data(&self) -> &'static StepData {\n&tables::${step.table}\n}`);
 
     const entities = this.attempt(() => this.rewriter("getEntityRewriter"));
     if (entities) {
       const method = world.program.method(entities.type, "typeFromId", ["int"]);
-      const name = /^EntityTypes(\d\w*)$/.exec(simple(only(method)?.o ?? ""))?.[1];
+      const name = /^EntityTypes(\d\w*?)(?:\.EntityType)?$/.exec(simple(only(method)?.o ?? ""))?.[1];
       const table = `ENTITY_TYPES_${name?.toUpperCase()}`;
       if (name && world.known.tables.has(table) && only(method)!.args.length === 1) parts.push(`fn entity_types(&self) -> &'static EntityTypes {\n&tables::${table}\n}`);
       else this.problems.push(this.note(new Refused(method?.node ?? protocol.node, "the types of entities"), method?.of ?? protocol));
@@ -427,7 +429,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const [before, after] = ["types", "mappedTypes"].map((it, index) => {
       const given = only(this.own(it));
       // Before 1.20.5 only the rewriters say what they read and write, and that is what these versions have
-      const own = isOfItems && (step.versions && world.known.versions.has(`TYPES_${step.versions[index]!.replaceAll(".", "_")}`) ? `TYPES_${step.versions[index]!.replaceAll(".", "_")}` : `TYPES_${world.lastTypes(/^v(\w+)to(\w+)$/.exec(step.java)![index + 1]!)}`);
+      const own = isOfItems && `TYPES_${world.lastTypes(/^v(\w+)to(\w+)$/.exec(step.java)![index + 1]!)}`;
       if (!given) return own && world.known.versions.has(own) ? own : null;
       const name = `TYPES_${given.k === "new" ? /^Types(1_\w+)$/.exec(simple(given.o ?? given.t!))?.[1] : given.n?.replace(/^V/, "")}`;
       if (world.known.versions.has(name)) return name;
@@ -746,8 +748,10 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       if (stepOf(of.file) !== this.step.java && !own.has(of.name)) continue;
       for (const it of of.methods) {
         const above = it.node.overrides as string[] | undefined;
-        // `return Outer.this.mappedItemType()`: the shared code takes those of the rewriter of items anyway
+        // `return Outer.this.mappedItemType()` or one of its own: the shared code takes those of the rewriter of items anyway, and the other
+        // steps read a recipe with those that stand there
         if (of.outer && /^(mapped)?[iI]tem(Array)?Type$/.test(it.name) && program.is(of.name, `${VIA}rewriter.RecipeRewriter`) && it.node.body?.all.length === 1 && it.node.body.all[0].a?.n === it.name) continue;
+        if (/^item(Array)?Type$/.test(it.name) && program.is(of.name, `${VIA}rewriter.RecipeRewriter`) && this.isItemTypeOfRewriter(only(it))) continue;
         if (seen.has(it) || !it.node.body || !above?.some((one) => /via(version|backwards|rewind)\./.test(one)) || reached.has(it) || READ.test(it.name)) continue;
         // Another one below it is called in its place
         if (program.method(name, it.name, it.sig) !== it) continue;
@@ -759,7 +763,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
           continue;
         }
         // Whoever asks for what it reads is translated or refused
-        if (it.name === "loadExtras" || program.above(of)?.simple === "PacketHandlers") continue;
+        if (it.name === "objectTypeFromId" || it.name === "loadExtras" || program.above(of)?.simple === "PacketHandlers") continue;
         if (it.name === "register" && simple(it.sig[0] ?? "") === "ViaProviders") continue;
         if (it === this.isReplacing || it === this.loading || (it.name === "onMappingDataLoaded" && this.isOnlyTypes(it))) continue;
         if (it.node.body.all.length === 0) {
@@ -772,6 +776,13 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         this.problems.push(this.note(new Refused(it.node, `an own ${simple(above.at(-1)!)}.${it.name}/${it.sig.length}`), of));
       }
     }
+  }
+
+  /** Whether it is the one that the rewriter of items was made with */
+  private isItemTypeOfRewriter(it: Node | null | undefined): boolean {
+    const items = this.world.program.classes.get(erased(this.attempt(() => this.rewriter("getItemRewriter"))?.type ?? ""));
+    const given = items && [...walk(items.methods.find((one) => one.name === "<init>")?.node.body)].find((one) => one.k === "call" && one.n === "super");
+    return !!it && !!given && (given.args as Node[]).some((one) => one.n!.replace("SHORT_", "") === it.n);
   }
 
   /** Whether a class has both ways of it, so that neither does anything */

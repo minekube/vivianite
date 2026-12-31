@@ -181,7 +181,7 @@ export interface World {
   /** What a method that only makes a handler gives, and the place where it stands */
   givenHandler(body: Body, node: Node): [Body, Node];
   fieldHandler(body: Body, node: Node): string | null;
-  transformer(body: Body, node: Node): string | null;
+  transformer(body: Body, node: Node, read?: Node): string | null;
   /** The table of entities that a class uses, if there is only one */
   onlyEntities(of: Class): string | null;
   /** Which variable a name stands for, for a function that is written somewhere else than where its names are declared */
@@ -1506,7 +1506,9 @@ export class Body {
     const registration = REGISTRATIONS[key];
     if (registration && receiver && (!registration.needs || [...this.program.family(receiver.type)].some((it) => it.simple === registration.needs) || (registration.needs === "NBTComponentRewriter" && this.world.readsTags(receiver.type, this.around.step)))) {
       if (registration.isAboutData && !this.world.hasData(this.around.step ?? refuse(node, "a registration of an unknown step"))) return { code: "", type: "void", mode: "own" };
-      return this.template(registration.code, node, false);
+      const code = this.template(registration.code, node, false);
+      const minor = /clientbound_play_1_(\d+)/.exec(code.code)?.[1];
+      return registration.before1_14 && minor && Number(minor) < 14 ? this.template(registration.before1_14, node, false) : code;
     }
     // The class of a type isn't always the one that says how it reads
     const known = API[/^(read|write)(Primitive)?$/.test(node.n!) && node.sig?.[0] === "io.netty.buffer.ByteBuf" && node.of && this.program.is(node.of.t ?? "", "com.viaversion.viaversion.api.type.Type") ? `Type.${node.n!.replace("Primitive", "")}/${parameters}` : this.isOwnItem(node, method) ? `StructuredItemRewriter.${node.n}/2` : key];
@@ -2158,7 +2160,9 @@ export class Body {
       const [packet, last] = [this.variables.get(init.of), of.uses.at(-1)];
       const [from, to] = [this.order.get(node)!, last ? this.order.get(last)! : 0];
       const isGiven = packet && this.calls.some((it) => (it.args as Node[]).some((one) => one.k === "id" && this.variables.get(one) === packet) && this.order.get(it)! > from && this.order.get(it)! < to);
-      if (isGiven) return { ...this.expression(init, true), path: true };
+      // Or is asked for something else where it is given
+      const isAsked = packet && this.calls.some((it) => (it.args as Node[]).includes(last!) && (it.args as Node[]).some((one) => one.k === "call" && one.n === "get" && one.of?.k === "id" && this.variables.get(one.of) === packet));
+      if (isGiven || isAsked) return { ...this.expression(init, true), path: true };
     }
     const inItem = this.partOfItem(node, init, of);
     if (inItem) return inItem;
@@ -2721,8 +2725,9 @@ export class Body {
         if (wrapper) this.parameter(this.variables.get(wrapper)!, { code: "wrapper", type: wrapper.t!, mode: "mut" });
         const code = lambda.body.k === "block" ? this.statements(lambda.body.all) : this.action(lambda.body);
         const inside = new Set([...walk(lambda)]);
-        // A number that the method around it was given
-        const hasGiven = [...inside].some((it) => it.k === "id" && this.variables.has(it) && !inside.has(this.variables.get(it)!.node) && this.lookup(this.variables.get(it)!)?.mode === "place");
+        // A number or a text that the method around it was given
+        const isKept = (it: Value | undefined) => it?.mode === "place" || (this.around.isRegistering && it?.mode === "ref" && isText(it.type));
+        const hasGiven = [...inside].some((it) => it.k === "id" && this.variables.has(it) && !inside.has(this.variables.get(it)!.node) && isKept(this.lookup(this.variables.get(it)!) ?? undefined));
         return `${hasGiven ? "move " : ""}|wrapper, context| {\n${code}\n${/return Ok\(\(\)\);\s*$/.test(code) ? "" : "Ok(())\n"}}`;
       });
     } finally {

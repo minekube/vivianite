@@ -666,6 +666,11 @@ export const API: Record<string, Entry> = {
     if (simple(value.type) === "CompoundTag") return nothing(`java::set_compound(&mut ${to}, ${body.optionalOwned(value, given, value.type)})?`);
     return nothing(`java::set_data(&mut ${to}, ${exact(body.owned(value, given), value.type)})?`);
   },
+  "ChunkType1_13.forEnvironment/1": (body, node) => symbol("type", node.t!, `crate::chunk::old::chunk_1_13(${body.copy(node.args[0]!)})`),
+  "BlockRewriter.legacy/1": (_, node) => symbol("rewriter", node.t!, "RULES"),
+  "BlockPosition.getRelative/1": "$0.relative($1)",
+  "PacketHandlers.softFailing/2": (body, node, change) => (API["PacketHandlers.handlerSoftFail/1"] as Extract<Entry, Function>)(body, { ...node, args: [node.args[1]!] } as Call, change),
+  "JsonObject.size/0": (body, node) => own(`rewriter::text::as_object(${body.shared(body.expression(node.of!), node.of!)})?.len() as i32`, "int"),
   "ProtocolStorables.clientWorld/0": (body, node) => symbol("client world", node.t!, context(body, node)),
   "ViaVersionConfig.get1_16WorldNamesMap/0": (body, node) => symbol("names of worlds", node.t!, ""),
   "WorldIdentifiers.overworld/0": () => ({ code: '"minecraft:overworld"', type: "java.lang.String", mode: "ref" }),
@@ -926,6 +931,7 @@ export const API: Record<string, Entry> = {
   "Chunk.getZ/0": "$0.z",
   "BlockRewriter.handleBlockEntities/2": "rewriter::block::handle_block_entities(RULES, $context, $1m)?",
   "SoundRewriter.handleSoundHolder/1": "rewriter::sound::handle_sound(RULES, $1m)?",
+  "BlockRewriter.handleChunk/1": (body, node) => nothing(`rewriter::block::handle_old_chunk(RULES, ${body.expression(node.args[0]!, true).code})?`),
   "BlockRewriter.handleChunk1_18/1": (body, node) => ({ code: `rewriter::block::handle_chunk_1_18(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`, type: node.t!, mode: "mut" }),
   "SoundRewriter.rewriteOptionalSoundEvent/1": (body, node) => own(`rewriter::sound::rewrite_optional(RULES, ${body.owned(body.expression(node.args[0]!), node.args[0]!)})`, node.args[0]!.t!, true),
   "ComponentRewriterBase.passthroughAndProcess/1": (body, node) =>
@@ -1057,6 +1063,8 @@ export const API: Record<string, Entry> = {
   },
   "PacketHandlers.map/2": (body, node) => {
     const [type, mapped] = [ofType(body, node.args[0]!), node.args[1]!];
+    const transformer = body.world.transformer(body, mapped, node.args[0]!);
+    if (transformer) return nothing(transformer);
     if (!body.program.is(mapped.t!, "com.viaversion.viaversion.api.type.Type")) return refuse(node, "a value that something else changes");
     const to = ofType(body, mapped);
     const [read, written] = [unboxed(inside(type)), unboxed(inside(to))];
@@ -1073,6 +1081,8 @@ export const API: Record<string, Entry> = {
     const wrapper: Value = { code: "wrapper", type: "com.viaversion.viaversion.api.protocol.packet.PacketWrapper", mode: "mut" };
     if (it.k === "lambda") return nothing(`{\n${body.inline(it, [wrapper], false)}\n}`);
     if (it.k === "call" || it.k === "id") {
+      const own = it.k === "id" ? body.world.partByHand(body, body.variables.get(it)?.node ?? it, it.n!) : null;
+      if (own) return handled(body, it, own);
       const field = it.k === "id" ? body.world.fieldHandler(body, it) : null;
       if (it.k === "call" && it.n === "getHandler" && /TagRewriter$/.test(simple(it.o ?? ""))) return nothing(`rewriter::tag::handle_until(RULES, wrapper, ${context(body, node)}, Some(${body.copy(it.args[0])}))?`);
       if (field) return handled(body, it, field);
@@ -1207,8 +1217,8 @@ export const API: Record<string, Entry> = {
     return [
       [`EntityTypes${version}.EntityType.findById/1`, (body, node) => own(`${entities}.by_id(${body.copy(node.args[0]!)})`, node.t!, true)],
       [`EntityTypes${version}.EntityType.getId/0`, `${entities}.id($0)`],
-      [`EntityTypes${version}.ObjectType.findById/2`, (body, node) => own(`${objects}.by_id(${body.copy(node.args[0]!)}, ${body.copy(node.args[1]!)})`, node.t!, true)],
-      [`EntityTypes${version}.ObjectType.getEntityType/2`, (body, node) => own(`${objects}.by_id(${body.copy(node.args[0]!)}, ${body.copy(node.args[1]!)}).map(crate::data::ObjectType::kind)`, node.t!, true)],
+      [`EntityTypes${version}.ObjectType.findById/2`, (body, node) => own(`${objects}.by_id(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!, "int")})`, node.t!, true)],
+      [`EntityTypes${version}.ObjectType.getEntityType/2`, (body, node) => own(`${objects}.by_id(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!, "int")}).map(crate::data::ObjectType::kind)`, node.t!, true)],
       [`EntityTypes${version}.ObjectType.values/0`, (_, node) => ({ code: `${objects}.iter()`, type: node.t!, mode: "symbol", symbol: "objects" })],
       [`EntityTypes${version}.ObjectType.getId/0`, "$0.id()"],
       [`EntityTypes${version}.ObjectType.getData/0`, "$0.data()"],
@@ -1918,7 +1928,7 @@ None => drop(${items}.remove(&${key.code})),
   "ComponentUtil.legacyToJson/1": (body, node) => own(`text::convert::legacy_to_json(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}))?`, node.t!),
   "ComponentUtil.legacyToJsonString/1": (body, node) => own(`text::convert::legacy_to_json_text(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}), false)?.to_utf8().into_owned()`, node.t!),
   "ComponentUtil.legacyToJsonString/2": (body, node) => own(`text::convert::legacy_to_json_text(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}), ${body.copy(node.args[1]!)})?.to_utf8().into_owned()`, node.t!),
-  "ComponentUtil.jsonToLegacy/1": (body, node) => (isText(node.sig![0]!) ? own(`text::convert::json_text_to_legacy(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}))?.to_utf8().into_owned()`, node.t!) : refuse(node, "legacy text of JSON")),
+  "ComponentUtil.jsonToLegacy/1": (body, node) => (isText(node.sig![0]!) ? own(`text::convert::json_text_to_legacy(&NbtText::from(${body.text(body.expression(node.args[0]!), node.args[0]!)}))?.to_utf8().into_owned()`, node.t!) : own(`text::convert::json_to_legacy(${body.shared(body.expression(node.args[0]!), node.args[0]!)})?.to_utf8().into_owned()`, node.t!)),
   "ComponentUtil.emptyJsonComponent/0": (_, node) => own("text::convert::empty_json()", node.t!.replace("JsonObject", "JsonElement")),
   "Base64.getEncoder/0": (_, node) => symbol("base64", node.t!),
   "Base64.getDecoder/0": (_, node) => symbol("base64", node.t!),
@@ -1947,7 +1957,10 @@ None => drop(${items}.remove(&${key.code})),
   "new JsonObject/0": "Json::Object(crate::json::Object::default())",
   "JsonObject.addProperty/2": (body, node) => {
     if (!isText(node.sig![1]!)) return refuse(node, "a property that isn't a text");
-    const [name, value] = node.args.map((it) => body.text(body.expression(it), it)) as [string, string];
+    const [name, value] = node.args.map((it, index) => {
+      const text = body.expression(it);
+      return index === 1 && text.mode === "own" && !text.optional ? text.code : body.text(text, it);
+    }) as [string, string];
     return nothing(`java::json_object_mut(${body.changeable(body.expression(node.of!, true), node.of!)})?.put(${name}, Json::Text(${value}.into()))`);
   },
   "JsonElement.isJsonObject/0": "matches!($0r, Json::Object(_))",

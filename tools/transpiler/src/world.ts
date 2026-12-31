@@ -540,7 +540,9 @@ export class Vivianite implements World {
   optionalResult(method: Method): boolean {
     if (method.node.nullable) return true;
     if (!method.node.body) return false;
-    const gives = (it: Node): boolean => isNull(it) || (it.k === "cond" && (gives(it.a) || gives(it.b))) || (it.k === "call" && (!!it.nullable || isOwn(it)));
+    // Before 1.14 nothing stands for a type that nobody knows
+    const isType = (it: Node) => it.k === "call" && it.n === "findById" && /\.EntityTypes1_1\d\.EntityType$/.test(it.o ?? "");
+    const gives = (it: Node): boolean => isNull(it) || isType(it) || (it.k === "cond" && (gives(it.a) || gives(it.b))) || (it.k === "call" && (!!it.nullable || isOwn(it)));
     // A tag that another method of the same object gives
     const isOwn = (it: Node): boolean => {
       if (it.of || !/^com\.viaversion\.nbt\.tag\.Tag$/.test(method.node.t ?? "")) return false;
@@ -1101,7 +1103,7 @@ export class Vivianite implements World {
           }
           if (isAssigned && rust.kind !== "copy") return void refuse(it, "a parameter that gets another value");
           const list = /^Vec<(.*)>$/.exec(rust.rust);
-          const reference = rust.kind === "copy" ? rust.rust : rust.kind === "text" ? "&str" : `&${part === index ? "'a " : ""}${change ? "mut " : ""}${list && !change ? `[${list[1]}]` : rust.rust}`;
+          const reference = rust.kind === "copy" ? rust.rust : rust.kind === "text" ? (isRegistering ? "&'static str" : "&str") : `&${part === index ? "'a " : ""}${change ? "mut " : ""}${list && !change ? `[${list[1]}]` : rust.rust}`;
           others.push(`${isAssigned || (optional && change) ? "mut " : ""}${code}: ${optional ? `Option<${reference}>` : reference}`);
           known.push({ code, type, mode: rust.kind === "copy" ? "place" : change ? "mut" : "ref", optional });
         }
@@ -1518,18 +1520,19 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
   }
 
   /** `map(dimensionTransformer)`: a value that is changed into another one */
-  transformer(body: Body, node: Node): string | null {
+  transformer(body: Body, node: Node, read?: Node): string | null {
     const found = this.inField(body, node);
-    const init = found?.field.init as Node | undefined;
+    const init = (node.k === "new" ? node : found?.field.init) as Node | undefined;
     const of = init?.k === "new" && init.body ? this.program.classes.get(init.body.n!) : undefined;
-    if (!found || !init || !of || this.program.above(of)?.simple !== "ValueTransformer" || init.args.length !== 2) return null;
+    if (!init || !of || this.program.above(of)?.simple !== "ValueTransformer" || init.args.length !== (read ? 1 : 2)) return null;
+    const inner = found?.inner ?? body;
     const method = of.methods.find((it) => it.name === "transform" && it.sig[0] === WRAPPER) ?? refuse(node, "a transformer that doesn't transform");
     if ([...walk(method.node.body)].some((it) => it.n === "this" || it.s === "field")) return refuse(node, "a transformer that needs something");
     method.node.static = true;
-    const [from, to] = (init.args as Node[]).map((it) => found.inner.expression(it)) as [Value, Value];
+    const [from, to] = [...(read ? [body.expression(read)] : []), ...(init.args as Node[]).map((it) => inner.expression(it))] as [Value, Value];
     const given = (code: string, type: string, mode: "mut" | "own"): Node => ({ k: "given", l: node.l, t: type, value: { code, type, mode } });
     const call: Node = { k: "call", l: node.l, static: true, o: of.name, n: method.name, sig: method.sig, t: method.node.t!, args: [given("wrapper", WRAPPER, "mut"), given("value", method.sig[1]!, "own")] };
-    return `{\nlet value = wrapper.read(${from.code})?;\nlet value = ${found.inner.owned(found.inner.expression(call), call, method.node.t!)};\nwrapper.write(${to.code}, value);\n}`;
+    return `{\nlet value = wrapper.read(${from.code})?;\nlet value = ${inner.owned(inner.expression(call), call, method.node.t!)};\nwrapper.write(${to.code}, value);\n}`;
   }
 
   onlyEntities(of: Class): string | null {
@@ -1829,9 +1832,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (title === "Types") {
       const type = this.known.types.get(name);
       if (!type) {
-        if (name === "ITEM1_13_2_SHORT_ARRAY") return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
-        if (name === "ITEM1_20_2_ARRAY" || name === "ITEM1_13_2_ARRAY") return { code: `&TYPES_${name === "ITEM1_13_2_ARRAY" ? "1_20" : "1_20_3"}.items`, type: node.t!, mode: "symbol", symbol: "type" };
-        if (name === "ITEM1_20_2" || name === "ITEM1_13_2") return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
+        if (/^ITEM1_13(_2)?_SHORT_ARRAY$/.test(name)) return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
+        const arrays = { ITEM1_20_2_ARRAY: "1_20_3", ITEM1_13_2_ARRAY: "1_20", ITEM1_13_ARRAY: "1_13" }[name];
+        if (arrays) return { code: `&TYPES_${arrays}.items`, type: node.t!, mode: "symbol", symbol: "type" };
+        if (/^ITEM1_(20_2|13_2|13)$/.test(name)) return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
         const of = this.program.classes.get(erased(owner))!;
         const field = of.fields.get(name);
         return field?.init?.k === "new" ? this.typeField(of, field, node) : refuse(node, `Types.${name}`);

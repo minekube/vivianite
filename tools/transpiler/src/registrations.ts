@@ -2,7 +2,7 @@
  * Registrations of the classes that all steps share, and the functions in crates/vivianite/src/rewriter that have been written by hand for them.
  * What a step changes about them is asked for through its rules. All others are translated for each step.
  */
-export const REGISTRATIONS: Record<string, { code: string; /** The class that a rewriter has to be, as its parts have another form in others */ needs?: string; /** Does nothing for steps that have no data */ isAboutData?: boolean }> = {
+export const REGISTRATIONS: Record<string, { code: string; /** The class that a rewriter has to be, as its parts have another form in others */ needs?: string; /** Does nothing for steps that have no data */ isAboutData?: boolean; /** With the positions of `BlockRewriter.legacy` */ before1_14?: string }> = {
   "EntityRewriter.registerSetEntityData/1": { code: "rewriter::entity_data::register(registry, RULES, $1)" },
   "EntityRewriter.registerSetEntityData/2": { code: "rewriter::entity_data::register_between(registry, RULES, $1, $2, $2)" },
   "EntityRewriter.registerSetEntityData/3": { code: "rewriter::entity_data::register_between(registry, RULES, $1, $2, $3)" },
@@ -41,8 +41,8 @@ export const REGISTRATIONS: Record<string, { code: string; /** The class that a 
   "RecipeDisplayRewriter.registerRecipeBookAdd/1": { code: "rewriter::recipe::register_recipe_book_add(registry, RULES, $1)" },
   "RecipeDisplayRewriter.registerPlaceGhostRecipe/1": { code: "rewriter::recipe::register_place_ghost_recipe(registry, RULES, $1)" },
   "RecipeRewriter.register1_20_5/1": { code: "rewriter::recipes::register_1_20_5(registry, RULES, $1)", needs: "RecipeRewriter1_20_3" },
-  "BlockRewriter.registerBlockEvent/1": { code: "rewriter::block::register_block_event(registry, RULES, $1)" },
-  "BlockRewriter.registerBlockUpdate/1": { code: "rewriter::block::register_block_update(registry, RULES, $1)" },
+  "BlockRewriter.registerBlockEvent/1": { code: "rewriter::block::register_block_event(registry, RULES, $1)", before1_14: "rewriter::block::register_block_event_1_8(registry, RULES, $1)" },
+  "BlockRewriter.registerBlockUpdate/1": { code: "rewriter::block::register_block_update(registry, RULES, $1)", before1_14: "rewriter::block::register_block_update_1_8(registry, RULES, $1)" },
   "BlockRewriter.registerSectionBlocksUpdate1_20/1": { code: "rewriter::block::register_section_blocks_update_1_20(registry, RULES, $1)" },
   "BlockRewriter.registerLevelEvent1_13/1": { code: "rewriter::block::register_level_event_1_13(registry, RULES, $1)", isAboutData: true },
   "BlockRewriter.registerLevelEvent1_21/1": { code: "rewriter::block::register_level_event_1_21(registry, RULES, $1)" },
