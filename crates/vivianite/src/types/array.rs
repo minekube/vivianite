@@ -1,3 +1,5 @@
+use std::any::TypeId;
+
 use super::{Type, VarInt};
 use crate::value::{Stored, boxed};
 use crate::{Error, ErrorKind, Input};
@@ -123,7 +125,14 @@ where
         VarInt::put_length(output, value.len())?;
         value.iter().try_for_each(|it| self.0.write(output, it))
     }
+
+    fn base(&self) -> TypeId {
+        TypeId::of::<AnyArray>()
+    }
 }
+
+/// All arrays are of the same class in Java, whatever their limit is: only what they give tells them apart
+struct AnyArray;
 
 /// One that can't have more than so many when it is read
 #[derive(Debug, Clone, Copy)]
@@ -146,6 +155,10 @@ where
     fn write(&self, output: &mut Vec<u8>, value: &Vec<T::Value>) -> Result<(), Error> {
         VarInt::put_length(output, value.len())?;
         value.iter().try_for_each(|it| self.0.write(output, it))
+    }
+
+    fn base(&self) -> TypeId {
+        TypeId::of::<AnyArray>()
     }
 }
 

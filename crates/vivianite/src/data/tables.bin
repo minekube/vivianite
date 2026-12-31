@@ -4674,6 +4674,20 @@ predicates
  if_true	 
 predicates
     tag minecraft:turns_into_dirt_path type minecraft:matching_block_tag  offset               tag minecraft:air type minecraft:matching_block_tag  type minecraft:all_of   type minecraft:rule_based  item_damage_per_use     
+   type minecraft:chat_type	 value
+    name minecraft:system id   
+ element
+ chat 
+ 	narration priority system    name minecraft:game_info id   
+ element
+ overlay    
+   type minecraft:chat_type	 value
+    name minecraft:chat id   
+ element
+ chat translation_key chat.type.text	 
+parameters    sender content 
+ 	narration translation_key chat.type.text.narrate	 
+parameters    sender content    
   	 values
     name minecraft:chat id    
  element

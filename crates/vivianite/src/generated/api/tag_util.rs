@@ -11,6 +11,20 @@ pub(crate) fn get_registry_entries_2(tag: &mut Compound, key: &str, default_valu
     return Ok(registry_.list_of("value", TagKind::Compound).map(|it| it.clone()));
 }
 
+pub(crate) fn remove_registry_entries(tag: &mut Compound, key: &str) -> Result<List, Error> {
+    return Ok(remove_registry_entries_2(&mut *tag, key, None)?.ok_or(NULL)?);
+}
+
+pub(crate) fn remove_registry_entries_2(tag: &mut Compound, key: &str, default_value: Option<&List>) -> Result<Option<List>, Error> {
+    let actual_key = get_namespaced_tag_key(&*tag, key)?;
+    let registry_ = tag.compound_mut(&*actual_key).map(std::mem::take);
+    let Some(registry_) = &registry_ else {
+        return Ok(default_value.map(|it| it.clone()));
+    };
+    let _ = tag.remove(&*actual_key);
+    return Ok(registry_.list_of("value", TagKind::Compound).map(|it| it.clone()));
+}
+
 pub(crate) fn get_namespaced_tag_key(tag: &Compound, name: &str) -> Result<String, Error> {
     return Ok((if tag.contains(&*java::namespaced(name)) {
         java::namespaced(name)

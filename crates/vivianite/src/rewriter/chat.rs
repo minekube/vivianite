@@ -8,8 +8,8 @@ use crate::json::Json;
 use crate::nbt::{Compound, Tag};
 use crate::queued::Packed;
 use crate::text::{Argument, Content, SerializerVersion};
-use crate::types::PlayerMessageSignature;
-use crate::{Error, ErrorKind};
+use crate::types::{self, PlayerMessageSignature};
+use crate::{Error, ErrorKind, Wrapper};
 
 /// What the server has said, or the types of vanilla while it has said nothing
 #[derive(Debug, Clone, Default)]
@@ -102,4 +102,21 @@ pub(crate) fn decorate(tag: &Compound, sender: &Json, target: Option<&Json>, mes
         }
     }
     SerializerVersion::V1_18.to_json(&Content::translation(key.clone(), arguments).into())
+}
+
+/// Velocity can send the key of a player since its version 2, which is one for another version of the game. Version 1 has none.
+pub(crate) fn ask_without_key(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+    wrapper.passthrough(types::VAR_INT)?;
+    if wrapper.passthrough(types::STRING)? != "velocity:player_info" {
+        return Ok(());
+    }
+    let mut data = wrapper.read(types::REMAINING_BYTES)?;
+    match data.as_mut_slice() {
+        // Java's bytes have a sign
+        [version] if (2..=127).contains(version) => *version = 1,
+        [] => data = vec![1],
+        _ => {}
+    }
+    wrapper.write(types::REMAINING_BYTES, data);
+    Ok(())
 }

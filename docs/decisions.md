@@ -117,7 +117,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     up to three packets with one particle object, each later step maps its id once per packet, so the second and third particle are other ones than the first. We send the same
     one each time. The oracle gives Java a copy there (`Patches.java`). The same goes for the explosion of 1.21.2 to 1.21, which writes one particle as the small and as the large
     one: every later step maps it twice, so a client of 1.20.3 gets another particle than the explosion. We map each of them once.
-    And 1.21 to 1.21.2 sends the very list of data that it keeps for a boat, so the later steps change what a second new boat gets. We send what the server said. Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
+    And 1.21 to 1.21.2 sends the very list of data that it keeps for a boat, so the later steps change what a second new boat gets. We send what the server said. 1.20.2 to 1.20 does the same with the registries of the
+    configuration, so another login without a configuration has the kinds of messages that the client got, not those of the server. Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
     server and the other way round, besides the pairs of neighbours.
 60. **Texts of all versions are one model with one description** (`text/`), as in MCStructs: what a version does differently is a comparison with the version where it stands,
     not a copy of the rest. There are two readers and writers, as in Java: codecs since 1.20.3 for JSON and NBT (`codec.rs`), and JSON before that (`json.rs`). Only what Via
@@ -171,7 +172,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     that a step makes up count to a limit of their own, the one for entities (`MAX_ENTITIES`). When the id for one is taken, the next one is tried. Java asks for another random number.
 87. **The hash of a text is the one of its bytes.** Java hashes the tag that it has, and one that a step has just made has compounds around the tags of a list with several kinds, which are
     gone once it was read. So the backup of hashes that 26.2 to 26.3 keeps in an item can have another number than ours. It is only compared with itself. The oracle gives Java
-    the tag as it would be read (`Patches.java`).
+    the tag as it would be read (`Patches.java`). The states of a block are a map without an order, and in Java a copy of it can have its entries in another one, because it is
+    as small as it can be. We keep the order, and so does the copy of the oracle.
 88. **No player's account is ever here.** `ChatSession1_19_0`, `ChatSession1_19_1`, `ChatSession1_19_3` and `SignableCommandArgumentsProvider` are only there when a program at the side
     of the player, like ViaProxy, signs messages for the account that is logged in with it. The generator takes out what stands behind them (`prune.ts`). Messages go to the server
     without a signature, as with Java on a server or a proxy.

@@ -4,6 +4,7 @@ pub(crate) mod v1_19_1_to_1_19;
 pub(crate) mod v1_19_1_to_1_19_3;
 pub(crate) mod v1_19_3_to_1_19_1;
 pub(crate) mod v1_19_4_to_1_19_3;
+pub(crate) mod v1_19_to_1_19_1;
 pub(crate) mod v1_20_2_to_1_20;
 pub(crate) mod v1_20_3_to_1_20_5;
 pub(crate) mod v1_20_5_to_1_20_3;

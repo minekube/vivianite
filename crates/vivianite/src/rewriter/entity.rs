@@ -216,6 +216,11 @@ pub(crate) fn track_world_named(context: &mut Context<'_>, rules: Rules, dimensi
     change_world(context, rules, Kinds::of(rules), name)
 }
 
+/// `trackWorld`
+pub(crate) fn track_world_name(context: &mut Context<'_>, rules: Rules, name: &str) -> Result<(), Error> {
+    change_world(context, rules, Kinds::of(rules), name)
+}
+
 /// `dimensionData`
 pub(crate) fn dimension(context: &mut Context<'_>, name: &str) -> Option<Dimension> {
     context.world().dimensions.iter().find(|it| it.name == strip_minecraft_namespace(name)).cloned()
