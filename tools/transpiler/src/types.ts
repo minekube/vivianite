@@ -145,7 +145,7 @@ export const entry = (type: string): [string, string] | null => {
   const given = typeArguments(type);
   const next = (name: string) => NUMBER_NAMES[name] || (given.shift() ?? "java.lang.Object");
   if (primitive) return [next(primitive[1]!), next(primitive[2]!)];
-  return /^(Hash|LinkedHash|Tree|Concurrent\w*)?Map$/.test(name) ? [given[0] ?? "java.lang.Object", given[1] ?? "java.lang.Object"] : null;
+  return /^(Hash|LinkedHash|Tree|Concurrent\w*|Bi|HashBi)?Map$/.test(name) ? [given[0] ?? "java.lang.Object", given[1] ?? "java.lang.Object"] : null;
 };
 
 export const isList = (type: string) => /^(List|ArrayList|LinkedList|Collection|IntList|IntArrayList|Collection|Deque|ArrayDeque|Queue)$/.test(simple(type));

@@ -17,10 +17,10 @@ type Setting = (node: Node) => string | number | boolean | undefined | null;
 
 /**
  * What only a program at the side of the player has, which signs messages with the account it is logged in with, and what it gives the
- * steps for that. We never have one.
+ * steps for that, and names of worlds that another plugin chooses. We never have one.
  */
 const isNeverThere = (node: Node | undefined): boolean =>
-  node?.k === "call" && node.n === "get" && /^(UserConnection|ViaProviders)$/.test(simple(node.o ?? "")) && /^(ChatSession1_\w+|SignableCommandArgumentsProvider)$/.test(simple(node.t ?? ""));
+  node?.k === "call" && node.n === "get" && /^(UserConnection|ViaProviders)$/.test(simple(node.o ?? "")) && /^(ChatSession1_\w+|SignableCommandArgumentsProvider|WorldIdentifiers)$/.test(simple(node.t ?? ""));
 
 const isNull = (it: Node): boolean => it.k === "lit" && it.c === undefined;
 

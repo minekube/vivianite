@@ -43,7 +43,7 @@ const KINDS: Record<string, string> = {
 const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalBlockStateType: "OptionalBlockState" };
 
 /** Versions whose items have a tag. Their types stand in classes of their own, which the protocol to the version fills. */
-const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17", "1_16"];
+const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17", "1_16", "1_14"];
 
 export const versionNumber = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */

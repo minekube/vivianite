@@ -179,6 +179,8 @@ export interface World {
   leavesNotes(tracker: string, note: string): boolean;
   /** What a method that only makes a handler gives, and the place where it stands */
   givenHandler(body: Body, node: Node): [Body, Node];
+  fieldHandler(body: Body, node: Node): string | null;
+  transformer(body: Body, node: Node): string | null;
   /** The table of entities that a class uses, if there is only one */
   onlyEntities(of: Class): string | null;
   /** Which variable a name stands for, for a function that is written somewhere else than where its names are declared */
@@ -194,6 +196,7 @@ const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|
 
 /** Which of what they are given the entries of `API` change that are functions */
 const CHANGED: Record<string, number[]> = {
+  "EntityRewriter.handleEntityData/3": [1],
   "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1], "BlockRewriter.handleBlockEntity/2": [1],
   "ComponentRewriter.processText/2": [1], "ComponentRewriterBase.processText/2": [1],
   "TagUtil.getNamespacedCompoundTag/2": [0], "TagUtil.getRegistryEntries/2": [0], "ComponentRewriterBase.processTag/2": [1], "ComponentRewriterBase.handleShowItem/3": [1, 2], "TagUtil.getNamespacedCompoundTagList/2": [0],
@@ -1150,6 +1153,12 @@ export class Body {
 
   private cast(node: Node, change: boolean): Value {
     if (node.c !== undefined) return this.constant(node.c, node.t!);
+    // `(String) tag.getValue()`, whose tag has to be one of a string
+    const tagOf = ({ "java.lang.String": "StringTag", "int[]": "IntArrayTag" } as Record<string, string>)[node.t!];
+    if (tagOf && node.a.k === "call" && node.a.n === "getValue" && node.a.of && node.a.o === "com.viaversion.nbt.tag.Tag") {
+      const of: Node = { k: "cast", l: node.l, t: `com.viaversion.nbt.tag.${tagOf}`, a: node.a.of };
+      return this.expression({ ...node.a, o: of.t!, t: node.t!, of }, change);
+    }
     // The text of an item is a tag of any kind until somebody looks inside
     const isPart = node.a.k === "call" && node.a.n === "get" && simple(node.a.o ?? "") === "StructuredDataContainer" && simple(node.t!) === "CompoundTag";
     const isValue = node.a.k === "call" && /^(getValue|value)$/.test(node.a.n!) && simple(node.a.o ?? "") === "EntityData";
@@ -1469,7 +1478,8 @@ export class Body {
         // The most exact name wins, so a class can have an entry that the one above has too
         const names = [...this.program.family(dynamic!)].filter((it) => it.methods.some((one) => one.name === node.n && one.sig.length === parameters)).map((it) => simple(it.name));
         const own = names.indexOf(simple(found.of.name));
-        const listed = names.map((it, index) => ({ it: `${it}.${node.n}/${parameters}`, index })).find(({ it, index }) => it in API && (index <= own || !found.node.body));
+        // What a step does with a text is asked for each part of it, `own_json`
+        const listed = names.map((it, index) => ({ it: `${it}.${node.n}/${parameters}`, index })).find(({ it, index }) => it in API && (index <= own || !found.node.body || node.n === "processText"));
         key = listed?.it ?? `${simple(found.of.name)}.${node.n}/${parameters}`;
       }
     }
@@ -1885,7 +1895,10 @@ export class Body {
     }
     if (a.k === "at") return this.elementAssignment(node, a, op, b);
     const place = this.expression(a, true);
-    if (place.mode === "symbol") return this.world.field(this, { ...a, assigned: node }, a.o!, a.n!, null).code;
+    if (place.mode === "symbol") {
+      const made = this.world.field(this, { ...a, assigned: node }, a.o!, a.n!, null);
+      return made.symbol === "rewriter" ? "" : made.code;
+    }
     const type = place.type;
     if (op) {
       if (isText(type)) return `${place.code}.push_str(&${paren(this.concatenation({ k: "bin", op: "+", l: node.l, t: "java.lang.String", a: { k: "lit", l: node.l, t: "java.lang.String", c: "" }, b }).code)});`;

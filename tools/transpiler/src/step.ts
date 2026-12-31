@@ -68,6 +68,7 @@ const HOOKS: Hook[] = [
 const BY_HAND = [
   { getter: "getRecipeRewriter", method: "handleSlotDisplay", rust: "slot_display(&self, wrapper: &mut Wrapper<'_>, name: &str) -> Result<bool, Error>", given: "wrapper, name" },
   { getter: "getRecipeRewriter", method: "handleSmithingTrimSlotDisplay", rust: "recipes(&self) -> rewriter::recipe::Format", given: "" },
+  { getter: "getComponentRewriter", method: "processText", rust: "own_json(&self, object: &mut crate::json::Object) -> Result<(), Error>", given: "object" },
   { getter: "getItemRewriter", method: "storeOriginalHashedItemIfNeeded", rust: "stores_all_hashes(&self) -> bool", given: "" },
   { getter: "getItemRewriter", method: "handleItemToClient", rust: "own_item_to_client(&self) -> Option<rewriter::item::ItemToClient>", given: null },
   { getter: "getItemRewriter", method: "handleItemToServer", rust: "own_item_to_server(&self) -> Option<rewriter::item::ItemToServer>", given: null },
@@ -409,6 +410,12 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       else this.problems.push(this.note(new Refused(method?.node ?? protocol.node, "the types of entities"), method?.of ?? protocol));
       parts.push(...this.replacements(entities));
     }
+    const newId = entities && world.program.method(entities.type, "newEntityId", ["int"]);
+    if (newId && newId.of.simple !== "EntityRewriter") this.attempt(() => {
+      const written = world.write(newId, step, entities.type);
+      if (written.refused) return void refuse(newId.node, written.refused.shape);
+      parts.push(`fn new_entity_id(&self, id: i32) -> i32 {\n${written.module}::${written.name}(id).unwrap_or(id)\n}`);
+    }, newId.of);
     const isOfItems = !!this.own("getItemRewriter");
     const [before, after] = ["types", "mappedTypes"].map((it, index) => {
       const given = only(this.own(it));
@@ -661,8 +668,11 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       for (const it of spawning) body.expression(it.a);
     }, of);
     const told = world.configured.filter((it) => it.step === this.step && it.kind === "replacement");
+    const spawns = (it: { code: string; name: string } | undefined) => (it && it.code !== "" ? `Some(${it.name})` : "None");
     for (const it of told) if (it.refused) this.problems.push(`${it.refused.of.file.split("/").at(-1)}:${it.refused.at.l} ${it.refused.shape}`);
-    const lines = told.map((it) => `rewriter::entity_data::Replacement { of: ${it.key}, name: None, spawn: ${it.code === "" ? "None" : `Some(${it.name})`} },`);
+    const isNamed = (it: Node): boolean => it.k === "call" && (/^(tag|json|plain)Name$/.test(it.n!) || (!!it.of && isNamed(it.of)));
+    const named = new Set(spawning.filter((it) => isNamed(it.a)).map((it) => { let one = it.a as Node; while (one.n !== "mapEntityTypeWithData" && one.of) one = one.of; return one.args[0].n as string; }));
+    const lines = told.filter((it) => ![...named].some((one) => it.key.includes(`"${one}"`))).map((it) => `rewriter::entity_data::Replacement { of: ${it.key}, name: None, spawn: ${spawns(it)} },`);
     const isTold = !!method && family.some((it) => it.simple === "EntityRewriterBase") && !this.isOnlyTypes(method);
     if (!isTold && lines.length === 0) return [];
     this.isReplacing = isTold ? method : null;
@@ -670,6 +680,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     for (const it of isTold ? (method.node.body.all as Node[]) : []) this.attempt(() => {
       const chain: Node[] = [];
       for (let one: Node | undefined = it.k === "do" ? it.a : undefined; one; one = one.of) if (one.k === "call") chain.unshift(one);
+      const spawn = chain.at(-1)?.n === "spawnEntityData" && chain.length > 2 ? chain.pop() : null;
       const [first, second, ...rest] = chain;
       // Something that is used below
       if (it.k === "var" && it.init?.k === "lambda") return;
@@ -680,7 +691,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const words = name.toLowerCase().split("_").map((one) => one[0]!.toUpperCase() + one.slice(1)).join(" ");
       const type = this.body.expression(first.args[0]).code;
       if (second) hasName = true;
-      lines.push(`rewriter::entity_data::Replacement { of: ${type}, name: ${second ? `Some(rewriter::entity_data::Name::${{ tagName: "Tag", jsonName: "Json", plainName: "Plain" }[second.n!]}(${second.n === "tagName" ? `${string(`vb.entity.${name.toLowerCase()}`)}, ` : ""}${string(words)}))` : "None"}, spawn: None },`);
+      lines.push(`rewriter::entity_data::Replacement { of: ${type}, name: ${second ? `Some(rewriter::entity_data::Name::${{ tagName: "Tag", jsonName: "Json", plainName: "Plain" }[second.n!]}(${second.n === "tagName" ? `${string(`vb.entity.${name.toLowerCase()}`)}, ` : ""}${string(words)}))` : "None"}, spawn: ${spawn ? spawns(told.find((it) => it.key === type)) : "None"} },`);
     }, of);
     if (lines.length === 0) return [];
     const parts = [`fn entity_replacements(&self) -> &'static [rewriter::entity_data::Replacement] {\n&[\n${lines.join("\n")}\n]\n}`];
