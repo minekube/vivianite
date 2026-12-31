@@ -4,10 +4,6 @@
 use super::RULES;
 use crate::java::prelude::*;
 
-pub(crate) fn strict_error_handling() -> bool {
-    java::equals_ignore_case(&*"true", Some("true"))
-}
-
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     crate::generated::v1_20_3_to_1_20_5::entity_packet_rewriter1_20_5::register_packets(registry)?;
     crate::generated::v1_20_3_to_1_20_5::entity_packet_rewriter1_20_5::register_rewrites()?;
@@ -133,7 +129,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(UUID)?;
         wrapper.passthrough(STRING)?;
         wrapper.passthrough(PROFILE_PROPERTY_ARRAY)?;
-        wrapper.write(BOOLEAN, strict_error_handling());
+        wrapper.write(BOOLEAN, !context.route().settings().lenient_1_20_5_errors);
         Ok(())
     });
     registry.replace(packets::clientbound_play_1_20_3::SET_PLAYER_TEAM, |wrapper, context| {

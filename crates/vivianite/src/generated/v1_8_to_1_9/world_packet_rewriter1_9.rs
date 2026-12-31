@@ -129,7 +129,8 @@ pub(crate) fn register(registry: &mut Registry, protocol: Rules) -> Result<(), E
                         crate::by_hand::v1_8_to_1_9::entities::set_own_second_hand(context, Some(&shield))?;
                     }
                 }
-                if hand == 0 {
+                let block_using_main_hand = context.route().settings().no_delay_shield_blocking;
+                if ((block_using_main_hand && hand == 1) || (!block_using_main_hand && hand == 0)) {
                     wrapper.cancel();
                 }
             } else {

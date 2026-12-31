@@ -318,3 +318,6 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     block, item, entity, particle and sound it knows. Where a client complains, the same with ViaProxy (`--java`) says whose mistake it is.
 157. **What a real session has found stays as a short one** in `tools/java-oracle/records`: only the packets that it needs, in the form of a record. `store` asks Java for
     the answers, which every test run compares.
+158. **The program uses the settings of ViaProxy**, as vialite does: `Settings::VIA_PROXY`. They are read at run time, as Java reads them, and the oracle plays more
+    sessions with them (`via-proxy` in the head) for each step that asks for one. Except `1_13-tab-complete-delay`: with it Via 5.13.2 never asks a server before 1.13 for
+    suggestions, because its task looks for the text in the wrong place. Without it each text is asked for at once, which is the default of Via.

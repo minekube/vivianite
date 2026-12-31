@@ -109,8 +109,7 @@ public final class Oracle {
     private static void replay(final Path record, final Path answers) throws Exception {
         try (var in = Files.newBufferedReader(record); var out = new Answers(answers)) {
             final String head = in.readLine();
-            Settings.zoomBiomes(false);
-            Settings.readClicks(false);
+            Settings.viaProxy(head.endsWith(" via-proxy"));
             final var server = ProtocolVersion.getProtocol(Integer.parseInt(head.split(" ")[2]));
             final var session = new Session(server);
             out.line(head);

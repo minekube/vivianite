@@ -23,7 +23,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncWriteExt, copy_bidirectional_with_sizes};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
-use vivianite::{Connection, ProtocolVersion, Route};
+use vivianite::{Connection, ProtocolVersion, Route, Settings};
 
 /// A server with the port that leads to it
 pub struct Listener {
@@ -178,7 +178,7 @@ fn route(client: ProtocolVersion, server: ProtocolVersion) -> Result<Arc<Route>,
     if let Some(route) = routes.get(&(client, server)).and_then(Weak::upgrade) {
         return Ok(route);
     }
-    let route = Arc::new(Route::new(client, server)?);
+    let route = Arc::new(Route::with_settings(client, server, Settings::VIA_PROXY)?);
     routes.insert((client, server), Arc::downgrade(&route));
     Ok(route)
 }

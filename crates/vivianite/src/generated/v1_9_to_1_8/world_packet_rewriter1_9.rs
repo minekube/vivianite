@@ -84,7 +84,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         {
             'handler4: {
                 let id = *wrapper.get(INT, 0)?;
-                if id > 41 {
+                if id > 41 && !context.route().settings().replace_particles {
                     wrapper.cancel();
                     break 'handler4;
                 }

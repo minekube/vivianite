@@ -15,7 +15,7 @@ impl Record {
         std::fs::create_dir_all(folder)?;
         let name = format!("{}-{}-{client}-on-{server}.txt", crate::now(), COUNT.fetch_add(1, Ordering::Relaxed));
         let mut file = BufWriter::new(File::create_new(folder.join(name))?);
-        writeln!(file, "session {client} {server}")?;
+        writeln!(file, "session {client} {server} via-proxy")?;
         Ok(Self(file))
     }
 

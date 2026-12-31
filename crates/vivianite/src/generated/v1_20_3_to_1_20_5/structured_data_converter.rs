@@ -40,19 +40,30 @@ fn convert_unbreakable1_20_5(
 }
 
 #[allow(unused_variables)]
-fn convert_custom_name(this: &StructuredDataConverter, context: &mut Context<'_>, value: Tag, tag: &mut Compound) -> Result<(), Error> {
-    get_display_tag(&mut *tag)?.put("Name", Tag::String(crate::text::convert::tag_to_json_text(&value)?.to_utf8().into_owned().into()));
+fn convert_custom_name(
+    this: &StructuredDataConverter,
+    context: &mut Context<'_>,
+    value: Option<Tag>,
+    tag: &mut Compound,
+) -> Result<(), Error> {
+    get_display_tag(&mut *tag)?
+        .put("Name", Tag::String(crate::text::convert::tag_to_json_text(value.as_ref().ok_or(NULL)?)?.to_utf8().into_owned().into()));
     Ok(())
 }
 
 #[allow(unused_variables)]
-fn convert_item_name(this: &StructuredDataConverter, context: &mut Context<'_>, value: Tag, tag: &mut Compound) -> Result<(), Error> {
+fn convert_item_name(
+    this: &StructuredDataConverter,
+    context: &mut Context<'_>,
+    value: Option<Tag>,
+    tag: &mut Compound,
+) -> Result<(), Error> {
     let display_tag = get_display_tag(&mut *tag)?;
     if !display_tag.contains("Name") {
         let mut name = Compound::new();
         name.put("italic", Tag::Byte(i8::from(false)));
         name.put("text", Tag::String("".into()));
-        name.put("extra", Tag::List(List::from_tags(vec![value])));
+        name.put("extra", Tag::List(List::from_tags(vec![value.as_ref().ok_or(NULL)?.clone()])));
         display_tag.put("Name", Tag::String(crate::text::convert::tag_to_json_text(&Tag::Compound(name))?.to_utf8().into_owned().into()));
     }
     Ok(())
@@ -457,8 +468,13 @@ fn convert_bees1_20_5(
 }
 
 #[allow(unused_variables)]
-fn convert_lock1_20_5(this: &StructuredDataConverter, context: &mut Context<'_>, value: Tag, tag: &mut Compound) -> Result<(), Error> {
-    get_block_entity_tag(&mut *tag)?.put("Lock", value);
+fn convert_lock1_20_5(
+    this: &StructuredDataConverter,
+    context: &mut Context<'_>,
+    value: Option<Tag>,
+    tag: &mut Compound,
+) -> Result<(), Error> {
+    get_block_entity_tag(&mut *tag)?.put("Lock", value.as_ref().ok_or(NULL)?.clone());
     Ok(())
 }
 
@@ -511,8 +527,8 @@ fn convert_debug_stick_state(
 }
 
 #[allow(unused_variables)]
-fn convert_recipes(this: &StructuredDataConverter, context: &mut Context<'_>, value: Tag, tag: &mut Compound) -> Result<(), Error> {
-    tag.put("Recipes", value);
+fn convert_recipes(this: &StructuredDataConverter, context: &mut Context<'_>, value: Option<Tag>, tag: &mut Compound) -> Result<(), Error> {
+    tag.put("Recipes", value.as_ref().ok_or(NULL)?.clone());
     Ok(())
 }
 
@@ -877,11 +893,11 @@ fn convert_hide_tooltip(this: &StructuredDataConverter, context: &mut Context<'_
 fn convert_intangible_projectile(
     this: &StructuredDataConverter,
     context: &mut Context<'_>,
-    value: Tag,
+    value: Option<Tag>,
     tag: &mut Compound,
 ) -> Result<(), Error> {
     if this.backup_inconvertible_data {
-        get_backup_tag(&mut *tag)?.put("intangible_projectile", value);
+        get_backup_tag(&mut *tag)?.put("intangible_projectile", value.as_ref().ok_or(NULL)?.clone());
     }
     Ok(())
 }
@@ -1231,8 +1247,8 @@ pub(crate) fn convert(
             entries.value(&UNBREAKABLE1_20_5, crate::generated::api::unbreakable::TYPE)?.ok_or(NULL)?,
             tag,
         ),
-        "custom_name" => convert_custom_name(this, context, entries.value(&CUSTOM_NAME, TAG)?.flatten().ok_or(NULL)?, tag),
-        "item_name" => convert_item_name(this, context, entries.value(&ITEM_NAME, TAG)?.flatten().ok_or(NULL)?, tag),
+        "custom_name" => convert_custom_name(this, context, entries.value(&CUSTOM_NAME, TAG)?.flatten(), tag),
+        "item_name" => convert_item_name(this, context, entries.value(&ITEM_NAME, TAG)?.flatten(), tag),
         "lore" => convert_lore(this, context, entries.value(&LORE, crate::generated::api::structured_data_key::LORE)?.ok_or(NULL)?, tag),
         "enchantments" => convert_enchantments1_20_5(
             this,
@@ -1318,7 +1334,7 @@ pub(crate) fn convert(
         "bees" => {
             convert_bees1_20_5(this, context, entries.value(&BEES1_20_5, crate::generated::api::bee::ARRAY_TYPE1_20_5)?.ok_or(NULL)?, tag)
         }
-        "lock" => convert_lock1_20_5(this, context, entries.value(&LOCK1_20_5, TAG)?.flatten().ok_or(NULL)?, tag),
+        "lock" => convert_lock1_20_5(this, context, entries.value(&LOCK1_20_5, TAG)?.flatten(), tag),
         "note_block_sound" => convert_note_block_sound(
             this,
             context,
@@ -1337,7 +1353,7 @@ pub(crate) fn convert(
             entries.value(&DEBUG_STICK_STATE, crate::generated::api::debug_stick_state::TYPE)?.ok_or(NULL)?,
             tag,
         ),
-        "recipes" => convert_recipes(this, context, entries.value(&RECIPES, TAG)?.flatten().ok_or(NULL)?, tag),
+        "recipes" => convert_recipes(this, context, entries.value(&RECIPES, TAG)?.flatten(), tag),
         "entity_data" => convert_entity_data1_20_5(this, context, entries.take_compound(&ENTITY_DATA1_20_5)?.ok_or(NULL)?, tag),
         "bucket_entity_data" => convert_bucket_entity_data(this, context, entries.take_compound(&BUCKET_ENTITY_DATA)?.ok_or(NULL)?, tag),
         "block_entity_data" => {
@@ -1383,9 +1399,7 @@ pub(crate) fn convert(
         "hide_tooltip" => {
             convert_hide_tooltip(this, context, entries.value(&HIDE_TOOLTIP, crate::generated::api::types::EMPTY)?.ok_or(NULL)?, tag)
         }
-        "intangible_projectile" => {
-            convert_intangible_projectile(this, context, entries.value(&INTANGIBLE_PROJECTILE, TAG)?.flatten().ok_or(NULL)?, tag)
-        }
+        "intangible_projectile" => convert_intangible_projectile(this, context, entries.value(&INTANGIBLE_PROJECTILE, TAG)?.flatten(), tag),
         "max_stack_size" => convert_max_stack_size(this, context, entries.value(&MAX_STACK_SIZE, VAR_INT)?.ok_or(NULL)?, tag),
         "max_damage" => convert_max_damage(this, context, entries.value(&MAX_DAMAGE, VAR_INT)?.ok_or(NULL)?, tag),
         "rarity" => convert_rarity(this, context, entries.value(&RARITY, VAR_INT)?.ok_or(NULL)?, tag),

@@ -37,16 +37,25 @@ fn own_uuid(context: &Context<'_>) -> Result<u128, Error> {
     Ok(context.connection.uuid.ok_or(NULL)?)
 }
 
+const SURVIVAL: u8 = 0;
+
+/// 1.7 shows no blocks that an adventurer may break, so who asks for it has survival there
+fn replaced<T: From<u8> + PartialEq>(context: &Context<'_>, game_mode: T) -> T {
+    const ADVENTURE: u8 = 2;
+    if context.route().settings().replace_adventure && game_mode == T::from(ADVENTURE) { T::from(SURVIVAL) } else { game_mode }
+}
+
 /// `equals(clientEntityIdOrNull())`
 fn looks_through_own_eyes(context: &mut Context<'_>) -> Result<bool, Error> {
     let own = context.world().client_entity;
     Ok(context.storage::<EntityTracker1_8>()?.spectating_client_entity_id == own)
 }
 
-// Instead of: EntityPacketRewriter1_8.registerPackets/0 LOGIN #1be6c789
+// Instead of: EntityPacketRewriter1_8.registerPackets/0 LOGIN #8ea95344
 pub(crate) fn login(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let entity = *wrapper.passthrough(INT)?;
-    let game_mode = *wrapper.passthrough(UNSIGNED_BYTE)?;
+    let game_mode = replaced(context, wrapper.read(UNSIGNED_BYTE)?);
+    wrapper.write(UNSIGNED_BYTE, game_mode);
     let dimension = *wrapper.passthrough(BYTE)?;
     (0..2).try_for_each(|_| wrapper.passthrough(UNSIGNED_BYTE).map(drop))?;
     wrapper.passthrough(STRING)?;
@@ -200,11 +209,12 @@ pub(crate) fn check_nametags(context: &mut Context<'_>, name: &str) -> Result<()
 }
 
 /// The client forgets what it knows about the player
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 RESPAWN #fae68e0a
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 RESPAWN #3d101a96
 pub(crate) fn respawn(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let dimension = *wrapper.passthrough(INT)?;
     wrapper.passthrough(UNSIGNED_BYTE)?;
-    let game_mode = *wrapper.passthrough(UNSIGNED_BYTE)?;
+    let game_mode = replaced(context, wrapper.read(UNSIGNED_BYTE)?);
+    wrapper.write(UNSIGNED_BYTE, game_mode);
     set_client_entity_game_mode(context, game_mode.into())?;
     if rewriter::entity::set_environment(context, dimension) {
         rewriter::entity::clear_others(context, RULES)?;
@@ -258,11 +268,11 @@ pub(crate) fn position(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> 
     Ok(())
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 GAME_EVENT #879f30e6
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 GAME_EVENT #61b9791b
 pub(crate) fn game_event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     const CHANGE_GAME_MODE: i16 = 3;
     let event = *wrapper.passthrough(UNSIGNED_BYTE)?;
-    let game_mode = *wrapper.passthrough(FLOAT)? as i32;
+    let mut game_mode = *wrapper.passthrough(FLOAT)? as i32;
     if event != CHANGE_GAME_MODE {
         return Ok(());
     }
@@ -275,6 +285,10 @@ pub(crate) fn game_event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -
             packet.write(&COMPRESSED_NBT_ITEM, Some(item));
             context.send_later(packet);
         }
+    }
+    if replaced(context, game_mode) != game_mode {
+        game_mode = SURVIVAL.into();
+        wrapper.set(FLOAT, 0, 0.0)?;
     }
     set_client_entity_game_mode(context, game_mode)
 }

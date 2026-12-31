@@ -40,6 +40,14 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.cancel();
         let id = wrapper.read(INT)?;
         let short_id = id as i16;
+        if id == (short_id as i32) && context.route().settings().handle_pings_as_inv_acknowledgements {
+            let mut acknowledgement_packet = Wrapper::new(packets::clientbound_play_1_16_2::CONTAINER_ACK);
+            acknowledgement_packet.write(UNSIGNED_BYTE, 0);
+            acknowledgement_packet.write(SHORT, short_id);
+            acknowledgement_packet.write(BOOLEAN, false);
+            context.send(acknowledgement_packet)?;
+            return Ok(());
+        }
         let mut pong_packet = Wrapper::new(packets::serverbound_play_1_17::PONG);
         pong_packet.write(INT, id);
         context.send_to_server(pong_packet)?;

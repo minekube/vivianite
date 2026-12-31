@@ -1566,6 +1566,15 @@ export const API: Record<string, Entry> = {
   "VelocityUtil.toLegacyVelocity/1": "math::to_legacy_velocity($1)",
   "Via.getConfig/0": (body, node) => symbol("config", node.t!, context(body, node)),
   "ViaVersionConfig.ignore1_20_5To1_21_4ClickItems/0": "!$0.route().settings().reads_1_20_5_click_items",
+  "ViaBackwards.getConfig/0": (body, node) => symbol("config", node.t!, context(body, node)),
+  "ViaRewind.getConfig/0": (body, node) => symbol("config", node.t!, context(body, node)),
+  "ViaVersionConfig.handleInvalidItemCount/0": "$0.route().settings().handle_invalid_item_count",
+  "ViaVersionConfig.backupNestedItems/0": "$0.route().settings().backup_nested_items",
+  "ViaVersionConfig.isNoDelayShieldBlocking/0": "$0.route().settings().no_delay_shield_blocking",
+  "ViaBackwardsConfig.isFix1_13FacePlayer/0": "$0.route().settings().fix_1_13_face_player",
+  "ViaBackwardsConfig.handlePingsAsInvAcknowledgements/0": "$0.route().settings().handle_pings_as_inv_acknowledgements",
+  "ViaRewindConfig.isReplaceAdventureMode/0": "$0.route().settings().replace_adventure",
+  "ViaRewindConfig.isReplaceParticles/0": "$0.route().settings().replace_particles",
   // Milliseconds are all that anybody asks for
   "Instant.now/0": (body, node) => own(`${context(body, node)}.now()`, node.t!),
   "Instant.toEpochMilli/0": "$0",
@@ -2272,6 +2281,7 @@ None => drop(${items}.remove(&${key.code})),
 
 /** Constants of classes that aren't translated */
 export const CONSTANTS: Record<string, (name: string, body: Body, node: Node) => Value | null> = {
+  Protocol1_20_3To1_20_5: (name, body, node) => (name === "strictErrorHandling" ? own(`!${context(body, node)}.route().settings().lenient_1_20_5_errors`, "boolean") : null),
   ProtocolVersion: (name, _, node) => (/^v\d/.test(name) ? own(`ProtocolVersion::${name.toUpperCase()}`, node.t!) : null),
   SerializerVersion: (name, _, node) => (/^V\d/.test(name) ? own(`SerializerVersion::${name}`, node.t!) : null),
   ByteTag: (name, _, node) => (name === "ZERO" ? own("0", node.t!) : null),

@@ -3,6 +3,7 @@
 //! This is only the translation of one connection: packets go in and come out. Sockets, frames, compression, encryption, the time
 //! and random numbers belong to the caller.
 
+mod arc;
 mod by_hand;
 mod chunk;
 mod connection;

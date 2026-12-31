@@ -1375,6 +1375,12 @@ pub(crate) fn item_from_tag(context: &mut Context<'_>, item: &mut Compound) -> R
     let count = item.byte_or("Count", 1);
     let tag = item.compound("tag");
     let mut data_item = Item { id: item_id, amount: i32::from(count), tag: tag.map(|it| it.clone()), ..Item::default() };
+    if context.route().settings().backup_nested_items {
+        return Ok({
+            rewriter::item::to_client(RULES, context, &mut data_item, false)?;
+            data_item.clone()
+        });
+    }
     return Ok({
         let mut item = to_structured_item_2(context, &mut data_item, true)?;
         crate::by_hand::v1_20_3_to_1_20_5::items::structured_to_client(context, &mut item)?;

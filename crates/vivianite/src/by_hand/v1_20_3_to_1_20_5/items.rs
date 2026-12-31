@@ -1,12 +1,14 @@
+use super::data::max_stack_size;
 use crate::generated::v1_20_3_to_1_20_5::RULES;
 use crate::generated::v1_20_3_to_1_20_5::block_item_packet_rewriter1_20_5 as rewriter;
 use crate::generated::v1_20_3_to_1_20_5::structured_data_converter::{self, StructuredDataConverter};
-use crate::item::components::{CUSTOM_DATA, RARITY};
+use crate::item::components::{CUSTOM_DATA, MAX_STACK_SIZE, RARITY};
 use crate::item::rewrite::{Rewriting, Role};
 use crate::item::{Component, Data, Entries, Item};
 use crate::java::{NULL, Tags};
 use crate::nbt::{Compound, Tag, TagKind};
 use crate::rewriter::item::lookup;
+use crate::types::VAR_INT;
 use crate::{Context, Error};
 
 // Instead of: BlockItemPacketRewriter1_20_5.handleItemToClient/2 #ee9c8985
@@ -27,11 +29,13 @@ pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, _: bool) -> 
     Ok(())
 }
 
-/// `handleInvalidItemCount` is off unless somebody asks for it
-// Instead of: BlockItemPacketRewriter1_20_5.handleStructuredItemToClient/2 #a235eab6
+// Instead of: BlockItemPacketRewriter1_20_5.handleStructuredItemToClient/2 #a613f532
 // Needs: BlockItemPacketRewriter1_20_5.appendItemDataFixComponents/2
 pub(crate) fn structured_to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     rewriter::append_item_data_fix_components(context, item)?;
+    if context.route().settings().handle_invalid_item_count && item.amount > max_stack_size(item.id) {
+        item.components.put_value(&MAX_STACK_SIZE, VAR_INT, &item.amount)?;
+    }
     item.set_id(RULES.new_item(item.id).unwrap_or(-1))
 }
 

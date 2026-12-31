@@ -47,6 +47,8 @@ import java.util.stream.Stream;
  */
 final class Sessions {
     private static final int TARGETS_PER_SESSION = 12;
+    private static final java.util.Set<String> ASKS_SETTINGS = java.util.Set.of("Protocol1_20_3To1_20_5", "Protocol1_17To1_16_4", "Protocol1_13To1_12_2",
+        "Protocol1_9To1_8", "Protocol1_8To1_9", "Protocol1_8To1_7_6_10");
     private static final int TRIES = 12;
     /** Names of entities of which steps change the data */
     private static final List<String> OFTEN = List.of("zombie", "player", "husk", "falling_block", "mannequin", "horse", "pig", "strider");
@@ -76,6 +78,7 @@ final class Sessions {
     private final ProtocolVersion client, server;
     private final Answers out;
     private final Random random;
+    private boolean isViaProxy;
     private final List<Dictionary> dictionaries;
     private final Tags tags;
     private final Before1_20_5 before;
@@ -169,11 +172,25 @@ final class Sessions {
                     sessions.play(targets.subList(from, Math.min(from + TARGETS_PER_SESSION, targets.size())));
                 }
             }
-            Settings.zoomBiomes(false);
-            Settings.readClicks(false);
+            if (sessions.asksSettings()) {
+                sessions.isViaProxy = true;
+                for (int i = 0; i < (effort + 3) / 4; i++) {
+                    Collections.shuffle(targets, sessions.random);
+                    for (int from = 0; from < targets.size(); from += TARGETS_PER_SESSION) {
+                        sessions.play(targets.subList(from, Math.min(from + TARGETS_PER_SESSION, targets.size())));
+                    }
+                }
+            }
+            Settings.viaProxy(false);
             final List<String> never = Stream.concat(targets.stream().map(Sessions::name), LOGIN.stream().map(it -> "LOGIN " + it.getName())).distinct().filter(it -> !sessions.valid.containsKey(it)).toList();
             System.err.printf("%s on %s: %d kinds of packets, never valid: %s%n", client, server, targets.stream().distinct().count(), never);
         }
+    }
+
+    /** Whether these are the two sides of a step that looks at one of the settings of {@link Settings#viaProxy} */
+    private boolean asksSettings() {
+        final var path = manager.getProtocolPath(client, server);
+        return path.size() == 1 && ASKS_SETTINGS.contains(path.getFirst().protocol().getClass().getSimpleName());
     }
 
     private static String name(final Target target) {
@@ -204,18 +221,28 @@ final class Sessions {
         final List<Packet> played = new ArrayList<>();
         if (random.nextBoolean()) status();
         final boolean zoomsBiomes = random.nextInt(3) == 0;
-        Settings.zoomBiomes(zoomsBiomes);
         final boolean readsClicks = random.nextInt(3) > 0;
-        Settings.readClicks(readsClicks);
+        Settings.viaProxy(isViaProxy);
+        if (!isViaProxy) {
+            Settings.zoomBiomes(zoomsBiomes);
+            Settings.readClicks(readsClicks);
+        }
         final List<Object> session = new ArrayList<>(List.of("session", client.getVersion(), server.getVersion()));
-        if (zoomsBiomes) session.add("zooms-biomes");
-        if (readsClicks) session.add("reads-clicks");
+        if (isViaProxy) {
+            session.add("via-proxy");
+        } else {
+            if (zoomsBiomes) session.add("zooms-biomes");
+            if (readsClicks) session.add("reads-clicks");
+        }
         out.line(session.toArray());
         if (!record(played, new Packet(Direction.SERVERBOUND, handshake(random.nextInt(4) == 0 ? 3 : 2)))) return;
         if (random.nextInt(20) == 0 && !login(played, ClientboundLoginPackets.KEY)) return; // Too early
         if (!invented(played, Direction.SERVERBOUND, 0, null)) return; // Hello
         for (int i = random.nextInt(4); i > 0; i--) {
-            if (!login(played, random.nextBoolean() ? ClientboundLoginPackets.LOGIN_DISCONNECT : LOGIN.get(random.nextInt(LOGIN.size())))) return;
+            final var type = random.nextBoolean() ? ClientboundLoginPackets.LOGIN_DISCONNECT : LOGIN.get(random.nextInt(LOGIN.size()));
+            // Java can't take an older client to such a server with it, decision 152
+            if (type == ClientboundLoginPackets.LOGIN_COMPRESSION && client.olderThan(ProtocolVersion.v26_4) && server.newerThanOrEqualTo(ProtocolVersion.v26_4)) continue;
+            if (!login(played, type)) return;
         }
         if (!invented(played, Direction.CLIENTBOUND, 2, null, player())) return; // Login finished
         if (server.olderThan(ProtocolVersion.v1_20_2) && client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {

@@ -145,7 +145,11 @@ export const countStatements = (node: Node | undefined) => {
 };
 
 /** Whoever uses the library decides about them for each route */
-const OUR_SETTINGS = ["emulate26_3BiomeZoom", "ignore1_20_5To1_21_4ClickItems"];
+const OUR_SETTINGS = [
+  "emulate26_3BiomeZoom", "ignore1_20_5To1_21_4ClickItems",
+  "handleInvalidItemCount", "backupNestedItems", "isNoDelayShieldBlocking", "isFix1_13FacePlayer",
+  "handlePingsAsInvAcknowledgements", "isReplaceAdventureMode", "isReplaceParticles",
+];
 
 /** A rewriter, of which a step has one of each kind. Not all of them have an interface that says so. */
 const isRewriterName = (type: string) => /Rewriter(\d[\d_]*)?$/.test(simple(type));
@@ -1362,9 +1366,9 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
           if (kind === "convert") {
             const own = `${kind}_${snake(key.code)}`;
             const rust = this.types.of(type) ?? refuse(how, `the type ${simple(type)}`);
-            const code = body.separate(own, `${start}context: &mut Context<'_>, value: ${rust.rust}, tag: &mut Compound`, how, given.map((it) => (it.code === "value" ? { ...it, mode: "place" } : it)), "context");
+            const code = body.separate(own, `${start}context: &mut Context<'_>, value: ${type === TAG ? "Option<Tag>" : rust.rust}, tag: &mut Compound`, how, given.map((it) => (it.code === "value" ? { ...it, mode: "place", optional: type === TAG } : it)), "context");
             this.extras.set(`${module}::${own}`, { module, name: own, code: `#[allow(unused_variables)]\n${code}`, line: how.l });
-            return register(kind, name, `${module}::${own}(${life === "object" ? "this, " : ""}context, ${got()}.ok_or(NULL)?, tag),`);
+            return register(kind, name, `${module}::${own}(${life === "object" ? "this, " : ""}context, ${got()}${type === TAG ? "" : ".ok_or(NULL)?"}, tag),`);
           }
           // What was taken out for this belongs to nobody else, so the converter may change it
           // A component can be there and have no tag, and what gives back what it gets gives nothing for nothing

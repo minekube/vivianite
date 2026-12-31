@@ -7,20 +7,7 @@ use super::RULES;
 use crate::java::prelude::*;
 
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
-    registry.register(packets::clientbound_play_1_13::PLAYER_POSITION, |wrapper, context| {
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(BYTE)?;
-        {
-            'handler1: {
-                break 'handler1;
-            }
-        };
-        Ok(())
-    });
+    registry.register(packets::clientbound_play_1_13::PLAYER_POSITION, crate::by_hand::v1_13_to_1_12_2::looks::placed);
     register_legacy_add_entity_of_entity_rewriter(registry, packets::clientbound_play_1_13::ADD_ENTITY)?;
     registry.append(packets::clientbound_play_1_13::ADD_ENTITY, |wrapper, context| {
         let entity_id = *wrapper.get(VAR_INT, 0)?;
@@ -150,14 +137,11 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         &TYPES_1_13.entity_data,
         &TYPES_1_12.entity_data,
     );
-    registry.register_nothing(packets::clientbound_play_1_13::PLAYER_LOOK_AT, |wrapper, context| {
-        wrapper.cancel();
-        return Ok(());
-    });
+    registry.register_nothing(packets::clientbound_play_1_13::PLAYER_LOOK_AT, crate::by_hand::v1_13_to_1_12_2::looks::look_at);
 
-    registry.register(packets::serverbound_play_1_12_1::MOVE_PLAYER_POS, movement_remapper_packet);
-    registry.register(packets::serverbound_play_1_12_1::MOVE_PLAYER_POS_ROT, movement_remapper_packet);
-    registry.register(packets::serverbound_play_1_12_1::MOVE_VEHICLE, movement_remapper_packet);
+    registry.register(packets::serverbound_play_1_12_1::MOVE_PLAYER_POS, crate::by_hand::v1_13_to_1_12_2::looks::moved);
+    registry.register(packets::serverbound_play_1_12_1::MOVE_PLAYER_POS_ROT, crate::by_hand::v1_13_to_1_12_2::looks::moved);
+    registry.register(packets::serverbound_play_1_12_1::MOVE_VEHICLE, crate::by_hand::v1_13_to_1_12_2::looks::moved);
     Ok(())
 }
 
@@ -180,10 +164,6 @@ pub(crate) fn register_join_game_of_legacy_entity_rewriter(
         Ok(())
     });
     Ok(())
-}
-
-pub(crate) fn movement_remapper_packet(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    return Ok(());
 }
 
 pub(crate) fn register_rewrites() -> Result<(), Error> {

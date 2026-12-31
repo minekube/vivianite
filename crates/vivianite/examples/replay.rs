@@ -4,14 +4,16 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use vivianite::{Connection, Direction, ProtocolVersion, Route, Verdict};
+use vivianite::{Connection, Direction, ProtocolVersion, Route, Settings, Verdict};
 
 fn main() {
     let path = std::env::args().nth(1).expect("replay <record>");
     let text = std::fs::read_to_string(path).unwrap();
     let mut lines = text.lines();
-    let head = lines.next().unwrap().split(' ').skip(1).map(|it| ProtocolVersion::from_number(it.parse().unwrap())).collect::<Vec<_>>();
-    let mut connection = Connection::new(Arc::new(Route::new(head[0], head[1]).unwrap()), Box::new(|| 1), || 0);
+    let head = lines.next().unwrap();
+    let settings = if head.ends_with(" via-proxy") { Settings::VIA_PROXY } else { Settings::default() };
+    let head = head.split(' ').skip(1).take(2).map(|it| ProtocolVersion::from_number(it.parse().unwrap())).collect::<Vec<_>>();
+    let mut connection = Connection::new(Arc::new(Route::with_settings(head[0], head[1], settings).unwrap()), Box::new(|| 1), || 0);
     let packets = lines.map(|it| {
         let (what, hex) = it.split_once(' ').unwrap_or((it, ""));
         let bytes = (0..hex.len() / 2).map(|it| u8::from_str_radix(&hex[it * 2..][..2], 16).unwrap()).collect::<Vec<_>>();

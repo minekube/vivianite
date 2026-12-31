@@ -38,7 +38,18 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register_nothing(packets::serverbound_play_1_16_2::CONTAINER_ACK, |wrapper, context| {
         wrapper.cancel();
-        return Ok(());
+        if !context.route().settings().handle_pings_as_inv_acknowledgements {
+            return Ok(());
+        }
+        let inventory_id = wrapper.read(BYTE)?;
+        let confirmation_id = wrapper.read(SHORT)?;
+        let accepted = wrapper.read(BOOLEAN)?;
+        if (inventory_id as i32) == 0 && accepted {
+            let mut pong_packet = Wrapper::new(packets::serverbound_play_1_17::PONG);
+            pong_packet.write(INT, confirmation_id as i32);
+            context.send_to_server(pong_packet)?;
+        }
+        Ok(())
     });
     registry.replace(packets::clientbound_play_1_17::LEVEL_PARTICLES, |wrapper, context| {
         wrapper.passthrough(INT)?;

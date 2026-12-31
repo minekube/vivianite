@@ -320,6 +320,8 @@ pub(crate) fn sin(value: f64) -> f64 {
     crate::sine::sin(value)
 }
 
+pub(crate) use crate::arc::{asin, atan2};
+
 /// `Math.cos`
 pub(crate) fn cos(value: f64) -> f64 {
     crate::sine::cos(value)

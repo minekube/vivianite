@@ -15,6 +15,7 @@ const USAGE = `Usage: bun run join <version of the client> <version of the serve
 
   --direct       Without the program, to see what a client says about its own version
   --java         Through ViaProxy, the Java that we are compared with
+  --gate         With Gate in front, which starts the program as it starts vialite
   --record       Writes down what came in, into target/lab/records
   --only=<name>  Only groups whose name has this in it
   --keep         Leave server and client running`;
@@ -23,6 +24,7 @@ const ROOT = join(import.meta.dir, "../..");
 const LAB = join(ROOT, "target/lab");
 const BUILT = join(ROOT, "target/linux");
 const PROGRAM = join(BUILT, "release/vivianite");
+const GATE = "ghcr.io/minekube/gate:v0.87.0";
 const LAUNCHER = "https://github.com/headlesshq/headlessmc/releases/download/3.0.0-RC9/headlessmc.jar";
 const LAUNCHER_SHA256 = "a343a7c51e48c566a5cd408bd0012ddf091ea105ecc31daff00af600d3a7218a";
 const NETWORK = "vivianite-lab";
@@ -111,6 +113,15 @@ const startProgram = Effect.fn(function* (version: string, records: string | und
   yield* docker(["run", "-d", "--name", PROXY, ...LIMITS, "-v", `${PROGRAM}:/vivianite:ro`, "-v", `${config}:/config.json:ro`, ...(records === undefined ? [] : ["-v", `${records}:/records`]), "alpine:latest", "/vivianite", "--config", "/config.json"]);
 });
 
+/** Gate thinks that it is vialite */
+const startGate = Effect.gen(function* () {
+  yield* quiet(["rm", "-f", PROXY]);
+  const config = join(LAB, "gate.yml");
+  const via = { enabled: true, mode: "subprocess", binaryPath: "/vivianite", offline: true };
+  yield* files(() => writeFile(config, JSON.stringify({ config: { bind: "0.0.0.0:25565", onlineMode: false, forwarding: { mode: "none" }, servers: { lab: `${SERVER}:25565` }, try: ["lab"], via } })));
+  yield* docker(["run", "-d", "--name", PROXY, ...LIMITS, "-v", `${PROGRAM}:/vivianite:ro`, "-v", `${config}:/config.yml:ro`, GATE]);
+});
+
 /** The same Java that the oracle asks */
 const startJava = Effect.fn(function* (version: string) {
   yield* quiet(["rm", "-f", PROXY]);
@@ -135,7 +146,7 @@ const startClient = Effect.fn(function* (version: string, address: string) {
   yield* files(() => writeFile(join(game, "options.txt"), OPTIONS.join("\n") + "\n"));
   const jar = yield* launcher;
   yield* files(() => copyFile(jar, join(home, "headlessmc.jar")));
-  const launch = `java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${version} -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xmx900M ${NOBODY}'`;
+  const launch = `java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${version} -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xms200M -Xmx900M ${NOBODY}'`;
   yield* docker(["run", "-d", "--name", CLIENT, ...LIMITS, "-m", "2500m", "-v", `${home}:/home/lab`, "-w", "/home/lab", "--entrypoint", "sh", "itzg/minecraft-server:java25", "-c", launch]);
 });
 
@@ -146,7 +157,7 @@ const REFUSED = /^(Unknown|Incorrect|Expected|Invalid|Usage|Can't find|No such|M
 const isOnline = say(["list"]).pipe(Effect.map((it) => it.some((line) => line.includes(PLAYER))));
 
 /** What a client says that has no account, no sound and no screen */
-const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil/;
+const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties/;
 const SAYS = /\/(WARN|ERROR|FATAL)\]|Exception|disconnect|Disconnect/;
 
 const program = Effect.gen(function* () {
@@ -154,22 +165,22 @@ const program = Effect.gen(function* () {
   if (client === "build") return yield* build;
   if (client === undefined || server === undefined) return yield* new LabError({ message: USAGE });
   const only = options.find((it) => it.startsWith("--only="))?.slice(7) ?? "";
-  const isDirect = options.includes("--direct"), isJava = options.includes("--java"), way = isDirect ? "directly" : isJava ? "through ViaProxy" : "through Vivianite";
+  const isDirect = options.includes("--direct"), isJava = options.includes("--java"), isGate = options.includes("--gate"), way = isDirect ? "directly" : isJava ? "through ViaProxy" : isGate ? "through Gate and Vivianite" : "through Vivianite";
   if (!isDirect && !isJava && !existsSync(PROGRAM)) return yield* new LabError({ message: `${PROGRAM} is missing, build it first` });
 
-  const logs = join(LAB, "logs", `${client}-on-${server}${isDirect ? "-direct" : isJava ? "-java" : ""}.log`);
+  const logs = join(LAB, "logs", `${client}-on-${server}${isDirect ? "-direct" : isJava ? "-java" : isGate ? "-gate" : ""}.log`);
   yield* files(() => mkdir(join(LAB, "logs"), { recursive: true }));
   const keepLog = docker(["logs", CLIENT]).pipe(Effect.flatMap((it) => files(() => writeFile(logs, it))), Effect.ignore);
 
   yield* startServer(server);
   const reports = yield* reportsOf(server);
-  if (!isDirect) yield* (isJava ? startJava(server) : startProgram("auto", options.includes("--record") ? join(LAB, "records", `${client}-on-${server}`) : undefined));
+  if (!isDirect) yield* (isJava ? startJava(server) : isGate ? startGate : startProgram("auto", options.includes("--record") ? join(LAB, "records", `${client}-on-${server}`) : undefined));
   yield* say(PREPARE);
   // A client connects before it has loaded its models, and without a screen it doesn't wait with drawing them. So nobody answers it until then.
   const other = isDirect ? SERVER : PROXY;
   yield* docker(["pause", other]);
   yield* startClient(client, other);
-  yield* waitFor("the client", docker(["logs", CLIENT]), (it) => it.includes("Connecting to"), 150).pipe(Effect.andThen(Effect.sleep("12 seconds")), Effect.ensuring(quiet(["unpause", other])));
+  yield* waitFor("the client", docker(["logs", CLIENT]), (it) => it.includes("Connecting to"), 600).pipe(Effect.andThen(Effect.sleep("12 seconds")), Effect.ensuring(quiet(["unpause", other])));
   let seen = 0;
   /** What is new in the log of the client, and is worth to be read */
   const complaints = docker(["logs", CLIENT]).pipe(Effect.map((log) => {

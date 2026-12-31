@@ -52,6 +52,39 @@ pub struct Settings {
     /// Reads the items in clicks of clients from 1.20.5 to 1.21.4. Otherwise they are thrown away unread, as they can cost much, and
     /// the server sends the whole container again. The other way round than `ignore-1_20_5-1_21_4-click-items`.
     pub reads_1_20_5_click_items: bool,
+    /// Clients since 1.20.5 on older servers see stacks that are larger than their items allow
+    pub handle_invalid_item_count: bool,
+    /// Items inside of others keep their original for clients since 1.20.5 on older servers, as those outside do
+    pub backup_nested_items: bool,
+    /// A server before 1.9 is told of a block with the sword by the main hand, without the delay of the shield
+    pub no_delay_shield_blocking: bool,
+    /// Clients before 1.13 look where a server tells them to
+    pub fix_1_13_face_player: bool,
+    /// Clients before 1.17 answer pings of the server as if they were about their inventory, instead of us at once
+    pub handle_pings_as_inv_acknowledgements: bool,
+    /// Clients of 1.7 are in survival instead of adventure
+    pub replace_adventure: bool,
+    /// Clients before 1.9 see something similar in place of particles that they don't know, instead of nothing
+    pub replace_particles: bool,
+    /// Clients since 1.20.5 stay on an older server that sends something broken
+    pub lenient_1_20_5_errors: bool,
+}
+
+impl Settings {
+    /// What ViaProxy sets, and with it vialite. Not its delay for the suggestions of commands: with that Via 5.13.2 never asks the server for them.
+    // Partly from: ViaProxy/src/main/java/net/raphimc/viaproxy/protocoltranslator/ProtocolTranslator.java
+    pub const VIA_PROXY: Self = Self {
+        emulate_26_3_biome_zoom: false,
+        reads_1_20_5_click_items: true,
+        handle_invalid_item_count: true,
+        backup_nested_items: true,
+        no_delay_shield_blocking: true,
+        fix_1_13_face_player: true,
+        handle_pings_as_inv_acknowledgements: true,
+        replace_adventure: true,
+        replace_particles: true,
+        lenient_1_20_5_errors: true,
+    };
 }
 
 /// Everything between two versions that is the same for all connections

@@ -297,9 +297,15 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
     while let Some((number, line)) = lines.next() {
         if line[0] == "session" {
             let route = {
-                let settings = Settings {
-                    emulate_26_3_biome_zoom: line.iter().any(|it| it == "zooms-biomes"),
-                    reads_1_20_5_click_items: line.iter().any(|it| it == "reads-clicks"),
+                let is_set = |name| line.iter().any(|it| it == name);
+                let settings = if is_set("via-proxy") {
+                    Settings::VIA_PROXY
+                } else {
+                    Settings {
+                        emulate_26_3_biome_zoom: is_set("zooms-biomes"),
+                        reads_1_20_5_click_items: is_set("reads-clicks"),
+                        ..Settings::default()
+                    }
                 };
                 Route::with_settings(version(&line[1]), version(&line[2]), settings).unwrap()
             };
