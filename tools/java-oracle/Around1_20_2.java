@@ -42,11 +42,12 @@ final class Around1_20_2 {
         made.writeByte(random.nextInt(4)).writeByte(random.nextInt(-1, 4));
         Types.STRING_ARRAY.write(made, new String[]{"minecraft:overworld", "a"});
         Types.NAMED_COMPOUND_TAG.write(made, registries);
-        Types.STRING.write(made, List.of("minecraft:overworld", "overworld", "minecraft:the_nether", "test:flat").get(random.nextInt(4)));
+        dimension(made);
         Types.STRING.write(made, random.nextBoolean() ? "minecraft:overworld" : "a");
         made.writeLong(random.nextLong());
         made.writeByte(20).writeByte(10).writeByte(10);
         for (int i = 0; i < 4; i++) made.writeBoolean(random.nextBoolean());
+        if (server.olderThan(ProtocolVersion.v1_19)) return ByteBufUtil.getBytes(made);
         final boolean hasDied = random.nextInt(4) == 0;
         made.writeBoolean(hasDied);
         if (hasDied) {
@@ -54,6 +55,34 @@ final class Around1_20_2 {
             Types.BLOCK_POSITION1_14.write(made, new BlockPosition(1, 2, 3));
         }
         if (server.newerThanOrEqualTo(ProtocolVersion.v1_20)) made.writeByte(random.nextInt(3));
+        return ByteBufUtil.getBytes(made);
+    }
+
+    /** Its name, or before 1.19 all that is known about it, which can be another one than in the registry */
+    private void dimension(final ByteBuf packet) {
+        if (server.newerThanOrEqualTo(ProtocolVersion.v1_19)) {
+            Types.STRING.write(packet, List.of("minecraft:overworld", "overworld", "minecraft:the_nether", "test:flat").get(random.nextInt(4)));
+            return;
+        }
+        CompoundTag registry = registries.getCompoundTag("dimension_type");
+        if (registry == null) registry = registries.getCompoundTag("minecraft:dimension_type");
+        final var all = registry.getListTag("value", CompoundTag.class);
+        final CompoundTag dimension = all.get(random.nextInt(all.size())).getCompoundTag("element").copy();
+        if (random.nextInt(3) == 0) {
+            final var names = List.copyOf(dimension.keySet());
+            dimension.remove(names.get(random.nextInt(names.size())));
+            if (random.nextBoolean()) dimension.putInt("a", 1);
+        }
+        Types.NAMED_COMPOUND_TAG.write(packet, dimension);
+    }
+
+    /** Another world of those that the last one came with */
+    byte[] respawn() {
+        final ByteBuf made = Unpooled.buffer();
+        dimension(made);
+        Types.STRING.write(made, random.nextBoolean() ? "minecraft:overworld" : "a");
+        made.writeLong(random.nextLong());
+        made.writeByte(random.nextInt(4));
         return ByteBufUtil.getBytes(made);
     }
 

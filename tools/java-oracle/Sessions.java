@@ -116,8 +116,9 @@ final class Sessions {
         if (server.equalTo(ProtocolVersion.v1_20_5) && items != null) tags.wholeItems(() -> last == null ? null : items.shown(last));
         if (items != null) items.knowsTrimItems = client.olderThan(ProtocolVersion.v1_21_5);
         this.dialogs = manager.getProtocolPath(client, server).getFirst().protocol() instanceof Protocol1_21_6To1_21_5 ? new Dialogs(random, tags) : null;
-        this.data = Stream.of(manager.getProtocolPath(client, server).reversed(), manager.getProtocolPath(ProtocolVersion.v26_4, server).reversed())
-            .flatMap(List::stream).map(it -> it.protocol().getMappingData()).filter(Objects::nonNull).findFirst().orElse(null);
+        this.data = Stream.of(manager.getProtocolPath(client, server), manager.getProtocolPath(ProtocolVersion.v26_4, server))
+            // There is none from a version to itself
+            .filter(Objects::nonNull).map(List::reversed).flatMap(List::stream).map(it -> it.protocol().getMappingData()).filter(Objects::nonNull).findFirst().orElse(null);
         this.meant = new Meant(random, dictionaries, tags, serverProtocol(), data, client, server, items);
         if (data == null || data.getEntityMappings() == null) return;
         for (int id = 0; id < data.getEntityMappings().size(); id++) {
@@ -236,7 +237,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -246,6 +247,7 @@ final class Sessions {
 
     private byte[] beginning(final String packet) {
         final byte[] made = Around1_20_2.isMeant(client, server) ? around1_20_2.beginning(packet) : new byte[0];
+        if (packet.equals("RESPAWN") && server.olderThan(ProtocolVersion.v1_19)) return around1_20_2.respawn();
         return made.length > 0 ? made : packet.equals("LOGIN") && server.olderThan(ProtocolVersion.v1_20_2) ? around1_20_2.login(true) : meant.beginning(packet);
     }
 
@@ -744,6 +746,15 @@ final class Sessions {
         return true;
     }
 
+    private boolean around1_19(final List<Packet> played) {
+        if (!Around1_19.isMeant(client, server)) return true;
+        final var around = new Around1_19(random, tags, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
+        for (int i = random.nextInt(6); i > 0; i--) {
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
+        }
+        return true;
+    }
+
     private boolean around1_20_5(final List<Packet> played) {
         final var path = manager.getProtocolPath(client, server);
         final boolean isOld = path.getLast().protocol() instanceof Protocol1_20_3To1_20_5;
@@ -1130,6 +1141,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_19)) return com.viaversion.viaversion.api.type.types.version.Types1_18.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19_3)) return com.viaversion.viaversion.api.type.types.version.Types1_19.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19_4)) return com.viaversion.viaversion.api.type.types.version.Types1_19_3.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_20)) return com.viaversion.viaversion.api.type.types.version.Types1_19_4.ENTITY_DATA_TYPES.values();

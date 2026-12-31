@@ -126,7 +126,15 @@ final class Meant {
                     final int count = random.nextInt(1, 4);
                     number(made, 1, count);
                     for (int i = 0; i < count; i++) {
-                        for (int one = 0; items != null && one < 3; one++) items.write(made, false);
+                        for (int one = 0; items != null && one < 3; one++) {
+                            // Whether there is a second one to pay with was said before it
+                            if (one == 2 && server.olderThan(ProtocolVersion.v1_19)) {
+                                final boolean isThere = random.nextBoolean();
+                                made.writeBoolean(isThere);
+                                if (!isThere) continue;
+                            }
+                            items.write(made, false);
+                        }
                         made.writeBoolean(random.nextBoolean());
                         made.writeZero(4 * 6);
                     }
@@ -446,7 +454,12 @@ final class Meant {
     /** The id of one of those with data that has changed */
     void particle(final ByteBuf packet) {
         final var names = data == null ? null : data.getParticleMappings();
-        if (names != null) number(packet, Math.max(0, names.id(PARTICLES.get(random.nextInt(PARTICLES.size())))));
+        if (names == null) return;
+        final String name = PARTICLES.get(random.nextInt(PARTICLES.size()));
+        number(packet, Math.max(0, names.id(name)));
+        if (!name.equals("vibration") || server.newerThanOrEqualTo(ProtocolVersion.v1_19)) return;
+        packet.writeLong(random.nextInt());
+        Types.STRING.write(packet, random.nextBoolean() ? "minecraft:entity" : "block");
     }
 
     /** With three speeds and a kind of randomness, as it is since 26.3. Some are sent one by one to a client without that. */
@@ -454,13 +467,15 @@ final class Meant {
         if (server.olderThan(ProtocolVersion.v1_20_5)) {
             final var names = data.getParticleMappings();
             final int id = random.nextBoolean() ? random.nextInt(names.size()) : names.id(PARTICLES.get(random.nextInt(PARTICLES.size())));
-            number(packet, id);
+            if (server.olderThan(ProtocolVersion.v1_19)) packet.writeInt(id);
+            else number(packet, id);
             packet.writeBoolean(false);
             for (int i = 0; i < 3; i++) packet.writeDouble(random.nextInt(100));
             for (int i = 0; i < 3; i++) packet.writeFloat(random.nextInt(5) / 4F);
             packet.writeFloat(random.nextInt(2)); // The speed, and how many: both say whether the others are a color
             packet.writeInt(random.nextInt(2));
             if (id != names.id("vibration")) return;
+            if (server.olderThan(ProtocolVersion.v1_19)) packet.writeLong(random.nextInt());
             if (server.olderThan(ProtocolVersion.v1_20_3)) Types.STRING.write(packet, List.of("block", "minecraft:block", "entity", "minecraft:entity", "a").get(random.nextInt(5)));
             else number(packet, random.nextInt(3));
             return;

@@ -40,6 +40,8 @@ final class Patches {
                 code.invokestatic(ClassDesc.of("FixedRandom"), call.name().stringValue(), call.typeSymbol().insertParameterTypes(0, CHANCE));
             } else if (call.name().equalsString("encryptNonce")) {
                 code.invokestatic(ClassDesc.of("FixedRandom"), "encryptNonce", call.typeSymbol());
+            } else if (call.owner().asInternalName().equals("java/time/Instant") && call.name().equalsString("now")) {
+                code.invokestatic(ClassDesc.of("FixedRandom"), "now", call.typeSymbol());
             } else if (call.owner().asInternalName().equals("java/util/UUID") && call.name().equalsString("randomUUID")) {
                 code.invokestatic(ClassDesc.of("FixedRandom"), "randomUUID", call.typeSymbol());
             } else {
@@ -155,6 +157,57 @@ final class Patches {
         Files.write(file, changed);
     }
 
+    private static final String WORLDS = "com/viaversion/viabackwards/protocol/v1_19to1_18_2/rewriter/EntityPacketRewriter1_19$";
+
+    /**
+     * The world of a player stands in the login of 1.18.2 twice, as one of all and as the one of the player. 1.19 to 1.18.2 writes the same
+     * one, and 1.18.2 to 1.18 takes the first character of a name out of both, so "inecraft:infiniburn_overworld" is what a client gets.
+     */
+    private static void copyWorld(final JarFile jar, final Path classes) throws Exception {
+        final var tag = ClassDesc.of("com.viaversion.nbt.tag.CompoundTag");
+        final int[] copies = {0};
+        for (final var entry : jar.stream().filter(it -> it.getName().startsWith(WORLDS)).toList()) {
+            final byte[] bytes = jar.getInputStream(entry).readAllBytes();
+            if (!new String(bytes, StandardCharsets.ISO_8859_1).contains("addDimension")) continue;
+            final var transform = ClassTransform.transformingMethods(
+                method -> method.code().isPresent() && method.code().get().elementList().stream().anyMatch(it -> it instanceof final InvokeInstruction call && call.name().equalsString("addDimension")),
+                java.lang.classfile.MethodTransform.transformingCode((code, element) -> {
+                    if (element instanceof final InvokeInstruction call && call.name().equalsString("write")) {
+                        code.invokestatic(ClassDesc.of("Repairs"), "copy", MethodTypeDesc.of(tag, tag));
+                        copies[0]++;
+                    }
+                    code.with(element);
+                }));
+            final Path file = classes.resolve(entry.getName());
+            Files.createDirectories(file.getParent());
+            Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(bytes), transform));
+        }
+        if (copies[0] != 1) throw new IllegalStateException("the world of a player is written " + copies[0] + " times, not once");
+    }
+
+    private static final String LISTS = "com/viaversion/nbt/tag/ListTag.class";
+
+    /**
+     * An empty list that Via has made knows what could be in it, and one that it has read doesn't. So the registries of 1.19.4 aren't the same
+     * any more once a login has waited in a queue, and the client is configured a second time. What is in two lists says enough.
+     */
+    private static void compareLists(final JarFile jar, final Path classes) throws Exception {
+        final int[] comparisons = {0};
+        final var transform = ClassTransform.transformingMethodBodies(method -> method.methodName().equalsString("equals"), (code, element) -> {
+            if (element instanceof final InvokeInstruction call && call.owner().asInternalName().equals("java/util/Objects")) {
+                code.pop2().iconst_1();
+                comparisons[0]++;
+            } else {
+                code.with(element);
+            }
+        });
+        final Path file = classes.resolve(LISTS);
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(jar.getInputStream(jar.getEntry(LISTS)).readAllBytes()), transform);
+        if (comparisons[0] != 1) throw new IllegalStateException("lists compare " + comparisons[0] + " types, not one");
+        Files.createDirectories(file.getParent());
+        Files.write(file, changed);
+    }
+
     private static final String BLOCK_STATES = "com/viaversion/viaversion/api/minecraft/item/data/BlockStateProperties.class";
 
     /** A copy of a map is as large as it has to be, so its entries have another order than those of the map */
@@ -209,6 +262,8 @@ final class Patches {
             copyExplosionParticles(jar, classes);
             copyBoatData(jar, classes);
             copyRegistries(jar, classes);
+            copyWorld(jar, classes);
+            compareLists(jar, classes);
             copyInOrder(jar, classes);
             hashWhatIsRead(jar, classes);
             for (final String[] names : CLASSES) {

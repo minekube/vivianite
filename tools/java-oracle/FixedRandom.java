@@ -67,6 +67,11 @@ public final class FixedRandom {
         return bytes;
     }
 
+    /** The time at which every packet is written, the same as in the tests */
+    public static java.time.Instant now() {
+        return java.time.Instant.ofEpochMilli(1_700_000_000_123L);
+    }
+
     public static UUID randomUUID() {
         return new UUID((RANDOM & 0xffffffffffff0fffL) | 0x4000L, ((RANDOM & 0x3fffffffffffffffL) | 0x8000000000000000L) + timesAsked("storeClickEvent"));
     }

@@ -14,7 +14,7 @@ import java.util.random.RandomGenerator;
 final class Before1_20_5 {
     private static final List<String> REGISTRIES = List.of("chat_type", "damage_type", "trim_material", "trim_pattern", "worldgen/biome", "dimension_type");
     private static final List<String> DIMENSIONS = List.of("minecraft:overworld", "the_nether", "test:flat");
-    private static final String[] ENCHANTMENTS = {"sharpness", "sweeping", "protection", "unbreaking", "mending", "density"};
+    private static final String[] ENCHANTMENTS = {"sharpness", "sweeping", "protection", "unbreaking", "mending", "density", "swift_sneak"};
     private static final String[] EFFECTS = {"speed", "luck", "darkness", "jump_boost", "wind_charged"};
     private final RandomGenerator random;
     private final Tags tags;
@@ -266,6 +266,10 @@ final class Before1_20_5 {
                     return light;
                 };
                 if (!tags.oneIn(4)) tag.put("monster_spawn_light_level", range.get());
+                // A tag since 1.18.2
+                if (!tags.oneIn(4)) tag.putString("infiniburn", tags.any("#minecraft:infiniburn_overworld", "minecraft:infiniburn_nether"));
+                if (tags.oneIn(2)) tag.putFloat("ambient_light", random.nextInt(2) / 2F);
+                if (tags.oneIn(2)) tag.putDouble("coordinate_scale", random.nextInt(1, 9));
                 return tag;
             }
             case "worldgen/biome" -> {
