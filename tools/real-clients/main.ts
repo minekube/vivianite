@@ -18,6 +18,7 @@ const USAGE = `Usage: bun run join <version of the client> <version of the serve
   --java         Through ViaProxy, the Java that we are compared with
   --gate         With Gate in front, which starts the program as it starts vialite
   --play         With a mod for its keys: the client walks, digs, builds, trades items, hits, eats and more, and the server says whether it saw that
+  --program=<path>  Another program that is called in the same way, as vialite
   --record       Writes down what came in, into target/lab/records
   --only=<name>  Only groups whose name has this in it
   --keep         Leave server and client running`;
@@ -115,11 +116,11 @@ const reportsOf = Effect.fn(function* (version: string) {
   return { blocks, registries } as Reports;
 });
 
-const startProgram = Effect.fn(function* (version: string, records: string | undefined) {
+const startProgram = Effect.fn(function* (version: string, records: string | undefined, path: string) {
   yield* quiet(["rm", "-f", PROXY]);
   const config = join(LAB, "proxy.json");
   yield* files(() => writeFile(config, JSON.stringify({ backends: [{ name: "lab", address: `${SERVER}:25565`, bind: "0.0.0.0:25565", version }], ...(records === undefined ? {} : { record: "/records" }) })));
-  yield* docker(["run", "-d", "--name", PROXY, ...LIMITS, "-v", `${PROGRAM}:/vivianite:ro`, "-v", `${config}:/config.json:ro`, ...(records === undefined ? [] : ["-v", `${records}:/records`]), "alpine:latest", "/vivianite", "--config", "/config.json"]);
+  yield* docker(["run", "-d", "--name", PROXY, ...LIMITS, "-v", `${path}:/vivianite:ro`, "-v", `${config}:/config.json:ro`, ...(records === undefined ? [] : ["-v", `${records}:/records`]), "--entrypoint", "/vivianite", path === PROGRAM ? "alpine:latest" : "itzg/minecraft-server:java25", "--config", "/config.json"]);
 });
 
 /** Gate thinks that it is vialite */
@@ -218,6 +219,9 @@ const program = Effect.gen(function* () {
   const isDirect = options.includes("--direct"), isJava = options.includes("--java"), isGate = options.includes("--gate"), way = isDirect ? "directly" : isJava ? "through ViaProxy" : isGate ? "through Gate and Vivianite" : "through Vivianite";
   if (!isDirect && !isJava && !existsSync(PROGRAM)) return yield* new LabError({ message: `${PROGRAM} is missing, build it first` });
 
+  const other = options.find((it) => it.startsWith("--program="))?.slice(10) ?? PROGRAM;
+  const memory = (when: string) => isDirect || isJava || isGate ? Effect.void : docker(["exec", PROXY, "cat", "/proc/1/status"]).pipe(
+    Effect.flatMap((it) => Console.log(`  memory ${when}: ${["VmRSS", "VmHWM"].map((name) => `${name} ${(Number(new RegExp(`${name}:\\s+(\\d+)`).exec(it)?.[1]) / 1024).toFixed(1)} MiB`).join(", ")}`)), Effect.ignore);
   const logs = join(LAB, "logs", `${client}-on-${server}${isDirect ? "-direct" : isJava ? "-java" : isGate ? "-gate" : ""}.log`);
   yield* files(() => mkdir(join(LAB, "logs"), { recursive: true }));
   const keepLog = docker(["logs", CLIENT]).pipe(Effect.flatMap((it) => files(() => writeFile(logs, it))), Effect.ignore);
@@ -226,15 +230,18 @@ const program = Effect.gen(function* () {
   const named = (it: string) => (isBefore(server, "1.11") ? it.replace("!player", "!Player") : it), prepare = PREPARE.map(named);
   yield* startServer(server);
   const reports = yield* reportsOf(server);
-  if (!isDirect) yield* (isJava ? startJava(server) : isGate ? startGate : startProgram("auto", options.includes("--record") ? join(LAB, "records", `${client}-on-${server}`) : undefined));
+  if (!isDirect) yield* (isJava ? startJava(server) : isGate ? startGate : startProgram("auto", options.includes("--record") ? join(LAB, "records", `${client}-on-${server}`) : undefined, other));
   yield* order(server, prepare);
   // A client connects before it has loaded its models, and without a screen it doesn't wait with drawing them. So nobody answers it until then.
-  const other = isDirect ? SERVER : PROXY;
-  yield* docker(["pause", other]);
-  yield* startClient(client, other, plays);
+  // Java needs its time until it listens
+  yield* Effect.sleep(other === PROGRAM ? "2 seconds" : "25 seconds");
+  yield* memory("before anybody came");
+  const door = isDirect ? SERVER : PROXY;
+  yield* docker(["pause", door]);
+  yield* startClient(client, door, plays);
   // One that has ended doesn't come anymore
   const log = docker(["inspect", "-f", "{{.State.Running}}", CLIENT]).pipe(Effect.flatMap((it) => docker(["logs", CLIENT]).pipe(Effect.map((log) => (it.includes("true") ? log : `${log}\nENDED`)))));
-  yield* waitFor("the client", log, (it) => it.includes("Connecting to") || it.endsWith("\nENDED"), 600).pipe(Effect.andThen(Effect.sleep("12 seconds")), Effect.ensuring(quiet(["unpause", other])));
+  yield* waitFor("the client", log, (it) => it.includes("Connecting to") || it.endsWith("\nENDED"), 600).pipe(Effect.andThen(Effect.sleep("12 seconds")), Effect.ensuring(quiet(["unpause", door])));
   if ((yield* log).endsWith("\nENDED")) return yield* new LabError({ message: `The client has ended:\n${(yield* log).slice(-1500)}` });
   let seen = 0;
   /** What is new in the log of the client, and is worth to be read */
@@ -254,6 +261,7 @@ const program = Effect.gen(function* () {
     return yield* new LabError({ message: "no" });
   }
   yield* Console.log(`${client} on ${server} ${way}: joined`);
+  yield* memory("with one player");
   yield* report(yield* complaints);
   yield* order(server, prepare);
 
@@ -302,6 +310,7 @@ const program = Effect.gen(function* () {
       break;
     }
   }
+  yield* memory("after all of that");
   yield* keepLog;
   if (!options.includes("--keep")) yield* Effect.forEach([CLIENT, PROXY, SERVER], (it) => quiet(["rm", "-f", it]), { discard: true });
   if (!isWell) return yield* new LabError({ message: "The client was not content" });
