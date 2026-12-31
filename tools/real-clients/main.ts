@@ -70,6 +70,21 @@ const launcher = files(async () => {
   return path;
 });
 
+/** Graphics.java. Built with the Java of this computer, which the oracle needs too */
+const graphics = Effect.gen(function* () {
+  const [folder, jar] = [join(LAB, "graphics"), join(LAB, "hmc/graphics.jar")];
+  const run = (...command: readonly string[]) => files(async () => {
+    const process = Bun.spawn([...command], { cwd: folder, stdout: "ignore", stderr: "pipe" });
+    if ((await process.exited) !== 0) throw new Error(`${command[0]}: ${(await new Response(process.stderr).text()).slice(0, 600)}`);
+  });
+  yield* files(() => mkdir(folder, { recursive: true }));
+  yield* files(() => writeFile(join(folder, "manifest.txt"), "Premain-Class: Graphics\n"));
+  yield* run("jar", "xf", yield* launcher, "patcher/lwjgl/headlessmc-lwjgl.jar");
+  yield* run("javac", "--release", "21", "-cp", "patcher/lwjgl/headlessmc-lwjgl.jar", "-d", "out", join(import.meta.dir, "Graphics.java"));
+  yield* run("jar", "cfm", jar, "manifest.txt", "-C", "out", ".");
+  return "-javaagent:/home/lab/graphics.jar";
+});
+
 const imageOf = (version: string) => `itzg/minecraft-server:${isBefore(version, "1.17") ? "java8" : "java25"}`;
 const LIMITS = ["--network", NETWORK, "--cpus", "2"];
 
@@ -146,7 +161,8 @@ const startClient = Effect.fn(function* (version: string, address: string) {
   yield* files(() => writeFile(join(game, "options.txt"), OPTIONS.join("\n") + "\n"));
   const jar = yield* launcher;
   yield* files(() => copyFile(jar, join(home, "headlessmc.jar")));
-  const launch = `java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${version} -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xms200M -Xmx900M ${NOBODY}'`;
+  const agent = isBefore(version, "26.4") ? "" : yield* graphics;
+  const launch = `java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${version} -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xms200M -Xmx900M ${agent} ${NOBODY}'`;
   yield* docker(["run", "-d", "--name", CLIENT, ...LIMITS, "-m", "2500m", "-v", `${home}:/home/lab`, "-w", "/home/lab", "--entrypoint", "sh", "itzg/minecraft-server:java25", "-c", launch]);
 });
 
@@ -157,7 +173,7 @@ const REFUSED = /^(Unknown|Incorrect|Expected|Invalid|Usage|Can't find|No such|M
 const isOnline = say(["list"]).pipe(Effect.map((it) => it.some((line) => line.includes(PLAYER))));
 
 /** What a client says that has no account, no sound and no screen */
-const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties/;
+const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties|Vulkan|Debug labels|Failed to show window|Signaling|status=401|wrapInCompletionException|end_of_frame|missing Services public key/;
 const SAYS = /\/(WARN|ERROR|FATAL)\]|Exception|disconnect|Disconnect/;
 
 const program = Effect.gen(function* () {
