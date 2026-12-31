@@ -217,3 +217,15 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     Java has the player as an object that its trackers add again.
 106. **A list can have tags without knowing their kind** (`List::prepend_unchecked`), as when 1.17.1 puts lines into an empty lore past the list. It can't be written then, but that is
     only an error if somebody wants to: a client since 1.20 never gets the recipe in which it was found.
+107. **The light that a client before 1.14 needs is kept in two bytes for a section that has the same everywhere** (`ChunkLightStorage`), and a connection keeps at most that of
+    65,536 chunks or 128 MiB. Java has 4 KiB for each section and no limit.
+108. **A section of 1.13.2 gets light of its own.** Java makes the blocks dark that don't fill their place right in the light it keeps, or in `FULL_LIGHT`, which is one for all players, so
+    chunks of others get dark spots over time. The oracle gives each section a copy (`Patches.copyLight`).
+109. **The step to 1.14 tells the client with each chunk where the player is.** Java means to do so only for those far away, but its `isForceSendCenterChunk` is never set back.
+110. **A value that doesn't fit the type of its data is refused where it is set** (`Data::has_class_of`), as `EntityData.checkValue` does. A value that is nothing fits everything only
+    after it was given another type, and is an error when that type can't be nothing.
+111. **The texts of 1.12 stand in one sorted table** (`LANGUAGE_1_12`), shared by all steps that write names into lines for old clients.
+    Things that had numbers of their own before 1.14 stand in `ObjectTypes`, a table for each version that had others.
+112. **`Fault::Json` is a text that isn't one though it is right JSON.** Java throws a `JsonParseException` for it, which some handlers catch where they don't catch wrong JSON.
+113. **A rewriter that a protocol only makes to register its packets counts as the one of the step** for the generator (`texts` in `step.ts`), as long as there is just one. The shared code still
+    doesn't ask it, as in Java.

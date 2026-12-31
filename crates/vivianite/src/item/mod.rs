@@ -68,6 +68,8 @@ pub(crate) enum ItemFormat {
     Tagged,
     /// The same before 1.20.2, when tags had a name
     NamedTagged,
+    /// The same before 1.13.2, when there was no boolean: the id is two bytes, and a negative one stands for no item
+    Numbered,
 }
 
 /// The components of a version by their ids
@@ -487,6 +489,7 @@ impl Item {
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/LengthPrefixedStructuredDataType.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_20_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_13_2.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_13.java
 impl ItemFormat {
     fn is_optional(self) -> bool {
         matches!(self, ItemFormat::OptionalFull | ItemFormat::OptionalTemplate | ItemFormat::OptionalCost)
@@ -500,7 +503,7 @@ impl ItemFormat {
     pub(crate) fn tag(self) -> Option<CompoundTag> {
         match self {
             ItemFormat::Tagged => Some(CompoundTag { is_trusted: false, has_name: false }),
-            ItemFormat::NamedTagged => Some(CompoundTag { is_trusted: false, has_name: true }),
+            ItemFormat::NamedTagged | ItemFormat::Numbered => Some(CompoundTag { is_trusted: false, has_name: true }),
             _ => None,
         }
     }
@@ -508,10 +511,13 @@ impl ItemFormat {
     /// `None` only for the optional ones
     pub(crate) fn read(self, input: &mut Input<'_>, components: &Components) -> Result<Option<Item>, Error> {
         if let Some(tag) = self.tag() {
-            if input.i8()? == 0 {
-                return Ok(Some(Item::hole()));
-            }
-            let (id, amount) = (VarInt::get(input)?, input.i8()?.into());
+            let id = if self == ItemFormat::Numbered {
+                Some(i32::from(input.i16()?)).filter(|it| *it >= 0)
+            } else {
+                (input.i8()? != 0).then(|| VarInt::get(input)).transpose()?
+            };
+            let Some(id) = id else { return Ok(Some(Item::hole())) };
+            let amount = input.i8()?.into();
             return Ok(Some(Item { id, amount, tag: tag.read(input)?, ..Item::default() }));
         }
         if self.is_optional() && input.i8()? == 0 {
@@ -549,9 +555,15 @@ impl ItemFormat {
     pub(crate) fn write(self, output: &mut Vec<u8>, item: Option<&Item>, components: &Components) -> Result<(), Error> {
         if let Some(tag) = self.tag() {
             let item = item.filter(|it| !it.is_hole());
-            output.push(item.is_some().into());
+            if self == ItemFormat::Numbered {
+                output.extend_from_slice(&item.map_or(-1, |it| it.id as i16).to_be_bytes());
+            } else {
+                output.push(item.is_some().into());
+            }
             if let Some(item) = item {
-                VarInt::put(output, item.id);
+                if self != ItemFormat::Numbered {
+                    VarInt::put(output, item.id);
+                }
                 output.push(item.amount as u8);
                 tag.write(output, &item.tag)?;
             }

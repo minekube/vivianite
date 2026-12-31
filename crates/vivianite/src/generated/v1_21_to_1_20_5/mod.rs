@@ -247,7 +247,7 @@ fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let variant = java::data(&event.data.value)?;
     if matches!(variant, Holder::Id(_)) {
         event.data.kind = 23;
-        java::set_data(&mut event.data, java::holder_id(&variant)?)?;
+        java::put_data(&mut event.data, java::holder_id(&variant)?);
     } else {
         event.cancel();
     }
@@ -259,7 +259,7 @@ fn filter_3(event: &mut Event<'_, '_>) -> Result<(), Error> {
     if matches!(variant, Holder::Id(_)) {
         let mapped_id = crate::by_hand::v1_21_to_1_20_5::storage::mapped_painting(event.context, java::holder_id(&variant)?)?;
         event.data.kind = 26;
-        java::set_data(&mut event.data, mapped_id)?;
+        java::put_data(&mut event.data, mapped_id);
     } else {
         event.cancel();
     }

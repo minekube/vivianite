@@ -89,8 +89,17 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     };
     let mask = mask_of(sections.iter().map(Option::is_some));
     let block_entities = chunk.block_entities.into_iter().filter_map(entity).collect();
-    let old =
-        OldChunk { x, z, ignores_old_light: false, mask, height_tag: chunk.height_tag, biomes: Some(biomes), sections, block_entities };
+    let old = OldChunk {
+        x,
+        z,
+        ignores_old_light: false,
+        mask,
+        height_tag: chunk.height_tag,
+        biomes: Some(biomes),
+        sections,
+        light: Vec::new(),
+        block_entities,
+    };
     wrapper.write(&chunk_1_17(before.sections), old);
 
     let mut light = Wrapper::new(LIGHT_UPDATE);

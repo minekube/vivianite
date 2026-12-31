@@ -438,7 +438,7 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let wolf_variant = java::data(&event.data.value)?;
     event.data.kind = 24;
-    java::set_data(&mut event.data, (if matches!(wolf_variant, Holder::Id(_)) { java::holder_id(&wolf_variant)? } else { 0 }))?;
+    java::put_data(&mut event.data, (if matches!(wolf_variant, Holder::Id(_)) { java::holder_id(&wolf_variant)? } else { 0 }));
     Ok(())
 }
 
@@ -466,7 +466,7 @@ fn filter_4(event: &mut Event<'_, '_>) -> Result<(), Error> {
         return Ok(());
     }
     event.data.kind = 15;
-    java::set_data(&mut event.data, mapped_block_state)?;
+    java::put_data(&mut event.data, mapped_block_state);
     Ok(())
 }
 
@@ -479,7 +479,7 @@ fn filter_6(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let type_name = java::data::<String>(&event.data.value)?;
     let type_id = (if &*type_name == "red" { 0 } else { 1 });
     event.data.kind = 1;
-    java::set_data(&mut event.data, type_id)?;
+    java::put_data(&mut event.data, type_id);
     Ok(())
 }
 

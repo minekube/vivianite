@@ -230,6 +230,22 @@ impl TextMap {
     }
 }
 
+/// The texts of 1.12 in English
+#[derive(Debug)]
+pub struct Language(pub Texts);
+
+impl Language {
+    fn index(&self, key: &str) -> Option<usize> {
+        let index = partition(self.0.len() / 3, |it| self.0.bytes(it * 3).is_some_and(|it| it < key.as_bytes()));
+        (self.0.bytes(index * 3)? == key.as_bytes()).then_some(index * 3)
+    }
+
+    /// `getMojangTranslation`
+    pub fn text(&self, key: &str) -> Option<&'static str> {
+        self.0.get(self.index(key)? + 1)
+    }
+}
+
 /// The ids of a few names
 #[derive(Debug)]
 pub struct IdsByName {
@@ -353,6 +369,65 @@ impl EntityTypes {
             }
         }
         false
+    }
+}
+
+/// What isn't a mob, as it was known before 1.14
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ObjectType {
+    id: u16,
+    data: u16,
+    kind: u16,
+}
+
+impl ObjectType {
+    pub fn id(self) -> i32 {
+        self.id.into()
+    }
+
+    pub fn data(self) -> i32 {
+        self.data.into()
+    }
+
+    pub fn kind(self) -> EntityType {
+        EntityType(self.kind)
+    }
+}
+
+/// The enums `ObjectType` inside of `EntityTypes1_8` to `EntityTypes1_13` of Java
+#[derive(Debug)]
+pub struct ObjectTypes {
+    /// As the constants are called in Java
+    pub names: Texts,
+    /// The id, the data and the kind of entity of each, `u16`
+    pub all: &'static [u8],
+}
+
+impl ObjectTypes {
+    /// For macros, while this is compiled
+    // Nothing outside of an array gets past a compiler
+    #[allow(clippy::indexing_slicing)]
+    pub const fn constant(&self, name: &str) -> Option<ObjectType> {
+        let names = EntityTypes { names: Texts { text: self.names.text, ends: self.names.ends }, ..EntityTypes::NONE };
+        let Some(EntityType(index)) = names.constant(name) else { return None };
+        let (at, all) = (index as usize * 6, self.all);
+        Some(ObjectType {
+            id: u16::from_le_bytes([all[at], all[at + 1]]),
+            data: u16::from_le_bytes([all[at + 2], all[at + 3]]),
+            kind: u16::from_le_bytes([all[at + 4], all[at + 5]]),
+        })
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = ObjectType> {
+        (0..self.all.len() / 6).filter_map(|it| {
+            Some(ObjectType { id: u16_at(self.all, it * 3)?, data: u16_at(self.all, it * 3 + 1)?, kind: u16_at(self.all, it * 3 + 2)? })
+        })
+    }
+
+    /// The one with these data, or else the one without any
+    pub fn by_id(&self, id: i32, data: i32) -> Option<ObjectType> {
+        let with = |data: i32| self.iter().find(|it| it.id() == id && it.data() == data);
+        with(data).or_else(|| with(0))
     }
 }
 

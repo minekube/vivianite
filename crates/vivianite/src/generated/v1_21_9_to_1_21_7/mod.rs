@@ -339,6 +339,7 @@ fn filter_5(event: &mut Event<'_, '_>) -> Result<(), Error> {
         entity_tag.put("Variant", Tag::Int(value));
     }
     event.data.kind = 16;
+    java::set_nothing(&mut event.data);
     java::set_compound(&mut event.data, Some(entity_tag))?;
     Ok(())
 }
@@ -351,6 +352,7 @@ fn filter_6(event: &mut Event<'_, '_>) -> Result<(), Error> {
         entity_tag.put("Variant", Tag::Int(value));
     }
     event.data.kind = 16;
+    java::set_nothing(&mut event.data);
     java::set_compound(&mut event.data, Some(entity_tag))?;
     Ok(())
 }

@@ -50,9 +50,9 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.append(packets::clientbound_play_26_1::PLAYER_COMBAT_KILL, set_fake_entity_id_packet);
     registry.append(packets::clientbound_play_26_1::UPDATE_ATTRIBUTES, set_fake_entity_id_packet);
     registry.append(packets::clientbound_play_26_1::REMOVE_ENTITIES, |wrapper, context| {
-        let entities = wrapper.get_mut(VAR_INT_ARRAY_PRIMITIVE, 0)?;
-        for i in 0..(entities.len() as i32) {
-            *java::at_mut(&mut *entities, i)? = to_fake_entity_id(context, *java::at(&*entities, i)?)?;
+        for i in 0..(wrapper.get_mut(VAR_INT_ARRAY_PRIMITIVE, 0)?.len() as i32) {
+            *java::at_mut(wrapper.get_mut(VAR_INT_ARRAY_PRIMITIVE, 0)?, i)? =
+                to_fake_entity_id(context, *java::at(&*wrapper.get_mut(VAR_INT_ARRAY_PRIMITIVE, 0)?, i)?)?;
         }
         Ok(())
     });

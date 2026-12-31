@@ -344,7 +344,7 @@ fn filter_6(event: &mut Event<'_, '_>) -> Result<(), Error> {
 fn filter_7(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let baby = java::data::<bool>(&event.data.value)?;
     event.data.kind = 1;
-    java::set_data(&mut event.data, (if baby { 1 } else { 3 }))?;
+    java::put_data(&mut event.data, (if baby { 1 } else { 3 }));
     Ok(())
 }
 

@@ -165,7 +165,7 @@ impl Reader<'_> {
                 }
                 Ok(first)
             }
-            Json::Null => Err(Fault::Thrown),
+            Json::Null => Err(Fault::Json),
             primitive => Ok(Some(string(primitive)?.into())),
         }
     }
@@ -226,7 +226,7 @@ impl Reader<'_> {
                 siblings.push(self.text(json)?.ok_or(Fault::Thrown)?);
             }
             if siblings.is_empty() {
-                return Err(Fault::Thrown);
+                return Err(Fault::Json);
             }
         }
         Ok(Component { content, siblings, style: self.style(map)? })
@@ -251,12 +251,12 @@ impl Reader<'_> {
             return Ok(Content::Translation(Box::new(Translation { key, arguments: arguments.collect::<Part<_>>()?, fallback })));
         }
         if version < V1_8 {
-            return Err(Fault::Thrown);
+            return Err(Fault::Json);
         }
         if let Some(it) = map.get("score") {
             let Json::Object(it) = it else { return Err(Fault::Thrown) };
             if it.get("name").is_none() || it.get("objective").is_none() {
-                return Err(Fault::Thrown);
+                return Err(Fault::Json);
             }
             let (name, objective) = (only_string(it.get("name"))?, only_string(it.get("objective"))?);
             let value = it.get("value").filter(|_| version < V1_16).map(|it| only_string(Some(it))).transpose()?;
@@ -272,7 +272,7 @@ impl Reader<'_> {
         if let Some(it) = map.get("keybind").filter(|_| version >= V1_12) {
             return Ok(Content::Keybind(only_string(Some(it))?));
         }
-        let path = map.get("nbt").filter(|_| version >= V1_14).ok_or(Fault::Thrown)?;
+        let path = map.get("nbt").filter(|_| version >= V1_14).ok_or(Fault::Json)?;
         let path = only_string(Some(path))?;
         let interpret = match map.get("interpret") {
             None => false,
@@ -285,7 +285,7 @@ impl Reader<'_> {
         } else if let Some(it) = map.get("entity") {
             Source::Entity(only_string(Some(it))?)
         } else {
-            let storage = map.get("storage").filter(|_| version >= V1_15).ok_or(Fault::Thrown)?;
+            let storage = map.get("storage").filter(|_| version >= V1_15).ok_or(Fault::Json)?;
             Source::Storage(Identifier::of_text(&only_string(Some(storage))?)?)
         };
         Ok(Content::Nbt(Box::new(Nbt { path, interpret, separator, source })))
@@ -386,7 +386,7 @@ impl Reader<'_> {
         }
         match self.old_entity(&value) {
             Err(Fault::Snbt | Fault::Syntax) => Ok(None),
-            Err(Fault::Refused | Fault::Thrown) if self.version >= V1_18 => Ok(None),
+            Err(Fault::Refused | Fault::Thrown | Fault::Json) if self.version >= V1_18 => Ok(None),
             entity => entity.map(|it| Some(Hover::Entity(it))),
         }
     }

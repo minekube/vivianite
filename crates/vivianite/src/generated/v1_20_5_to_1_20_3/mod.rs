@@ -299,7 +299,7 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
             }
         }
         event.data.kind = 1;
-        java::set_data(&mut event.data, crate::generated::v1_20_5_to_1_20_3::entity_packet_rewriter1_20_5::remove_alpha(color)?)?;
+        java::put_data(&mut event.data, crate::generated::v1_20_5_to_1_20_3::entity_packet_rewriter1_20_5::remove_alpha(color)?);
         return Ok(());
     } else if (type_id == 28 || type_id == 23) {
         event.cancel();

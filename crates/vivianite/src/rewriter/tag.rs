@@ -96,15 +96,23 @@ pub(crate) fn append_new(rules: Rules, wrapper: &mut Wrapper<'_>, of: RegistryTy
 
 /// Without the names of the registries, in an order that everybody knows, until this one
 pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType, last: Option<RegistryType>) {
-    registry.register(packet, move |wrapper, context| {
-        for (of, _) in RegistryType::ALL {
-            rules.handle_tags(rules, wrapper, context, of)?;
-            if Some(of) == last {
-                break;
-            }
+    registry.register(packet, move |wrapper, context| handle_until(rules, wrapper, context, last));
+}
+
+/// `getHandler`
+pub(crate) fn handle_until(
+    rules: Rules,
+    wrapper: &mut Wrapper<'_>,
+    context: &mut Context<'_>,
+    last: Option<RegistryType>,
+) -> Result<(), Error> {
+    for (of, _) in RegistryType::ALL {
+        rules.handle_tags(rules, wrapper, context, of)?;
+        if Some(of) == last {
+            break;
         }
-        Ok(())
-    });
+    }
+    Ok(())
 }
 
 pub(crate) fn register_generic(registry: &mut Registry, rules: Rules, packet: PacketType) {

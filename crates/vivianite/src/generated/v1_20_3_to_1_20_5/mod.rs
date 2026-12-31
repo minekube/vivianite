@@ -304,13 +304,13 @@ fn filter_4(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let effect_color = java::data_number(&event.data.value)?;
     if effect_color.ok_or(NULL)? == 0 {
         event.data.kind = 18;
-        java::set_data(&mut event.data, Vec::new())?;
+        java::put_data(&mut event.data, Vec::new());
         return Ok(());
     }
     let mut particle = Particle::new(java::mapped_id_of((&tables::V1_20_3_TO_1_20_5).particles.as_ref(), "entity_effect")?);
     particle.add(Argument::Int(crate::generated::v1_20_3_to_1_20_5::entity_packet_rewriter1_20_5::with_alpha(effect_color.ok_or(NULL)?)?));
     event.data.kind = 18;
-    java::set_data(&mut event.data, vec![particle])?;
+    java::put_data(&mut event.data, vec![particle]);
     Ok(())
 }
 

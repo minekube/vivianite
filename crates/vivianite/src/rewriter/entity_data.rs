@@ -81,7 +81,7 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
     failed.map_or(Ok(()), Err)?;
     if let Some(of_type) = of_type {
         let is_first = !context.mark_sent(entity);
-        if let Some(it) = rules.entity_replacements().iter().find(|it| it.of == of_type) {
+        if let Some(it) = replacement(rules, of_type) {
             it.apply(rules, all, is_first);
             if let Some(spawn) = it.spawn.filter(|_| is_first) {
                 spawn(context, all)?;
@@ -172,11 +172,26 @@ fn is_empty_name(data: &Data) -> bool {
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/storage/WrappedEntityData.java
 pub(crate) type Spawn = fn(&mut Context<'_>, &mut Vec<EntityData>) -> Result<(), Error>;
 
+/// `entityDataForType`
+pub(crate) fn replacement(rules: Rules, of: EntityType) -> Option<&'static Replacement> {
+    rules.entity_replacements().iter().find(|it| it.of == of)
+}
+
 /// Where the name of an entity is, and whether it can be seen
 const NAME: i32 = 2;
 const IS_NAME_VISIBLE: i32 = 3;
 
 impl Replacement {
+    /// `defaultData().createData(..)`, for one that has them
+    pub(crate) fn create_data(&self, context: &mut Context<'_>, all: &mut Vec<EntityData>) -> Result<(), Error> {
+        self.spawn.map_or(Ok(()), |it| it(context, all))
+    }
+
+    /// `replacementId`, as the client knows it
+    pub(crate) fn id(&self, rules: Rules) -> i32 {
+        rules.new_entity(rules.entity_types().id(self.of))
+    }
+
     /// The client shows the name of what the entity really is, if it has none itself
     fn apply(&self, rules: Rules, all: &mut Vec<EntityData>, is_first: bool) {
         // Later Java looks at the data instead of their value, which are never empty
@@ -214,7 +229,10 @@ pub(crate) fn map_type(rules: Rules, event: &mut Event<'_, '_>, added: &[i32], r
 /// `EntityData.setDataType` with one of the types after the step
 pub(crate) fn set_kind(rules: Rules, data: &mut EntityData, new: i32) -> Result<(), Error> {
     let kind = usize::try_from(new).ok().and_then(|it| item::types(rules).ok()?.1.entity_data.kinds.get(it));
-    java::check(kind.is_some_and(|it| java::is_nothing(&data.value) || it.fits(&data.value)))?;
+    if !kind.is_some_and(|it| it.fits(&data.value)) {
+        java::check(kind.is_some() && java::is_nothing(&data.value))?;
+        java::set_nothing(data);
+    }
     data.kind = new;
     Ok(())
 }

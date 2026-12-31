@@ -361,6 +361,58 @@ pub(crate) static TYPES_1_14: VersionTypes = VersionTypes::tagged(
     NO_CHUNK,
 );
 
+static READERS_1_13_2: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_13_2, PARTICLES_1_13_2));
+pub(crate) static TYPES_1_13_2: VersionTypes = VersionTypes::tagged(
+    ItemFormat::NamedTagged,
+    ItemFormat::NamedTagged,
+    &READERS_1_13_2,
+    &[
+        Kind::Fixed(1),
+        Kind::VarInt,
+        Kind::Fixed(4),
+        Kind::String,
+        Kind::Json,
+        Kind::OptionalJson,
+        Kind::Item,
+        Kind::Boolean,
+        Kind::Fixed(12),
+        Kind::Position1_8,
+        Kind::OptionalPosition1_8,
+        Kind::VarInt,
+        Kind::Optional(16),
+        Kind::OptionalBlockState,
+        Kind::NamedCompound,
+        Kind::Particle,
+    ],
+    NO_CHUNK,
+);
+
+static READERS_1_13: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_13, PARTICLES_1_13));
+pub(crate) static TYPES_1_13: VersionTypes = VersionTypes::tagged(
+    ItemFormat::Numbered,
+    ItemFormat::Numbered,
+    &READERS_1_13,
+    &[
+        Kind::Fixed(1),
+        Kind::VarInt,
+        Kind::Fixed(4),
+        Kind::String,
+        Kind::Json,
+        Kind::OptionalJson,
+        Kind::Item,
+        Kind::Boolean,
+        Kind::Fixed(12),
+        Kind::Position1_8,
+        Kind::OptionalPosition1_8,
+        Kind::VarInt,
+        Kind::Optional(16),
+        Kind::OptionalBlockState,
+        Kind::NamedCompound,
+        Kind::Particle,
+    ],
+    NO_CHUNK,
+);
+
 pub(crate) static COMPONENTS_1_20_5: LazyComponents = LazyLock::new(|| {
     Components::new(
         &tables::DATA_COMPONENT_TYPE_1_20_5,

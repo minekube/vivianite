@@ -13,6 +13,7 @@ pub(crate) mod map;
 pub(crate) mod nbt;
 pub(crate) mod old_enchantments;
 pub(crate) mod particle;
+pub(crate) mod position;
 pub(crate) mod recipe;
 pub(crate) mod recipes;
 pub(crate) mod registry;
@@ -278,6 +279,11 @@ pub(crate) trait Rewriters: Send + Sync {
 
     /// What a step does with each part of a text after what all do with it, `processText`
     fn own_json(&self, _: &mut Object) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// What a step does with what a text shows, after what all do with it, `handleHoverEvent`
+    fn own_json_hover_event(&self, _: &mut Object) -> Result<(), Error> {
         Ok(())
     }
 

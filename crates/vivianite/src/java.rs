@@ -15,7 +15,7 @@ use crate::{Context, Error, ErrorKind, Wrapper};
 /// What all generated files begin with
 #[allow(unused_imports)] // Whatever a step needs
 pub(crate) mod prelude {
-    pub(crate) use super::{EMPTY, Event, NULL, Tags, entity_type, equals};
+    pub(crate) use super::{EMPTY, Event, NULL, Tags, entity_type, equals, object_type};
     pub(crate) use crate::chunk::{BlockEntity, Chunk, Palette, Section, ceil_log2};
     pub(crate) use crate::data::{EntityType, EntityTypes, Mapped, StepData, TextMap, tables};
     pub(crate) use crate::entity_data::EntityData;
@@ -85,6 +85,19 @@ macro_rules! entity_type {
     };
 }
 pub(crate) use entity_type;
+
+/// The constant of an enum `ObjectType` in one of them
+macro_rules! object_type {
+    ($types:ident, $name:literal) => {
+        const {
+            match crate::data::tables::$types.constant($name) {
+                Some(it) => it,
+                None => panic!("there is no such object"),
+            }
+        }
+    };
+}
+pub(crate) use object_type;
 
 /// `Base64.getEncoder().encodeToString`
 pub(crate) fn to_base64(bytes: &[u8]) -> String {
@@ -1269,6 +1282,21 @@ impl DataValue for crate::generated::api::quaternion::Quaternion {
     }
 }
 
+impl DataValue for crate::generated::api::villager_data::VillagerData {
+    fn of(data: &Data) -> Option<Self> {
+        let Data::Bytes(Kind::VarInts(3), bytes) = data else { return None };
+        let input = &mut crate::Input::new(bytes, 0);
+        let mut next = || crate::types::VarInt::get(input).ok();
+        Some(Self { type_: next()?, profession: next()?, level: next()? })
+    }
+
+    fn into_data(self) -> Data {
+        let mut bytes = Vec::new();
+        [self.type_, self.profession, self.level].into_iter().for_each(|it| crate::types::VarInt::put(&mut bytes, it));
+        Data::Bytes(Kind::VarInts(3), bytes)
+    }
+}
+
 /// The variant of a wolf or a painting by its number, which is all that steps ask for or make of one
 impl DataValue for crate::types::Holder<()> {
     fn of(data: &Data) -> Option<Self> {
@@ -1286,6 +1314,89 @@ impl DataValue for crate::types::Holder<()> {
         let _ = self.write(&mut bytes, |_, ()| Ok(()));
         Data::Bytes(Kind::Shape(&WOLF1_21), bytes)
     }
+}
+
+/// A place that can be nothing, as it is kept since 1.14
+impl DataValue for Option<crate::types::BlockPosition> {
+    fn of(data: &Data) -> Option<Self> {
+        use crate::types::{BLOCK_POSITION1_14, Type};
+        if is_nothing(data) {
+            return Some(None);
+        }
+        let Data::Bytes(Kind::Fixed(8) | Kind::Optional(8), bytes) = data else { return None };
+        BLOCK_POSITION1_14.read(&mut crate::Input::new(bytes.last_chunk::<8>()?, 0)).ok().map(Some)
+    }
+
+    fn into_data(self) -> Data {
+        use crate::types::{BLOCK_POSITION1_14, Type};
+        let mut bytes = vec![u8::from(self.is_some())];
+        if let Some(it) = self {
+            // It always has a place
+            let _ = BLOCK_POSITION1_14.write(&mut bytes, &it);
+        }
+        Data::Bytes(Kind::Optional(8), bytes)
+    }
+}
+
+/// `((Number) data.getValue()).floatValue()`
+pub(crate) fn float_of(data: &Data) -> Result<f32, Error> {
+    if let Ok(it) = self::data::<f32>(data) {
+        return Ok(it);
+    }
+    if let Ok(it) = self::data::<i8>(data) {
+        return Ok(it.into());
+    }
+    if let Ok(it) = self::data::<i64>(data) {
+        return Ok(it as f32);
+    }
+    Ok(data_number(data)?.ok_or(NULL)? as f32)
+}
+
+/// `((Number) data.getValue()).byteValue()`
+pub(crate) fn byte_of(data: &Data) -> Result<i8, Error> {
+    if let Ok(it) = self::data::<i8>(data) {
+        return Ok(it);
+    }
+    if let Ok(it) = self::data::<f32>(data) {
+        return Ok(it as i32 as i8);
+    }
+    if let Ok(it) = self::data::<i64>(data) {
+        return Ok(it as i8);
+    }
+    Ok(data_number(data)?.ok_or(NULL)? as i8)
+}
+
+/// `data.getValue().equals(number)` with an `int`, which nothing else than an `Integer` is
+pub(crate) fn is_int(data: &Data, number: i32) -> Result<bool, Error> {
+    if is_nothing(data) {
+        return Err(NULL.into());
+    }
+    Ok(data_number(data).is_ok_and(|it| it == Some(number)))
+}
+
+/// `setValue(null)`, which not every type can write
+pub(crate) fn set_null(data: &mut EntityData) -> Result<(), Error> {
+    match &mut data.value {
+        Data::OptionalVarInt(it) | Data::OptionalBlockState(it) => *it = 0,
+        Data::Text(it) => *it = None,
+        Data::Json(it) => *it = None,
+        Data::Bytes(Kind::Optional(_), bytes) => *bytes = vec![0],
+        // Written only where the type can be nothing
+        it @ (Data::Bytes(Kind::VarInt, _) | Data::BlockState(_)) => *it = Data::OptionalVarInt(0),
+        _ => return Err(NULL.into()),
+    }
+    Ok(())
+}
+
+/// The object of a `JsonObject`
+pub(crate) fn json_object_mut(json: &mut crate::json::Json) -> Result<&mut crate::json::Object, Error> {
+    if let crate::json::Json::Object(it) = json { Ok(it) } else { Err(ErrorKind::Malformed("JSON that isn't an object").into()) }
+}
+
+/// `getAsJsonPrimitive(name).getAsString()`
+pub(crate) fn json_text(object: &crate::json::Object, name: &str) -> Result<String, Error> {
+    let text = object.get(name).ok_or(NULL)?.as_text().ok_or(ErrorKind::Malformed("JSON that isn't a text"))?;
+    Ok(text.into_owned())
 }
 
 /// Whether the value is `null`, which every type can be asked for
@@ -1314,7 +1425,9 @@ pub(crate) fn set_compound(data: &mut EntityData, value: Option<Compound>) -> Re
     use crate::types::Type;
     let mut bytes = Vec::new();
     crate::types::CompoundTag { is_trusted: true, has_name: false }.write(&mut bytes, &value)?;
-    data.value = Data::Bytes(Kind::Shape(&COMPOUND), bytes);
+    let value = Data::Bytes(Kind::Shape(&COMPOUND), bytes);
+    check(data.value.has_class_of(&value))?;
+    data.value = value;
     Ok(())
 }
 
@@ -1422,7 +1535,7 @@ pub(crate) fn set_number(data: &mut EntityData, value: Option<i32>) -> Result<()
     match &mut data.value {
         Data::OptionalVarInt(_) => set_optional_number(data, value),
         Data::BlockState(it) | Data::OptionalBlockState(it) => *it = value.ok_or(NULL)?,
-        it => *it = value.ok_or(NULL)?.into_data(),
+        _ => return set_data(data, value.ok_or(NULL)?),
     }
     Ok(())
 }
@@ -1437,9 +1550,17 @@ pub(crate) fn set_nothing(data: &mut EntityData) {
     data.value = Data::Bytes(Kind::Optional(0), vec![0]);
 }
 
+/// `EntityData.setValue`, which refuses a value of another class than the type has. The value before was of that class.
 pub(crate) fn set_data<T: DataValue>(data: &mut EntityData, value: T) -> Result<(), Error> {
-    data.value = value.into_data();
+    let value = value.into_data();
+    check(data.value.has_class_of(&value))?;
+    data.value = value;
     Ok(())
+}
+
+/// `EntityData.setTypeAndValue` with a value that the type surely has
+pub(crate) fn put_data<T: DataValue>(data: &mut EntityData, value: T) {
+    data.value = value.into_data();
 }
 
 /// The new name of something, or the old one if it has none

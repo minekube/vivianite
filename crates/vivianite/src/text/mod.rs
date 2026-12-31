@@ -32,6 +32,8 @@ pub(crate) enum Fault {
     Snbt,
     /// `JsonSyntaxException`, and what Gson makes one of
     Syntax,
+    /// Any other `JsonParseException`
+    Json,
     /// Any other exception
     Thrown,
     /// More than we want to do, or where the stack of Java overflows. Nothing else is tried then.
@@ -41,6 +43,9 @@ pub(crate) enum Fault {
 /// What is a `JsonSyntaxException`, which some callers catch
 pub(crate) const WRONG_SYNTAX: ErrorKind = ErrorKind::Malformed("the JSON of a text");
 
+/// A `JsonParseException` that is no `JsonSyntaxException`
+pub(crate) const NO_TEXT: ErrorKind = ErrorKind::Malformed("JSON that is no text");
+
 pub(crate) type Part<T> = Result<T, Fault>;
 
 impl From<Fault> for Error {
@@ -48,6 +53,7 @@ impl From<Fault> for Error {
         match fault {
             Fault::Limit => ErrorKind::Limit("a text").into(),
             Fault::Syntax => WRONG_SYNTAX.into(),
+            Fault::Json => NO_TEXT.into(),
             _ => ErrorKind::Malformed("a text").into(),
         }
     }

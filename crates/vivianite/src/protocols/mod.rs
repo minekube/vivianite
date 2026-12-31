@@ -1,7 +1,6 @@
 //! All steps, by the version of the server and the one of the client
 
 pub(crate) mod base;
-mod v1_14_to_1_13_2;
 mod v1_9_to_1_8;
 
 use crate::generated::STEPS;
@@ -15,6 +14,6 @@ pub(crate) fn implementation(name: &str) -> Option<&'static dyn Protocol> {
 
 /// A step whose port has begun. Only [crate::Route::outline] takes it.
 pub(crate) fn in_progress(name: &str) -> Option<&'static dyn Protocol> {
-    static BEGUN: &[&dyn Protocol] = &[&v1_14_to_1_13_2::Protocol1_14To1_13_2, &v1_9_to_1_8::Protocol1_9To1_8];
+    static BEGUN: &[&dyn Protocol] = &[&v1_9_to_1_8::Protocol1_9To1_8];
     BEGUN.iter().find(|it| it.name() == name).copied()
 }

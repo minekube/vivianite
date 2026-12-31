@@ -7,7 +7,8 @@ use crate::json::Json;
 use crate::nbt::Tag;
 use crate::particle::{Particle, ParticleType};
 use crate::types::{
-    COMPONENT, COMPOUND_TAG, NAMED_COMPOUND_TAG, OPTIONAL_COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG, Text, Type, VarInt, VarLong,
+    BLOCK_POSITION1_8, BLOCK_POSITION1_14, COMPONENT, COMPOUND_TAG, NAMED_COMPOUND_TAG, OPTIONAL_COMPONENT, OPTIONAL_POSITION_1_14,
+    OPTIONAL_POSITION1_8, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG, Text, Type, VarInt, VarLong,
 };
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
@@ -64,6 +65,9 @@ pub(crate) enum Kind {
     /// A boolean says whether so many bytes follow
     Optional(usize),
     OptionalGlobalPosition,
+    /// A position of a block before 1.14. It is kept as one since then, as `Fixed(8)` and `Optional(8)`.
+    Position1_8,
+    OptionalPosition1_8,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PaintingVariant.java
     Painting,
     /// It has neither a title nor an author
@@ -78,7 +82,12 @@ impl Kind {
     /// there, and other shapes and the two kinds of three numbers never come into the place of each other.
     pub(crate) fn fits(self, value: &Data) -> bool {
         let is_compound = |shape: &Shape| matches!(shape, Shape::Nbt(Nbt::Compound));
-        let kind = if matches!(self, Kind::NamedCompound) { Kind::Shape(&COMPOUND) } else { self };
+        let kind = match self {
+            Kind::NamedCompound => Kind::Shape(&COMPOUND),
+            Kind::Position1_8 => Kind::Fixed(8),
+            Kind::OptionalPosition1_8 => Kind::Optional(8),
+            kind => kind,
+        };
         match (kind, value) {
             (Kind::VarInt | Kind::OptionalVarInt | Kind::BlockState | Kind::OptionalBlockState, value) => {
                 matches!(value, Data::Bytes(Kind::VarInt, _) | Data::OptionalVarInt(_) | Data::BlockState(_) | Data::OptionalBlockState(_))
@@ -101,6 +110,33 @@ impl Kind {
             (Kind::Painting | Kind::Painting1_21, Data::Bytes(Kind::Painting | Kind::Painting1_21, _)) => true,
             (one, Data::Bytes(other, _)) => std::mem::discriminant(&one) == std::mem::discriminant(other),
             _ => false,
+        }
+    }
+}
+
+impl Kind {
+    fn can_be_nothing(self) -> bool {
+        match self {
+            Kind::OptionalVarInt | Kind::OptionalText | Kind::OptionalJson | Kind::OptionalBlockState | Kind::NamedCompound => true,
+            Kind::Optional(_) | Kind::OptionalPosition1_8 | Kind::OptionalGlobalPosition => true,
+            Kind::Shape(shape) => matches!(shape, Shape::Nbt(_)),
+            _ => false,
+        }
+    }
+}
+
+impl Data {
+    /// Whether both have the same class in Java. `java::set_nothing` goes with everything.
+    pub(crate) fn has_class_of(&self, other: &Data) -> bool {
+        match self {
+            Data::Bytes(Kind::Optional(0), _) => true,
+            Data::Bytes(kind, _) => kind.fits(other),
+            Data::BlockState(_) | Data::OptionalVarInt(_) | Data::OptionalBlockState(_) => Kind::VarInt.fits(other),
+            Data::Text(_) => Kind::Text.fits(other),
+            Data::Json(_) => Kind::Json.fits(other),
+            Data::Item(_) => Kind::Item.fits(other),
+            Data::Particle(_) => Kind::Particle.fits(other),
+            Data::Particles(_) => Kind::Particles.fits(other),
         }
     }
 }
@@ -184,6 +220,14 @@ impl EntityDataType {
                     }
                 }
             }
+            Kind::Position1_8 => {
+                BLOCK_POSITION1_14.write(&mut bytes, &BLOCK_POSITION1_8.read(input)?)?;
+                return Ok(Data::Bytes(Kind::Fixed(8), bytes));
+            }
+            Kind::OptionalPosition1_8 => {
+                OPTIONAL_POSITION_1_14.write(&mut bytes, &OPTIONAL_POSITION1_8.read(input)?)?;
+                return Ok(Data::Bytes(Kind::Optional(8), bytes));
+            }
             Kind::NamedCompound => {
                 COMPOUND_TAG.write(&mut bytes, &NAMED_COMPOUND_TAG.read(input)?)?;
                 return Ok(Data::Bytes(Kind::Shape(&COMPOUND), bytes));
@@ -231,6 +275,12 @@ impl Type for EntityDataType {
                         output.extend_from_slice(&bytes);
                     }
                 }
+                Data::Bytes(_, bytes) if matches!(kind, Some(Kind::Position1_8)) => {
+                    BLOCK_POSITION1_8.write(output, &BLOCK_POSITION1_14.read(&mut Input::new(bytes, 0))?)?;
+                }
+                Data::Bytes(_, bytes) if matches!(kind, Some(Kind::OptionalPosition1_8)) => {
+                    OPTIONAL_POSITION1_8.write(output, &OPTIONAL_POSITION_1_14.read(&mut Input::new(bytes, 0))?)?;
+                }
                 // An empty name between the kind and what is inside
                 Data::Bytes(_, bytes) if matches!(kind, Some(Kind::NamedCompound)) && bytes.len() > 1 => {
                     let (kind, inside) = bytes.split_at(1);
@@ -238,6 +288,8 @@ impl Type for EntityDataType {
                     output.extend_from_slice(&[0, 0]);
                     output.extend_from_slice(inside);
                 }
+                // Not all types can be nothing
+                Data::Bytes(Kind::Optional(0), _) if !kind.is_some_and(|it| it.can_be_nothing()) => return Err(crate::java::NULL.into()),
                 // A number that was given another type. Only this one can be nothing, and what isn't is one more.
                 Data::Bytes(Kind::VarInt, bytes) if matches!(kind, Some(Kind::OptionalVarInt)) => {
                     VarInt::put(output, VarInt::get(&mut Input::new(bytes, 0))?.wrapping_add(1));

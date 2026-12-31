@@ -239,6 +239,11 @@ impl Palette {
         }
     }
 
+    /// `setIdByIndex` for each of them: those that are the same then stay beside each other
+    pub(crate) fn set_ids(&mut self, new: impl Fn(i32) -> i32) {
+        self.ids.iter_mut().for_each(|id| *id = new(*id));
+    }
+
     /// Gives each id another one, and makes one of those that are the same then
     pub(crate) fn replace_ids(&mut self, entries: usize, new: impl Fn(i32) -> i32) -> Result<(), Error> {
         let mut distinct = Distinct::default();

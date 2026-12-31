@@ -275,7 +275,7 @@ fn filter_4(event: &mut Event<'_, '_>) -> Result<(), Error> {
 fn filter_5(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let arm = java::data::<i8>(&event.data.value)?;
     event.data.kind = 38;
-    java::set_data(&mut event.data, arm as i32)?;
+    java::put_data(&mut event.data, arm as i32);
     Ok(())
 }
 

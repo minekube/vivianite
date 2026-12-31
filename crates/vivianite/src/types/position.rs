@@ -11,7 +11,7 @@ pub struct Vector {
     pub z: f64,
 }
 
-boxed!(Vector, BlockChange, Vec<BlockChange>, BlockChange1_8, Vec<BlockChange1_8>);
+boxed!(Option<BlockPosition>, Vector, BlockChange, Vec<BlockChange>, BlockChange1_8, Vec<BlockChange1_8>);
 
 /// Three numbers of 15 bits and what they are multiplied with
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/math/LowPrecisionVectorType.java
@@ -94,6 +94,26 @@ impl Type for BlockPosition1_14 {
     fn write(&self, output: &mut Vec<u8>, value: &BlockPosition) -> Result<(), Error> {
         let [x, y, z] = [value.x, value.y, value.z].map(i64::from);
         let packed = (x & 0x3FF_FFFF) << 38 | (y & 0xFFF) | (z & 0x3FF_FFFF) << 12;
+        output.extend_from_slice(&packed.to_be_bytes());
+        Ok(())
+    }
+}
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/math/BlockPositionType1_8.java
+#[derive(Debug, Clone, Copy)]
+pub struct BlockPosition1_8;
+
+impl Type for BlockPosition1_8 {
+    type Value = BlockPosition;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<BlockPosition, Error> {
+        let packed = input.i64()?;
+        Ok(BlockPosition { x: (packed >> 38) as i32, y: (packed << 26 >> 52) as i32, z: (packed << 38 >> 38) as i32 })
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &BlockPosition) -> Result<(), Error> {
+        let [x, y, z] = [value.x, value.y, value.z].map(i64::from);
+        let packed = (x & 0x3FF_FFFF) << 38 | (y & 0xFFF) << 26 | (z & 0x3FF_FFFF);
         output.extend_from_slice(&packed.to_be_bytes());
         Ok(())
     }

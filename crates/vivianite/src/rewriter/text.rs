@@ -393,14 +393,16 @@ fn handle_old_json_hover_event(rules: Rules, event: &mut Object) -> Result<(), E
     match action.as_str() {
         "show_text" => {
             let key = if event.get("value").is_some() { "value" } else { "contents" };
-            process_json(rules, event.get_mut(key))
+            process_json(rules, event.get_mut(key))?;
         }
-        "show_entity" => match event.get_mut("contents") {
-            Some(Json::Object(contents)) => process_json(rules, contents.get_mut("name")),
-            _ => Ok(()),
-        },
-        _ => Ok(()),
+        "show_entity" => {
+            if let Some(Json::Object(contents)) = event.get_mut("contents") {
+                process_json(rules, contents.get_mut("name"))?;
+            }
+        }
+        _ => {}
     }
+    rules.own_json_hover_event(event)
 }
 
 fn handle_json_hover_event(rules: Rules, event: &mut Object) -> Result<(), Error> {

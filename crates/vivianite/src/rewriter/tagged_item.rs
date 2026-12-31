@@ -19,7 +19,7 @@ use crate::{Context, Error};
 #[derive(Debug, Clone)]
 pub(crate) struct ReadTexts {
     name: Option<Json>,
-    lore: Option<Vec<Json>>,
+    pub(crate) lore: Option<Vec<Json>>,
 }
 
 /// What is no JSON is a text

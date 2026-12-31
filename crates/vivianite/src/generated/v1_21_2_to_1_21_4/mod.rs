@@ -296,6 +296,6 @@ fn filter_5(event: &mut Event<'_, '_>) -> Result<(), Error> {
         _ => 1,
     };
     event.data.kind = 1;
-    java::set_data(&mut event.data, type_id)?;
+    java::put_data(&mut event.data, type_id);
     Ok(())
 }

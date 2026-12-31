@@ -139,6 +139,8 @@ const GEYSER_BASE: Reader = Values(&[Int, Float]); // Blocks of water and impuls
 
 // Each list is what a version has more than the one before it, or in another way. The last one counts.
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/ParticleType.java
+/// Falling dust is read like dust, although it has the state of a block
+pub(crate) static PARTICLES_1_13: List = &[("item", Reader::Item), ("block", BlockState), ("dust", DUST), ("falling_dust", DUST)];
 pub(crate) static PARTICLES_1_13_2: List = &[("item", Reader::Item), ("block", BlockState), ("dust", DUST), ("falling_dust", BlockState)];
 pub(crate) static PARTICLES_1_17: List = &[("dust_color_transition", DUST_TRANSITION), ("vibration", Vibration(VibrationFormat::V1_17))];
 pub(crate) static PARTICLES_1_18: List = &[("block_marker", BlockState)];
@@ -163,7 +165,8 @@ pub(crate) static PARTICLES_26_2: List =
 pub(crate) static PARTICLES_26_4: List = &[("current_down", FLOAT), ("bubble_column_up", FLOAT)]; // Radius, chance to pop
 
 /// From the oldest version on. A version has as many of them as there are up to its own.
-pub(crate) static PARTICLES: [List; 12] = [
+pub(crate) static PARTICLES: [List; 13] = [
+    PARTICLES_1_13,
     PARTICLES_1_13_2,
     PARTICLES_1_17,
     PARTICLES_1_18,

@@ -314,6 +314,6 @@ fn filter_6(event: &mut Event<'_, '_>) -> Result<(), Error> {
         _ => "medium",
     };
     event.data.kind = 4;
-    java::set_data(&mut event.data, String::from(type_))?;
+    java::put_data(&mut event.data, String::from(type_));
     Ok(())
 }

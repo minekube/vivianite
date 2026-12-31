@@ -29,7 +29,7 @@ pub(crate) fn relative_to_absolute_ticks(event: &mut Event<'_, '_>) -> Result<()
         .game_time;
     let remaining_anger_time = java::data_number(&event.data.value)?;
     event.data.kind = 2;
-    java::set_data(&mut event.data, current_game_time.wrapping_add(remaining_anger_time.ok_or(NULL)? as i64))?;
+    java::put_data(&mut event.data, current_game_time.wrapping_add(remaining_anger_time.ok_or(NULL)? as i64));
     Ok(())
 }
 

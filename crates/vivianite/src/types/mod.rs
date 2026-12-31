@@ -22,8 +22,8 @@ pub use number::{
 };
 pub use optional::Optional;
 pub use position::{
-    BlockChange, BlockChange1_8, BlockPosition, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition, GlobalPosition,
-    LowPrecisionVector, OldBlockChange, VarLongBlockChange, Vector,
+    BlockChange, BlockChange1_8, BlockPosition, BlockPosition1_8, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition,
+    GlobalPosition, LowPrecisionVector, OldBlockChange, VarLongBlockChange, Vector,
 };
 pub use sound::{Holder, HolderOf, ProfileProperty, Property, Sound, SoundEvent};
 pub use text::{Component, Text};
@@ -232,7 +232,10 @@ types! {
     FLOAT_ARRAY_PRIMITIVE: Array<Float> = Array(Float);
     BOOLEAN_ARRAY_PRIMITIVE: Array<Boolean> = Array(Boolean);
     LONG_ARRAY_PRIMITIVE: LongArray = LongArray;
+    BLOCK_POSITION1_8: BlockPosition1_8 = BlockPosition1_8;
     BLOCK_POSITION1_14: BlockPosition1_14 = BlockPosition1_14;
+    OPTIONAL_POSITION1_8: Optional<BlockPosition1_8> = Optional(BlockPosition1_8);
+    OPTIONAL_POSITION_1_14: Optional<BlockPosition1_14> = Optional(BlockPosition1_14);
     GLOBAL_POSITION: GlobalPosition = GlobalPosition;
     OPTIONAL_GLOBAL_POSITION: Optional<GlobalPosition> = Optional(GlobalPosition);
     LOW_PRECISION_VECTOR: LowPrecisionVector = LowPrecisionVector;
