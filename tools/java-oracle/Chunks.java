@@ -6,6 +6,7 @@ import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.util.MathUtil;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.List;
 import java.util.random.RandomGenerator;
 
 /**
@@ -26,6 +27,9 @@ final class Chunks {
     private final boolean hasLengths;
     private final boolean hasNames;
     private final boolean isTrusting;
+    private final boolean hasLight;
+    /** Since 1.18 a section can say that it is the same everywhere */
+    private final boolean canBeSingle;
     private final MappingData data;
     private final int sections, blockBits, biomes, biomeEntries, maxBiomeBits;
     /** Few different ones, so that the answers of Java can be compressed */
@@ -44,6 +48,8 @@ final class Chunks {
         this.countsFluids = server.newerThanOrEqualTo(ProtocolVersion.v26_1);
         this.hasLengths = server.olderThan(ProtocolVersion.v1_21_5);
         this.hasNames = server.olderThan(ProtocolVersion.v1_20_2);
+        this.hasLight = client.olderThan(ProtocolVersion.v1_18);
+        this.canBeSingle = server.newerThanOrEqualTo(ProtocolVersion.v1_18);
         this.isTrusting = server.olderThan(ProtocolVersion.v1_20);
         this.biomeEntries = isForEachBlock ? BLOCKS : 64;
         this.maxBiomeBits = isForEachBlock ? 8 : 3;
@@ -72,17 +78,85 @@ final class Chunks {
         Types.VAR_INT.writePrimitive(packet, blockEntities);
         final var types = data.getBlockEntityMappings();
         for (int i = 0; i < blockEntities; i++) {
-            int type = random.nextInt(types.size() + 1);
-            for (int tries = 0; tries < 20 && !isSeen(types.identifier(type)); tries++) type = random.nextInt(types.size());
+            final int size = types == null ? OLD.size() : types.size();
+            int type = random.nextInt(size + 1);
+            for (int tries = 0; tries < 20 && !isSeen(name(type)); tries++) type = random.nextInt(size);
             packet.writeByte(random.nextInt(256));
             packet.writeShort(random.nextInt(-64, 320));
             Types.VAR_INT.writePrimitive(packet, type);
-            final String name = types.identifier(type);
-            tag().write(packet, name == null || random.nextInt(8) == 0 ? null : tags.blockEntity(name));
+            final String name = name(type);
+            tag().write(packet, name == null || random.nextInt(8) == 0 ? null : name.endsWith("spawner") ? spawner() : tags.blockEntity(name));
         }
-        // The light, which no step since 1.18 reads
         if (isTrusting) packet.writeBoolean(random.nextBoolean());
-        for (int i = 0; i < 6; i++) packet.writeByte(0);
+        // The light, which only the step to 1.17.1 reads
+        if (hasLight) lightParts(packet);
+        else for (int i = 0; i < 6; i++) packet.writeByte(0);
+    }
+
+    /** The same until 1.17.1: only sections with something in them, all biomes behind each other, and block entities that say themselves what they are */
+    void chunk1_17(final ByteBuf packet, final int x, final int z) {
+        packet.writeInt(x);
+        packet.writeInt(z);
+        final long mask = random.nextInt(6) == 0 ? random.nextLong() : random.nextInt(1 << Math.min(sections, 20));
+        Types.LONG_ARRAY_PRIMITIVE.write(packet, random.nextInt(10) == 0 ? new long[]{mask, 0} : new long[]{mask});
+        tag().write(packet, new CompoundTag());
+        final int missing = random.nextInt(40) == 0 ? 1 : 0;
+        Types.VAR_INT.writePrimitive(packet, sections * 64 - missing);
+        final int biome = random.nextInt(Math.max(biomes, 1));
+        for (int i = missing; i < sections * 64; i++) Types.VAR_INT.writePrimitive(packet, random.nextInt(64) != 0 ? biome : random.nextInt(-1, Math.max(biomes, 1)));
+        final ByteBuf inside = Unpooled.buffer();
+        for (int i = 0; i < sections; i++) {
+            if ((mask >> i & 1) == 0) continue;
+            inside.writeShort(random.nextInt(BLOCKS));
+            palette(inside, BLOCKS, 4, 8, 15, data.getBlockStateMappings().size(), 4);
+        }
+        withLength(packet, inside);
+        final int blockEntities = random.nextInt(6);
+        Types.VAR_INT.writePrimitive(packet, blockEntities);
+        for (int i = 0; i < blockEntities; i++) {
+            final String name = List.of("sign", "mob_spawner", "skull", "minecraft:mob_spawner", "minecraft:campfire", "a:b", "sculk_sensor", "beehive").get(random.nextInt(8));
+            final CompoundTag tag = name.endsWith("spawner") ? spawner() : tags.blockEntity(name);
+            for (final String key : List.of("x", "y", "z")) {
+                if (random.nextInt(30) != 0) tag.put(key, random.nextInt(8) == 0 ? new com.viaversion.nbt.tag.DoubleTag(random.nextInt()) : new com.viaversion.nbt.tag.IntTag(random.nextInt(-100, 400)));
+            }
+            if (random.nextInt(30) != 0) tag.putString("id", name);
+            tag().write(packet, random.nextInt(60) == 0 ? null : tag);
+        }
+    }
+
+    /** The step from 1.18 to 1.17.1 has no names of block entities in its data */
+    private static final List<String> OLD = com.viaversion.viaversion.protocols.v1_17_1to1_18.data.BlockEntities1_18.blockEntityIds().object2IntEntrySet().stream()
+        .sorted(java.util.Comparator.comparingInt(it -> it.getIntValue())).map(it -> it.getKey()).toList();
+
+    private String name(final int type) {
+        if (data.getBlockEntityMappings() != null) return data.getBlockEntityMappings().identifier(type);
+        return type < OLD.size() ? OLD.get(type) : null;
+    }
+
+    private CompoundTag spawner() {
+        final CompoundTag entity = new CompoundTag();
+        entity.putString("id", "minecraft:pig");
+        final CompoundTag inside = new CompoundTag();
+        inside.put("entity", entity);
+        final CompoundTag tag = new CompoundTag();
+        if (random.nextInt(6) != 0) tag.put("SpawnData", random.nextBoolean() ? entity : inside);
+        else tag.putString("SpawnData", "a");
+        return tag;
+    }
+
+    /** Which sections have light from the sky and from blocks, which have none, and how much each block has */
+    void lightParts(final ByteBuf packet) {
+        for (int i = 0; i < 4; i++) Types.LONG_ARRAY_PRIMITIVE.write(packet, random.nextInt(4) == 0 ? new long[0] : new long[]{random.nextInt(1 << 10)});
+        for (int kind = 0; kind < 2; kind++) {
+            final int parts = random.nextInt(4);
+            Types.VAR_INT.writePrimitive(packet, parts);
+            for (int i = 0; i < parts; i++) {
+                final byte[] light = new byte[random.nextInt(10) == 0 ? random.nextInt(3) : 2048];
+                java.util.Arrays.fill(light, (byte) random.nextInt(256));
+                if (light.length > 0 && random.nextBoolean()) light[random.nextInt(light.length)] = 7;
+                Types.BYTE_ARRAY_PRIMITIVE.write(packet, light);
+            }
+        }
     }
 
     /** Before 1.20.2 the tag around everything had a name */
@@ -104,7 +178,7 @@ final class Chunks {
 
     /** Blocks that show a text or an item */
     private static boolean isSeen(final String name) {
-        return name != null && (name.endsWith("sign") || name.endsWith("shelf") || name.endsWith("campfire") || name.endsWith("vault") || name.endsWith("beacon"));
+        return name != null && (name.endsWith("sign") || name.endsWith("shelf") || name.endsWith("campfire") || name.endsWith("vault") || name.endsWith("spawner") || name.endsWith("beacon"));
     }
 
     private int coordinate() {
@@ -125,6 +199,16 @@ final class Chunks {
 
     /** One in {@code rarity} has different things in it */
     private void palette(final ByteBuf output, final int entries, final int minBits, final int maxBits, final int globalBits, final int ids, final int rarity) {
+        if (random.nextInt(rarity) != 0 && !canBeSingle) {
+            output.writeByte(random.nextInt(5));
+            Types.VAR_INT.writePrimitive(output, 1);
+            Types.VAR_INT.writePrimitive(output, random.nextInt(Math.max(ids, 1)));
+            // With another number of cells than there has to be, nobody looks at them
+            final int cells = random.nextInt(8) == 0 ? random.nextInt(3) : entries / 16;
+            Types.VAR_INT.writePrimitive(output, cells);
+            output.writeZero(cells * 8);
+            return;
+        }
         if (random.nextInt(rarity) != 0) {
             output.writeByte(0);
             Types.VAR_INT.writePrimitive(output, random.nextInt(Math.max(ids, 1)));
@@ -149,7 +233,7 @@ final class Chunks {
                 Types.VAR_INT.writePrimitive(output, id);
             }
         }
-        if (bits == 0) {
+        if (bits == 0 && canBeSingle) {
             if (hasLengths) Types.VAR_INT.writePrimitive(output, 0);
             return;
         }

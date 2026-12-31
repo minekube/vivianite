@@ -237,7 +237,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -746,6 +746,15 @@ final class Sessions {
         return true;
     }
 
+    private boolean around1_18(final List<Packet> played) {
+        if (!Around1_18.isMeant(client, server)) return true;
+        final var around = new Around1_18(random, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
+        for (int i = random.nextInt(6); i > 0; i--) {
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
+        }
+        return true;
+    }
+
     private boolean around1_19(final List<Packet> played) {
         if (!Around1_19.isMeant(client, server)) return true;
         final var around = new Around1_19(random, tags, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
@@ -1141,6 +1150,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_18)) return com.viaversion.viaversion.api.type.types.version.Types1_17.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19)) return com.viaversion.viaversion.api.type.types.version.Types1_18.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19_3)) return com.viaversion.viaversion.api.type.types.version.Types1_19.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19_4)) return com.viaversion.viaversion.api.type.types.version.Types1_19_3.ENTITY_DATA_TYPES.values();
@@ -1163,9 +1173,10 @@ final class Sessions {
         if (session.getProtocolInfo().getServerState() != State.PLAY) return true;
         final var protocol = serverProtocol();
         final var types = protocol.getPacketTypesProvider();
-        final var tracker = session.getEntityTracker(protocol);
-        // The steps between 26.4 and 26.4.1 have none, and look at no chunk
-        if (tracker == null) return true;
+        // The steps between 26.4 and 26.4.1 have none, and look at no chunk. The one from 1.17 to 1.17.1 has none either, and the next one has.
+        final var tracker = manager.getProtocolPath(client, server).reversed().stream().<com.viaversion.viaversion.api.data.entity.EntityTracker>map(it -> session.getEntityTracker(it.protocol())).filter(Objects::nonNull).findFirst().orElse(null);
+        if (tracker == null || tracker.currentWorldSectionHeight() <= 0) return true;
+        if (server.olderThan(ProtocolVersion.v1_18)) return chunks1_17(played, new Chunks(random, tags, data, client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent()));
         for (int i = random.nextInt(3); i > 0; i--) {
             final var made = new Chunks(random, tags, data, client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
             final boolean isWhole = random.nextBoolean() || server.olderThan(ProtocolVersion.v1_19_4);
@@ -1176,6 +1187,31 @@ final class Sessions {
             if (!isWorth(played, Direction.CLIENTBOUND, bytes)) continue;
             if (!record(played, new Packet(Direction.CLIENTBOUND, bytes))) return false;
             if (isWhole) valid.merge("PLAY LEVEL_CHUNK_WITH_LIGHT", 1, Integer::sum);
+        }
+        return true;
+    }
+
+    /** Until 1.17.1 the light of a chunk came before it, and changed later. The same chunk can also come again without it. */
+    private boolean chunks1_17(final List<Packet> played, final Chunks made) {
+        final int x = random.nextInt(-2, 2), z = random.nextInt(3) == 0 ? random.nextInt() : random.nextInt(2);
+        for (int i = random.nextInt(8); i > 0; i--) {
+            final String name = List.of("LIGHT_UPDATE", "LIGHT_UPDATE", "LEVEL_CHUNK", "LEVEL_CHUNK", "FORGET_LEVEL_CHUNK").get(random.nextInt(5));
+            final var packet = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, name));
+            if (name.equals("LEVEL_CHUNK")) {
+                made.chunk1_17(packet, x, z);
+            } else if (name.equals("LIGHT_UPDATE")) {
+                com.viaversion.viaversion.api.type.Types.VAR_INT.writePrimitive(packet, x);
+                com.viaversion.viaversion.api.type.Types.VAR_INT.writePrimitive(packet, z);
+                packet.writeBoolean(random.nextBoolean());
+                made.lightParts(packet);
+            } else {
+                packet.writeInt(x);
+                packet.writeInt(z);
+            }
+            final byte[] bytes = ByteBufUtil.getBytes(packet);
+            if (!isWorth(played, Direction.CLIENTBOUND, bytes)) continue;
+            if (!record(played, new Packet(Direction.CLIENTBOUND, bytes))) return false;
+            valid.merge("PLAY " + name, 1, Integer::sum);
         }
         return true;
     }

@@ -17,6 +17,7 @@ import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrim1_20_5;
 import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrimMaterial1_20_5;
 import com.viaversion.viaversion.api.minecraft.item.data.trim.ArmorTrimPattern;
 import com.viaversion.viaversion.api.minecraft.item.StructuredItem;
+import com.viaversion.viaversion.api.data.MappingData;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.types.version.VersionedTypesHolder;
@@ -63,16 +64,16 @@ final class Items {
     private int components;
     private int depth;
 
-    private Items(final Protocol<?, ?, ?, ?> atClient, final Protocol<?, ?, ?, ?> atServer, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Before1_20_5 before) {
+    private Items(final Protocol<?, ?, ?, ?> atClient, final Protocol<?, ?, ?, ?> atServer, final MappingData data, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Before1_20_5 before) {
         this.atClient = atClient;
         this.server = atServer.types();
         this.before = before;
         this.ofServer = atServer.getItemRewriter().itemType();
-        this.count = atServer.getMappingData().getItemMappings().size();
+        this.count = data.getItemMappings().size();
         this.random = random;
         this.dictionaries = dictionaries;
         this.tags = tags;
-        final var names = atServer.getMappingData().getFullItemMappings();
+        final var names = data.getFullItemMappings();
         for (int id = 0; names != null && id < names.size(); id++) if (names.identifier(id) != null) {
             if (List.of(Tags.OWN_NAMES).contains(names.identifier(id).replace("minecraft:", ""))) ownNames.add(id);
             if (!names.identifier(id).endsWith("_map")) continue;
@@ -91,7 +92,10 @@ final class Items {
     static Items of(final List<? extends Protocol<?, ?, ?, ?>> path, final RandomGenerator random, final List<Dictionary> dictionaries, final Tags tags, final Before1_20_5 before) {
         final var changing = path.stream().filter(it -> it.getItemRewriter() != null && (it.types() != null && it.mappedTypes() != null || before != null && it.getItemRewriter().mappedItemType() != null)).toList();
         if (changing.isEmpty()) return null;
-        final var items = new Items(changing.getFirst(), changing.getLast(), random, dictionaries, tags, before);
+        // The steps between 1.17 and 1.17.1 have the items of the next one
+        final var data = path.reversed().stream().map(Protocol::getMappingData).filter(it -> it != null && it.getItemMappings() != null).findFirst()
+            .orElse(com.viaversion.viaversion.protocols.v1_17_1to1_18.Protocol1_17_1To1_18.MAPPINGS);
+        final var items = new Items(changing.getFirst(), changing.getLast(), data, random, dictionaries, tags, before);
         changing.stream().map(it -> it.getClass().getSimpleName()).forEach(it -> {
             items.backups.add("VV|" + it);
             items.backups.add("VB|" + it);

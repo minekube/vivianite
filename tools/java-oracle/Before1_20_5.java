@@ -287,6 +287,8 @@ final class Before1_20_5 {
                 if (!tags.oneIn(400)) tag.putString("precipitation", tags.any("none", "rain", "snow"));
                 if (!tags.oneIn(400)) tag.putBoolean("has_precipitation", tags.oneIn(2));
                 tag.put("effects", effects);
+                // Until 1.18.2
+                if (!tags.oneIn(400)) tag.putString("category", tags.any("mountain", "none", "ocean"));
                 return tag;
             }
             case "chat_type" -> {
