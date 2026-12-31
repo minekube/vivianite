@@ -1151,7 +1151,7 @@ export class Vivianite implements World {
   private setting(node: Node): string | number | boolean | null {
     if (OUR_SETTINGS.includes(node.n!) || !/^(ViaVersion|ViaBackwards|ViaRewind)Config$/.test(simple(node.o ?? "")) || node.args.length > 0) return null;
     // We keep no log
-    if (node.n === "logTextComponentConversionErrors") return false;
+    if (node.n === "logTextComponentConversionErrors" || node.n === "logOtherConversionWarnings") return false;
     const above = this.program.classes.get(erased(node.o!));
     for (const it of above ? this.program.below(above.name) : []) {
       const field = it.methods.find((one) => one.name === node.n)?.node.body?.all?.[0]?.a?.n as string | undefined;
@@ -1391,8 +1391,13 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   /** The body of `step Class.method/n`, if there is one such method */
   methodOf(title: string): Node | undefined {
+    const classes = (step: string | undefined, name: string | undefined) => [...this.program.classes.values()].filter((it) => it.simple === name && stepOf(it.file) && stepModule(stepOf(it.file)!) === step);
+    if (!title.includes("/")) {
+      const [of, ...others] = classes(...(title.split(" ") as [string, string]));
+      return of && others.length === 0 ? { k: "block", l: 0, all: [...of.fields.values()] } : undefined;
+    }
     const [, step, name, method, count] = /^(\w+) ([\w.]+)\.(\w+)\/(\d+)$/.exec(title) ?? [];
-    const all = [...this.program.classes.values()].filter((it) => it.simple === name && stepOf(it.file) && stepModule(stepOf(it.file)!) === step)
+    const all = classes(step, name)
       .flatMap((it) => it.methods).filter((it) => it.name === method && it.sig.length === Number(count) && it.node.body);
     return all.length === 1 ? (all[0]!.node.body as Node) : undefined;
   }
@@ -1491,17 +1496,18 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const dynamic = (receiver && this.dynamic(receiver, body)) || node.o || "";
     const method = this.program.method(dynamic, node.n!, node.sig ?? []);
     const all = (method?.node.body?.all ?? []) as Node[];
-    if (!method || all.length !== 1 || all[0]!.k !== "return" || !["lambda", "ref"].includes(all[0]!.a?.k)) return refuse(node, `${node.n} as a handler`);
+    if (!method || all.length !== 1 || all[0]!.k !== "return" || !["lambda", "ref", "call"].includes(all[0]!.a?.k)) return refuse(node, `${node.n} as a handler`);
     const inner = new Body(this, { ...body.around, of: method.of, dynamic });
     inner.prepare(method.node.body, method.node.params).forEach((it, index) => {
       const value = body.expression(node.args[index]!);
-      if (node.args[index]!.c === undefined && value.symbol !== "type" && !(node.args[index]!.k === "sel" && this.known.packets.has(simple(node.args[index]!.o ?? "")))) refuse(node, "a handler that is made with a value");
+      if (node.args[index]!.k !== "lit" && node.args[index]!.c === undefined && value.symbol !== "type" && !(node.args[index]!.k === "sel" && this.known.packets.has(simple(node.args[index]!.o ?? "")))) refuse(node, "a handler that is made with a value");
       inner.parameter(it, value);
     });
-    return [inner, all[0]!.a as Node];
+    const given = all[0]!.a as Node;
+    return given.k === "call" ? this.givenHandler(inner, given) : [inner, given];
   }
 
-  private handlerOf(body: Body, node: Node): string {
+  handlerOf(body: Body, node: Node): string {
     if (node.k === "id") return this.sharedHandler(body, body.functionOf(node), snake(node.n!));
     if (node.k === "lambda") return body.handler(node);
     if (node.k === "new" && node.body) {
@@ -1995,7 +2001,11 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const isIt = (it: Node) => it.k === "id" && it.n === field.n && it.s === "field";
     // To call it, to give it away, or to put something at a place of it
     const changes = (it: Node) => (it.k === "call" && [it.of, ...(it.args as Node[])].some((one) => one && isIt(one))) || (it.k === "assign" && [...walk(it.a)].some(isIt));
-    const uses = (of.node.members as Node[]).filter((it) => it.k === "block" && it.static).flatMap((it) => (it.all as Node[]).filter((one) => [...walk(one)].some(changes)));
+    const blocks = field.static ? (of.node.members as Node[]).filter((it) => it.k === "block" && it.static) : of.methods.filter((it) => it.name === "<init>").map((it) => it.node.body as Node);
+    if (!field.static) for (const it of of.methods) for (const one of it.node.body && it.name !== "<init>" ? walk(it.node.body) : []) {
+      if (one.k === "call" && one.of && isIt(one.of) && !/^(get|getOrDefault|containsKey|contains|isEmpty|size)$/.test(one.n!)) return refuse(at, `${field.n}, which a class changes later`);
+    }
+    const uses = blocks.flatMap((it) => (it.all as Node[]).filter((one) => [...walk(one)].some(changes)));
     if (uses.length === 0) return null;
     return uses.map((it) => {
       const call = it.k === "do" ? (it.a as Node) : it;

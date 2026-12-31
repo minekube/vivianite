@@ -33,6 +33,7 @@ const KNOWN: Record<string, RustType> = {
   "com.viaversion.viaversion.api.minecraft.item.data.AttributeModifiers1_21.Display": { kind: "value", rust: "java::Display" },
   "com.viaversion.viaversion.api.minecraft.item.data.AttributeModifiers1_21.OverrideText": { kind: "value", rust: "java::Display" },
   "java.util.UUID": { kind: "copy", rust: "u128" },
+  "java.time.Instant": { kind: "copy", rust: "i64" },
   "java.lang.StringBuilder": { kind: "object", rust: "String" },
   "java.util.BitSet": { kind: "object", rust: "Vec<u8>" },
   [`${NBT}CompoundTag`]: { kind: "object", rust: "Compound" },

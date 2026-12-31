@@ -137,6 +137,8 @@ export interface World {
   versionType(node: Node, name: string, receiver: Value): Value;
   /** What handles a packet, as a function or a closure */
   handler(body: Body, node: Node, packet: Node | string): string;
+  /** The function that is a handler, or the closure */
+  handlerOf(body: Body, node: Node): string;
   /** Notes a statement that has no translation, and gives its place and why */
   refused(body: Body, node: Node, error: Refused): string;
   /** What a class does with the arguments of commands, as a constant */
@@ -153,7 +155,7 @@ export interface World {
   mutatesDeeply(method: Method, parameter: number): boolean;
   /** Makes the type of a class, if there is none yet */
   struct(of: Class, at: Node): void;
-  configure(body: Body, node: Node, kind: "filter" | "registry entry" | "entries" | "removed registry" | "tags" | "effect" | "removed effects" | "replacement", key: string, code: (name: string) => string): Value;
+  configure(body: Body, node: Node, kind: "filter" | "registry entry" | "entries" | "removed registry" | "tags" | "effect" | "removed effects" | "replacement" | "old enchantment", key: string, code: (name: string) => string): Value;
   dynamic(value: Value, body: Body): string | null;
   /** Whether two components are written in the same way */
   isSameType(a: string, b: string): boolean;
@@ -238,7 +240,7 @@ const literals = (code: string): string | undefined =>
   /^vec!\[(String::from\("[^"\\]*"\)(, )?)+\]$/.test(code) ? code.slice(4).replaceAll(/String::from\(("[^"]*")\)/g, "$1") : undefined;
 
 export class Body {
-  private readonly variables = new Map<Node, Variable>();
+  readonly variables = new Map<Node, Variable>();
   private readonly order = new Map<Node, number>();
   /** The ways of `if` and `switch` that lead to the use of a variable */
   private readonly ways = new Map<Node, [Node, number][]>();

@@ -49,7 +49,15 @@ const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "
 
 /** Registries that a step sends as a whole */
 const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "chat-registry-1.19", "chat-registry-1.19.1", "chat-types-1.19", "damage-types-1.19.4", "damage-types-1.20.3", "dispense-behavior-registry-26.4", "enchantments-1.21", "jukebox-songs-1.21", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
-const BACKWARDS_REGISTRY_FILES = ["trim_pattern-1.19.4"];
+const BACKWARDS_REGISTRY_FILES = ["chat-types-1.19.1", "trim_pattern-1.19.4"];
+
+/** What `loadExtras` of ViaBackwards changes with the settings that it brings along: from an id to another one, and the new id */
+const CHANGED_IDS: Record<string, Record<string, [from: number, to: number, id: number][]>> = {
+  // A shrieker is crying obsidian, sculk-shriekers-to-crying-obsidian
+  "1.19to1.18": { blockstates: [[18900, 18907, 16082]], items: [[329, 329, 1065]] },
+};
+/** How often its sources do that, with one that isn't used: scaffolding-to-water is off */
+const PLACES_OF_CHANGED_IDS = 3;
 
 const NONE = 0xffff;
 const u16 = (values: Iterable<number>) => {
@@ -192,6 +200,8 @@ const generate = Effect.gen(function* () {
         const all = [...text.matchAll(/^ +mapEntityTypeWithData\(EntityTypes\w+(?:\.EntityType)?\.(\w+), EntityTypes\w+(?:\.EntityType)?\.(\w+)\)/gm)];
         if (step && all.length > 0) replacements.set(step, all.map(([, of, by]) => [of!.toLowerCase(), by!.toLowerCase()]));
       }
+      const places = texts.join("\n").match(/Mappings\.setNewId\((?!id, mappedId)/g)?.length;
+      if (places !== PLACES_OF_CHANGED_IDS) throw new Error(`ids are changed in ${places} places`);
       return texts.join("\n");
     },
     catch: (error) => new DataError({ message: `The sources of ViaBackwards: ${error}` }),
@@ -246,6 +256,11 @@ const generate = Effect.gen(function* () {
             back = forward.get(`${to}to${from}`);
             // Java wraps it, and then it no longer calls itself an identity
             if (back) ids ??= { ...identity(back.mappedSize, back.to.length), isIdentity: false };
+          }
+          for (const [first, last, id] of folder === BACKWARDS ? (CHANGED_IDS[`${from}to${to}`]?.[registry] ?? []) : []) {
+            if (!ids) throw new Error(`there are no ids of ${registry} to change`);
+            const own = identity(ids.to.length, ids.mappedSize);
+            ids = { ...ids, to: (ids.isIdentity ? own : ids).to.map((it, old) => (old >= first && old <= last ? id : it)), isIdentity: false };
           }
           if (registry === "entities" && folder === BACKWARDS && before) {
             const sorted = [...global.get("entities")!.place.keys()];

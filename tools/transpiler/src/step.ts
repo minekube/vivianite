@@ -207,6 +207,15 @@ export class StepWriter {
     return this.body.expression({ k: "call", l: method.node.l, n: getter, sig: [], args: [], o: this.step.protocol.name, t: method.node.t!, of: { k: "id", l: method.node.l, n: "this", t: this.step.protocol.name } });
   }
 
+  /** Who changes texts. The shared code only asks the one that the protocol tells it about. */
+  private texts(): Value | null {
+    const told = this.rewriter("getComponentRewriter");
+    if (told || this.own("getComponentRewriter")) return told;
+    const { program } = this.world;
+    const own = [...this.step.protocol.fields.values()].filter((it) => it.init?.k === "new" && [...program.family(erased(it.init.o ?? it.t!))].some((of) => of.simple === "ComponentRewriterBase"));
+    return own.length === 1 ? { code: "RULES", type: erased(own[0]!.init.o ?? own[0]!.t!), mode: "symbol", symbol: "rewriter" } : null;
+  }
+
   /** The modules of the packets: from and to for the client, from and to for the server */
   private packetSets(): string[][] {
     const { protocol } = this.step;
@@ -258,7 +267,7 @@ serverbound_to: &[${server}],
   }
 
   private hook(it: Hook): string | null {
-    const rewriter = this.attempt(() => this.rewriter(it.getter));
+    const rewriter = this.attempt(() => (it.getter === "getComponentRewriter" ? this.texts() : this.rewriter(it.getter)));
     if (!rewriter) return null;
     const known = this.world.program.classes.get(erased(rewriter.type));
     if (!known) return null;
@@ -364,6 +373,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     for (const it of added) if (it.refused) this.problems.push(`${it.refused.of.file.split("/").at(-1)}:${it.refused.at.l} ${it.refused.shape}`);
     const gone = of("removed effects").flatMap((it) => it.key.split(","));
     if (gone.length > 0) parts.push(`fn removed_enchantment_effects(&self) -> &'static [&'static str] {\n&[${gone.map(string).join(", ")}]\n}`);
+    const old = of("old enchantment").map((it) => it.key);
+    if (old.length > 0) parts.push(`fn old_enchantments(&self) -> rewriter::old_enchantments::Unknown {\nrewriter::old_enchantments::Unknown { names: &[${old.map((it) => it.slice(it.indexOf(" ") + 1)).join(", ")}], is_json: ${old[0]!.split(" ")[0]} }\n}`);
     const effects = of("effect");
     if (effects.length > 0) {
       const lines = effects.map((it) => `${string(it.key)} => ${refused(it) || `${it.name}(effect).map(|_| true)`},`);
@@ -381,7 +392,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const { step, world } = this;
     const { protocol } = step;
     const getters = ["getEntityRewriter", "getItemRewriter", "getBlockRewriter", "getComponentRewriter", "getParticleRewriter", "getTagRewriter", "getRegistryDataRewriter", "getRecipeRewriter"];
-    if (!this.own("getMappingData") && getters.every((it) => !this.own(it))) return null;
+    if (!this.own("getMappingData") && getters.every((it) => !this.own(it)) && !world.configured.some((it) => it.step === step)) return null;
     const parts: string[] = [`fn is_backwards(&self) -> bool {\n${step.isBackwards}\n}`];
     if (step.table) parts.push(`fn data(&self) -> &'static StepData {\n&tables::${step.table}\n}`);
 
@@ -420,7 +431,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const format = recipes && [...world.program.family(recipes.type)].map((it) => RECIPES[it.simple]).find((it) => it);
     const hasOwnFormat = [...world.known.byHand.keys()].some((it) => it.startsWith(`${step.name} `) && it.endsWith(".handleSmithingTrimSlotDisplay/1"));
     if (format && !hasOwnFormat) parts.push(`fn recipes(&self) -> rewriter::recipe::Format {\nrewriter::recipe::Format::${format}\n}`);
-    const texts = this.attempt(() => this.rewriter("getComponentRewriter"));
+    const texts = this.attempt(() => this.texts());
     if (texts && [...world.program.family(texts.type)].some((it) => it.simple === "JsonNBTComponentRewriter")) {
       const version = (name: string): string => {
         const method = [...world.program.family(texts!.type)].flatMap((it) => it.methods).find((it) => it.name === name && it.node.body)!;
@@ -502,7 +513,9 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
   private lost() {
     for (const [, of, it] of this.constructed()) if (!this.isRewriter(of) && of.name !== this.step.protocol.name) {
       const isConverter = (one: Node) => one.k === "do" && one.a.k === "call" && /^register(Empty)?$/.test(one.a.n!) && simple(one.a.args[0]?.t ?? "").startsWith("StructuredDataKey");
-      const lost = (it.node.body.all as Node[]).find((one) => !isConverter(one) && (one.k !== "do" || (one.a.k === "call" && !/^(super|this|<init>)$/.test(one.a.n!))));
+      // Whoever asks for the map gets it with these or is refused
+      const isPut = (one: Node) => one.k === "do" && one.a.k === "call" && one.a.n === "put" && one.a.of?.k === "id" && one.a.of.s === "field" && (one.a.args as Node[]).every((given) => given.c !== undefined);
+      const lost = (it.node.body.all as Node[]).find((one) => !isConverter(one) && !isPut(one) && (one.k !== "do" || (one.a.k === "call" && !/^(super|this|<init>)$/.test(one.a.n!))));
       if (lost) this.problems.push(this.note(new Refused(lost, `what a ${of.simple} does when it is made`), of));
     }
   }
@@ -586,6 +599,9 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const user = init.node.params[0].n as string;
     const lines: string[] = [];
     const isStored = (it: Node): boolean => {
+      // `if (!user.has(Some.class)) user.put(new Some())`
+      const asked = it.k === "if" && !it.else && it.if.k === "un" && it.if.op === "!" ? (it.if.a as Node) : null;
+      if (asked) return asked.k === "call" && asked.n === "has" && ((it.then.k === "block" ? it.then.all : [it.then]) as Node[]).every(isStored);
       if (it.k !== "do" || it.a.k !== "call") return false;
       const call = it.a as Node;
       if (/^(addEntityTracker|addItemHasher|setItemHasher|setEntityTracker|setClientWorld)$/.test(call.n!)) return true;
@@ -667,11 +683,21 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     if (hasName) this.attempt(() => {
       const constructor = of.methods.find((it) => it.name === "<init>")!.node;
       const above = (constructor.body.all as Node[]).find((it) => it.k === "do" && it.a.k === "call" && it.a.n === "super")?.a ?? refuse(constructor, "the types of names");
-      if (above.args.length !== 3) return void refuse(above, "the types of names");
+      // Up to 1.19 all have those of 1.14
+      const isOld = above.args.length === 1;
+      const from = isOld ? family.find((it) => it.simple === "EntityRewriter")! : of;
+      const inside = isOld ? from.methods.find((it) => it.name === "<init>" && it.sig.length === 1)!.node : constructor;
+      const given = isOld ? (inside.body.all[0].a as Node) : above;
+      if (given.args.length !== 3) return void refuse(above, "the types of names");
+      if (isOld) {
+        const [name, isShown] = (given.args as Node[]).slice(1).map((it) => world.program.classes.get(erased(it.o ?? ""))?.fields.get(it.n!)?.init?.args?.[0]?.c ?? refuse(above, "the types of names"));
+        parts.push(`fn entity_name_types(&self) -> (i32, i32) {\n(${name}, ${isShown})\n}`);
+        return;
+      }
       const body = new Body(world, { ...this.body.around, of, dynamic: of.name });
       body.prepare(constructor.body, constructor.params);
       if (this.world.known.settings.get("always-show-original-mob-name") !== "true") return void refuse(above, "names that are not shown");
-      parts.push(`fn entity_name_types(&self) -> (i32, i32) {\n(${body.expression(above.args[1]).code}, ${body.expression(above.args[2]).code})\n}`);
+      parts.push(`fn entity_name_types(&self) -> (i32, i32) {\n(${body.expression(given.args[1]).code}, ${body.expression(given.args[2]).code})\n}`);
     }, of);
     return parts;
   }
@@ -690,7 +716,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const seen = new Set<Method>();
     // A rewriter of another step that this one only asks something isn't one that the protocol has
     const own = new Set(["getEntityRewriter", "getItemRewriter", "getBlockRewriter", "getComponentRewriter", "getTagRewriter", "getParticleRewriter", "getRegistryDataRewriter", "getRecipeRewriter"]
-      .flatMap((it) => [...program.family(erased(this.attempt(() => this.rewriter(it))?.type ?? ""))].map((of) => of.name)));
+      .flatMap((it) => [...program.family(erased(this.attempt(() => (it === "getComponentRewriter" ? this.texts() : this.rewriter(it)))?.type ?? ""))].map((of) => of.name)));
     for (const name of made) if (!program.is(name, `${VIA}api.platform.providers.Provider`)) for (const of of program.family(name)) {
       if (!stepOf(of.file) || this.world.life(of) !== "one" || SHARED_RECIPES.has(of.simple) || program.is(of.name, `${VIA}api.type.types.version.VersionedTypesHolder`)) continue;
       if (stepOf(of.file) !== this.step.java && !own.has(of.name)) continue;

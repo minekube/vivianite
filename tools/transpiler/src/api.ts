@@ -8,11 +8,15 @@
 import type { Body, Value } from "./body.ts";
 import { isStatement, refuse } from "./body.ts";
 import { paren, snake, string, variable } from "./names.ts";
-import { erased, type Node, simple, typeArguments } from "./tree.ts";
+import { erased, type Node, simple, typeArguments, walk } from "./tree.ts";
 import { element, entry, isList, isNumber, isSet, isText, unboxed } from "./types.ts";
 
 export type Call = Node & { args: Node[]; sig: string[] };
 type Entry = string | ((body: Body, node: Call, change: boolean) => Value);
+
+/** A number whose type Rust can't see where any would do. It would take an int. */
+const exact = (code: string, type: string | undefined): string =>
+  /^-?\d+$/.test(code) && /^(byte|long|java\.lang\.(Byte|Long))$/.test(type ?? "") ? `${code}_i${/byte/i.test(type!) ? 8 : 64}` : code;
 
 const own = (code: string, type: string, optional = false): Value => ({ code, type, mode: "own", optional });
 const symbol = (name: string, type: string, code = "", optional = false): Value => ({ code, type, mode: "symbol", symbol: name, optional });
@@ -329,7 +333,7 @@ const mapGet: Entry = (body, node, change) => {
   return { code: `java::find(${constants(body, map)}, ${body.copy(key, "int")})`, type: value, mode: isText(value) ? "ref" : "own", optional: true };
 };
 
-const processText: Entry = (body, node) => nothing(`rewriter::text::process_text(RULES, ${body.argument(node.args[1]!, node.sig![1]!, true, true)})?`);
+const processText: Entry = (body, node) => nothing(`rewriter::text::${body.around.step?.protocol.methods.some((it) => it.name === "getComponentRewriter") ? "process_text" : "process_json"}(RULES, ${body.argument(node.args[1]!, node.sig![1]!, true, true)})?`);
 
 /** An item that is changed and given back: the same one where somebody has it, or one that only goes through this */
 const changedItem = (direction: "client" | "server"): Entry => (body, node) => {
@@ -471,12 +475,37 @@ const typeMapper = (key: TypeList): Entry => (body, node) => {
 const isJson = (body: Body, it: Value) => !body.world.readsTags(it.symbol === "this" ? (body.around.dynamic ?? it.type) : it.type, body.around.step);
 
 /** What a step says about tags while it registers its packets or after its data are there */
+/** A handler that another one calls at its end or in its middle */
+const handled = (body: Body, node: Node, code: string): Value => {
+  if (/^[\w:]+$/.test(code)) return nothing(`${code}(wrapper, ${context(body, node)})?`);
+  const inside = /^\|wrapper, (_|context)\| \{\n([\s\S]*;)\nOk\(\(\)\)\n?\}$/.exec(code);
+  if (!inside || inside[2]!.includes("return ") || (inside[1] === "context" && context(body, node) !== "context")) return refuse(node, "a handler that stops on its own");
+  return nothing(`{\n${inside[2]}\n}`);
+};
+
+/** The class that something in a variable really has: `CommandRewriter<...> it = new CommandRewriter1_19(this)` */
+const madeAs = (body: Body, node: Node): string => {
+  const made = body.variables.get(node)?.node.init as Node | undefined;
+  return made?.k === "new" ? (made.body?.n ?? erased(made.o ?? made.t!)) : erased(node.t!);
+};
+
+/** The numbers of an array that a loop fills: `for (int i = 0; i < x.length; i++) x[i] = i + 1;` */
+const counted = (body: Body, node: Node): number[] | null => {
+  const it = node.k === "id" ? body.variables.get(node) : null;
+  const size = it?.node.init?.k === "array" && !it.node.init.values ? it.node.init.sizes?.[0]?.c : undefined;
+  if (typeof size !== "number" || size > 1024) return null;
+  const all = (body.around.of.methods.flatMap((one) => (one.node.body ? [...walk(one.node.body)] : [])) as Node[]).filter((one) => one.k === "for" && [...walk(one)].some((id) => id.k === "id" && body.variables.get(id) === it));
+  const only = all.length === 1 ? JSON.stringify(all[0], (key, value) => (["l", "e", "t", "s", "o", "sig", "loops", "lambdas", "static"].includes(key) ? undefined : value)) : "";
+  const known = `{"k":"for","init":[{"k":"var","n":"i","init":{"k":"lit","c":0}}],"while":{"k":"bin","op":"<","a":{"k":"id","n":"i"},"b":{"k":"sel","n":"length","of":{"k":"id","n":"${node.n}"}}},"next":[{"k":"do","a":{"k":"un","op":"x++","a":{"k":"id","n":"i"}}}],"body":{"k":"block","all":[{"k":"do","a":{"k":"assign","a":{"k":"at","a":{"k":"id","n":"${node.n}"},"i":{"k":"id","n":"i"}},"b":{"k":"bin","op":"+","a":{"k":"id","n":"i"},"b":{"k":"lit","c":1}}}}]}}`;
+  return only === known ? Array.from({ length: size }, (_, index) => index + 1) : refuse(node, "an array that is filled in another way");
+};
+
 const tagChange = (list: string, kinds: string[], more = "") => (body: Body, node: Call, _: boolean): Value => {
   const parts = kinds.map((kind, index) => {
     const it = node.args[index]!;
     if (kind === "type") return body.copy(it);
     if (kind === "ids") {
-      const ids = (node.args.slice(index) as Node[]).flatMap((one) => (one.k === "array" ? (one.values as Node[]) : [one])).map((one) => (typeof one.c === "number" ? one.c : refuse(one, "ids of a tag that aren't written here")));
+      const ids = (node.args.slice(index) as Node[]).flatMap((one): (number | Node)[] => (one.k === "array" ? (one.values as Node[]) : (counted(body, one) ?? [one]))).map((one) => (typeof one === "number" ? one : typeof one.c === "number" ? one.c : refuse(one, "ids of a tag that aren't written here")));
       return `&[${ids.join(", ")}]`;
     }
     if (typeof it.c !== "string") return refuse(it, "the name of a tag that isn't written here");
@@ -520,7 +549,7 @@ export const API: Record<string, Entry> = {
   "EntityDataFilter.Builder.mapDataType/1": filtered((body, node, name) => {
     const given: Value = { code: "event.data.kind", type: "int", mode: "own" };
     const code = body.function(node.args[0]!, [given], "int");
-    return `fn ${name}(${EVENT}) -> Result<(), Error> {\nevent.data.kind = (|| -> Result<i32, Error> ${code.startsWith("{") ? code : `{\n${code}\n}`})()?;\nOk(())\n}`;
+    return `fn ${name}(${EVENT}) -> Result<(), Error> {\nlet kind = (|| -> Result<i32, Error> ${code.startsWith("{") ? code : `{\n${code}\n}`})()?;\nrewriter::entity_data::set_kind(RULES, event.data, kind)\n}`;
   }),
   // A type that isn't there is a mistake of whoever has sent it
   "AbstractEntityDataTypes.byId/1": (body, node) => own(`rewriter::entity_data::known_kind(RULES, ${body.copy(node.args[0]!)})?`, "com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType"),
@@ -586,19 +615,23 @@ export const API: Record<string, Entry> = {
   "EntityDataHandlerEvent.createExtraData/1": "$0.extra.push($1o)",
   "EntityData.setId/1": (body, node) => nothing(`${body.expression(node.of!, true).code}.index = ${body.copy(node.args[0]!)}`),
   "EntityData.dataType/0": (body, node) => (body.startsAs(node.of!, "dataAtIndex") ? own(`java::new_kind(${body.shared(body.present(body.expression(node.of!), node, false), node)})`, node.t!) : body.template("$0.kind", node, false)),
-  "EntityData.setDataType/1": (body, node) => nothing(`${body.expression(node.of!, true).code}.kind = ${body.copy(node.args[0]!)}`),
+  "EntityData.setDataType/1": (body, node) => {
+    const [data, kind] = [body.expression(node.of!, true).code, body.copy(node.args[0]!)];
+    const set = (kind: string) => `rewriter::entity_data::set_kind(RULES, &mut ${data}, ${kind})?`;
+    return nothing(/^\w+$/.test(kind) ? set(kind) : `{\nlet kind = ${kind};\n${set("kind")}\n}`);
+  },
   "EntityData.setValue/1": (body, node) => {
     const [to, given] = [body.expression(node.of!, true).code, node.args[0]!];
     const value = body.expression(given);
     if (/^(int|java\.lang\.Integer)$/.test(value.type)) return nothing(`java::set_number(&mut ${to}, ${body.optionalOwned(value, given, "int")})?`);
     if (simple(value.type) === "CompoundTag") return nothing(`java::set_compound(&mut ${to}, ${body.optionalOwned(value, given, value.type)})?`);
-    return nothing(`java::set_data(&mut ${to}, ${body.owned(value, given)})?`);
+    return nothing(`java::set_data(&mut ${to}, ${exact(body.owned(value, given), value.type)})?`);
   },
   "new EntityData/3": (body, node) => {
     const value = node.args[2]!;
     if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String)|com\.viaversion\.viaversion\.api\.minecraft\.(Particle|Quaternion))$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
     if (/^optional|State/.test(node.args[1]!.n ?? "")) return refuse(node, "data of an entity that can be nothing");
-    return own(`java::entity_data(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!)}, ${body.owned(body.expression(value), value)})`, node.t!);
+    return own(`java::entity_data(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!)}, ${exact(body.owned(body.expression(value), value), value.t)})`, node.t!);
   },
   "EntityData.setTypeAndValue/2": (body, node) => {
     const it = body.expression(node.of!, true).code;
@@ -708,7 +741,7 @@ export const API: Record<string, Entry> = {
     if (name === "handle1_19") return nothing(`rewriter::command::handle(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)}, &${commands})?`);
     return nothing(`registry.register(${body.copy(node.args[0]!)}, |wrapper, context| rewriter::command::handle(RULES, wrapper, context, &${commands}))`);
   }])),
-  "CommandRewriter.handleArgument/2": (body, node) => nothing(`${body.world.parsers(body, node, node.of?.k === "id" && node.of.n !== "super" && node.of.n !== "this" ? erased(node.of.t!) : body.around.dynamic)}(${body.expression(node.args[0]!).code}, ${context(body, node)}, ${body.text(body.expression(node.args[1]!), node.args[1]!)})?`),
+  "CommandRewriter.handleArgument/2": (body, node) => nothing(`${body.world.parsers(body, node, node.of?.k === "id" && node.of.n !== "super" && node.of.n !== "this" ? madeAs(body, node.of) : body.around.dynamic)}(${body.expression(node.args[0]!).code}, ${context(body, node)}, ${body.text(body.expression(node.args[1]!), node.args[1]!)})?`),
   "CommandRewriter.handleSuggestionType/1": (body, node) => nothing(`${body.expression(node.args[0]!).code}.passthrough(STRING)?`),
   "CommandRewriter.handleArgumentType/1": (body, node) => own(`rewriter::command::new_name(RULES, ${body.text(body.expression(node.args[0]!), node.args[0]!)})`, node.t!, true),
   "CommandRewriter.handleArgumentType/2": (body, node) => own(`rewriter::command::new_name(RULES, ${body.text(body.expression(node.args[1]!), node.args[1]!)})`, node.t!, true),
@@ -768,6 +801,17 @@ export const API: Record<string, Entry> = {
   },
   "StructuredItemRewriter.removeBackupTag/2": "rewriter::item::take(RULES, $1m, $2) -> own?",
   "ItemRewriter.nbtTagName/0": (_, node) => ({ code: "RULES.backup_name()", type: node.t!, mode: "ref" }),
+  "BackwardsItemRewriterBase.nbtTagName/0": (_, node) => ({ code: "RULES.backup_name()", type: node.t!, mode: "ref" }),
+  "EnchantmentRewriter.registerEnchantment/2": (body, node) => {
+    const all = (body.around.of.methods.flatMap((one) => (one.node.body ? [...walk(one.node.body)] : [])) as Node[]).concat([...body.around.of.fields.values()].map((it) => it.init as Node));
+    const made = all.filter((it) => it?.k === "new" && simple(it.t ?? "") === "EnchantmentRewriter");
+    const json = made.length === 1 ? (made[0]!.args.length === 1 ? true : made[0]!.args[1].c) : undefined;
+    const [name, text] = node.args.map((it) => (typeof it.c === "string" ? it.c : refuse(it, "an enchantment that isn't written here")));
+    if (json === undefined) return refuse(node, "how enchantments are shown");
+    return body.world.configure(body, node, "old enchantment", `${json} (${JSON.stringify(name!.replace(/^minecraft:/, ""))}, ${string(text!)})`, () => "");
+  },
+  "EnchantmentRewriter.handleToClient/1": "rewriter::old_enchantments::to_client(RULES, $1m)?",
+  "EnchantmentRewriter.handleToServer/1": "rewriter::old_enchantments::to_server(RULES, $1m)",
   "ItemRewriter.nbtTagName/1": "rewriter::item::backup_name(RULES, $1)",
   "ParticleRewriter.rewriteParticle/2": (body, node) => nothing(`rewriter::particle::rewrite(RULES, ${body.expression(node.args[0]!).code}, ${body.changeable(body.expression(node.args[1]!, true), node.args[1]!)})?`),
   "ParticleRewriter.passthroughParticle/1": (body, node) => nothing(`rewriter::particle::passthrough(RULES, ${body.expression(node.args[0]!).code}, ${context(body, node)})?`),
@@ -835,6 +879,9 @@ export const API: Record<string, Entry> = {
     if (body.around.step?.isBackwards || !it.code.includes("tables::")) return refuse(node, "an old item of an unknown step");
     return own(`java::old_item_id(${it.code}.items.as_ref(), ${body.copy(node.args[0]!)})?`, "int");
   },
+  "MappingData.getPaintingMappings/0": table("paintings"),
+  "MappingDataBase.getPaintingMappings/0": table("paintings"),
+  "Mappings.getNewIdOrDefault/2": "java::new_id_or($0, $1, $2)?",
   "KeyMappings.idToKey/1": (body, node) => {
     const it = body.expression(node.of!);
     if (it.symbol === "names") return { code: `java::name_at(${it.code}, ${body.copy(node.args[0]!)})`, type: node.t!, mode: "ref", optional: true };
@@ -930,11 +977,12 @@ export const API: Record<string, Entry> = {
     const it = node.args[0]!;
     const wrapper: Value = { code: "wrapper", type: "com.viaversion.viaversion.api.protocol.packet.PacketWrapper", mode: "mut" };
     if (it.k === "lambda") return nothing(`{\n${body.inline(it, [wrapper], false)}\n}`);
-    if (it.k === "call") {
-      const [inner, given] = body.world.givenHandler(body, it);
+    if (it.k === "call" || it.k === "id") {
+      const [inner, given] = it.k === "id" ? [body, body.functionOf(it)] : body.world.givenHandler(body, it);
       if (given.k === "lambda") return nothing(`{\n${inner.inline(given, [wrapper], false)}\n}`);
-      return refuse(it, `the handler ${given.n}`);
+      return handled(body, it, inner.world.handlerOf(inner, given));
     }
+    if (it.k === "ref") return handled(body, it, body.world.handlerOf(body, it));
     return nothing(body.world.call(body, { ...it, handled: wrapper }, body.program.method(it.o ?? "", it.n!, it.sig ?? []) ?? refuse(it, `${simple(it.o ?? "?")}.${it.n} as a handler`), null).code);
   },
 
@@ -1173,9 +1221,13 @@ export const API: Record<string, Entry> = {
   "Integer.intValue/0": "$0",
   "Integer.floatValue/0": "$0 as f32",
   "Number.intValue/0": "$0",
+  "Double.intValue/0": "($0 as i32)",
   "VelocityUtil.toLegacyVelocity/1": "math::to_legacy_velocity($1)",
   "Via.getConfig/0": (body, node) => symbol("config", node.t!, context(body, node)),
   "ViaVersionConfig.ignore1_20_5To1_21_4ClickItems/0": "!$0.route().settings().reads_1_20_5_click_items",
+  // Milliseconds are all that anybody asks for
+  "Instant.now/0": (body, node) => own(`${context(body, node)}.now()`, node.t!),
+  "Instant.toEpochMilli/0": "$0",
   "ThreadLocalRandom.current/0": (body, node) => symbol("random", node.t!, context(body, node)),
   "ThreadLocalRandom.nextFloat/0": "$0.random_f32()",
   "ThreadLocalRandom.nextDouble/0": "java::random_f64($0)",
@@ -1339,6 +1391,7 @@ export const API: Record<string, Entry> = {
   },
   // Its owner says what happens, as the platform does in Java
   "TransferProvider.connectToServer/3": "context.transfer($2, $3)",
+  "new Particle.ParticleData/2": (body, node) => own(argument(body, node.args[0]!, node.args[1]!), node.t!),
   "Particle.ParticleData.write/1": (body, node) => (body.program.is(node.args[0]!.t!, `${VIA}api.protocol.packet.PacketWrapper`) ? nothing(`rewriter::particle::put(RULES, ${asGiven(body, node.args[0]!)}, ${body.shared(body.expression(node.of!), node.of!)})?`) : refuse(node, "an argument of a particle in a buffer")),
   "Particle.ParticleData.setValue/1": (body, node) => {
     const type = unboxed(node.args[0]!.t!);
@@ -1438,6 +1491,8 @@ export const API: Record<string, Entry> = {
   // The order of the library depends on what was removed, so it is the one in which they came, decision 16
   "new Int2IntOpenHashMap/0": "java::Map::in_line()",
   "new Int2ObjectOpenHashMap/0": "java::Map::without_order()",
+  "List.remove/1": (body, node) => (node.sig[0] === "int" ? nothing(`java::remove_from(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")})?`) : refuse(node, "to remove something from a list")),
+  "List.add/2": (body, node) => nothing(`java::insert_at(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")}, ${body.owned(body.expression(node.args[1]!), node.args[1]!, element(node.of!.t!))})?`),
   "List.get/1": (body, node) => {
     const [list, type] = [body.present(body.expression(node.of!), node, false), element(node.of!.t!)];
     return { code: `java::at(&${paren(list.code)}, ${body.copy(node.args[0]!, "int")})?`, type, mode: "ref" };
@@ -1711,6 +1766,7 @@ None => drop(${items}.remove(&${key.code})),
   },
   "ComponentRewriter.processText/2": processText,
   "ComponentRewriterBase.processText/2": processText,
+  "Mappings.isFullIdentity/1": (body, node) => own(`rewriter::keeps_everything(${body.expression(node.args[0]!).code})`, "boolean"),
   "Mappings.isIntIdIdentity/1": (body, node) => own(`rewriter::keeps_ids(${body.expression(node.args[0]!).code})`, "boolean"),
   "ComponentUtil.plainToJson/1": (body, node) => own(`text::convert::plain_to_json(${body.text(body.expression(node.args[0]!), node.args[0]!)})`, node.t!.replace("JsonObject", "JsonElement")),
   "ComponentUtil.emptyJsonComponent/0": (_, node) => own("text::convert::empty_json()", node.t!.replace("JsonObject", "JsonElement")),
