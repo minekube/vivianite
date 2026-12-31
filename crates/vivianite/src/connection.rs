@@ -1,13 +1,15 @@
 use crate::data::EntityType;
 use crate::item::hashed::OriginalItems;
-use crate::packets::serverbound_login;
+use crate::json::{Json, Object};
+use crate::packets::{clientbound_login, serverbound_login};
 use crate::protocol::Turn;
 use crate::rewriter::Rules;
 use crate::state::{Entities, Registries, StepState, World};
-use crate::types::VarInt;
+use crate::types::{STRING, TRUSTED_TAG, Type as _, VarInt};
 use crate::wrapper::Buffers;
 use crate::{Direction, Error, ErrorKind, Input, MappedTo, ProtocolVersion, Route, State, Wrapper};
 use std::sync::Arc;
+use vivianite_nbt::Tag;
 
 /// A player's connection to a server of another version.
 ///
@@ -233,6 +235,33 @@ impl Connection {
         result
     }
 
+    /// The packet that ends the connection of the client with a reason, a text that can have the old colours. `None` where there is no
+    /// such packet: in the handshake and the status, and if both sides have the same version, as then nothing here knows the packets.
+    pub fn disconnect(&self, reason: &str) -> Option<Vec<u8>> {
+        const LONGEST: usize = 1000;
+        let reason: String = reason.chars().take(LONGEST).collect();
+        let state = self.server_state;
+        let mut packet = Vec::new();
+        if state == State::Login {
+            packet.push(clientbound_login::LOGIN_DISCONNECT.id);
+        } else {
+            packet.push(self.route.packet_to_client(state, "DISCONNECT")?.id);
+        }
+        if state != State::Login && self.route.client() >= ProtocolVersion::V1_20_3 {
+            TRUSTED_TAG.write(&mut packet, &Some(Tag::String(reason.as_str().into()))).ok()?;
+        } else {
+            let mut text = Object::default();
+            text.put("text", Json::Text(reason.as_str().into()));
+            STRING.write(&mut packet, &Json::Object(text).to_text().to_utf8().into_owned()).ok()?;
+        }
+        Some(packet)
+    }
+
+    /// Whether [`Self::tick`] does anything right now
+    pub fn has_ticks(&self) -> bool {
+        self.active && !self.ticks.is_empty()
+    }
+
     /// Has to be called once for each tick of the game, every 50 ms, as this library has no clock. It gives packets to send, and
     /// does nothing for most connections: only a dialog that waits for the server counts for a client that doesn't know dialogs, and
     /// servers since 1.21.2 want to know the keys of players.
@@ -380,7 +409,10 @@ impl Connection {
         if let Some(mapping) = mapping {
             match mapping.to {
                 MappedTo::Packet(packet_type) => wrapper.set_packet_type(packet_type),
-                MappedTo::Same => wrapper.set_id(id),
+                MappedTo::Same => {
+                    wrapper.set_id(id);
+                    wrapper.came_in(*state);
+                }
                 MappedTo::Nothing => {}
             }
             for handler in &mapping.handlers {
@@ -661,7 +693,7 @@ impl Context<'_> {
             return Ok(None);
         }
         wrapper.reset_reader();
-        let state = wrapper.packet_type().map_or(self.connection.state(direction), |it| it.state);
+        let state = wrapper.state().unwrap_or(self.connection.state(direction));
         let start = self.route().turn(direction, self.step).map_or(0, |it| if skips { it + 1 } else { it });
         if !self.connection.run(direction, state, &mut wrapper, start)? {
             return Ok(None);

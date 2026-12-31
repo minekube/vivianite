@@ -143,6 +143,11 @@ impl Registry {
         registry
     }
 
+    /// The packets that the side of the client gets
+    pub(crate) fn clientbound_to(&self) -> &'static [&'static PacketSet] {
+        self.packets.clientbound_to
+    }
+
     /// Takes what Java registers for a step that isn't finished, a line of the oracle for each packet. Numbers change as they do there, and
     /// what Java reads and nothing here does is an error.
     pub(crate) fn outline(&mut self, step: &'static str, handlers: &str) {

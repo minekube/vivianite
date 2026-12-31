@@ -11,7 +11,7 @@ use crate::types::{
 };
 use crate::version_types::TYPES_1_21_2;
 use crate::wrapper::ENCODED;
-use crate::{Context, Error, ErrorKind, Wrapper};
+use crate::{Context, Error, ErrorKind, ProtocolVersion, Wrapper};
 use std::collections::HashSet;
 
 type Settings = [bool; 8];
@@ -217,26 +217,32 @@ fn write_settings(wrapper: &mut Wrapper<'_>, settings: Settings) {
 
 /// `sendRecipes`
 fn send(context: &mut Context<'_>) -> Result<(), Error> {
+    // The step to 1.12.2 throws them away, and none before it keeps anything of them, decision 153
+    let gets_recipes = context.route().client() >= ProtocolVersion::V1_13;
     let recipes = context.storage::<Recipes>()?;
     let highest = recipes.all.iter().map(|it| it.index).max().unwrap_or(-1).max(-1);
     let of_stone_cutter = recipes.stone_cutter.iter().zip(1..).map(|(it, place)| (highest.wrapping_add(place), false, it));
     let mut all = recipes.all.iter().map(|it| (it.index, it.is_highlighted, &it.bytes)).chain(of_stone_cutter).collect::<Vec<_>>();
     all.sort_by_key(|it| it.0);
 
-    let count = i32::try_from(all.len()).unwrap_or(i32::MAX);
-    let mut update = Wrapper::new(packets::UPDATE_RECIPES);
-    update.write(VAR_INT, count);
-    for (index, _, bytes) in &all {
-        update.write(STRING, identifier(*index));
-        update.write(ENCODED, bytes.to_vec());
-    }
+    let update = gets_recipes.then(|| {
+        let mut update = Wrapper::new(packets::UPDATE_RECIPES);
+        update.write(VAR_INT, i32::try_from(all.len()).unwrap_or(i32::MAX));
+        for (index, _, bytes) in &all {
+            update.write(STRING, identifier(*index));
+            update.write(ENCODED, bytes.to_vec());
+        }
+        update
+    });
     // The server only tells which ones are unlocked, so all of them are
     let mut unlocked = Wrapper::new(packets::RECIPE);
     unlocked.write(VAR_INT, 0);
     write_settings(&mut unlocked, recipes.settings);
     unlocked.write(STRING_ARRAY, all.iter().map(|it| identifier(it.0)).collect());
     unlocked.write(STRING_ARRAY, all.iter().filter(|it| it.1).map(|it| identifier(it.0)).collect());
-    context.send(update)?;
+    if let Some(update) = update {
+        context.send(update)?;
+    }
     context.send(unlocked)
 }
 

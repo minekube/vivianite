@@ -93,6 +93,23 @@ impl ProtocolVersion {
     pub fn is_known(self) -> bool {
         self.name().is_some()
     }
+
+    /// Each version of the game that has it, the oldest is first: 1.18 and 1.18.1
+    pub fn names(self) -> impl Iterator<Item = String> {
+        let name = self.name().unwrap_or_default();
+        let (first, last) = name.split_once('-').unwrap_or((name, name));
+        let (first, last) = first.strip_suffix(".x").map_or((first, last), |it| (it, name));
+        let patch = |name: &str| name.splitn(3, '.').nth(2).map_or(0, |it| if it == "x" { 9 } else { it.parse().unwrap_or(0) });
+        let minor = first.splitn(3, '.').take(2).collect::<Vec<_>>().join(".");
+        (patch(first)..=patch(last))
+            .filter(move |_| self.is_known())
+            .map(move |it: u8| if it == 0 { minor.clone() } else { format!("{minor}.{it}") })
+    }
+
+    /// The version with this name, as `names` gives it, or as `name` does
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.iter().rev().copied().find(|it| it.name() == Some(name) || it.names().any(|it| it == name))
+    }
 }
 
 impl std::fmt::Display for ProtocolVersion {
@@ -101,5 +118,31 @@ impl std::fmt::Display for ProtocolVersion {
             Some(name) => f.write_str(name),
             None => write!(f, "unknown ({})", self.0),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProtocolVersion as Version;
+
+    #[test]
+    fn names() {
+        let names = |it: Version| it.names().collect::<Vec<_>>();
+        assert_eq!(names(Version::V1_18), ["1.18", "1.18.1"]);
+        assert_eq!(names(Version::V1_7_2), ["1.7.2", "1.7.3", "1.7.4", "1.7.5"]);
+        assert_eq!(names(Version::V26_4_1), ["26.4.1"]);
+        assert_eq!(names(Version::V1_8).last().map(String::as_str), Some("1.8.9"));
+        assert!(names(Version::from_number(1)).is_empty());
+        for (name, version) in [
+            ("1.8", Version::V1_8),
+            ("1.8.9", Version::V1_8),
+            ("1.8.x", Version::V1_8),
+            ("26.1.1", Version::V26_1),
+            ("1.21", Version::V1_21),
+        ] {
+            assert_eq!(Version::from_name(name), Some(version), "{name}");
+        }
+        assert!(Version::ALL.iter().all(|it| it.names().all(|name| Version::from_name(&name) == Some(*it))));
+        assert_eq!(["", "1.7", "1.99", "auto"].map(Version::from_name), [None; 4]);
     }
 }

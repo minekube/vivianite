@@ -1,7 +1,7 @@
 use crate::item::Item;
 use crate::types::{AsType, Named, REMAINING_BYTES, RemainingBytes, Type, TypeRef, VarInt};
 use crate::value::Stored;
-use crate::{Error, ErrorKind, Input, PacketType, Value};
+use crate::{Error, ErrorKind, Input, PacketType, State, Value};
 use std::any::TypeId;
 use std::collections::VecDeque;
 
@@ -65,6 +65,8 @@ impl Entry {
 pub struct Wrapper<'a> {
     id: i32,
     packet_type: Option<PacketType>,
+    /// In which state it has come, for one whose type nobody says
+    came_in: Option<State>,
     input: Input<'a>,
     written: VecDeque<Entry>,
     /// What the step before has written and this one has not read yet. The input comes after it.
@@ -101,6 +103,7 @@ impl<'a> Wrapper<'a> {
         Self {
             id,
             packet_type: None,
+            came_in: None,
             input,
             written,
             unread,
@@ -140,6 +143,15 @@ impl<'a> Wrapper<'a> {
     pub(crate) fn set_id(&mut self, id: i32) {
         self.id = id;
         self.packet_type = None;
+    }
+
+    /// The state that this packet belongs to, if it is known. The one of the connection can have changed since it came.
+    pub(crate) fn state(&self) -> Option<State> {
+        self.packet_type.map(|it| it.state).or(self.came_in)
+    }
+
+    pub(crate) fn came_in(&mut self, state: State) {
+        self.came_in = Some(state);
     }
 
     pub fn cancel(&mut self) {

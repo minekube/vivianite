@@ -3,7 +3,7 @@ use crate::path::{STEPS, Step};
 use crate::protocol::{MappedTo, PacketSets, Protocol, Registry};
 use crate::protocols::base;
 use crate::rewriter::Rules;
-use crate::{Direction, Error, ErrorKind, ProtocolVersion, State, find_path};
+use crate::{Direction, Error, ErrorKind, PacketType, ProtocolVersion, State, find_path};
 use std::sync::OnceLock;
 
 /// A step with its handlers. Each is built once per process, when it is needed for the first time.
@@ -173,6 +173,12 @@ impl Route {
     pub(crate) fn entity_type(&self, step: &str, name: &str) -> Option<(usize, EntityType)> {
         let index = self.steps.iter().position(|it| it.name == step)?;
         self.steps.get(index)?.registry.entity_types?.named(name).map(|it| (index, it))
+    }
+
+    /// What the client calls a packet that it gets, `None` without a step
+    pub(crate) fn packet_to_client(&self, state: State, name: &str) -> Option<PacketType> {
+        let sets = self.steps.get(self.base)?.registry.clientbound_to();
+        sets.iter().find(|it| it.state == state)?.by_name(name)
     }
 
     /// The rules of the steps from the client to the server

@@ -301,3 +301,18 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     `Map::or_put` does the same: which of two teams with the same player decides about the name above it is seen by clients of 1.7.
 151. **A text that has to be there and isn't ends the connection at once.** Java carries the `null` on, and only fails when it writes it, so a step that
     throws the packet away saves the connection. No server sends that.
+152. **A packet of the login stays one of the login.** Clients before 26.4 can't join a server of 26.4.1 that compresses, which servers do by default, with
+    Via 5.13.2: the step to 26.4 sends the confirmation of the login on again, and as its type is not known there Java takes the state of the
+    connection, which the packet itself has just changed. So the next step takes it for the end of the configuration. ViaProxy 3.5.1 fails
+    in the same way, a real client of 1.21.4 has shown it (31 December 2026). Here a packet remembers in which state it came.
+153. **Recipes for clients before 1.13 are not built.** Each new recipe makes the step to 1.21 send all of them again, as Java does, and the step to 1.12.2
+    throws them away. No step between keeps anything of them. With a recorded session of 1.8.9 on 26.4.1 that was 16.6 of 17.2 seconds, and the output is the
+    same without.
+154. **The program is called like vialite**, with the same file, so Gate can start either. One port for each server. The version of a server comes from its
+    status, for 30 seconds and for each version of a client, as a server with Via answers each one with its own. If both sides have the same version, the bytes go
+    through unread. The way to the client is never compressed, as Gate is on the same machine. A server that wants to check accounts itself is refused with a
+    reason: only Gate has the account of the player. What only ViaProxy itself says about its version (`vv:app_details`) isn't sent.
+155. **A real session is a test.** `record` in the file of the program names a folder, and each connection writes there what comes in. `bun run oracle replay` asks
+    Java what it makes of the same packets. Off by default, as everything that players write is in there.
+156. **Real clients run without a screen** (`tools/real-clients`), in HeadlessMc: the game as it is sold, with only the drawing taken out. The server shows them each
+    block, item, entity, particle and sound it knows. Where a client complains, the same with ViaProxy (`--java`) says whose mistake it is.
