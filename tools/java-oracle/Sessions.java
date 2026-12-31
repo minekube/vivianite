@@ -209,7 +209,7 @@ final class Sessions {
         for (int i = random.nextInt(4); i > 0; i--) {
             if (!login(played, random.nextBoolean() ? ClientboundLoginPackets.LOGIN_DISCONNECT : LOGIN.get(random.nextInt(LOGIN.size())))) return;
         }
-        if (!invented(played, Direction.CLIENTBOUND, 2, null)) return; // Login finished
+        if (!invented(played, Direction.CLIENTBOUND, 2, null, player())) return; // Login finished
         if (server.olderThan(ProtocolVersion.v1_20_2) && client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
             if (!withoutConfiguration(played)) return;
         } else if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
@@ -237,7 +237,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -249,6 +249,16 @@ final class Sessions {
         final byte[] made = Around1_20_2.isMeant(client, server) ? around1_20_2.beginning(packet) : new byte[0];
         if (packet.equals("RESPAWN") && server.olderThan(ProtocolVersion.v1_19)) return around1_20_2.respawn();
         return made.length > 0 ? made : packet.equals("LOGIN") && server.olderThan(ProtocolVersion.v1_20_2) ? around1_20_2.login(true) : meant.beginning(packet);
+    }
+
+    /** Who has logged in. Until 1.15.2 the id was a text, which nobody makes up by chance. */
+    private byte[] player() {
+        final ByteBuf made = Unpooled.buffer();
+        if (server.olderThan(ProtocolVersion.v1_16) && random.nextInt(30) != 0) {
+            Types.STRING.write(made, new java.util.UUID(random.nextLong(), random.nextLong()).toString());
+            Types.STRING.write(made, "a");
+        }
+        return ByteBufUtil.getBytes(made);
     }
 
     /** A server that has no configuration for a client that waits for one: what it says goes on as a packet of the configuration, or waits */
@@ -267,7 +277,9 @@ final class Sessions {
         all.add(new Packet(Direction.SERVERBOUND, handshake(2)));
         for (final int[] step : new int[][]{{0, 0}, {1, 2}, {0, 3}}) {
             final Direction direction = step[0] == 0 ? Direction.SERVERBOUND : Direction.CLIENTBOUND;
-            all.add(new Packet(direction, session(all).invent(direction, step[1], new Inventing(random, MAX_BYTES, dictionaries, tags, null))));
+            final var body = new Inventing(random, MAX_BYTES, dictionaries, tags, null);
+            if (step[1] == 2) body.writeBytes(player());
+            all.add(new Packet(direction, session(all).invent(direction, step[1], body)));
         }
         final var login = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN")).writeBytes(new Around1_20_2(random, before, server).login(false));
         all.add(new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(login)));
@@ -361,7 +373,7 @@ final class Sessions {
         if (!record(played, new Packet(Direction.SERVERBOUND, new byte[]{0}))) return;
         final ByteBuf response = Unpooled.buffer();
         Types.VAR_INT.writePrimitive(response, 0);
-        Types.STRING.write(response, random.nextInt(8) == 0 ? new Json(random).any() : new Json(random).status(tags.text(1, false), server.getVersion()));
+        Types.STRING.write(response, random.nextInt(8) == 0 ? new Json(random).any() : Around1_16.isMeant(client, server) && random.nextBoolean() ? Around1_16.status(random, server) : new Json(random).status(tags.text(1, false), server.getVersion()));
         if (!record(played, new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(response)))) return;
         final byte[] ping = {1, 1, 2, 3, 4, 5, 6, 7, 8};
         if (record(played, new Packet(Direction.SERVERBOUND, ping))) record(played, new Packet(Direction.CLIENTBOUND, ping));
@@ -757,6 +769,17 @@ final class Sessions {
         return true;
     }
 
+    private boolean around1_16(final List<Packet> played) {
+        if (!Around1_16.isMeant(client, server)) return true;
+        for (int i = random.nextInt(12); i > 0; i--) {
+            session(played);
+            final var tracker = last.getEntityTracker(serverProtocol().getClass());
+            final var around = new Around1_16(random, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server, tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId());
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
+        }
+        return true;
+    }
+
     private boolean around1_18(final List<Packet> played) {
         if (!Around1_18.isMeant(client, server)) return true;
         final var around = new Around1_18(random, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
@@ -1102,7 +1125,7 @@ final class Sessions {
             Types.VAR_INT.writePrimitive(spawn, type);
             if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "ADD_ENTITY").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
             for (int i = 0; i < 2; i++) {
-                if (often.contains(type)) {
+                if (often.contains(type) && server.newerThanOrEqualTo(ProtocolVersion.v1_16)) {
                     final ByteBuf worn = Unpooled.buffer();
                     Types.VAR_INT.writePrimitive(worn, entity);
                     meant.equipment(worn);
@@ -1161,6 +1184,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_16)) return com.viaversion.viaversion.api.type.types.version.Types1_14.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_17)) return com.viaversion.viaversion.api.type.types.version.Types1_16.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_18)) return com.viaversion.viaversion.api.type.types.version.Types1_17.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19)) return com.viaversion.viaversion.api.type.types.version.Types1_18.ENTITY_DATA_TYPES.values();
@@ -1188,9 +1212,9 @@ final class Sessions {
         // The steps between 26.4 and 26.4.1 have none, and look at no chunk. The one from 1.17 to 1.17.1 has none either, and the next one has.
         final var tracker = manager.getProtocolPath(client, server).reversed().stream().<com.viaversion.viaversion.api.data.entity.EntityTracker>map(it -> session.getEntityTracker(it.protocol())).filter(Objects::nonNull).findFirst().orElse(null);
         // All worlds have 16 sections until 1.16.4
-        final int sections = tracker == null || tracker.currentWorld() == null ? 0 : server.olderThan(ProtocolVersion.v1_17) ? 16 : tracker.currentWorldSectionHeight();
+        final int sections = server.olderThan(ProtocolVersion.v1_17) ? 16 : tracker == null || tracker.currentWorld() == null ? 0 : tracker.currentWorldSectionHeight();
         if (sections <= 0) return true;
-        if (server.olderThan(ProtocolVersion.v1_18)) return chunks1_17(played, new Chunks(random, tags, data, client, server, sections, tracker.biomesSent()));
+        if (server.olderThan(ProtocolVersion.v1_18)) return chunks1_17(played, new Chunks(random, tags, data, client, server, sections, tracker == null ? 0 : tracker.biomesSent()));
         for (int i = random.nextInt(3); i > 0; i--) {
             final var made = new Chunks(random, tags, data, client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
             final boolean isWhole = random.nextBoolean() || server.olderThan(ProtocolVersion.v1_19_4);
@@ -1218,7 +1242,7 @@ final class Sessions {
             } else if (name.equals("LIGHT_UPDATE")) {
                 com.viaversion.viaversion.api.type.Types.VAR_INT.writePrimitive(packet, x);
                 com.viaversion.viaversion.api.type.Types.VAR_INT.writePrimitive(packet, z);
-                packet.writeBoolean(random.nextBoolean());
+                if (server.newerThanOrEqualTo(ProtocolVersion.v1_16)) packet.writeBoolean(random.nextBoolean());
                 made.lightParts(packet);
             } else {
                 packet.writeInt(x);

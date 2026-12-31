@@ -30,7 +30,7 @@ final class Chunks {
     private final boolean hasLight;
     /** Since 1.18 a section can say that it is the same everywhere */
     private final boolean canBeSingle;
-    private final boolean isBefore1_17, isBefore1_16_2;
+    private final boolean isBefore1_17, isBefore1_16_2, isBefore1_16, hasFlatBiomes;
     /** The client reads from the masks how many parts there are */
     private final boolean countsLight;
     private final MappingData data;
@@ -55,6 +55,8 @@ final class Chunks {
         this.canBeSingle = server.newerThanOrEqualTo(ProtocolVersion.v1_18);
         this.isBefore1_17 = server.olderThan(ProtocolVersion.v1_17);
         this.isBefore1_16_2 = server.olderThan(ProtocolVersion.v1_16_2);
+        this.isBefore1_16 = server.olderThan(ProtocolVersion.v1_16);
+        this.hasFlatBiomes = server.olderThan(ProtocolVersion.v1_15);
         this.countsLight = client.olderThan(ProtocolVersion.v1_17);
         this.isTrusting = server.olderThan(ProtocolVersion.v1_20);
         this.biomeEntries = isForEachBlock ? BLOCKS : 64;
@@ -107,19 +109,20 @@ final class Chunks {
         final boolean isWhole = !isBefore1_17 || random.nextInt(4) != 0;
         if (isBefore1_17) {
             packet.writeBoolean(isWhole);
-            if (isBefore1_16_2) packet.writeBoolean(random.nextBoolean());
+            if (isBefore1_16_2 && !isBefore1_16) packet.writeBoolean(random.nextBoolean());
             Types.VAR_INT.writePrimitive(packet, (int) mask);
         } else {
             Types.LONG_ARRAY_PRIMITIVE.write(packet, random.nextInt(10) == 0 ? new long[]{mask, 0} : new long[]{mask});
         }
         tag().write(packet, random.nextInt(60) == 0 ? null : heights());
-        if (isWhole) biomes1_17(packet);
+        if (isWhole && !hasFlatBiomes) biomes1_17(packet);
         final ByteBuf inside = Unpooled.buffer();
         for (int i = 0; i < sections; i++) {
             if ((mask >> i & 1) == 0) continue;
             inside.writeShort(random.nextInt(BLOCKS));
-            palette(inside, BLOCKS, 4, 8, 15, data.getBlockStateMappings().size(), 4);
+            palette(inside, BLOCKS, 4, 8, isBefore1_16 ? 14 : 15, data.getBlockStateMappings().size(), 4);
         }
+        if (isWhole && hasFlatBiomes) for (int i = 0; i < 256; i++) inside.writeInt(random.nextInt(100));
         withLength(packet, inside);
         blockEntities1_17(packet);
     }
@@ -294,7 +297,9 @@ final class Chunks {
         }
         for (int i = 0; i < cells.length; i++) cells[i] = random.nextInt(3) == 0 ? 0 : random.nextLong();
         final int perCell = 64 / bits;
-        if (hasLengths) Types.VAR_INT.writePrimitive(output, (entries + perCell - 1) / perCell);
-        for (int i = 0; i < (entries + perCell - 1) / perCell; i++) output.writeLong(cells[random.nextInt(cells.length)]);
+        // Until 1.15.2 an index can begin in one of them and end in the next one
+        final int longs = isBefore1_16 ? entries * bits / 64 : (entries + perCell - 1) / perCell;
+        if (hasLengths) Types.VAR_INT.writePrimitive(output, longs);
+        for (int i = 0; i < longs; i++) output.writeLong(cells[random.nextInt(cells.length)]);
     }
 }

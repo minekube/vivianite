@@ -38,6 +38,7 @@ final class Around1_20_2 {
     byte[] login(final boolean isAgain) {
         if (!isAgain || random.nextBoolean()) registries = before.registries();
         final ByteBuf made = Unpooled.buffer();
+        if (server.olderThan(ProtocolVersion.v1_16)) return login1_15();
         final boolean isBefore1_16_2 = server.olderThan(ProtocolVersion.v1_16_2);
         made.writeInt(random.nextInt(4) == 0 ? 0 : 7);
         if (!isBefore1_16_2) made.writeBoolean(random.nextBoolean());
@@ -58,6 +59,28 @@ final class Around1_20_2 {
         }
         if (server.newerThanOrEqualTo(ProtocolVersion.v1_20)) made.writeByte(random.nextInt(3));
         return ByteBufUtil.getBytes(made);
+    }
+
+    /** Until 1.15.2 a world is one of three */
+    private byte[] login1_15() {
+        final ByteBuf made = Unpooled.buffer();
+        made.writeInt(random.nextInt(4) == 0 ? 0 : 7);
+        made.writeByte(random.nextInt(4) | random.nextInt(2) * 8);
+        environment(made);
+        made.writeByte(20);
+        Types.STRING.write(made, levelType());
+        made.writeByte(10).writeBoolean(random.nextBoolean());
+        if (server.newerThanOrEqualTo(ProtocolVersion.v1_15)) made.writeBoolean(random.nextBoolean());
+        return ByteBufUtil.getBytes(made);
+    }
+
+    private void environment(final ByteBuf packet) {
+        packet.writeInt(random.nextInt(12) == 0 ? 2 : random.nextInt(-1, 2));
+        if (server.newerThanOrEqualTo(ProtocolVersion.v1_15)) packet.writeLong(random.nextLong());
+    }
+
+    private String levelType() {
+        return List.of("default", "flat", "largeBiomes").get(random.nextInt(3));
     }
 
     /** Its name, or before 1.19 all that is known about it, which can be another one than in the registry */
@@ -86,6 +109,12 @@ final class Around1_20_2 {
     /** Another world of those that the last one came with */
     byte[] respawn() {
         final ByteBuf made = Unpooled.buffer();
+        if (server.olderThan(ProtocolVersion.v1_16)) {
+            environment(made);
+            made.writeByte(random.nextInt(4));
+            Types.STRING.write(made, levelType());
+            return ByteBufUtil.getBytes(made);
+        }
         dimension(made);
         Types.STRING.write(made, random.nextBoolean() ? "minecraft:overworld" : "a");
         made.writeLong(random.nextLong());
