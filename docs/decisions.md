@@ -141,7 +141,7 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     noted in the item says it (`has_shared_name`). An item that a server sends in this form itself misses a second backup of the same name.
 70. **A tag that isn't there is an error where a step makes a text or a tag of it.** The names of an item, its lore or the state of a debug stick can say "no tag" with the id 0.
     No server sends that. Java writes the word `null` for some of them, and fails for others. What only goes through stays as it is.
-    So the text of a server or the title of a menu has to be there for a client before 1.19.4 too. Java misses that such a one is none when two steps come together. The same is true for enchantments without `levels` in the tag of an item:
+    So the text of a server or the title of a menu has to be there for a client before 1.19.4 too, and the name of who says something for one before 1.19.3. Java misses that such a one is none when two steps come together. The same is true for enchantments without `levels` in the tag of an item:
     they are an error, also if the component comes a second time.
 71. **What Java keeps in a `static {}` block is translated too, or refused.** The generator left such blocks out without a word until 1.20.5. Maps that are filled there with
     constants become tables. Where a step goes through all of such a `HashMap`, a second table has the order that Java has.
@@ -172,3 +172,11 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 87. **The hash of a text is the one of its bytes.** Java hashes the tag that it has, and one that a step has just made has compounds around the tags of a list with several kinds, which are
     gone once it was read. So the backup of hashes that 26.2 to 26.3 keeps in an item can have another number than ours. It is only compared with itself. The oracle gives Java
     the tag as it would be read (`Patches.java`).
+88. **No player's account is ever here.** `ChatSession1_19_0`, `ChatSession1_19_1`, `ChatSession1_19_3` and `SignableCommandArgumentsProvider` are only there when a program at the side
+    of the player, like ViaProxy, signs messages for the account that is logged in with it. The generator takes out what stands behind them (`prune.ts`). Messages go to the server
+    without a signature, as with Java on a server or a proxy.
+89. **RSA is written by hand** (`rsa.rs`), only for the one number that a client from 1.19 to 1.19.2 gives back to the server while it logs in. Nothing of it is a secret, so it
+    doesn't have to take the same time for every key. A key has 512 to 4,096 bits and an exponent of at most 64 bits, vanilla has 1,024 and 17. Java also takes larger ones.
+    The padding comes from the random numbers of the caller, one byte of each that can't be zero, and the oracle has the same (`FixedRandom.encryptNonce`).
+90. **A signature that is kept for a client of 1.19.1 has at most 4,096 bytes** (`ReceivedMessages`), vanilla has 256. Java has no limit. It also asks whether a signature is the
+    same as the last one, but compares the arrays by their address, so that it never is, and we don't ask.

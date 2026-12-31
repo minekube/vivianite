@@ -2,6 +2,7 @@
 
 pub(crate) mod attribute;
 pub(crate) mod block;
+pub(crate) mod chat;
 pub(crate) mod command;
 pub(crate) mod enchantments;
 pub(crate) mod entity;
@@ -182,6 +183,11 @@ pub(crate) trait Rewriters: Send + Sync {
         None
     }
 
+    /// `mappedTranslationKey`: the text of a key that the client doesn't know
+    fn mapped_translation(&self, key: &str) -> Result<Option<String>, Error> {
+        Ok(self.translations().and_then(|it| it.get(key)).map(String::from))
+    }
+
     /// `processCompoundTag`: changes a text that is a tag
     fn handle_text(&self, rules: Rules, context: &mut Context<'_>, text: &mut Compound) -> Result<(), Error> {
         text::process_compound(rules, context, text)
@@ -189,14 +195,12 @@ pub(crate) trait Rewriters: Send + Sync {
 
     /// `handleTranslate`: gives a text of the client another key
     fn handle_translate(&self, rules: Rules, _: &mut Context<'_>, key: &mut Text) -> Result<(), Error> {
-        text::handle_translate(rules, key);
-        Ok(())
+        text::handle_translate(rules, key)
     }
 
     /// The same for a text that is JSON
     fn handle_translate_json(&self, rules: Rules, object: &mut Object, key: &str) -> Result<(), Error> {
-        text::handle_translate_json(rules, object, key);
-        Ok(())
+        text::handle_translate_json(rules, object, key)
     }
 
     /// `handleClickEvent`

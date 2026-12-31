@@ -3,6 +3,14 @@
 
 use crate::java::prelude::*;
 
+pub(crate) fn get_registry_entries_2(tag: &mut Compound, key: &str, default_value: Option<&List>) -> Result<Option<List>, Error> {
+    let mut registry_ = rewriter::nbt::find_compound(&mut *tag, key);
+    let Some(registry_) = registry_.as_deref_mut() else {
+        return Ok(default_value.map(|it| it.clone()));
+    };
+    return Ok(registry_.list_of("value", TagKind::Compound).map(|it| it.clone()));
+}
+
 pub(crate) fn get_namespaced_tag_key(tag: &Compound, name: &str) -> Result<String, Error> {
     return Ok((if tag.contains(&*java::namespaced(name)) {
         java::namespaced(name)

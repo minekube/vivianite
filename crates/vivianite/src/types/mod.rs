@@ -14,7 +14,7 @@ mod text;
 mod uuid;
 
 pub use array::{Array, ByteArray, IntArray, LongArray, Present, RemainingBytes, ShortArray, VarIntArray};
-pub use chat::{BitSet, KeyOfProfile, ProfileKey};
+pub use chat::{BitSet, KeyOfProfile, PlayerMessageSignature, ProfileKey, SignatureOfMessage};
 pub use holder_set::{HolderSet, Holders};
 pub use nbt::{AnyTag, CompoundTag, CompoundTagHolder, Entry, LengthPrefixedTag, OptionalCompoundTag, OptionalTag, RegistryEntry};
 pub use number::{
@@ -261,6 +261,10 @@ types! {
     PROFILE_ACTIONS_ENUM1_21_2: BitSet = BitSet { bits: Some(7) };
     PROFILE_ACTIONS_ENUM1_21_4: BitSet = BitSet { bits: Some(8) };
     PROFILE_KEY: KeyOfProfile = KeyOfProfile;
+    OPTIONAL_PROFILE_KEY: Optional<KeyOfProfile> = Optional(KeyOfProfile);
+    PLAYER_MESSAGE_SIGNATURE: SignatureOfMessage = SignatureOfMessage;
+    OPTIONAL_PLAYER_MESSAGE_SIGNATURE: Optional<SignatureOfMessage> = Optional(SignatureOfMessage);
+    PLAYER_MESSAGE_SIGNATURE_ARRAY: Array<SignatureOfMessage> = Array(SignatureOfMessage);
     KEY_SIGNATURE_BYTES: ByteArray = ByteArray::fixed(32);
     SIGNATURE_BYTES: ByteArray = ByteArray::fixed(256);
     OPTIONAL_SIGNATURE_BYTES: Optional<ByteArray> = Optional(ByteArray::fixed(256));

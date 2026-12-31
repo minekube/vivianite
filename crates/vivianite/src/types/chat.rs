@@ -1,4 +1,4 @@
-use super::{ByteArray, Type, VarInt};
+use super::{ByteArray, Type, Uuid, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 
@@ -71,3 +71,30 @@ impl Type for KeyOfProfile {
 }
 
 boxed!(ProfileKey);
+
+/// What a player signed a message with, and who it was
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PlayerMessageSignature.java
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayerMessageSignature {
+    pub uuid: u128,
+    pub signature_bytes: Vec<u8>,
+}
+
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/misc/PlayerMessageSignatureType.java
+#[derive(Debug, Clone, Copy)]
+pub struct SignatureOfMessage;
+
+impl Type for SignatureOfMessage {
+    type Value = PlayerMessageSignature;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<PlayerMessageSignature, Error> {
+        Ok(PlayerMessageSignature { uuid: Uuid.read(input)?, signature_bytes: ByteArray::ANY.read(input)? })
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &PlayerMessageSignature) -> Result<(), Error> {
+        Uuid.write(output, &value.uuid)?;
+        ByteArray::ANY.write(output, &value.signature_bytes)
+    }
+}
+
+boxed!(PlayerMessageSignature, Vec<PlayerMessageSignature>, Option<PlayerMessageSignature>, Option<ProfileKey>);

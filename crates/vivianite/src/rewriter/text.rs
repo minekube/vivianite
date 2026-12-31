@@ -71,10 +71,11 @@ pub(crate) fn mapped_key(rules: Rules, key: &str) -> Option<&'static str> {
     rules.translations()?.get(key)
 }
 
-pub(crate) fn handle_translate(rules: Rules, key: &mut Text) {
-    if let Some(new) = rules.translations().and_then(|it| it.get(&key.to_utf8())) {
+pub(crate) fn handle_translate(rules: Rules, key: &mut Text) -> Result<(), Error> {
+    if let Some(new) = rules.mapped_translation(&key.to_utf8())? {
         *key = new.into();
     }
+    Ok(())
 }
 
 pub(crate) fn handle_click_event(rules: Rules, context: &mut Context<'_>, event: &mut Compound) -> Result<(), Error> {
@@ -347,10 +348,11 @@ pub(super) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), 
 }
 
 /// `handleTranslate` of a text that is JSON
-pub(crate) fn handle_translate_json(rules: Rules, object: &mut Object, key: &str) {
-    if let Some(new) = rules.translations().and_then(|it| it.get(key)) {
+pub(crate) fn handle_translate_json(rules: Rules, object: &mut Object, key: &str) -> Result<(), Error> {
+    if let Some(new) = rules.mapped_translation(key)? {
         object.put("translate", Json::Text(new.into()));
     }
+    Ok(())
 }
 
 fn process_json_object(rules: Rules, object: &mut Object) -> Result<(), Error> {

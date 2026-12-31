@@ -30,6 +30,7 @@ mod protocols;
 mod queued;
 mod rewriter;
 mod route;
+mod rsa;
 mod shared;
 mod sine;
 mod state;

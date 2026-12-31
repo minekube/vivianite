@@ -6,7 +6,7 @@ use crate::rewriter::text;
 /// The names that ViaBackwards gives to new things have the text for clients without its resources beside them
 // Instead of: ComponentRewriter1_19_4.handleTranslate/2 #70315976
 pub(crate) fn handle_translate(root: &mut Object, translate: &str) -> Result<(), Error> {
-    text::handle_translate_json(RULES, root, translate);
+    text::handle_translate_json(RULES, root, translate)?;
     if (translate.starts_with("vb.item.") || translate.starts_with("vb.entity."))
         && let Some(fallback) = root.take("fallback")
     {

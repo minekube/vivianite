@@ -4674,6 +4674,71 @@ predicates
  if_true	 
 predicates
     tag minecraft:turns_into_dirt_path type minecraft:matching_block_tag  offset               tag minecraft:air type minecraft:matching_block_tag  type minecraft:all_of   type minecraft:rule_based  item_damage_per_use     
+  	 values
+    name minecraft:chat id    
+ element
+ chat
+ 
+decoration translation_key chat.type.text
+ style 	 
+parameters    sender content  
+ 	narration priority chat
+ 
+decoration translation_key chat.type.text.narrate
+ style 	 
+parameters    sender content     name minecraft:system id   
+ element
+ chat 
+ 	narration priority system    name minecraft:game_info id   
+ element
+ overlay    name minecraft:say_command id   
+ element
+ chat
+ 
+decoration translation_key chat.type.announcement
+ style 	 
+parameters    sender content  
+ 	narration priority chat
+ 
+decoration translation_key chat.type.text.narrate
+ style 	 
+parameters    sender content     name minecraft:msg_command id   
+ element
+ chat
+ 
+decoration translation_key !commands.message.display.incoming
+ style color gray italic 	 
+parameters    sender content  
+ 	narration priority chat
+ 
+decoration translation_key chat.type.text.narrate
+ style 	 
+parameters    sender content     name minecraft:team_msg_command id   
+ element
+ chat
+ 
+decoration translation_key chat.type.team.text
+ style 	 
+parameters    	team_name sender content  
+ 	narration priority chat
+ 
+decoration translation_key chat.type.text.narrate
+ style 	 
+parameters    sender content     name minecraft:emote_command id   
+ element
+ chat
+ 
+decoration translation_key chat.type.emote
+ style 	 
+parameters    sender content  
+ 	narration priority chat
+ 
+decoration translation_key chat.type.emote
+ style 	 
+parameters    sender content     name minecraft:tellraw_command id   
+ element
+ chat 
+ 	narration priority chat    
    type minecraft:damage_type	 value
    * name minecraft:arrow id    
  element scaling  when_caused_by_living_non_player 

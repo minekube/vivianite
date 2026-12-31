@@ -74,6 +74,7 @@
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/HolderSetImpl.java": "b8cab2bdb49938357a0290fca8d7bcc642c6ee76",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PaintingVariant.java": "42303065aaaa0d7bd6abc4113bd16575d22d4f1b",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/Particle.java": "67826b1d4835cf8ac05e946eca22884b0d5ed94d",
+  "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/PlayerMessageSignature.java": "b4f2fbcaf8dcab0843f412899b277d0ffdf48ca5",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/ProfileKey.java": "4fc53fc6959616329e3c8fe6ca9cc945d3ea9a93",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/RegistryEntry.java": "de97e7cb982ed497b42f6af7e9c529957d39015b",
   "ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/RegistryType.java": "62f424226d744057b6f7c8372f160fe8bf34f9fe",
@@ -282,6 +283,7 @@
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/StatisticsRewriter.java": "957efee3de37a6a8d89ae9f40fda6b8d98dae02d",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/block/BlockRewriter1_21_5.java": "ecf92e6e3af71a9d720eab38dd9258d4aa2fd8c7",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/text/NBTComponentRewriter.java": "6bb278f49df1f827358542515a8ced27a94ae353",
+  "ViaVersion/common/src/main/java/com/viaversion/viaversion/util/CipherUtil.java": "d53a6588c0a1ef7e4bd7a86c357bf5e9a1449c78",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/util/ComponentUtil.java": "85e3a51a4076daf15dc03c6ee2ac8437db252373",
   "ViaVersion/common/src/main/java/com/viaversion/viaversion/util/SerializerVersion.java": "d554ade3e12952840f2c35659ba30ccbadd2e79f"
 }
