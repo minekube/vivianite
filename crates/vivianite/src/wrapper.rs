@@ -73,6 +73,15 @@ pub struct Wrapper<'a> {
     cancelled: bool,
 }
 
+impl Wrapper<'static> {
+    /// Leaves a cancelled one in its place
+    pub(crate) fn take(&mut self) -> Self {
+        let mut cancelled = Self::from_input(self.id, Input::new(&[], Input::CLIENTBOUND_DEPTH));
+        cancelled.cancel();
+        std::mem::replace(self, cancelled)
+    }
+}
+
 impl<'a> Wrapper<'a> {
     pub(crate) fn from_input(id: i32, input: Input<'a>) -> Self {
         Self::with_buffers(id, input, Buffers::default())
@@ -318,6 +327,11 @@ impl<'a> Wrapper<'a> {
     /// The id, all values, and the bytes that no step has read
     pub(crate) fn write_to(&self, output: &mut Vec<u8>) -> Result<(), Error> {
         VarInt::put(output, self.id);
+        self.write_body(output)
+    }
+
+    /// The same without the id
+    pub(crate) fn write_body(&self, output: &mut Vec<u8>) -> Result<(), Error> {
         for entry in self.written.iter().chain(&self.unread) {
             if entry.of_type.is(ENCODED) {
                 output.extend_from_slice(entry.encoded()?);

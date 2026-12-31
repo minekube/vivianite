@@ -104,6 +104,10 @@ impl Type for BlockPosition1_14 {
 pub struct ChunkPosition(pub i64);
 
 impl ChunkPosition {
+    pub(crate) fn new(x: i32, z: i32) -> Self {
+        Self(i64::from(z) << 32 | i64::from(x as u32))
+    }
+
     pub fn x(self) -> i32 {
         self.0 as i32
     }

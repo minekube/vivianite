@@ -242,6 +242,7 @@ types! {
     TRUSTED_COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: true, has_name: false };
     NAMED_COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: false, has_name: true };
     OPTIONAL_COMPOUND_TAG: OptionalCompoundTag = OptionalCompoundTag(CompoundTag { is_trusted: false, has_name: false });
+    OPTIONAL_NAMED_COMPOUND_TAG: OptionalCompoundTag = OptionalCompoundTag(CompoundTag { is_trusted: false, has_name: true });
     TAG: AnyTag = AnyTag { is_trusted: false };
     TRUSTED_TAG: AnyTag = AnyTag { is_trusted: true };
     OPTIONAL_TAG: OptionalTag = OptionalTag(AnyTag { is_trusted: false });

@@ -1,6 +1,7 @@
 use crate::data::EntityType;
 use crate::item::hashed::OriginalItems;
 use crate::packets::serverbound_login;
+use crate::protocol::Turn;
 use crate::rewriter::Rules;
 use crate::state::{Entities, Registries, StepState, World};
 use crate::types::VarInt;
@@ -345,7 +346,19 @@ impl Connection {
     fn visit(&mut self, direction: Direction, state: &mut State, wrapper: &mut Wrapper<'_>, position: usize) -> Result<bool, Error> {
         let Some((step, built)) = self.route.at(direction, position) else { return Ok(true) };
         let id = wrapper.id();
-        if let Some(mapping) = built.registry.mappings(direction).get(*state, id) {
+        let turn = match built.registry.transform {
+            Some(transform) => {
+                let mut context = Context { connection: self, step };
+                transform(wrapper, &mut context, direction, *state).map_err(|it| it.in_step(built.name, *state, id))?
+            }
+            None => Turn::Handle(*state),
+        };
+        let mapping = match turn {
+            Turn::Handle(state) => built.registry.mappings(direction).get(state, id),
+            Turn::Pass => None,
+            Turn::Cancel => return Ok(false),
+        };
+        if let Some(mapping) = mapping {
             match mapping.to {
                 MappedTo::Packet(packet_type) => wrapper.set_packet_type(packet_type),
                 MappedTo::Same => wrapper.set_id(id),
@@ -428,6 +441,16 @@ impl Context<'_> {
         self.send_from(Direction::Serverbound, wrapper, true).map(|packet| {
             self.connection.output.extend(packet.map(Output::ToServer));
         })
+    }
+
+    /// Sends a packet that has waited. If this step hasn't seen it yet, it does now.
+    pub(crate) fn send_kept(&mut self, direction: Direction, wrapper: Wrapper<'_>, skips: bool) -> Result<(), Error> {
+        let packet = self.send_from(direction, wrapper, skips)?;
+        self.connection.output.extend(packet.map(|it| match direction {
+            Direction::Clientbound => Output::ToClient(it),
+            Direction::Serverbound => Output::ToServer(it),
+        }));
+        Ok(())
     }
 
     /// Sends the packet itself, before everything that the handler sends after it

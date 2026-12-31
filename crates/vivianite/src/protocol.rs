@@ -7,6 +7,18 @@ use std::sync::Arc;
 pub(crate) type Start = fn(&mut Context<'_>) -> Result<(), Error>;
 pub(crate) type Handler = Arc<dyn Fn(&mut Wrapper<'_>, &mut Context<'_>) -> Result<(), Error> + Send + Sync>;
 
+/// `Protocol.transform` of a step that doesn't leave it as it is. It is asked for each packet before its handlers.
+pub(crate) type Transform = fn(&mut Wrapper<'_>, &mut Context<'_>, Direction, State) -> Result<Turn, Error>;
+
+/// What becomes of a packet that a step has looked at
+pub(crate) enum Turn {
+    /// `super.transform`: the handlers run that the packet has in this state
+    Handle(State),
+    /// It goes on to the next step
+    Pass,
+    Cancel,
+}
+
 /// A step between two versions, with its own handlers and what it changes about the shared ones
 // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/protocol/Protocol.java
 pub trait Protocol: Send + Sync {
@@ -108,6 +120,7 @@ pub(crate) struct Registry {
     pub(crate) entity_types: Option<&'static EntityTypes>,
     /// `Protocol.init`: what a step does once for each connection, before its first packet
     pub(crate) start: Option<Start>,
+    pub(crate) transform: Option<Transform>,
     clientbound: Mappings,
     serverbound: Mappings,
     pub(crate) problems: Vec<String>,
@@ -122,6 +135,7 @@ impl Registry {
             rules: protocol.rewriters(),
             entity_types: protocol.entity_types(),
             start: None,
+            transform: None,
             clientbound: Mappings::default(),
             serverbound: Mappings::default(),
             problems: Vec::new(),
@@ -273,8 +287,10 @@ impl Registry {
     }
 
     fn add(&mut self, packet: PacketType, to: MappedTo, handlers: Vec<Handler>) {
+        // The steps next to 1.20 have packets of the configuration without saying which ones there are
         let known = |sets: &[&PacketSet], it: PacketType| {
-            sets.iter().any(|set| set.state == it.state && set.types.get(usize::from(it.id)) == Some(&it))
+            sets.iter().all(|set| set.state != it.state)
+                || sets.iter().any(|set| set.state == it.state && set.types.get(usize::from(it.id)) == Some(&it))
         };
         let (from, after) = self.packets.of(packet.direction);
         if !known(from, packet) || matches!(to, MappedTo::Packet(it) if !known(after, it)) {

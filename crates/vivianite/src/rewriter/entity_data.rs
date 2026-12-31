@@ -137,6 +137,7 @@ pub(crate) enum Name {
     /// How its text is called in the resources of ViaBackwards comes first
     Tag(&'static str, &'static str),
     Json(&'static str),
+    #[allow(dead_code)] // Only versions before 1.13 have these
     Plain(&'static str),
 }
 

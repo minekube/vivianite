@@ -267,6 +267,23 @@ pub(crate) fn parse_uuid(text: &str) -> Result<u128, Error> {
     Ok(uuid)
 }
 
+/// `new UUID(most, least)`
+pub(crate) fn uuid_of_halves(most: i64, least: i64) -> u128 {
+    u128::from(most as u64) << 64 | u128::from(least as u64)
+}
+
+/// `PacketHandlers.softFailing`: what goes wrong only costs the packet
+pub(crate) fn or_cancel(wrapper: &mut Wrapper<'_>, result: Result<(), Error>) -> Result<(), Error> {
+    match result {
+        Err(error) if matches!(error.kind(), ErrorKind::NotPorted(_)) => Err(error),
+        Err(_) => {
+            wrapper.cancel();
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
+}
+
 /// `UUIDUtil.parseUUID`
 pub(crate) fn uuid_of(text: &str) -> Option<u128> {
     let is_one = text.len() == 36

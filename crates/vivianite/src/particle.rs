@@ -53,6 +53,14 @@ impl Argument {
     pub(crate) fn item_mut(&mut self) -> Result<&mut Item, Error> {
         if let Argument::Item(it) | Argument::NamedItem(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
     }
+
+    /// An item that is written as another version does it
+    pub(crate) fn set_item_format(&mut self, format: ItemFormat) {
+        if let Argument::Item(it) | Argument::NamedItem(it) = self {
+            let item = std::mem::take(it);
+            *self = if format == ItemFormat::NamedTagged { Argument::NamedItem(item) } else { Argument::Item(item) };
+        }
+    }
 }
 
 #[allow(dead_code)] // Steps that aren't generated yet ask for the rest

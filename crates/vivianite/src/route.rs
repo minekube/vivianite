@@ -166,7 +166,7 @@ impl Route {
             Direction::Clientbound => &self.clientbound,
             Direction::Serverbound => &self.serverbound,
         };
-        let (step, id) = folded.next(state, position.saturating_sub(self.base), id).unwrap_or((self.len(), id));
+        let (step, id) = folded.next(state, position.saturating_sub(self.base), id);
         (self.base + step, id)
     }
 
@@ -209,7 +209,13 @@ impl Route {
 
 /// For each step and each id, which step has the next handler and which id the packet has there. So the steps between are not
 /// looked at: of 50 steps about 40 have no handler for a packet.
-struct Folded([Vec<Next>; State::ALL.len()], usize);
+struct Folded {
+    tables: [Vec<Next>; State::ALL.len()],
+    /// How many steps there are
+    len: usize,
+    /// Those that want to see each packet
+    curious: Vec<usize>,
+}
 
 #[derive(Clone, Copy)]
 struct Next {
@@ -226,7 +232,11 @@ impl Folded {
             let mut rows = vec![ids().map(|id| Next { step: steps.len() as u8, id }).collect::<Vec<_>>()];
             for (index, step) in steps.iter().enumerate().rev() {
                 let after = rows.last().cloned().unwrap_or_default();
+                let is_curious = step.registry.transform.is_some();
                 let row = ids().map(|id| {
+                    if is_curious {
+                        return Next { step: index as u8, id };
+                    }
                     let mapping = step.registry.mappings(direction).get(state, id.into());
                     let new = match mapping {
                         Some(it) if !it.handlers.is_empty() => return Next { step: index as u8, id },
@@ -239,13 +249,18 @@ impl Folded {
             }
             rows.into_iter().rev().flatten().collect()
         });
-        Self(tables, steps.len())
+        let curious = (0..steps.len()).filter(|it| steps.get(*it).is_some_and(|it| it.registry.transform.is_some())).collect();
+        Self { tables, len: steps.len(), curious }
+    }
+
+    fn next(&self, state: State, step: usize, id: i32) -> (usize, i32) {
+        self.known(state, step, id).unwrap_or_else(|| (self.curious.iter().copied().find(|it| *it >= step).unwrap_or(self.len), id))
     }
 
     /// `None` for an id that no step knows
-    fn next(&self, state: State, step: usize, id: i32) -> Option<(usize, i32)> {
-        let table = self.0.get(state as usize)?;
-        let width = table.len() / (self.1 + 1);
+    fn known(&self, state: State, step: usize, id: i32) -> Option<(usize, i32)> {
+        let table = self.tables.get(state as usize)?;
+        let width = table.len() / (self.len + 1);
         let id = usize::try_from(id).ok().filter(|&it| it < width)?;
         table.get(step * width + id).map(|it| (it.step.into(), it.id.into()))
     }

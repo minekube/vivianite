@@ -15,7 +15,14 @@ pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, particle: &mut Pa
             let state = particle.argument(0)?.int_mut()?;
             *state = rules.new_block_state(*state);
         }
-        Some(Reader::Item) => item::to_client(rules, context, particle.argument(0)?.item_mut()?, false)?,
+        Some(Reader::Item) => {
+            let argument = particle.argument(0)?;
+            item::to_client(rules, context, argument.item_mut()?, false)?;
+            let (before, after) = item::types(rules)?;
+            if before.item.0 != after.item.0 {
+                argument.set_item_format(after.item.0);
+            }
+        }
         _ => {}
     }
     particle.id = rules.data().particles.as_ref().and_then(|it| it.ids.get(particle.id)).unwrap_or(0);

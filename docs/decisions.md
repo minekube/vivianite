@@ -152,6 +152,13 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 77. **Items with a tag remember the texts that the first step has read** (`ReadTexts`, `DataItemWithExtras` of ViaBackwards). Later steps look at the same ones and not at what the
     steps between have made of them, so a change of a name can be lost. This is what Java does, and whoever ignores the item that it gives back keeps the old id.
 78. **An item in a particle keeps the format that it was read with** (`Argument::NamedItem`). Via still reads the ones in data of entities of 1.20.2 as if their tags had a name,
-    which no server sends, and gives them on like that. We do the same.
+    which no server sends, and gives them on like that. We do the same. A step between two formats of items, like the one from 1.20 to 1.20.2, writes the new one.
 79. **A place of a lodestone has at most 12 bits for its height**, as it has in a packet. Java keeps a larger number between two steps, as the item isn't written there. No world is
     that high, and the oracle doesn't ask for it.
+80. **A step can decide what a packet is before its handlers run** (`Registry.transform`, `Turn`), for `Protocol.transform`. Only the steps next to 1.20 do: their client and their server
+    are in different states. Routes ask such a step for every packet, also for those that nobody else looks at.
+81. **Packets that wait for a client in the configuration have 64 MiB together** (`Queue`). Java counts those of the client, at most 1,000, and has no limit for those of the server.
+82. **The registries of a server before 1.20.2 are kept as bytes** (`Packed`) and not as a tag, which takes a multiple of that. Another world has the same ones if the tags are equal,
+    not the bytes.
+83. **Stored answers are only renewed when something of them is wrong.** A change to what the oracle makes up changes all of them, which is about 40 MB in the history of the
+    repository each time. While steps are ported only those of new pairs are added, and the longest chain replaces the shorter ones.

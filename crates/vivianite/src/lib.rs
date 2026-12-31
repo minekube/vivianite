@@ -27,6 +27,7 @@ mod particle;
 mod path;
 mod protocol;
 mod protocols;
+mod queued;
 mod rewriter;
 mod route;
 mod shared;

@@ -1,7 +1,7 @@
 //! Chunks: their blocks and biomes stay packed as they came, as most steps change only the palettes
 
 use crate::nbt::Compound;
-use crate::types::{COMPOUND_TAG, INT, TRUSTED_COMPOUND_TAG, Type, VarInt};
+use crate::types::{CompoundTag, INT, Type, VarInt};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 use std::collections::HashMap;
@@ -332,11 +332,16 @@ pub(crate) struct ChunkFormat {
     biomes: PaletteKind,
     /// Until 1.21.5 the maps of heights are in a tag, and each palette says how long it is
     is_old: bool,
+    /// Until 1.20.2 tags have a name
+    has_names: bool,
 }
 
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_18.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/block/BlockEntityType1_18.java
+pub(crate) const CHUNK_1_18: ChunkFormat = ChunkFormat { has_names: true, ..CHUNK_1_20_2 };
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_20_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_18.java
-pub(crate) const CHUNK_1_20_2: ChunkFormat = ChunkFormat { has_fluids: false, biomes: BIOMES, is_old: true };
+pub(crate) const CHUNK_1_20_2: ChunkFormat = ChunkFormat { has_fluids: false, biomes: BIOMES, is_old: true, has_names: false };
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_21_5.java
 pub(crate) const CHUNK_1_21_5: ChunkFormat = ChunkFormat { is_old: false, ..CHUNK_1_20_2 };
 
@@ -346,6 +351,14 @@ pub(crate) const CHUNK_26_1: ChunkFormat = ChunkFormat { has_fluids: true, ..CHU
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType26_4.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType26_4.java
 pub(crate) const CHUNK_26_4: ChunkFormat = ChunkFormat { biomes: BIOMES_26_4, ..CHUNK_26_1 };
+
+impl ChunkFormat {
+    /// How the maps of heights are written, and the tags of block entities
+    fn tags(&self) -> (CompoundTag, CompoundTag) {
+        let heights = CompoundTag { is_trusted: false, has_name: self.has_names };
+        (heights, CompoundTag { is_trusted: !self.has_names, ..heights })
+    }
+}
 
 /// A chunk in a world: neither its height nor the bits of ids are in the packet
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_21_5.java
@@ -381,7 +394,8 @@ impl Type for ChunkType {
     fn read(&self, input: &mut Input<'_>) -> Result<Chunk, Error> {
         let (x, z) = (INT.read(input)?, INT.read(input)?);
         let mut heightmaps = Vec::new();
-        let height_tag = if self.format.is_old { COMPOUND_TAG.read(input)? } else { None };
+        let (heights, entities) = self.format.tags();
+        let height_tag = if self.format.is_old { heights.read(input)? } else { None };
         let maps = if self.format.is_old { 0 } else { VarInt::get_length(input)? };
         for _ in 0..maps {
             let kind = VarInt::get(input)?;
@@ -393,12 +407,7 @@ impl Type for ChunkType {
         let sections = input.part(length, |input| (0..self.sections).map(|_| self.read_section(input)).collect())?;
         let mut block_entities = Vec::new();
         for _ in 0..VarInt::get_length(input)? {
-            block_entities.push(BlockEntity {
-                xz: input.i8()?,
-                y: input.i16()?,
-                of_type: VarInt::get(input)?,
-                tag: TRUSTED_COMPOUND_TAG.read(input)?,
-            });
+            block_entities.push(BlockEntity { xz: input.i8()?, y: input.i16()?, of_type: VarInt::get(input)?, tag: entities.read(input)? });
         }
         Ok(Chunk { x, z, heightmaps, height_tag, sections, block_entities })
     }
@@ -406,8 +415,9 @@ impl Type for ChunkType {
     fn write(&self, output: &mut Vec<u8>, chunk: &Chunk) -> Result<(), Error> {
         INT.write(output, &chunk.x)?;
         INT.write(output, &chunk.z)?;
+        let (heights, entities) = self.format.tags();
         if self.format.is_old {
-            COMPOUND_TAG.write(output, &chunk.height_tag)?;
+            heights.write(output, &chunk.height_tag)?;
         } else {
             VarInt::put_length(output, chunk.heightmaps.len())?;
             for map in &chunk.heightmaps {
@@ -432,7 +442,7 @@ impl Type for ChunkType {
             output.push(entity.xz as u8);
             output.extend_from_slice(&entity.y.to_be_bytes());
             VarInt::put(output, entity.of_type);
-            TRUSTED_COMPOUND_TAG.write(output, &entity.tag)?;
+            entities.write(output, &entity.tag)?;
         }
         Ok(())
     }

@@ -95,5 +95,7 @@ impl VersionTypes {
 pub(crate) static ITEM1_13_2: Named<ItemType> = Named::new("ITEM1_13_2", ItemType(ItemFormat::NamedTagged, &NO_COMPONENTS));
 
 /// Where Java can tell that it isn't there
+pub(crate) static OPTIONAL_ITEM1_13_2: Named<OptionalItemType> =
+    Named::new("ITEM1_13_2", OptionalItemType(ItemFormat::NamedTagged, &NO_COMPONENTS));
 pub(crate) static OPTIONAL_ITEM1_20_2: Named<OptionalItemType> =
     Named::new("ITEM1_20_2", OptionalItemType(ItemFormat::Tagged, &NO_COMPONENTS));

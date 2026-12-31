@@ -1,11 +1,14 @@
 //! What the client is told about an entity besides its place
 
+use crate::item::components::COMPOUND;
 use crate::item::shape::{Copying, Nbt, Shape};
 use crate::item::{Item, ItemType};
 use crate::json::Json;
 use crate::nbt::Tag;
 use crate::particle::{Particle, ParticleType};
-use crate::types::{COMPONENT, OPTIONAL_COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG, Text, Type, VarInt, VarLong};
+use crate::types::{
+    COMPONENT, COMPOUND_TAG, NAMED_COMPOUND_TAG, OPTIONAL_COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG, Text, Type, VarInt, VarLong,
+};
 use crate::value::boxed;
 use crate::{Error, ErrorKind, Input};
 
@@ -65,6 +68,8 @@ pub(crate) enum Kind {
     Painting,
     /// It has neither a title nor an author
     Painting1_21,
+    /// A tag as it was before 1.20.2. It is kept without its name, as [COMPOUND].
+    NamedCompound,
     Shape(&'static Shape),
 }
 
@@ -73,7 +78,8 @@ impl Kind {
     /// there, and other shapes and the two kinds of three numbers never come into the place of each other.
     pub(crate) fn fits(self, value: &Data) -> bool {
         let is_compound = |shape: &Shape| matches!(shape, Shape::Nbt(Nbt::Compound));
-        match (self, value) {
+        let kind = if matches!(self, Kind::NamedCompound) { Kind::Shape(&COMPOUND) } else { self };
+        match (kind, value) {
             (Kind::VarInt | Kind::OptionalVarInt | Kind::BlockState | Kind::OptionalBlockState, value) => {
                 matches!(value, Data::Bytes(Kind::VarInt, _) | Data::OptionalVarInt(_) | Data::BlockState(_) | Data::OptionalBlockState(_))
             }
@@ -178,6 +184,10 @@ impl EntityDataType {
                     }
                 }
             }
+            Kind::NamedCompound => {
+                COMPOUND_TAG.write(&mut bytes, &NAMED_COMPOUND_TAG.read(input)?)?;
+                return Ok(Data::Bytes(Kind::Shape(&COMPOUND), bytes));
+            }
             Kind::Shape(shape) => {
                 shape.copy(input, &mut bytes, &Copying { components: self.item.1, rewriting: None, texts: None, context: None })?
             }
@@ -220,6 +230,13 @@ impl Type for EntityDataType {
                     if let Data::Bytes(_, bytes) = self.value(Kind::Painting1_21, &mut Input::new(bytes, 0))? {
                         output.extend_from_slice(&bytes);
                     }
+                }
+                // An empty name between the kind and what is inside
+                Data::Bytes(_, bytes) if matches!(kind, Some(Kind::NamedCompound)) && bytes.len() > 1 => {
+                    let (kind, inside) = bytes.split_at(1);
+                    output.extend_from_slice(kind);
+                    output.extend_from_slice(&[0, 0]);
+                    output.extend_from_slice(inside);
                 }
                 Data::Bytes(_, bytes) => output.extend_from_slice(bytes),
                 Data::Item(item) => self.item.write(output, item)?,
