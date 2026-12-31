@@ -1491,7 +1491,7 @@ export const API: Record<string, Entry> = {
   // The order of the library depends on what was removed, so it is the one in which they came, decision 16
   "new Int2IntOpenHashMap/0": "java::Map::in_line()",
   "new Int2ObjectOpenHashMap/0": "java::Map::without_order()",
-  "List.remove/1": (body, node) => (node.sig[0] === "int" ? nothing(`java::remove_from(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")})?`) : refuse(node, "to remove something from a list")),
+  "List.remove/1": (body, node) => (node.sig[0] === "int" ? own(`java::remove_from(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")})?`, element(node.of!.t!)) : refuse(node, "to remove something from a list")),
   "List.add/2": (body, node) => nothing(`java::insert_at(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")}, ${body.owned(body.expression(node.args[1]!), node.args[1]!, element(node.of!.t!))})?`),
   "List.get/1": (body, node) => {
     const [list, type] = [body.present(body.expression(node.of!), node, false), element(node.of!.t!)];

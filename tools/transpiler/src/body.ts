@@ -1153,7 +1153,8 @@ export class Body {
     // The text of an item is a tag of any kind until somebody looks inside
     const isPart = node.a.k === "call" && node.a.n === "get" && simple(node.a.o ?? "") === "StructuredDataContainer" && simple(node.t!) === "CompoundTag";
     const isValue = node.a.k === "call" && /^(getValue|value)$/.test(node.a.n!) && simple(node.a.o ?? "") === "EntityData";
-    const value = this.expression(isPart || isValue ? { ...node.a, t: node.t! } : node.a, change);
+    const isArgument = node.a.k === "call" && node.a.n === "getValue" && /ParticleData$/.test(node.a.o ?? "");
+    const value = this.expression(isPart || isValue || isArgument ? { ...node.a, t: node.t! } : node.a, change);
     const [from, to] = [unboxed(value.type), unboxed(node.t!)];
     if (from === to || erased(from) === erased(to)) return { ...value, type: node.t! };
     if (isNumber(from) && isNumber(to)) return { code: this.number(this.owned(value, node.a), from, to), type: to, mode: "own" };

@@ -7,7 +7,7 @@ import { type Class, erased, type Method, type Node, parts, type Program, simple
 import { element, entry, isArray, type RustType, Types } from "./types.ts";
 import { prune } from "./prune.ts";
 import { Shared } from "./shared.ts";
-import { versionKey } from "./versions.ts";
+import { versionKey, versionNumber } from "./versions.ts";
 
 const VIA = "com.viaversion.viaversion.";
 export const WRAPPER = `${VIA}api.protocol.packet.PacketWrapper`;
@@ -1422,7 +1422,9 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   /** What `register` of the registry wants: a function or a closure */
   handler(body: Body, node: Node, of: Node | string): string {
-    const known = (packet: string) => this.known.byHand.get(`${body.around.step?.name} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
+    // A static method belongs to the step that it stands in
+    const home = body.around.step?.name ?? (stepOf(body.around.of.file) ? stepModule(stepOf(body.around.of.file)!) : "");
+    const known = (packet: string) => this.known.byHand.get(`${home} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
     // The same name can be in two states
     const isConfiguration = typeof of !== "string" && /Configuration/.test(simple(String(of.o ?? of.t ?? "")));
     const packet = typeof of === "string" ? of : of.n ?? "";
@@ -1642,6 +1644,9 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   /** The value that stands behind a field in its class */
   private first(of: Class, field: Node): string | null {
+    const own = this.program.classes.get(erased(field.t!));
+    // What is by hand starts as it is by itself
+    if (own && this.structByHand(own)) return null;
     if (!field.init) return null;
     const body = new Body(this, { of, step: null, dynamic: of.name, self: null, context: null, target: { label: null, used: false, type: "void", optional: false, inPlace: null } });
     body.prepare(field.init, []);
@@ -1764,6 +1769,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (title === "Types") {
       const type = this.known.types.get(name);
       if (!type) {
+        if (name === "ITEM1_13_2_SHORT_ARRAY") return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
         if (name === "ITEM1_20_2_ARRAY" || name === "ITEM1_13_2_ARRAY") return { code: `&TYPES_${name === "ITEM1_13_2_ARRAY" ? "1_20" : "1_20_3"}.items`, type: node.t!, mode: "symbol", symbol: "type" };
         if (name === "ITEM1_20_2" || name === "ITEM1_13_2") return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
         const of = this.program.classes.get(erased(owner))!;
@@ -2260,6 +2266,12 @@ ${inner.code}.write(output, &it)
   /** The type of a value that has another one in each version */
   isOfStep(of: Class, step: Step): boolean {
     return stepOf(of.file) === step.java;
+  }
+
+  /** A step without data is between two versions with the same items, those of the last one that has some */
+  lastTypes(version: string): string | undefined {
+    const known = [...this.known.versions].map((it) => /^TYPES_(\w+)$/.exec(it)?.[1]).filter((it) => it !== undefined && versionNumber(it) <= versionNumber(version)) as string[];
+    return known.sort((a, b) => versionNumber(b) - versionNumber(a))[0];
   }
 
   /** Whether the client or the server of a step can have no item at all, which there is before 1.20.5 */

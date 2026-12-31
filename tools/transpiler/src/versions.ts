@@ -43,9 +43,9 @@ const KINDS: Record<string, string> = {
 const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalBlockStateType: "OptionalBlockState" };
 
 /** Versions whose items have a tag. Their types stand in classes of their own, which the protocol to the version fills. */
-const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18"];
+const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17"];
 
-const number = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
+export const versionNumber = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */
 const CHUNKS = [["26_4", "CHUNK_26_4"], ["26_1", "CHUNK_26_1"], ["1_21_5", "CHUNK_1_21_5"], ["1_20_2", "CHUNK_1_20_2"], ["1_18", "CHUNK_1_18"]] as const;
 
@@ -79,9 +79,9 @@ export class Versions {
       .filter((it) => it.k === "call" && simple(it.o ?? "").endsWith("Fillers") && [...walk(it)].some((one) => simple(one.o ?? "") === made && one.n === "PARTICLE"));
     const since = /^fill(.*)$/.exec(fills[0]?.n ?? "")?.[1] ?? refuse(at, "the particles of a version");
     const entities = [...of.fields.values()].map((it) => simple(it.t ?? "")).find((it) => it.startsWith("EntityDataTypes")) ?? refuse(at, "the data of entities of a version");
-    const chunk = CHUNKS.find(([since]) => number(version) >= number(since))?.[1] ?? refuse(at, `the chunks of ${version}`);
+    const chunk = CHUNKS.find(([since]) => versionNumber(version) >= versionNumber(since))?.[1] ?? "NO_CHUNK";
     // An item in a particle is read as it was in the version that the list was made for
-    const format = (it: string) => (number(it) >= number("1_20_2") ? "Tagged" : "NamedTagged");
+    const format = (it: string) => (versionNumber(it) >= versionNumber("1_20_2") ? "Tagged" : "NamedTagged");
     return `static READERS_${version}: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_${version}, PARTICLES_${since}));
 pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(ItemFormat::${format(version)}, ItemFormat::${format(simple(made).slice(5))}, &READERS_${version}, &[${this.data(`${API}minecraft.entitydata.types.${entities}`, at).map((it) => `Kind::${it}`).join(", ")}], ${chunk});`;
   }
@@ -103,7 +103,7 @@ pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(ItemForm
     const components = [...own, ...this.filled(fill)];
     for (const it of components) if (!this.components.has(it)) refuse(field, `the component ${it}`);
     const particles = this.particles(protocol, field);
-    const chunk = CHUNKS.find(([since]) => number(version) >= number(since))?.[1] ?? refuse(field, `the chunks of ${version}`);
+    const chunk = CHUNKS.find(([since]) => versionNumber(version) >= versionNumber(since))?.[1] ?? refuse(field, `the chunks of ${version}`);
     return `pub(crate) static COMPONENTS_${version}: LazyComponents = LazyLock::new(|| Components::new(&tables::DATA_COMPONENT_TYPE_${version}, &[${components.map((it) => `&${it}`).join(", ")}]));
 static READERS_${version}: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_${version}, ${particles}));
 pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::new(ItemFormat::${hasTemplates ? "Template" : "Full"}, &COMPONENTS_${version}, &[${own.map((it) => `&${it}`).join(", ")}], &READERS_${version}, &[${this.data(entities!, field).map((it) => `Kind::${it}`).join(", ")}], ${chunk});`;

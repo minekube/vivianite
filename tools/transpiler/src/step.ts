@@ -409,7 +409,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const [before, after] = ["types", "mappedTypes"].map((it, index) => {
       const given = only(this.own(it));
       // Before 1.20.5 only the rewriters say what they read and write, and that is what these versions have
-      const own = isOfItems && step.versions ? `TYPES_${step.versions[index]!.replaceAll(".", "_")}` : null;
+      const own = isOfItems && (step.versions ? `TYPES_${step.versions[index]!.replaceAll(".", "_")}` : `TYPES_${world.lastTypes(/^v(\w+)to(\w+)$/.exec(step.java)![index + 1]!)}`);
       if (!given) return own && world.known.versions.has(own) ? own : null;
       const name = `TYPES_${given.k === "new" ? /^Types(1_\w+)$/.exec(simple(given.o ?? given.t!))?.[1] : given.n?.replace(/^V/, "")}`;
       if (world.known.versions.has(name)) return name;
