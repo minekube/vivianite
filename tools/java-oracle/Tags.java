@@ -596,6 +596,12 @@ final class Tags {
         final var side = (Supplier<Tag>) () -> compound("messages", list(text), "filtered_messages", list(text), "color", word("black"));
         return switch (type.substring(type.indexOf(':') + 1)) {
             case "sign", "hanging_sign" -> compound("front_text", side, "back_text", side);
+            case "beacon" -> { // Numbers before 1.20.2
+                final CompoundTag tag = compound("primary_effect", word("speed", "haste", "luck"), "secondary_effect", word("regeneration", "a"), "Levels", (Supplier<Tag>) this::number);
+                if (oneIn(2)) tag.put("Primary", oneIn(4) ? number() : new com.viaversion.nbt.tag.IntTag(random.nextInt(36)));
+                if (oneIn(2)) tag.put("Secondary", oneIn(4) ? number() : new com.viaversion.nbt.tag.IntTag(random.nextInt(36)));
+                yield tag;
+            }
             case "decorated_pot" -> compound("sherds", either(list(of(items)), () -> compound("back", item(0), "left", item(0), "right", item(0), "front", item(0))));
             case "shelf", "campfire" -> compound("Items", list(item(2)));
             case "vault" -> compound("shared_data", (Supplier<Tag>) () -> compound("display_item", item(2)));

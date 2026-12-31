@@ -18,6 +18,8 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viabackwards.protocol.v1_20_5to1_20_3.Protocol1_20_5To1_20_3;
 import com.viaversion.viaversion.protocols.v1_20_3to1_20_5.Protocol1_20_3To1_20_5;
+import com.viaversion.viaversion.protocols.v1_20to1_20_2.packet.ClientboundConfigurationPackets1_20_2;
+import com.viaversion.viaversion.protocols.v1_20to1_20_2.packet.ServerboundConfigurationPackets1_20_2;
 import com.viaversion.viaversion.protocols.v1_21to1_21_2.Protocol1_21To1_21_2;
 import com.viaversion.viaversion.protocols.base.ClientboundLoginPackets;
 import com.viaversion.viaversion.protocols.base.ServerboundLoginPackets;
@@ -46,7 +48,7 @@ final class Sessions {
     private static final int TARGETS_PER_SESSION = 12;
     private static final int TRIES = 12;
     /** Names of entities of which steps change the data */
-    private static final List<String> OFTEN = List.of("zombie", "husk", "falling_block", "mannequin", "horse", "pig", "strider");
+    private static final List<String> OFTEN = List.of("zombie", "player", "husk", "falling_block", "mannequin", "horse", "pig", "strider");
     /** Packets in which one of many kinds of things can stand */
     private static final Map<String, Integer> TIMES = Map.ofEntries(Map.entry("COMMANDS", 30), Map.entry("OPEN_SCREEN", 3), Map.entry("BLOCK_ENTITY_DATA", 2), Map.entry("UPDATE_ADVANCEMENTS", 2), Map.entry("PLAYER_CHAT", 3), Map.entry("SET_PLAYER_TEAM", 3), Map.entry("SET_TIME", 3),
         Map.entry("UPDATE_RECIPES", 4), Map.entry("RECIPE_BOOK_ADD", 4), Map.entry("PLACE_GHOST_RECIPE", 3), Map.entry("LEVEL_PARTICLES", 5), Map.entry("EXPLODE", 3), Map.entry("SET_ENTITY_DATA", 3));
@@ -76,6 +78,7 @@ final class Sessions {
     private final List<Dictionary> dictionaries;
     private final Tags tags;
     private final Before1_20_5 before;
+    private final Around1_20_2 around1_20_2;
     private final Items items;
     private final Meant meant;
     /** Ids of the server, and those that a step mentions */
@@ -102,6 +105,7 @@ final class Sessions {
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         if (server.olderThan(ProtocolVersion.v1_21_5)) tags.before1_21_5();
         this.before = new Before1_20_5(random, tags);
+        this.around1_20_2 = new Around1_20_2(random, before);
         if (server.olderThan(ProtocolVersion.v1_20_5)) tags.before1_20_5(before);
         tags.addTranslations(dictionaries.getFirst().words());
         this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags, server.olderThan(ProtocolVersion.v1_20_5) ? before : null);
@@ -173,6 +177,10 @@ final class Sessions {
         }));
         fromClient.forEach((state, types) -> types.types().forEach(it ->
             targets.addAll(Collections.nCopies(TIMES_TO_SERVER.getOrDefault(it.getName(), 1), new Target(state, it, Direction.SERVERBOUND)))));
+        for (final Direction direction : List.of(Direction.CLIENTBOUND, Direction.SERVERBOUND)) {
+            if ((direction == Direction.CLIENTBOUND ? fromServer : fromClient).containsKey(State.CONFIGURATION)) continue;
+            configuration(direction).forEach(it -> targets.add(new Target(State.CONFIGURATION, it, direction)));
+        }
         targets.sort(java.util.Comparator.comparing((Target it) -> it.state).thenComparing(it -> it.direction).thenComparing(it -> it.type.getId()));
         return targets;
     }
@@ -196,7 +204,9 @@ final class Sessions {
             if (!login(played, random.nextBoolean() ? ClientboundLoginPackets.LOGIN_DISCONNECT : LOGIN.get(random.nextInt(LOGIN.size())))) return;
         }
         if (!invented(played, Direction.CLIENTBOUND, 2, null)) return; // Login finished
-        if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
+        if (server.olderThan(ProtocolVersion.v1_20_2) && client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
+            if (!withoutConfiguration(played)) return;
+        } else if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) {
             if (!invented(played, Direction.SERVERBOUND, 3, null)) return; // Login acknowledged
         }
         for (final byte[] packet : registries()) {
@@ -207,6 +217,7 @@ final class Sessions {
         }
         if (dialogs != null && !aboutDialogs(played, State.CONFIGURATION)) return;
         if (!all(played, targets, State.CONFIGURATION)) return;
+        if (client.olderThan(ProtocolVersion.v1_20_2) && !early(played)) return;
         if (session(played).getProtocolInfo().getServerState() == State.CONFIGURATION) {
             if (!finishConfiguration(played, Direction.CLIENTBOUND)) return;
         }
@@ -215,11 +226,122 @@ final class Sessions {
         }
         // Most of what follows needs a world
         final PacketType login = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN");
-        if (session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null, meant.always("LOGIN"))) return;
+        final boolean hasWorld = server.olderThan(ProtocolVersion.v1_20_2) && client.newerThanOrEqualTo(ProtocolVersion.v1_20_2);
+        if (!hasWorld && session(played).getProtocolInfo().getServerState() == State.PLAY && !invented(played, Direction.CLIENTBOUND, login.getId(), null, login(false))) return;
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
+        if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
         if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
+    }
+
+    private byte[] login(final boolean isAgain) {
+        return server.olderThan(ProtocolVersion.v1_20_2) ? around1_20_2.login(isAgain) : meant.always("LOGIN");
+    }
+
+    private byte[] beginning(final String packet) {
+        final byte[] made = Around1_20_2.isMeant(client, server) ? around1_20_2.beginning(packet) : new byte[0];
+        return made.length > 0 ? made : packet.equals("LOGIN") && server.olderThan(ProtocolVersion.v1_20_2) ? around1_20_2.login(true) : meant.beginning(packet);
+    }
+
+    /** A server that has no configuration for a client that waits for one: what it says goes on as a packet of the configuration, or waits */
+    private boolean withoutConfiguration(final List<Packet> played) {
+        if (!later(played, random.nextInt(4), false)) return false;
+        if (!invented(played, Direction.SERVERBOUND, 3, null)) return false; // Login acknowledged
+        if (!later(played, random.nextInt(6), true)) return false;
+        final PacketType login = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN");
+        if (!invented(played, Direction.CLIENTBOUND, login.getId(), null, login(false))) return false;
+        return later(played, random.nextInt(6), true);
+    }
+
+    /** A session of the same versions that is in the game, for packets that nobody reads yet */
+    private List<Packet> inGame() {
+        final List<Packet> all = new ArrayList<>();
+        all.add(new Packet(Direction.SERVERBOUND, handshake(2)));
+        for (final int[] step : new int[][]{{0, 0}, {1, 2}, {0, 3}}) {
+            final Direction direction = step[0] == 0 ? Direction.SERVERBOUND : Direction.CLIENTBOUND;
+            all.add(new Packet(direction, session(all).invent(direction, step[1], new Inventing(random, MAX_BYTES, dictionaries, tags, null))));
+        }
+        final var login = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN")).writeBytes(new Around1_20_2(random, before).login(false));
+        all.add(new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(login)));
+        all.add(new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(packet(configuration(Direction.SERVERBOUND, "FINISH_CONFIGURATION")))));
+        return all;
+    }
+
+    private boolean hasFlooded;
+
+    /** So many packets of either side while the client isn't in the game */
+    private boolean later(final List<Packet> played, final int count, final boolean isConfiguration) {
+        final var fromServer = serverProtocol().getPacketTypesProvider().unmappedClientboundPacketTypes().get(State.PLAY);
+        final var fromClient = configuration(Direction.SERVERBOUND);
+        final var game = count == 0 ? null : inGame();
+        for (int i = 0; i < count; i++) {
+            if (session(played).getProtocolInfo().getServerState() != State.PLAY) return true;
+            if (isConfiguration && random.nextBoolean()) {
+                if (last.getProtocolInfo().getClientState() != State.CONFIGURATION) return true;
+                final String name = Around1_20_2.TO_SERVER.get(random.nextInt(Around1_20_2.TO_SERVER.size()));
+                final var type = random.nextInt(4) == 0 ? fromClient.get(random.nextInt(fromClient.size())) : configuration(Direction.SERVERBOUND, name);
+                if (type == null || type.getName().equals("FINISH_CONFIGURATION") && random.nextInt(4) != 0) continue;
+                if (!invented(played, Direction.SERVERBOUND, type.getId(), new Target(State.CONFIGURATION, type, Direction.SERVERBOUND), beginning(type.getName()))) return false;
+                if (type.getName().equals("PONG") && !hasFlooded) {
+                    // More than may wait
+                    hasFlooded = true;
+                    final var pong = new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(packet(type).writeInt(1)));
+                    for (int one = 0; one < 1001; one++) if (!record(played, pong)) return false;
+                }
+                continue;
+            }
+            final var type = random.nextBoolean() ? fromServer.types().stream().skip(random.nextInt(fromServer.types().size())).findFirst().orElseThrow()
+                : fromServer.typeByName(Around1_20_2.TO_CLIENT.get(random.nextInt(Around1_20_2.TO_CLIENT.size())));
+            if (type == null || type.getName().equals("LOGIN")) continue;
+            for (int tries = 0; tries < TRIES; tries++) {
+                final byte[] beginning = beginning(type.getName());
+                final var body = new Inventing(random, MAX_BYTES + beginning.length, dictionaries, tags, items);
+                body.writeBytes(beginning);
+                final byte[] packet = session(game).invent(Direction.CLIENTBOUND, type.getId(), body);
+                if (!isWorth(game, Direction.CLIENTBOUND, packet) || !isWorth(played, Direction.CLIENTBOUND, packet, false)) continue;
+                if (!record(played, new Packet(Direction.CLIENTBOUND, packet))) return false;
+                break;
+            }
+        }
+        return true;
+    }
+
+    /** What a client that knows no configuration says while the server is there */
+    private boolean early(final List<Packet> played) {
+        final var types = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        for (int i = random.nextInt(5); i > 0; i--) {
+            if (session(played).getProtocolInfo().getServerState() != State.CONFIGURATION) return true;
+            final String name = Around1_20_2.TO_SERVER.get(random.nextInt(Around1_20_2.TO_SERVER.size()));
+            if (!invented(played, Direction.SERVERBOUND, types.unmappedServerboundType(State.PLAY, name).getId(), null, beginning(name))) return false;
+        }
+        return true;
+    }
+
+    /** The server sends another world, or wants to configure again */
+    private boolean configurationAgain(final List<Packet> played) {
+        final var info = session(played).getProtocolInfo();
+        if (info.getServerState() != State.PLAY || info.getClientState() != State.PLAY) return true;
+        final var types = serverProtocol().getPacketTypesProvider();
+        final var ofClient = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final PacketType login = types.unmappedClientboundType(State.PLAY, "LOGIN");
+        if (server.olderThan(ProtocolVersion.v1_20_2)) {
+            if (!invented(played, Direction.CLIENTBOUND, login.getId(), null, login(true))) return false;
+            if (client.olderThan(ProtocolVersion.v1_20_2) || !later(played, random.nextInt(4), false)) return client.olderThan(ProtocolVersion.v1_20_2);
+            final var acknowledged = ofClient.unmappedServerboundType(State.PLAY, "CONFIGURATION_ACKNOWLEDGED");
+            if (!record(played, new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(packet(acknowledged))))) return false;
+            if (session(played).getProtocolInfo().getClientState() != State.CONFIGURATION) return true;
+            if (!later(played, random.nextInt(6), true)) return false;
+        } else {
+            if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "START_CONFIGURATION").getId(), null)) return false;
+            if (!early(played)) return false;
+            for (final byte[] packet : registries()) if (!record(played, new Packet(Direction.CLIENTBOUND, packet))) return false;
+            if (!all(played, targets(), State.CONFIGURATION) || !early(played)) return false;
+            if (session(played).getProtocolInfo().getServerState() == State.CONFIGURATION && !finishConfiguration(played, Direction.CLIENTBOUND)) return false;
+        }
+        if (session(played).getProtocolInfo().getClientState() == State.CONFIGURATION && !finishConfiguration(played, Direction.SERVERBOUND)) return false;
+        if (session(played).getProtocolInfo().getServerState() != State.PLAY || server.olderThan(ProtocolVersion.v1_20_2)) return true;
+        return invented(played, Direction.CLIENTBOUND, login.getId(), null, login(true));
     }
 
     /** Somebody only looks at the server */
@@ -276,7 +398,7 @@ final class Sessions {
 
     /** The dimensions and biomes of the server, without which no world can begin */
     private List<byte[]> registries() {
-        final PacketType type = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "REGISTRY_DATA");
+        final PacketType type = configuration(Direction.CLIENTBOUND, "REGISTRY_DATA");
         if (type == null) return List.of();
         if (server.olderThan(ProtocolVersion.v1_20_5)) {
             final ByteBuf packet = packet(type);
@@ -320,7 +442,7 @@ final class Sessions {
 
     /** One with entries as a server has them */
     private boolean meantRegistry(final List<Packet> played) {
-        final PacketType type = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "REGISTRY_DATA");
+        final PacketType type = configuration(Direction.CLIENTBOUND, "REGISTRY_DATA");
         if (type == null || server.olderThan(ProtocolVersion.v1_20_5)) return true;
         for (int i = 0; i < TRIES; i++) {
             final String name = random.nextInt(4) == 0 ? "enchantment" : Tags.REGISTRIES.get(random.nextInt(Tags.REGISTRIES.size()));
@@ -338,13 +460,23 @@ final class Sessions {
         return ByteBufUtil.getBytes(packet);
     }
 
-    private boolean finishConfiguration(final List<Packet> played, final Direction direction) {
+    /** The packets of the configuration, sorted by their ids. The steps next to 1.20 don't say which ones 1.20.2 has. */
+    private List<PacketType> configuration(final Direction direction) {
+        final boolean isToClient = direction == Direction.CLIENTBOUND;
         final var path = manager.getProtocolPath(client, server);
-        final var protocol = (direction == Direction.CLIENTBOUND ? path.getLast() : path.getFirst()).protocol();
-        final PacketType type = direction == Direction.CLIENTBOUND
-            ? protocol.getPacketTypesProvider().unmappedClientboundType(State.CONFIGURATION, "FINISH_CONFIGURATION")
-            : protocol.getPacketTypesProvider().unmappedServerboundType(State.CONFIGURATION, "FINISH_CONFIGURATION");
-        return invented(played, direction, type.getId(), null);
+        final var types = isToClient ? path.getLast().protocol().getPacketTypesProvider().unmappedClientboundPacketTypes().get(State.CONFIGURATION)
+            : path.getFirst().protocol().getPacketTypesProvider().unmappedServerboundPacketTypes().get(State.CONFIGURATION);
+        if (types != null) return types.types().stream().sorted(java.util.Comparator.comparing(PacketType::getId)).map(it -> (PacketType) it).toList();
+        if (!(isToClient ? server : client).equalTo(ProtocolVersion.v1_20_2)) return List.of();
+        return isToClient ? List.of(ClientboundConfigurationPackets1_20_2.values()) : List.of(ServerboundConfigurationPackets1_20_2.values());
+    }
+
+    private PacketType configuration(final Direction direction, final String name) {
+        return configuration(direction).stream().filter(it -> it.getName().equals(name)).findFirst().orElse(null);
+    }
+
+    private boolean finishConfiguration(final List<Packet> played, final Direction direction) {
+        return invented(played, direction, configuration(direction, "FINISH_CONFIGURATION").getId(), null);
     }
 
     private boolean all(final List<Packet> played, final List<Target> targets, final State state) {
@@ -352,7 +484,7 @@ final class Sessions {
             if (target.state != state) continue;
             // Some packets change the state
             if (session(played).getProtocolInfo().getState(target.direction) != state) continue;
-            if (!invented(played, target.direction, target.type.getId(), target, meant.beginning(target.type.getName()))) return false;
+            if (!invented(played, target.direction, target.type.getId(), target, beginning(target.type.getName()))) return false;
             for (final String name : FOLLOWS.getOrDefault(target.type.getName(), List.of())) {
                 if (session(played).getProtocolInfo().getState(target.direction) != state) break;
                 for (final Target next : targets()) {
@@ -906,6 +1038,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_20_2)) return com.viaversion.viaversion.api.type.types.version.Types1_20.ENTITY_DATA_TYPES.values();
         return server.olderThan(ProtocolVersion.v1_20_3) ? com.viaversion.viaversion.api.type.types.version.Types1_20_2.ENTITY_DATA_TYPES.values()
             : com.viaversion.viaversion.api.type.types.version.Types1_20_3.ENTITY_DATA_TYPES.values();
     }
@@ -920,7 +1053,7 @@ final class Sessions {
     /** Chunks of the world that the client is in, and new biomes for them */
     private boolean chunks(final List<Packet> played) {
         final var session = session(played);
-        if (session.getProtocolInfo().getServerState() != State.PLAY || server.olderThan(ProtocolVersion.v1_20_2)) return true;
+        if (session.getProtocolInfo().getServerState() != State.PLAY) return true;
         final var protocol = serverProtocol();
         final var types = protocol.getPacketTypesProvider();
         final var tracker = session.getEntityTracker(protocol);

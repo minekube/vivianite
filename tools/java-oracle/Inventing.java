@@ -73,7 +73,7 @@ final class Inventing extends UnpooledHeapByteBuf {
         final String caller = CALLER.walk(frames -> frames.skip(2).map(it -> it.getDeclaringClass().getSimpleName()).filter(it -> !it.equals("VarIntType")).findFirst().orElseThrow());
         // A particle or a value for an entity of any type
         if (caller.equals("ParticleType") || caller.equals("ModernEntityDataType")) Types.VAR_INT.writePrimitive(this, random.nextInt(caller.equals("ParticleType") ? 130 : 45));
-        if (caller.equals("ItemType1_20_5") || caller.equals("ItemType1_20_2") || caller.equals("ItemTemplateType26_1")) items.write(this, caller.equals("ItemTemplateType26_1"));
+        if (caller.equals("ItemType1_20_5") || caller.equals("ItemType1_20_2") || caller.equals("ItemType1_13_2") || caller.equals("ItemTemplateType26_1")) items.write(this, caller.equals("ItemTemplateType26_1"));
     }
 
     /** The place of a value of an entity, or the end, without which there would never be one */

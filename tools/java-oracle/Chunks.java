@@ -1,5 +1,7 @@
+import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.data.MappingData;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import com.viaversion.viaversion.api.type.Type;
 import com.viaversion.viaversion.api.type.Types;
 import com.viaversion.viaversion.util.MathUtil;
 import io.netty.buffer.ByteBuf;
@@ -22,6 +24,7 @@ final class Chunks {
     private final boolean remembers;
     /** Before 1.21.5 the length of what is in a section was there twice, and the heightmaps were a tag */
     private final boolean hasLengths;
+    private final boolean hasNames;
     private final MappingData data;
     private final int sections, blockBits, biomes, biomeEntries, maxBiomeBits;
     /** Few different ones, so that the answers of Java can be compressed */
@@ -39,6 +42,7 @@ final class Chunks {
         this.remembers = seeksBeds || client.newerThanOrEqualTo(ProtocolVersion.v26_1) && server.olderThan(ProtocolVersion.v26_1);
         this.countsFluids = server.newerThanOrEqualTo(ProtocolVersion.v26_1);
         this.hasLengths = server.olderThan(ProtocolVersion.v1_21_5);
+        this.hasNames = server.olderThan(ProtocolVersion.v1_20_2);
         this.biomeEntries = isForEachBlock ? BLOCKS : 64;
         this.maxBiomeBits = isForEachBlock ? 8 : 3;
     }
@@ -47,7 +51,7 @@ final class Chunks {
         packet.writeInt(coordinate());
         packet.writeInt(coordinate());
         final int heightmaps = hasLengths ? 0 : random.nextInt(3);
-        if (hasLengths) Types.TRUSTED_COMPOUND_TAG.write(packet, new com.viaversion.nbt.tag.CompoundTag());
+        if (hasLengths) tag().write(packet, new CompoundTag());
         else Types.VAR_INT.writePrimitive(packet, heightmaps);
         for (int i = 0; i < heightmaps; i++) {
             Types.VAR_INT.writePrimitive(packet, random.nextInt(6));
@@ -72,10 +76,15 @@ final class Chunks {
             packet.writeShort(random.nextInt(-64, 320));
             Types.VAR_INT.writePrimitive(packet, type);
             final String name = types.identifier(type);
-            Types.TRUSTED_COMPOUND_TAG.write(packet, name == null || random.nextInt(8) == 0 ? null : tags.blockEntity(name));
+            tag().write(packet, name == null || random.nextInt(8) == 0 ? null : tags.blockEntity(name));
         }
         // The light, which no step since 1.18 reads
         for (int i = 0; i < 6; i++) packet.writeByte(0);
+    }
+
+    /** Before 1.20.2 the tag around everything had a name */
+    private Type<CompoundTag> tag() {
+        return hasNames ? Types.NAMED_COMPOUND_TAG : Types.TRUSTED_COMPOUND_TAG;
     }
 
     void biomes(final ByteBuf packet) {
@@ -92,7 +101,7 @@ final class Chunks {
 
     /** Blocks that show a text or an item */
     private static boolean isSeen(final String name) {
-        return name != null && (name.endsWith("sign") || name.endsWith("shelf") || name.endsWith("campfire") || name.endsWith("vault"));
+        return name != null && (name.endsWith("sign") || name.endsWith("shelf") || name.endsWith("campfire") || name.endsWith("vault") || name.endsWith("beacon"));
     }
 
     private int coordinate() {

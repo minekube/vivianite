@@ -66,7 +66,8 @@ final class Before1_20_5 {
             "Recipes", tags.list(tags.plain("minecraft:a", "b")),
             "LodestoneTracked", tags.bool(), "LodestonePos", (Supplier<Tag>) () -> tags.compound("X", number(), "Y", height(), "Z", number()),
             "LodestoneDimension", tags.plain("minecraft:overworld", "a", "A b"),
-            "effects", tags.list(() -> tags.compound("id", tags.word(EFFECTS), "duration", number())),
+            "effects", tags.list(() -> tags.compound("id", tags.word(EFFECTS), "duration", number())), "CustomPotionEffects", tags.list(this::oldEffect),
+            "CustomPotionEffects", tags.list(this::oldEffect),
             "instrument", tags.word("ponder_goat_horn", "dream_goat_horn", "a"),
             "AttributeModifiers", tags.list(this::modifier), "AttributeModifiers", tags.list(this::modifier),
             "pages", pages, "pages", pages, "filtered_pages", (Supplier<Tag>) () -> tags.compound("0", text(1), "1", tags.plain("page")),
@@ -160,6 +161,14 @@ final class Before1_20_5 {
     private Supplier<Tag> potionEffect(final int depth) {
         final Supplier<Tag> hidden = () -> depth <= 0 ? new CompoundTag() : potionEffect(depth - 1).get();
         return () -> tags.compound("id", tags.word(EFFECTS), "amplifier", number(), "duration", number(), "ambient", tags.bool(), "show_particles", tags.bool(), "show_icon", tags.bool(), "hidden_effect", hidden);
+    }
+
+    /** As it was before 1.20.2 */
+    private Tag oldEffect() {
+        final CompoundTag tag = tags.compound("Amplifier", number(), "Duration", number(), "Ambient", tags.bool(), "ShowParticles", tags.bool(), "ShowIcon", tags.bool(),
+            "HiddenEffect", (Supplier<Tag>) CompoundTag::new, "FactorCalculationData", (Supplier<Tag>) () -> tags.compound("a", number()));
+        if (!tags.oneIn(8)) tag.putInt("Id", random.nextInt(tags.oneIn(8) ? 40 : 34));
+        return tag;
     }
 
     private Tag material() {

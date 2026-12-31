@@ -34,7 +34,7 @@ final class Meant {
     private static final int PLAYS_RECORD = 1010;
     /** Block entities in which steps change something */
     private static final Set<String> WITH_CONTENT = Set.of("sign", "hanging_sign", "shelf", "campfire", "vault", "decorated_pot", "skull", "banner");
-    private static final List<String> HOSTS = List.of("localhost", "localhost", "localhost", "localhost?a=b", "localhost?a=b\0FML2\0", "localhost\0FML", "a///b?c", "a///b?c///d\0e", "?");
+    private static final List<String> HOSTS = List.of("beacon", "localhost", "localhost", "localhost", "localhost?a=b", "localhost?a=b\0FML2\0", "localhost\0FML", "a///b?c", "a///b?c///d\0e", "?");
     private static final List<String> VISIBILITY = List.of("always", "never", "hideForOtherTeams", "hideForOwnTeam", "a");
     private static final List<String> COLLISION = List.of("always", "never", "pushOtherTeams", "pushOwnTeam", "a");
     private static final List<String> BACKGROUNDS = List.of("minecraft:textures/block/stone.png", "textures/a.png", "a:textures/b", "a", "textures/.png", "a:b:c");
