@@ -4,8 +4,8 @@ import { type Around, asStatement, Body, isStatement, refuse, Refused, type Valu
 import { isUsed, API } from "./api.ts";
 import { snake, stepModule, string, variable } from "./names.ts";
 import { type Class, erased, type Method, type Node, parts, type Program, simple, typeArguments, walk } from "./tree.ts";
-import { element, entry, isArray, type RustType, Types } from "./types.ts";
-import { prune } from "./prune.ts";
+import { element, entry, isArray, isSet, type RustType, Types } from "./types.ts";
+import { prune, splitChecks } from "./prune.ts";
 import { Shared } from "./shared.ts";
 import { versionKey, versionNumber } from "./versions.ts";
 
@@ -189,7 +189,10 @@ export class Vivianite implements World {
     this.types = new Types(program, (name) => this.custom(name));
     this.shared = new Shared(this);
     for (const it of program.classes.values()) {
-      for (const method of it.methods) if (method.node.body) prune(method.node, (node) => this.setting(node));
+      for (const method of it.methods) if (method.node.body) {
+        prune(method.node, (node) => this.setting(node));
+        splitChecks(method.node);
+      }
       for (const field of it.fields.values()) if (field.init?.k === "lambda") prune(field.init, (node) => this.setting(node));
     }
     for (const it of program.classes.values()) {
@@ -805,6 +808,7 @@ export class Vivianite implements World {
       const field = method.of.fields.get(getter)!;
       return this.field(body, { ...node, k: "sel", n: getter, t: node.t! }, method.of.name, getter, field.static || !receiver || receiver.mode === "symbol" ? (field.static ? null : receiver) : body.present(receiver, node, false));
     }
+    if (!method.node.body && receiver?.function) return body.apply(node);
     if (!method.node.body) return refuse(node, `${method.of.simple}.${method.name}/${method.sig.length}, which others implement`);
     const isInstance = !method.node.static;
     const dynamic = isInstance && life === "one" && receiver ? this.dynamic(receiver, body) : null;
@@ -1548,7 +1552,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const inner = new Body(this, { ...body.around, of: method.of, dynamic });
     inner.prepare(method.node.body, method.node.params).forEach((it, index) => {
       const value = body.expression(node.args[index]!);
-      if (node.args[index]!.k !== "lit" && node.args[index]!.c === undefined && !/^(-?\d+|true|false)$/.test(value.code) && value.symbol !== "type" && !(node.args[index]!.k === "ref" && node.args[index]!.static) && !(node.args[index]!.k === "sel" && this.known.packets.has(simple(node.args[index]!.o ?? "")))) refuse(node, "a handler that is made with a value");
+      if (node.args[index]!.k !== "lit" && node.args[index]!.k !== "lambda" && node.args[index]!.c === undefined && !/^(-?\d+|true|false|entity_type!\(.*\)|&TYPES_\w+\.\w+)$/.test(value.code) && value.symbol !== "type" && !(node.args[index]!.k === "ref" && node.args[index]!.static) && !(node.args[index]!.k === "sel" && this.known.packets.has(simple(node.args[index]!.o ?? "")))) refuse(node, "a handler that is made with a value");
       inner.parameter(it, value);
     });
     // One of two handlers, by something that is known: `if (clearEntitiesOnChange) { return wrapper -> ...`
@@ -1841,7 +1845,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (title === "StructuredDataKey") {
       return this.known.components.has(name) ? { code: name, type: node.t!, mode: "symbol", symbol: "component" } : refuse(node, `the component ${name}`);
     }
-    if (/^EntityTypes\d/.test(title) && receiver === null) return { ...own(`entity_type!(ENTITY_TYPES_${title.slice(11).toUpperCase()}, ${string(name)})`), type: `${VIA}api.minecraft.entities.EntityType` };
+    const ofObjects = /^EntityTypes(\w+)\.ObjectType$/.exec(title)?.[1];
+    if (ofObjects && receiver === null) return own(`object_type!(OBJECT_TYPES_${ofObjects}, ${string(name)})`);
+    if (simple(node.t ?? "") === "EntityPositionHandler") return { code: "", type: node.t!, mode: "symbol", symbol: "positions" };
+    if (/^EntityTypes\d/.test(title) && receiver === null) return { ...own(`entity_type!(ENTITY_TYPES_${title.slice(11).replace(/\.EntityType$/, "").toUpperCase()}, ${string(name)})`), type: `${VIA}api.minecraft.entities.EntityType` };
     if (title === "AttributeModifiers1_21.Display" && name === "DEFAULT") return own("java::Display::DEFAULT");
     if (/^Types1_\w+$/.test(title) && receiver === null && this.known.versions.has(`TYPES_${title.slice(5)}`)) {
       const types = `TYPES_${title.slice(5)}`;
@@ -2144,10 +2151,21 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     }
     const args = (init.args ?? []) as Node[];
     const all = args.length === 1 && args[0]!.k === "array" ? (args[0]!.values as Node[]) : args;
-    if (/^(Set|List|IntSet|Arrays|Sets|IntList)\.(of|asList|newHashSet|copyOf)$/.test(name)) return this.list(all);
+    if (/^((?:Immutable)?Set|List|IntSet|Arrays|Sets|IntList)\.(of|asList|newHashSet|copyOf)$/.test(name)) return this.list(all);
     if (name === "Map.of" && all.length % 2 === 0) return this.pairs(all.filter((_, index) => index % 2 === 0).map((it, index) => [it, all[2 * index + 1]!]));
     if (name === "Map.ofEntries") return all.every((it) => it.k === "call" && it.n === "entry") ? this.pairs(all.map((it) => it.args)) : null;
     return null;
+  }
+
+  /** A set of constants that a method keeps in a variable, for the handlers in it */
+  localConstants(body: Body, variable: Node): Value | null {
+    if (variable.init?.k !== "call" || !isSet(variable.t!)) return null;
+    const constants = this.constants(variable.init);
+    if (!constants) return null;
+    const { of } = body.around;
+    const [module, name] = [this.moduleOf(of), snake(variable.n!).toUpperCase()];
+    this.statics.set(`${of.name}.${this.current.at(-1)}.${variable.n}`, { module, code: `pub(crate) static ${name}: [${constants.of}; ${constants.count}] = [${constants.code}];` });
+    return { code: `&${module}::${name}`, type: variable.t!, mode: "symbol", symbol: "constants" };
   }
 
   private constant(it: Node): { code: string; type: string } | null {

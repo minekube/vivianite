@@ -32,18 +32,18 @@ export const versionKey = (program: Program, keys: string, name: string, hasTemp
 const KINDS: Record<string, string> = {
   "Types.BYTE": "Fixed(1)", "Types.VAR_INT": "VarInt", "Types.VAR_LONG": "VarLong", "Types.FLOAT": "Fixed(4)", "Types.STRING": "String",
   "Types.TRUSTED_TAG": "Text", "Types.COMPONENT": "Json", "Types.OPTIONAL_COMPONENT": "OptionalJson", "Types.TRUSTED_OPTIONAL_TAG": "OptionalText", "Types.BOOLEAN": "Boolean", "Types.ROTATIONS": "Fixed(12)",
-  "Types.BLOCK_POSITION1_14": "Fixed(8)", "Types.OPTIONAL_POSITION_1_14": "Optional(8)", "Types.OPTIONAL_UUID": "Optional(16)",
+  "Types.BLOCK_POSITION1_14": "Fixed(8)", "Types.BLOCK_POSITION1_8": "Position1_8", "Types.OPTIONAL_POSITION1_8": "OptionalPosition1_8", "Types.OPTIONAL_POSITION_1_14": "Optional(8)", "Types.OPTIONAL_UUID": "Optional(16)",
   "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "OptionalVarInt",
   "Types.OPTIONAL_GLOBAL_POSITION": "OptionalGlobalPosition", "Types.VECTOR3F": "Fixed(12)", "Types.QUATERNION": "Fixed(16)",
   "Types.RESOLVABLE_PROFILE": "Shape(&RESOLVABLE_PROFILE)", "PaintingVariant.TYPE1_21_2": "Painting",
-  "PaintingVariant.TYPE1_21": "Painting1_21", "Types.ITEM1_20_2": "Item", "Types.ITEM1_13_2": "Item", "Types.NAMED_COMPOUND_TAG": "NamedCompound", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
+  "PaintingVariant.TYPE1_21": "Painting1_21", "Types.ITEM1_20_2": "Item", "Types.ITEM1_13_2": "Item", "Types.ITEM1_13": "Item", "Types.NAMED_COMPOUND_TAG": "NamedCompound", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
   "item": "Item", "particle": "Particle", ".particleType": "Particle", "particles": "Particles",
 };
 /** Numbers that a step changes, which only their names say */
 const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalBlockStateType: "OptionalBlockState" };
 
 /** Versions whose items have a tag. Their types stand in classes of their own, which the protocol to the version fills. */
-const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17", "1_16", "1_14"];
+const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17", "1_16", "1_14", "1_13_2", "1_13"];
 
 export const versionNumber = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */
@@ -77,11 +77,12 @@ export class Versions {
     const made = /^Types1_\w+$/.test(simple(at.init?.o ?? "")) ? simple(at.init.o) : of.simple;
     const fills = [...this.program.classes.values()].filter((it) => /^Protocol\d\w*$/.test(it.simple)).flatMap((it) => it.methods).flatMap((it) => (it.node.body ? [...walk(it.node.body)] : []))
       .filter((it) => it.k === "call" && simple(it.o ?? "").endsWith("Fillers") && [...walk(it)].some((one) => simple(one.o ?? "") === made && one.n === "PARTICLE"));
-    const since = /^fill(.*)$/.exec(fills[0]?.n ?? "")?.[1] ?? refuse(at, "the particles of a version");
+    // The first one has a list of its own, which a protocol fills by numbers
+    const since = version === "1_13" ? version : (/^fill(.*)$/.exec(fills[0]?.n ?? "")?.[1] ?? refuse(at, "the particles of a version"));
     const entities = [...of.fields.values()].map((it) => simple(it.t ?? "")).find((it) => it.startsWith("EntityDataTypes")) ?? refuse(at, "the data of entities of a version");
     const chunk = CHUNKS.find(([since]) => versionNumber(version) >= versionNumber(since))?.[1] ?? "NO_CHUNK";
     // An item in a particle is read as it was in the version that the list was made for
-    const format = (it: string) => (versionNumber(it) >= versionNumber("1_20_2") ? "Tagged" : "NamedTagged");
+    const format = (it: string) => (versionNumber(it) >= versionNumber("1_20_2") ? "Tagged" : versionNumber(it) >= versionNumber("1_13_2") ? "NamedTagged" : "Numbered");
     return `static READERS_${version}: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_${version}, PARTICLES_${since}));
 pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(ItemFormat::${format(version)}, ItemFormat::${format(simple(made).slice(5))}, &READERS_${version}, &[${this.data(`${API}minecraft.entitydata.types.${entities}`, at).map((it) => `Kind::${it}`).join(", ")}], ${chunk});`;
   }

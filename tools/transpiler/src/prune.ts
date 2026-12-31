@@ -28,6 +28,24 @@ const isConstant = (node: Node): node is Node & { c: boolean } => typeof node.c 
 
 const NOT_NODES = new Set(["sig", "generics", "interfaces", "overrides"]);
 
+/** `T it; if (other || (it = something) == null) return;` is a check for each, and in between it gets its value */
+export const splitChecks = (root: Node) => {
+  for (const block of walk(root)) {
+    if (!Array.isArray(block.all) || (block.k !== "block" && block.k !== "case")) continue;
+    for (let index = 1; index < block.all.length; index++) {
+      const [before, it] = [block.all[index - 1], block.all[index]] as [Node, Node];
+      if (before.k !== "var" || before.init || it.k !== "if" || it.else || !leaves(it.then) || it.if.k !== "bin" || it.if.op !== "||") continue;
+      const last = it.if.b as Node;
+      const given = last.k === "bin" && last.op === "==" && isNull(last.b) && last.a.k === "assign" && !last.a.op && last.a.a.k === "id" && last.a.a.n === before.n ? (last.a as Node) : null;
+      if (!given) continue;
+      const first = { ...it, if: it.if.a } as Node;
+      const second = { ...it, if: { ...last, a: given.a }, then: structuredClone(it.then) } as Node;
+      block.all.splice(index - 1, 2, first, { ...before, init: given.b }, second);
+      index++;
+    }
+  }
+};
+
 /** Changes a method in its place. `setting` gives the value of a call that asks for one, and `null` for all others. */
 export const prune = (root: Node, setting: Setting) => {
   const missing = new Set([...walk(root)].filter((it) => it.k === "var" && isNeverThere(it.init)).map((it) => it.n));

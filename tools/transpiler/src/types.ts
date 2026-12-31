@@ -98,9 +98,12 @@ const KNOWN: Record<string, RustType> = {
   "com.google.gson.JsonElement": { kind: "object", rust: "Json" },
   "com.google.gson.JsonObject": { kind: "object", rust: "Json" },
   "com.viaversion.viaversion.libs.gson.JsonElement": { kind: "object", rust: "Json" },
+  "com.viaversion.viaversion.libs.gson.JsonObject": { kind: "object", rust: "Json" },
   "com.viaversion.viaversion.util.KeyMappings": { kind: "value", rust: "KeyMappings" },
   [`${API}protocol.packet.State`]: { kind: "copy", rust: "State" },
   [`${API}protocol.packet.PacketType`]: { kind: "copy", rust: "PacketType" },
+  "com.viaversion.viabackwards.api.entities.storage.EntityReplacement": { kind: "copy", rust: "&'static rewriter::entity_data::Replacement" },
+  "com.viaversion.viabackwards.protocol.v1_14to1_13_2.storage.EntityPositionStorage1_14": { kind: "object", rust: "rewriter::position::Position" },
   "com.viaversion.viaversion.util.Unit": { kind: "copy", rust: "()" },
   "com.viaversion.viaversion.util.Key": { kind: "value", rust: "java::Key" },
 };
@@ -112,6 +115,7 @@ const SYMBOLS = [
   `${API}data.entity.EntityTracker`, `${API}data.entity.TrackedEntity`, `${API}minecraft.entitydata.types.AbstractEntityDataTypes`,
   `${API}data.entity.StoredEntityData`, `${API}connection.ProtocolInfo`,
   `${API}platform.ViaManager`, `${API}platform.providers.ViaProviders`, `${API}platform.providers.Provider`,
+  "com.viaversion.viabackwards.api.entities.storage.EntityPositionHandler",
   "com.viaversion.viaversion.rewriter.entitydata.EntityDataHandlerEvent", "io.netty.buffer.ByteBuf", "java.util.concurrent.ThreadLocalRandom", "java.util.Random", "java.lang.Class",
 ];
 
@@ -196,6 +200,7 @@ export class Types {
     if (/^[CS][UM]?$/.test(name) || this.program.is(name, `${API}protocol.packet.PacketType`)) return KNOWN[`${API}protocol.packet.PacketType`]!;
     // The class of all entities of a version has them as its fields
     if (this.program.is(name, `${MINECRAFT}entities.EntityType`)) return KNOWN[`${MINECRAFT}entities.EntityType`]!;
+    if (this.program.is(name, `${MINECRAFT}entities.ObjectType`)) return { kind: "copy", rust: "crate::data::ObjectType" };
     if (SYMBOLS.some((it) => this.program.is(name, it))) return { kind: "symbol", rust: "" };
     const given = () => typeArguments(type).map((it) => this.of(it)?.rust);
     if (simple(type) === "Holder") {

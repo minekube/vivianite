@@ -65,10 +65,11 @@ const HOOKS: Hook[] = [
 ];
 
 /** Where the shared code asks a step in another way than Java, so that it has to be written by hand */
-const BY_HAND = [
+const BY_HAND: { getter: string; method: string; of?: string; rust: string; given: string | null }[] = [
   { getter: "getRecipeRewriter", method: "handleSlotDisplay", rust: "slot_display(&self, wrapper: &mut Wrapper<'_>, name: &str) -> Result<bool, Error>", given: "wrapper, name" },
   { getter: "getRecipeRewriter", method: "handleSmithingTrimSlotDisplay", rust: "recipes(&self) -> rewriter::recipe::Format", given: "" },
   { getter: "getComponentRewriter", method: "processText", rust: "own_json(&self, object: &mut crate::json::Object) -> Result<(), Error>", given: "object" },
+  { getter: "getComponentRewriter", method: "handleHoverEvent", of: "JsonObject", rust: "own_json_hover_event(&self, event: &mut crate::json::Object) -> Result<(), Error>", given: "event" },
   { getter: "getItemRewriter", method: "storeOriginalHashedItemIfNeeded", rust: "stores_all_hashes(&self) -> bool", given: "" },
   { getter: "getItemRewriter", method: "handleItemToClient", rust: "own_item_to_client(&self) -> Option<rewriter::item::ItemToClient>", given: null },
   { getter: "getItemRewriter", method: "handleItemToServer", rust: "own_item_to_server(&self) -> Option<rewriter::item::ItemToServer>", given: null },
@@ -213,8 +214,13 @@ export class StepWriter {
     const told = this.rewriter("getComponentRewriter");
     if (told || this.own("getComponentRewriter")) return told;
     const { program } = this.world;
-    const own = [...this.step.protocol.fields.values()].filter((it) => it.init?.k === "new" && [...program.family(erased(it.init.o ?? it.t!))].some((of) => of.simple === "ComponentRewriterBase"));
-    return own.length === 1 ? { code: "RULES", type: erased(own[0]!.init.o ?? own[0]!.t!), mode: "symbol", symbol: "rewriter" } : null;
+    const isForTexts = (it: Node | undefined): boolean => it?.k === "new" && [...program.family(erased(it.o ?? it.t!))].some((of) => of.simple === "ComponentRewriterBase");
+    const { fields, methods } = this.step.protocol;
+    const kept = [...fields.values()].map((it) => it.init as Node | undefined).filter(isForTexts);
+    // One that is only made to register packets
+    const made = () => methods.flatMap((it) => (it.node.body ? [...walk(it.node.body)] : [])).filter((it) => isForTexts(it) && stepOf(program.classes.get(erased(it.o ?? it.t!))?.file ?? ""));
+    const own = kept.length > 0 ? kept : made();
+    return own.length === 1 ? { code: "RULES", type: erased(own[0]!.o ?? own[0]!.t!), mode: "symbol", symbol: "rewriter" } : null;
   }
 
   /** The modules of the packets: from and to for the client, from and to for the server */
@@ -416,7 +422,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       if (written.refused) return void refuse(newId.node, written.refused.shape);
       parts.push(`fn new_entity_id(&self, id: i32) -> i32 {\n${written.module}::${written.name}(id).unwrap_or(id)\n}`);
     }, newId.of);
-    const isOfItems = !!this.own("getItemRewriter");
+    // Recipes have items also where nobody rewrites them
+    const isOfItems = !!this.own("getItemRewriter") || protocol.methods.some((it) => it.name === "registerPackets" && [...walk(it.node.body)].some((one) => one.k === "new" && simple(one.o ?? one.t!) === "RecipeRewriter"));
     const [before, after] = ["types", "mappedTypes"].map((it, index) => {
       const given = only(this.own(it));
       // Before 1.20.5 only the rewriters say what they read and write, and that is what these versions have
@@ -464,8 +471,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       else this.problems.push(this.note(new Refused(protocol.node, "the translations of another version"), protocol));
     }
     for (const it of BY_HAND) {
-      const found = this.attempt(() => this.rewriter(it.getter));
-      const method = found && [...world.program.family(found.type)].flatMap((of) => of.methods).find((one) => one.name === it.method && one.node.body);
+      const found = this.attempt(() => (it.of ? this.texts() : this.rewriter(it.getter)));
+      const method = found && [...world.program.family(found.type)].flatMap((of) => of.methods).find((one) => one.name === it.method && one.node.body && (!it.of || simple(one.sig.at(-1)!) === it.of));
       const own = method && stepOf(method.of.file) ? world.known.byHand.get(`${step.name} ${method.of.simple}.${it.method}/${method.sig.length}`) : undefined;
       if (own) world.usedByHand.set(own, method!.node.body);
       if (own) parts.push(`fn ${it.rust} {\n${it.given === null ? `Some(${own.path}::${own.name})` : `${own.path}::${own.name}(${it.given})`}\n}`);
@@ -596,6 +603,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
         if (it.a.n === "onMappingDataLoaded") this.tagsBefore = count();
         continue;
       }
+      // Kept in a static field: whoever reads it is refused, as it gets its value later
+      if (it.k === "do" && it.a.k === "assign" && !it.a.op && it.a.a.static && it.a.a.s === "field") continue;
       const code = this.attempt(() => body.statements([it]), method.of);
       if (code?.trim()) lines.push(code);
     }

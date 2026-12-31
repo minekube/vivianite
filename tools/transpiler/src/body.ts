@@ -177,6 +177,7 @@ export interface World {
   /** Whether a method gives a part of what it is given, which its translation has copied */
   losesChanges(node: Node): boolean;
   leavesNotes(tracker: string, note: string): boolean;
+  localConstants(body: Body, variable: Node): Value | null;
   /** What a method that only makes a handler gives, and the place where it stands */
   givenHandler(body: Body, node: Node): [Body, Node];
   fieldHandler(body: Body, node: Node): string | null;
@@ -197,6 +198,7 @@ const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|
 /** Which of what they are given the entries of `API` change that are functions */
 const CHANGED: Record<string, number[]> = {
   "EntityRewriter.handleEntityData/3": [1],
+  "EntityRewriterBase.handleEntityData/3": [1],
   "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1], "BlockRewriter.handleBlockEntity/2": [1],
   "ComponentRewriter.processText/2": [1], "ComponentRewriterBase.processText/2": [1],
   "TagUtil.getNamespacedCompoundTag/2": [0], "TagUtil.getRegistryEntries/2": [0], "ComponentRewriterBase.processTag/2": [1], "ComponentRewriterBase.handleShowItem/3": [1, 2], "TagUtil.getNamespacedCompoundTagList/2": [0],
@@ -331,6 +333,8 @@ export class Body {
       if (looked) this.lookups.set(looked.tag, looked);
       const kept = isKept(node);
       if (kept) this.kept.add(kept);
+      // The same object with another type
+      if (node.k === "call" && node.of?.k === "assign" && node.of.b.k === "call" && node.of.b.n === "getAsJsonObject") this.kept.add(node.of);
       for (const all of [node.all as Node[] | undefined]) all?.forEach((it, index) => it.k === "do" && this.places.set(it.a, [all, index]));
       if (node.k === "assign" || (node.k === "un" && /[+-]{2}/.test(node.op))) {
         if (node.a.k === "id" && !this.world.givesBack(node)) this.variables.get(node.a)?.assigned.push(node);
@@ -703,7 +707,7 @@ export class Body {
     return { code: `{\nlet mut all = Vec::new();\n${loop}\nall\n}`, type: `java.util.List<${type}>`, mode: "own" };
   }
 
-  /** `function.apply(value)` */
+  /** `function.apply(value)`, or whatever its only method is called */
   apply(node: Node): Value {
     const it = this.functionOf(node.of);
     if (it.k === "ref") {
@@ -878,6 +882,11 @@ export class Body {
       case "choose": return this.choose(node);
       case "given": return node.value as Value;
       case "assign": {
+        if (this.kept.has(node) && node.b.n === "getAsJsonObject") {
+          const value = this.expression(node.b);
+          this.bind(this.variables.get(node.a)!, value);
+          return value;
+        }
         if (node.op || this.kind(node.a.t!, node) !== "copy") return refuse(node, "an assignment as a value");
         const code = this.assignment(node);
         return { code: `{ ${code} ${this.copy(node.a)} }`, type: node.a.t!, mode: "own" };
@@ -914,6 +923,8 @@ export class Body {
     // A function knows the variables that are around it. Those that are always the same can be made there again.
     const outer = this.world.declared.get(node);
     if (outer?.k === "var" && outer.init && isConstant(outer.init) && !of?.assigned.length) return this.expression(outer.init);
+    const constants = outer?.k === "var" && !of?.assigned.length ? this.world.localConstants(this, outer) : null;
+    if (constants) return constants;
     if (of) return refuse(node, `the variable ${of.name} from outside`);
     if (node.n === "this") return this.self(node);
     if (node.s === "field" || node.s === "enum_constant") return this.fieldOf(node, node.static ? null : this.self(node), change);
@@ -1926,7 +1937,8 @@ export class Body {
 
   private declaration(node: Node): string {
     const of = this.variables.get(node)!;
-    const type = node.t!;
+    // A number of any kind is of the kind that it gets
+    const type = node.t === "java.lang.Number" && node.init && of.assigned.length === 0 ? this.expression(node.init).type : node.t!;
     const name = of.rust;
     const isNullLater = of.assigned.some((it) => it.b?.k === "lit" && it.b.c === undefined);
     if (!node.init) {
@@ -1936,9 +1948,14 @@ export class Body {
       this.bind(of, { code: name, type, mode: "place", of, optional: isNullLater });
       return `let ${of.assigned.length > 1 || of.mutated || of.assigned.some((it) => (it.loops ?? it.a?.loops ?? []).length > of.loops.length) ? "mut " : ""}${name}: ${isNullLater ? `Option<${rust}>` : rust};`;
     }
+    const constants = of.assigned.length === 0 ? this.world.localConstants(this, node) : null;
+    if (constants) {
+      this.bind(of, { ...constants, of });
+      return "";
+    }
     // `PacketHandler.handle` looks at how it is made
     if (node.init.k === "call" && simple(type) === "PacketHandler" && node.init.args.length > 0 && of.assigned.length === 0) return "";
-    if (node.init.k === "lambda" || node.init.k === "ref") {
+    if (node.init.k === "lambda" || node.init.k === "ref" || (node.init.k === "new" && node.init.body && simple(type) === "PacketHandlers")) {
       if (of.assigned.length > 0) return refuse(node, "a function that changes");
       this.bind(of, { code: "", type, mode: "symbol", symbol: "function", function: node.init, of });
       return "";
@@ -2136,6 +2153,13 @@ export class Body {
     // What the connection has noted of an entity is found there again and again
     if (this.isNote(init) && of.assigned.length === 0) return { ...this.expression(init, of.mutated), path: true };
     if (init.k !== "call") return null;
+    // What a packet has, while the packet itself is given to somebody
+    if (init.n === "get" && simple(init.o ?? "") === "PacketWrapper" && init.of?.k === "id" && of.mutated && of.assigned.length === 0) {
+      const [packet, last] = [this.variables.get(init.of), of.uses.at(-1)];
+      const [from, to] = [this.order.get(node)!, last ? this.order.get(last)! : 0];
+      const isGiven = packet && this.calls.some((it) => (it.args as Node[]).some((one) => one.k === "id" && this.variables.get(one) === packet) && this.order.get(it)! > from && this.order.get(it)! < to);
+      if (isGiven) return { ...this.expression(init, true), path: true };
+    }
     const inItem = this.partOfItem(node, init, of);
     if (inItem) return inItem;
     // `TagUtil` takes a name with a namespace before the one without
@@ -2398,10 +2422,14 @@ export class Body {
   private each(node: Node): string {
     return this.within(() => {
       const of = this.variables.get(node.var)!;
-      const pair = /^(entrySet|int2IntEntrySet|int2ObjectEntrySet|object2IntEntrySet|values|keySet)$/.test(node.in.n ?? "") && node.in.of;
+      const pair = /^(entrySet|int2IntEntrySet|int2ObjectEntrySet|object2IntEntrySet|values|keySet)$/.test(node.in.n ?? "") && !node.in.static && node.in.of;
       if (pair) return this.entries(node, of);
       if (simple(node.in.t!) === "CompoundTag") return this.entries({ ...node, in: { k: "call", n: "entrySet", of: node.in, l: node.l } as Node }, of);
       const list = this.present(this.expression(node.in, of.mutated), node.in, of.mutated);
+      if (list.symbol === "objects" && of.assigned.length === 0) {
+        this.bind(of, { code: of.rust, type: element(node.in.t!), mode: "place", of });
+        return `for ${of.rust} in ${list.code} {\n${this.loop(node.body, null)}\n}`;
+      }
       if (isSet(node.in.t!) && list.symbol === undefined && of.assigned.length === 0) {
         this.bind(of, { code: of.rust, type: element(node.in.t!), mode: "ref", of });
         return `for ${of.rust} in ${paren(list.code)}.in_order()? {\n${this.loop(node.body, null)}\n}`;
@@ -2505,12 +2533,18 @@ export class Body {
   // Switches
 
   private labelsOf(cases: Node): string {
+    const labels = this.eachLabel(cases);
+    // Constants that Rust finds while it compiles are no patterns
+    return labels.every((it) => it.startsWith("entity_type!(")) ? `it if ${labels.map((it) => `it == ${it}`).join(" || ")}` : labels.join(" | ");
+  }
+
+  private eachLabel(cases: Node): string[] {
     return (cases.labels as Node[]).map((it) => {
       if (it.k === "default") return "_";
       if (it.c !== undefined) return isText(it.t) ? string(String(it.c)) : String(it.c);
       if (it.s === "enum_constant" || it.k === "id") return this.expression(it).code;
       return refuse(it, "what a case compares with");
-    }).join(" | ");
+    });
   }
 
   private chosen(node: Node): string {

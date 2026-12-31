@@ -232,6 +232,14 @@ const generate = Effect.gen(function* () {
       const parents = types.map((it) => (it.parent === "null" ? NONE : place(it.parent)));
       define(`ENTITY_TYPES_${constant(version)}`, "EntityTypes",
         `EntityTypes { names: ${pool.texts(types.map((it) => it.name))}, parents: ${pool.add(u16(parents))}, by_id: ${pool.add(u16(ids))}, has_registry: ${hasRegistry} }`);
+
+      // What isn't a mob had ids of its own before 1.14, some of them once more for each of their data
+      if (!source.includes("enum ObjectType ")) return;
+      const listed = source.slice(source.indexOf("enum ObjectType "));
+      const objects = [...listed.slice(0, listed.indexOf("private static final")).matchAll(/^ {8}([A-Z0-9_]+)\((\d+), (?:(\d+), )?EntityType\.([A-Z0-9_]+)\)[,;]/gm)]
+        .map(([, name, id, data, type]) => ({ name: name!, id: Number(id), data: Number(data ?? 0), type: place(type!) }));
+      if (objects.length !== [...listed.matchAll(/^ {8}[A-Z0-9_]+\(/gm)].length) throw new Error("not every object is read");
+      define(`OBJECT_TYPES_${constant(version)}`, "ObjectTypes", `ObjectTypes { names: ${pool.texts(objects.map((it) => it.name))}, all: ${pool.add(u16(objects.flatMap((it) => [it.id, it.data, it.type])))} }`);
     });
   }
 
@@ -359,17 +367,31 @@ const generate = Effect.gen(function* () {
   const byName = [...biomes].sort(([a], [b]) => byBytes(a, b));
   define("LEGACY_BIOMES", "IdsByName", `IdsByName { names: ${pool.texts(byName.map((it) => it[0]))}, ids: ${pool.add(u16(byName.map((it) => it[1])))} }`);
 
-  // `IdRanges.decode`: how far each range is from the end of the one before it, and its length without its last id
-  const fluids = parseNbt(yield* read(VERSION, "fluids-26.1.nbt")).get("fluids");
-  if (!(fluids instanceof Int8Array) && !(fluids instanceof Uint8Array)) throw new Error("the fluids of 26.1 are no ranges");
-  const numbers = varInts(fluids);
-  const states: number[] = [];
-  for (let index = 0, next = 0; index < numbers.length; index += 2) {
-    const start = next + numbers[index]!;
-    next = start + numbers[index + 1]! + 1;
-    for (let id = start; id < next; id++) states.push(id);
+  // The texts of 1.12, and what they are called since 1.13: another name, `=` for the same one, or nothing if they are gone
+  const language = new Map<string, [text: string, to: string]>();
+  for (const line of new TextDecoder().decode(yield* read(VERSION, "mapping-lang-1.12-1.13.txt")).split("\n")) {
+    const it = /^(-?)([^#=][^=]*)=(.*?)\r?$/s.exec(line.startsWith("#") ? "" : line);
+    if (!it) continue;
+    const [, removed, names, text] = it as unknown as [string, string, string, string];
+    const [name, to] = removed ? [names] : names.split(/>(.*)/s, 2);
+    language.set(name!, [text, removed ? "" : (to ?? "=")]);
   }
-  define("FLUIDS_26_1", "IdSet", `IdSet(${pool.add(u16(states))})`);
+  define("LANGUAGE_1_12", "Language", `Language(${pool.texts([...language].sort(([a], [b]) => byBytes(a, b)).flat(2))})`);
+
+  const ranges = [["FLUIDS_26_1", "fluids-26.1", "fluids"], ["MOTION_BLOCKING_1_14", "heightmap-1.14", "motionBlocking"], ["NON_FULL_BLOCKS_1_14", "heightmap-1.14", "nonFullBlocks"]] as const;
+  for (const [name, file, key] of ranges) {
+    // `IdRanges.decode`: how far each range is from the end of the one before it, and its length without its last id
+    const all = parseNbt(yield* read(VERSION, `${file}.nbt`)).get(key);
+    if (!(all instanceof Int8Array) && !(all instanceof Uint8Array)) throw new Error(`${file} has no ranges of ${key}`);
+    const numbers = varInts(all);
+    const states: number[] = [];
+    for (let index = 0, next = 0; index < numbers.length; index += 2) {
+      const start = next + numbers[index]!;
+      next = start + numbers[index + 1]! + 1;
+      for (let id = start; id < next; id++) states.push(id);
+    }
+    define(name, "IdSet", `IdSet(${pool.add(u16(states))})`);
+  }
 
   for (const file of REGISTRY_FILES) define(constant(file), "&[u8]", pool.add(yield* read(VERSION, `${file}.nbt`)));
   for (const file of BACKWARDS_REGISTRY_FILES) define(constant(file), "&[u8]", pool.add(yield* read(BACKWARDS, `${file}.nbt`)));
@@ -379,7 +401,7 @@ const generate = Effect.gen(function* () {
 //! SHA-256 of the sources: ${hash.digest("hex")}
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
-use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Mapped, Names, NamesById, StepData, TagTable, Tags, TextMap, Texts};
+use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
 
