@@ -10,6 +10,7 @@ pub(crate) mod entity_data;
 pub(crate) mod item;
 pub(crate) mod item_packets;
 pub(crate) mod nbt;
+pub(crate) mod old_enchantments;
 pub(crate) mod particle;
 pub(crate) mod recipe;
 pub(crate) mod recipes;
@@ -249,6 +250,11 @@ pub(crate) trait Rewriters: Send + Sync {
         ""
     }
 
+    /// The enchantments of tags that the client doesn't know
+    fn old_enchantments(&self) -> old_enchantments::Unknown {
+        old_enchantments::Unknown::default()
+    }
+
     /// The version of the server, as it stands in the names of its items
     fn server_version(&self) -> &'static str {
         ""
@@ -357,6 +363,11 @@ pub(crate) fn changes_ids(registry: &Option<Mapped>) -> bool {
 /// `Mappings.isIntIdIdentity`
 pub(crate) fn keeps_ids(registry: Option<&Mapped>) -> bool {
     registry.is_none_or(|it| it.ids.is_identity())
+}
+
+/// `Mappings.isFullIdentity`
+pub(crate) fn keeps_everything(registry: Option<&Mapped>) -> bool {
+    registry.is_none_or(Mapped::is_full_identity)
 }
 
 /// `!Mappings.isFullIdentity`

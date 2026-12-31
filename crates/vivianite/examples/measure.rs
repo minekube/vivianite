@@ -39,7 +39,7 @@ const ENTITIES: i32 = 200;
 
 fn connect(route: &Arc<Route>, handlers: &str, entities: i32, is_plain: bool) -> Connection {
     let connect = if is_plain { Connection::plain } else { Connection::new };
-    let mut connection = connect(Arc::clone(route), Box::new(|| 0));
+    let mut connection = connect(Arc::clone(route), Box::new(|| 0), || 0);
     connection.play_at_once().unwrap();
     let steps: std::collections::BTreeSet<_> = handlers.lines().filter_map(|it| it.split(' ').next()).collect();
     for entity in 0..entities {

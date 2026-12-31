@@ -128,7 +128,7 @@ fn texts_to_client(rules: Rules, item: &mut Item) -> Result<(), Error> {
 }
 
 /// Only the first one that a step had is kept
-fn save(rules: Rules, tag: &mut Compound, name: &str, original: Tag) {
+pub(crate) fn save(rules: Rules, tag: &mut Compound, name: &str, original: Tag) {
     let name = backup_name(rules, name);
     if !tag.contains(&name) {
         tag.put(name, original);

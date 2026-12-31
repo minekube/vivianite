@@ -18,7 +18,7 @@ pub(crate) fn add_chat_type(context: &mut Context<'_>, id: i32, chat_type: &Comp
 
 // Instead of: ChatTypeStorage.chatType/1 #11c8ec56
 pub(crate) fn chat_type(context: &mut Context<'_>, id: i32) -> Result<Option<Compound>, Error> {
-    context.storage::<ChatTypes>()?.get(id)
+    context.storage::<ChatTypes>()?.get(id, tables::CHAT_TYPES_1_19)
 }
 
 // Instead of: Protocol1_19To1_19_1.translatabaleComponentFromTag/4 #63b5df9d

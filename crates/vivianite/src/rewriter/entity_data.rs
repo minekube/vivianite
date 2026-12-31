@@ -208,9 +208,14 @@ pub(crate) fn map_type(rules: Rules, event: &mut Event<'_, '_>, added: &[i32], r
     let new = removed.iter().fold(old, |it, removed| if it > *removed { it - 1 } else { it });
     let new = added.iter().fold(new, |it, added| if it >= *added { it + 1 } else { it });
     // It can still have the type of a version before this one, which is another one here
+    set_kind(rules, event.data, new)
+}
+
+/// `EntityData.setDataType` with one of the types after the step
+pub(crate) fn set_kind(rules: Rules, data: &mut EntityData, new: i32) -> Result<(), Error> {
     let kind = usize::try_from(new).ok().and_then(|it| item::types(rules).ok()?.1.entity_data.kinds.get(it));
-    java::check(kind.is_some_and(|it| java::is_nothing(&event.data.value) || it.fits(&event.data.value)))?;
-    event.data.kind = new;
+    java::check(kind.is_some_and(|it| java::is_nothing(&data.value) || it.fits(&data.value)))?;
+    data.kind = new;
     Ok(())
 }
 

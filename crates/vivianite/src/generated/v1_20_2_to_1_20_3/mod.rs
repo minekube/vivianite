@@ -181,7 +181,10 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
         event.data.kind = 6;
         event.data.value = crate::entity_data::Data::Text(value);
     } else {
-        event.data.kind = rewriter::entity_data::known_kind(RULES, type_)?;
+        {
+            let kind = rewriter::entity_data::known_kind(RULES, type_)?;
+            rewriter::entity_data::set_kind(RULES, &mut event.data, kind)?
+        };
     }
     Ok(())
 }

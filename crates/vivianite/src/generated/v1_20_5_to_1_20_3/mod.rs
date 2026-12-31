@@ -315,7 +315,10 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
     if type_id >= 18 {
         id = id.wrapping_sub(1);
     }
-    event.data.kind = rewriter::entity_data::known_kind(RULES, id)?;
+    {
+        let kind = rewriter::entity_data::known_kind(RULES, id)?;
+        rewriter::entity_data::set_kind(RULES, &mut event.data, kind)?
+    };
     Ok(())
 }
 

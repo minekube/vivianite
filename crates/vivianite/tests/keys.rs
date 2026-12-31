@@ -7,7 +7,7 @@ use vivianite::{Connection, KeyRequest, Output, ProtocolVersion, Route, Verdict}
 const KEY: u8 = 1;
 
 fn connection(client: ProtocolVersion, server: ProtocolVersion) -> Connection {
-    let mut connection = Connection::new(Arc::new(Route::new(client, server).unwrap()), Box::new(|| 0));
+    let mut connection = Connection::new(Arc::new(Route::new(client, server).unwrap()), Box::new(|| 0), || 0);
     let mut handshake = vec![0, 0, 1, b'a', 0, 0, 2];
     connection.serverbound(&mut handshake, &mut Vec::new()).unwrap();
     connection

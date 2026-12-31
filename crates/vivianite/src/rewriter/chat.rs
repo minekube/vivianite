@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::data::tables;
 use crate::java::{self, NULL};
 use crate::json::Json;
 use crate::nbt::{Compound, Tag};
@@ -25,17 +24,17 @@ impl ChatTypes {
         Ok(())
     }
 
-    pub(crate) fn get(&self, id: i32) -> Result<Option<Compound>, Error> {
+    pub(crate) fn get(&self, id: i32, vanilla: &[u8]) -> Result<Option<Compound>, Error> {
         if self.0.is_empty() {
-            return vanilla(id);
+            return of_vanilla(id, vanilla);
         }
         self.0.get(&id).map(Packed::tag).transpose()
     }
 }
 
 /// `MappingData1_19.chatType`
-fn vanilla(id: i32) -> Result<Option<Compound>, Error> {
-    let file = java::file(tables::CHAT_TYPES_1_19)?.ok_or(NULL)?;
+fn of_vanilla(id: i32, file: &[u8]) -> Result<Option<Compound>, Error> {
+    let file = java::file(file)?.ok_or(NULL)?;
     let Some(Tag::List(values)) = file.get("values") else { return Err(NULL.into()) };
     Ok(values.tags().iter().filter_map(Tag::as_compound).find(|it| it.get("id").and_then(Tag::as_i32) == Some(id)).cloned())
 }

@@ -237,7 +237,10 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
             event.cancel();
         }
     }
-    event.data.kind = rewriter::entity_data::known_kind(RULES, type_)?;
+    {
+        let kind = rewriter::entity_data::known_kind(RULES, type_)?;
+        rewriter::entity_data::set_kind(RULES, &mut event.data, kind)?
+    };
     Ok(())
 }
 

@@ -53,11 +53,11 @@ impl Kinds {
     }
 }
 
-/// What a step does as long as it still knows an entity that goes, `EntityTracker.removeEntity`
+/// What a step does before it forgets an entity, `EntityTracker.removeEntity`. Perhaps it never knew it.
 pub(crate) type BeforeRemove = fn(&mut Context<'_>, i32) -> Result<(), Error>;
 
 pub(crate) fn remove(rules: Rules, context: &mut Context<'_>, id: i32) -> Result<(), Error> {
-    if let Some(before) = rules.before_remove().filter(|_| context.entity(id).is_some()) {
+    if let Some(before) = rules.before_remove() {
         before(context, id)?;
     }
     context.remove_entity(id);

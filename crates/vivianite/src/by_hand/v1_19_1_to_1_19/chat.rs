@@ -1,3 +1,4 @@
+use crate::data::tables;
 use crate::json::Json;
 use crate::nbt::Compound;
 use crate::rewriter::chat::{self, ChatTypes, ReceivedMessages, decorate};
@@ -15,7 +16,7 @@ pub(crate) fn decorate_chat_message(
     target: Option<&Json>,
     message: &Json,
 ) -> Result<Option<Json>, Error> {
-    let Some(mut chat_type) = context.storage::<ChatTypes>()?.get(id)? else { return Ok(None) };
+    let Some(mut chat_type) = context.storage::<ChatTypes>()?.get(id, tables::CHAT_TYPES_1_19)? else { return Ok(None) };
     let element = nbt::compound(&mut chat_type, "element").ok_or(crate::java::NULL)?;
     let Some(chat) = nbt::compound(element, "chat") else { return Ok(None) };
     decorate(chat, sender, target, message).map(Some)

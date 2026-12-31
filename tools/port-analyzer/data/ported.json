@@ -9,6 +9,7 @@
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsItemRewriter.java": "384ccfc6d84b96cbff81cefc6d5cff902f568430",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsItemRewriterBase.java": "66e0008bd5895a280b757ce5a2860c0f5b8da6d1",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsRegistryRewriter.java": "5930f9816aa2564b8b304c909d4590a669205f40",
+  "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/EnchantmentRewriter.java": "086417147137d678ba266b6b8641fa5b3988715d",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/text/JsonNBTComponentRewriter.java": "d3d2aec5cb81b1b8d1d8c783944baeeecdb0f4dc",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/text/NBTComponentRewriter.java": "1c657f5d50977a767955e2e94df077f5ba082376",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/item/DataItemWithExtras.java": "45de292c42c4f2fda3dbd2d47a53bcd4333ba28f",

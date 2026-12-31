@@ -46,6 +46,7 @@ pub struct Connection {
     /// For each step, the base protocols too
     steps: Box<[StepState]>,
     random: Random,
+    clock: Clock,
 }
 
 /// A connection doesn't keep the memory of a chunk for its next packet, most are far smaller
@@ -70,6 +71,9 @@ type WriteKeys = fn(&mut Wrapper<'_>, Vec<u8>, Vec<u8>);
 
 /// Where a connection takes random numbers from, for sounds. They are no secrets.
 pub type Random = Box<dyn FnMut() -> i64 + Send>;
+
+/// What time it is, in milliseconds since 1970, for messages that say when they were written
+pub type Clock = fn() -> i64;
 
 /// A packet that a step sends in addition: its id and its body
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,7 +136,7 @@ pub enum Verdict {
 }
 
 impl Connection {
-    pub fn new(route: Arc<Route>, random: Random) -> Self {
+    pub fn new(route: Arc<Route>, random: Random, clock: Clock) -> Self {
         let steps = route.base() + route.len();
         Self {
             entities: Entities::new(steps),
@@ -140,6 +144,7 @@ impl Connection {
             texts: 0,
             steps: (0..steps).map(|_| StepState::default()).collect(),
             random,
+            clock,
             route,
             client_state: State::Handshake,
             server_state: State::Handshake,
@@ -160,8 +165,8 @@ impl Connection {
 
     /// The same without folded steps, to compare both
     #[doc(hidden)]
-    pub fn plain(route: Arc<Route>, random: Random) -> Self {
-        Self { plain: true, ..Self::new(route, random) }
+    pub fn plain(route: Arc<Route>, random: Random, clock: Clock) -> Self {
+        Self { plain: true, ..Self::new(route, random, clock) }
     }
 
     /// As if login and configuration were over, to test steps that can't do these yet
@@ -266,6 +271,7 @@ impl Connection {
             return Ok(if passes { Verdict::Pass } else { Verdict::Cancel });
         }
         // The packet itself has to be in front of them
+        let before = output.len();
         if passes {
             let packet = std::mem::take(packet);
             output.push(if direction == Direction::Clientbound { Output::ToClient(packet) } else { Output::ToServer(packet) });
@@ -280,6 +286,15 @@ impl Connection {
                 }
                 output.append(&mut self.output);
             }
+        }
+        // Nothing came of them on the way
+        if passes
+            && output.len() == before + 1
+            && let Some(Output::ToClient(it) | Output::ToServer(it)) =
+                output.pop_if(|it| matches!(it, Output::ToClient(_) | Output::ToServer(_)))
+        {
+            *packet = it;
+            return Ok(Verdict::Pass);
         }
         Ok(Verdict::Cancel)
     }
@@ -505,6 +520,10 @@ impl Context<'_> {
     pub(crate) fn is_nearest_hashing(&self, rules: Rules) -> bool {
         rules.is_first_serverbound()
             || self.route().rules().find(|it| it.hashes_items()).is_some_and(|it| it.backup_name() == rules.backup_name())
+    }
+
+    pub(crate) fn now(&self) -> i64 {
+        (self.connection.clock)()
     }
 
     pub(crate) fn random_i64(&mut self) -> i64 {

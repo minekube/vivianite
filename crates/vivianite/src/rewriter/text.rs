@@ -339,7 +339,7 @@ pub(crate) fn process_text(rules: Rules, json: Option<&mut Json>) -> Result<(), 
 }
 
 /// `processText`. JSON can't be nested deeper than it was read.
-pub(super) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
+pub(crate) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
     match json {
         Some(Json::Array(all)) => all.iter_mut().try_for_each(|it| process_json(rules, Some(it))),
         Some(Json::Object(object)) => process_json_object(rules, object),

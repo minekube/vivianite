@@ -145,6 +145,26 @@ pub(crate) fn at<T>(list: &[T], place: i32) -> Result<&T, Error> {
     list.get(index(place)?).ok_or_else(|| ErrorKind::Malformed("an index beyond the end").into())
 }
 
+/// `List.remove(int)`
+pub(crate) fn remove_from<T>(list: &mut Vec<T>, place: i32) -> Result<(), Error> {
+    let place = index(place)?;
+    if place >= list.len() {
+        return Err(ErrorKind::Malformed("an index beyond the end").into());
+    }
+    list.remove(place);
+    Ok(())
+}
+
+/// `List.add(int, ...)`
+pub(crate) fn insert_at<T>(list: &mut Vec<T>, place: i32, new: T) -> Result<(), Error> {
+    let place = index(place)?;
+    if place > list.len() {
+        return Err(ErrorKind::Malformed("an index beyond the end").into());
+    }
+    list.insert(place, new);
+    Ok(())
+}
+
 /// `ArrayUtil.add`
 pub(crate) fn with<T>(mut list: Vec<T>, last: T) -> Vec<T> {
     list.push(last);
@@ -885,6 +905,14 @@ pub(crate) fn new_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
 /// `MappingDataBase.getOldItemId`, which only ViaVersion asks: a stone if there is none
 pub(crate) fn old_item_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
     Ok(mapped(mappings)?.back.as_ref().and_then(|it| it.get(id)).unwrap_or(1))
+}
+
+/// `getNewIdOrDefault`
+pub(crate) fn new_id_or(mappings: Mappings, id: i32, otherwise: i32) -> Result<i32, Error> {
+    Ok(match new_id(mappings, id)? {
+        -1 => otherwise,
+        new => new,
+    })
 }
 
 /// `MappingDataBase.checkValidity` with it, as in `getNewBlockStateId`: 0 if there is none

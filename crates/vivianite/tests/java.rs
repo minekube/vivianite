@@ -8,8 +8,8 @@ use vivianite::inside::{Json, SerializerVersion};
 use vivianite::nbt::{Limiter, List, Reader, Tag, Text};
 use vivianite::packets::SETS;
 use vivianite::{
-    Connection, Direction, Error, ErrorKind, Input, KeyRequest, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State, Verdict,
-    data, find_path, inside, types,
+    Clock, Connection, Direction, Error, ErrorKind, Input, KeyRequest, MappedTo, Output, ProtocolVersion, Random, Route, Settings, State,
+    Verdict, data, find_path, inside, types,
 };
 
 fn folder() -> PathBuf {
@@ -215,6 +215,9 @@ fn components() {
 /// What the oracle has as every random number
 const RANDOM: i64 = 0x0123_4567_89AB_CDEF;
 
+/// When the oracle believes to be, in milliseconds
+const TIME: i64 = 1_700_000_000_123;
+
 fn authenticates(request: &KeyRequest) -> bool {
     match request {
         KeyRequest::Rsa { should_authenticate, .. } | KeyRequest::X25519 { should_authenticate, .. } => *should_authenticate,
@@ -224,7 +227,7 @@ fn authenticates(request: &KeyRequest) -> bool {
 /// Plays what Java has written down and expects the same packets at the same places.
 ///
 /// Gives how many packets are equal, and how often each thing that has no port yet has ended a session
-fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BTreeMap<String, usize>) {
+fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (usize, BTreeMap<String, usize>) {
     let lines = answers(file);
     let mut lines = lines.iter().enumerate().peekable();
     let mut session = None;
@@ -240,7 +243,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
                 };
                 Route::with_settings(version(&line[1]), version(&line[2]), settings).unwrap()
             };
-            session = Some(connect(Arc::new(route), Box::new(|| RANDOM)));
+            session = Some(connect(Arc::new(route), Box::new(|| RANDOM), || TIME));
             continue;
         }
         if line[0] == "chain" {
@@ -250,7 +253,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random) -> Connection) -> (usize, BT
                 assert_eq!(route.problems().collect::<Vec<_>>(), []);
                 Arc::new(route)
             });
-            let connection = session.insert(connect(Arc::clone(route), Box::new(|| RANDOM)));
+            let connection = session.insert(connect(Arc::clone(route), Box::new(|| RANDOM), || TIME));
             connection.play_at_once().unwrap();
             continue;
         }
@@ -457,13 +460,7 @@ fn mappings() {
 }
 
 /// Java changes these when it starts, in the code of a step. That belongs to the port of the step, which has to remove its line here.
-const CHANGED_BY_STEPS: &[&str] = &[
-    "ViaBackwards 1.13 1.12 items",
-    "ViaBackwards 1.19 1.18 block_states",
-    "ViaBackwards 1.19 1.18 items",
-    "ViaVersion 1.12 1.13 blocks",
-    "ViaVersion 1.12 1.13 items",
-];
+const CHANGED_BY_STEPS: &[&str] = &["ViaBackwards 1.13 1.12 items", "ViaVersion 1.12 1.13 blocks", "ViaVersion 1.12 1.13 items"];
 
 /// A text that begins with `=`, with `%` and two digits for what isn't plain
 fn text_of(column: &str) -> Text {

@@ -12,7 +12,9 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(STRING)?;
         {
             let result = (|| -> Result<(), Error> {
-                sanitize_custom_payload(wrapper)?;
+                {
+                    sanitize_custom_payload(wrapper)?;
+                };
                 Ok(())
             })();
             java::or_cancel(wrapper, result)?

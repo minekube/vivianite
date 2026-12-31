@@ -65,7 +65,7 @@ impl ComponentTester {
         };
         let mut entries = Entries::default();
         entries.put(entry);
-        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0));
+        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0), || 0);
         let mut context = Context { connection: &mut connection, step: self.route.base() };
         texts::to_tag(&mut context, &mut entries).map(Tag::Compound)
     }
@@ -73,7 +73,7 @@ impl ComponentTester {
     /// The way back, without the id
     pub fn from_tag(&self, tag: &Tag) -> Result<Vec<u8>, Error> {
         let Tag::Compound(tag) = tag else { return Err(ErrorKind::Malformed("a compound").into()) };
-        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0));
+        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0), || 0);
         let mut context = Context { connection: &mut connection, step: self.route.base() };
         let entries = texts::to_data(&mut context, tag)?;
         let mut output = Vec::new();
@@ -85,7 +85,7 @@ impl ComponentTester {
 
     fn copy(&self, id: i32, input: &mut Input<'_>, rewriting: Option<&Rewriting>) -> Result<Vec<u8>, Error> {
         let mut output = Vec::new();
-        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0));
+        let mut connection = Connection::new(Arc::clone(&self.route), Box::new(|| 0), || 0);
         let mut context = Context { connection: &mut connection, step: self.route.base() };
         let context = RefCell::new(&mut context);
         let copying = Copying { components: self.components, rewriting, texts: None, context: Some(&context) };

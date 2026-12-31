@@ -291,7 +291,10 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
     } else if id >= 15 {
         id = id.wrapping_sub(1);
     }
-    event.data.kind = rewriter::entity_data::known_kind(RULES, id)?;
+    {
+        let kind = rewriter::entity_data::known_kind(RULES, id)?;
+        rewriter::entity_data::set_kind(RULES, &mut event.data, kind)?
+    };
     Ok(())
 }
 
@@ -377,28 +380,28 @@ fn filter_14(event: &mut Event<'_, '_>) -> Result<(), Error> {
 }
 
 fn replacement_1(context: &mut Context<'_>, all: &mut Vec<EntityData>) -> Result<(), Error> {
-    all.push(java::entity_data(0, 0, 32));
+    all.push(java::entity_data(0, 0, 32_i8));
     all.push(java::entity_data(5, 8, true));
     all.push(java::entity_data(15, 0, (1_i32 | 16) as i8));
     Ok(())
 }
 
 fn replacement_2(context: &mut Context<'_>, all: &mut Vec<EntityData>) -> Result<(), Error> {
-    all.push(java::entity_data(0, 0, 32));
+    all.push(java::entity_data(0, 0, 32_i8));
     all.push(java::entity_data(5, 8, true));
     all.push(java::entity_data(15, 0, (1_i32 | 16) as i8));
     Ok(())
 }
 
 fn replacement_3(context: &mut Context<'_>, all: &mut Vec<EntityData>) -> Result<(), Error> {
-    all.push(java::entity_data(0, 0, 32));
+    all.push(java::entity_data(0, 0, 32_i8));
     all.push(java::entity_data(5, 8, true));
     all.push(java::entity_data(15, 0, (1_i32 | 16) as i8));
     Ok(())
 }
 
 fn replacement_4(context: &mut Context<'_>, all: &mut Vec<EntityData>) -> Result<(), Error> {
-    all.push(java::entity_data(0, 0, 32));
+    all.push(java::entity_data(0, 0, 32_i8));
     all.push(java::entity_data(5, 8, true));
     all.push(java::entity_data(15, 0, (1_i32 | 16) as i8));
     Ok(())

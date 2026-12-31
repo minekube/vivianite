@@ -238,6 +238,19 @@ impl Type for EntityDataType {
                     output.extend_from_slice(&[0, 0]);
                     output.extend_from_slice(inside);
                 }
+                // A number that was given another type. Only this one can be nothing, and what isn't is one more.
+                Data::Bytes(Kind::VarInt, bytes) if matches!(kind, Some(Kind::OptionalVarInt)) => {
+                    VarInt::put(output, VarInt::get(&mut Input::new(bytes, 0))?.wrapping_add(1));
+                }
+                Data::BlockState(id) | Data::OptionalBlockState(id) if matches!(kind, Some(Kind::OptionalVarInt)) => {
+                    VarInt::put(output, id.wrapping_add(1));
+                }
+                Data::OptionalVarInt(id) if !matches!(kind, Some(Kind::OptionalVarInt)) => {
+                    if *id == 0 {
+                        return Err(ErrorKind::Malformed("a number that isn't there").into());
+                    }
+                    VarInt::put(output, id.wrapping_sub(1));
+                }
                 Data::Bytes(_, bytes) => output.extend_from_slice(bytes),
                 Data::Item(item) => self.item.write(output, item)?,
                 Data::OptionalVarInt(id) | Data::BlockState(id) | Data::OptionalBlockState(id) => VarInt::put(output, *id),

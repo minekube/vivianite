@@ -31,7 +31,7 @@ fn numbers_need_none_in_fifty_steps() {
     let handlers = std::fs::read_to_string(handlers).unwrap();
     let route = Route::outline(ProtocolVersion::V1_8, ProtocolVersion::V26_4_1, &handlers).unwrap();
     assert_eq!(route.len(), 50);
-    let mut connection = Connection::new(Arc::new(route), Box::new(|| 0));
+    let mut connection = Connection::new(Arc::new(route), Box::new(|| 0), || 0);
     connection.play_at_once().unwrap();
     let packets = [
         vec![play::MOVE_ENTITY_POS.id, 5, 1, 1, 0, 2, 0, 3, 0],

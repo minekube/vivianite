@@ -176,8 +176,8 @@ impl Rewriters for Own {
 }
 
 fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
-    event.data.kind = (|| -> Result<i32, Error> { Ok(rewriter::entity_data::known_kind(RULES, event.data.kind)?) })()?;
-    Ok(())
+    let kind = (|| -> Result<i32, Error> { Ok(rewriter::entity_data::known_kind(RULES, event.data.kind)?) })()?;
+    rewriter::entity_data::set_kind(RULES, event.data, kind)
 }
 
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {

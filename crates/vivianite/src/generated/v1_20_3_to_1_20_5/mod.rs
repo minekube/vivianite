@@ -262,7 +262,7 @@ impl Rewriters for Own {
 }
 
 fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
-    event.data.kind = (|| -> Result<i32, Error> {
+    let kind = (|| -> Result<i32, Error> {
         let mut id = event.data.kind;
         if id >= 18 {
             id = id.wrapping_add(1);
@@ -275,7 +275,7 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
         }
         return Ok(rewriter::entity_data::known_kind(RULES, id)?);
     })()?;
-    Ok(())
+    rewriter::entity_data::set_kind(RULES, event.data, kind)
 }
 
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {

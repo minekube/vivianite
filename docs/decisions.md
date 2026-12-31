@@ -118,7 +118,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     one each time. The oracle gives Java a copy there (`Patches.java`). The same goes for the explosion of 1.21.2 to 1.21, which writes one particle as the small and as the large
     one: every later step maps it twice, so a client of 1.20.3 gets another particle than the explosion. We map each of them once.
     And 1.21 to 1.21.2 sends the very list of data that it keeps for a boat, so the later steps change what a second new boat gets. We send what the server said. 1.20.2 to 1.20 does the same with the registries of the
-    configuration, so another login without a configuration has the kinds of messages that the client got, not those of the server. Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
+    configuration, so another login without a configuration has the kinds of messages that the client got, not those of the server. 1.19 to 1.18.2 writes the world of a
+    player into the login twice, and 1.18.2 to 1.18 takes the `#` out of both, so every client of 1.18 is told "inecraft:infiniburn_overworld". We take it out once. Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
     server and the other way round, besides the pairs of neighbours.
 60. **Texts of all versions are one model with one description** (`text/`), as in MCStructs: what a version does differently is a comparison with the version where it stands,
     not a copy of the rest. There are two readers and writers, as in Java: codecs since 1.20.3 for JSON and NBT (`codec.rs`), and JSON before that (`json.rs`). Only what Via
@@ -163,7 +164,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     are in different states. Routes ask such a step for every packet, also for those that nobody else looks at.
 81. **Packets that wait for a client in the configuration have 64 MiB together** (`Queue`). Java counts those of the client, at most 1,000, and has no limit for those of the server.
 82. **The registries of a server before 1.20.2 are kept as bytes** (`Packed`) and not as a tag, which takes a multiple of that. Another world has the same ones if the tags are equal,
-    not the bytes.
+    not the bytes. An empty list is the same as another one. Java also compares what could be in it, which nobody knows any more after a login has waited in the queue, so
+    it configures such a client a second time.
 83. **Stored answers are only renewed when something of them is wrong.** A change to what the oracle makes up changes all of them, which is about 40 MB in the history of the
     repository each time. While steps are ported only those of new pairs are added, and the longest chain replaces the shorter ones.
 84. **Nothing is sent after an error** (`Connection::clientbound`). Java still runs what a step has scheduled for later, on a connection that it is about to close.
@@ -182,3 +184,11 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     The padding comes from the random numbers of the caller, one byte of each that can't be zero, and the oracle has the same (`FixedRandom.encryptNonce`).
 90. **A signature that is kept for a client of 1.19.1 has at most 4,096 bytes** (`ReceivedMessages`), vanilla has 256. Java has no limit. It also asks whether a signature is the
     same as the last one, but compares the arrays by their address, so that it never is, and we don't ask.
+91. **The time comes from the caller too** (`Clock`), as a function that is only called where a message has to say when it was written, from 1.18.2 to 1.19 on. In the oracle it
+    stands still (`FixedRandom.now`).
+92. **Ids that ViaBackwards changes by its settings are changed in the data** (`CHANGED_IDS`): the sculk shrieker is crying obsidian for clients before 1.19 with the settings as they are
+    delivered, which are the ones that we have. The generator of the data counts the places in Java where this happens, so that a new one can't be missed.
+93. **A number in the data of an entity changes its bytes when it changes its type** between one that is there and one that can be nothing. Java writes the value, we have the bytes
+    that were read (`EntityDataType::write`). A type for another class of values is an error there, as in Java, and then the data is left out.
+94. **1.19 to 1.18.2 counts how often an entity got blindness or darkness** (`by_hand/v1_19_to_1_18_2/effects.rs`), as one stands for the other. Java keeps an entry for each time and
+    has no limit. We have two numbers for each entity, and at most 65,536 entities.

@@ -156,13 +156,13 @@ impl Rewriters for Own {
 }
 
 fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
-    event.data.kind = (|| -> Result<i32, Error> {
+    let kind = (|| -> Result<i32, Error> {
         Ok(rewriter::entity_data::known_kind(
             RULES,
             (if event.data.kind >= 14 { event.data.kind.wrapping_add(1) } else { event.data.kind }),
         )?)
     })()?;
-    Ok(())
+    rewriter::entity_data::set_kind(RULES, event.data, kind)
 }
 
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
