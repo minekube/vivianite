@@ -268,6 +268,7 @@ final class Before1_20_5 {
                 if (!tags.oneIn(4)) tag.put("monster_spawn_light_level", range.get());
                 // A tag since 1.18.2
                 if (!tags.oneIn(4)) tag.putString("infiniburn", tags.any("#minecraft:infiniburn_overworld", "minecraft:infiniburn_nether"));
+                if (!tags.oneIn(400)) tag.putInt("logical_height", 16 * random.nextInt(1, 25));
                 if (tags.oneIn(2)) tag.putFloat("ambient_light", random.nextInt(2) / 2F);
                 if (tags.oneIn(2)) tag.putDouble("coordinate_scale", random.nextInt(1, 9));
                 return tag;
@@ -288,7 +289,7 @@ final class Before1_20_5 {
                 if (!tags.oneIn(400)) tag.putBoolean("has_precipitation", tags.oneIn(2));
                 tag.put("effects", effects);
                 // Until 1.18.2
-                if (!tags.oneIn(400)) tag.putString("category", tags.any("mountain", "none", "ocean"));
+                if (!tags.oneIn(400)) tag.putString("category", tags.any("mountain", "none", "underground"));
                 return tag;
             }
             case "chat_type" -> {

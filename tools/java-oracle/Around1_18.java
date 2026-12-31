@@ -105,9 +105,10 @@ final class Around1_18 {
                 case 1 -> toClient("CONTAINER_CLOSE").writeByte(random.nextInt(3));
                 case 2 -> click();
                 case 3 -> {
-                    final var set = toClient("CONTAINER_SET_SLOT").writeByte(random.nextInt(3));
+                    final boolean isMouse = random.nextInt(4) == 0;
+                    final var set = toClient("CONTAINER_SET_SLOT").writeByte(isMouse ? -1 : random.nextInt(3));
                     state(set);
-                    Types.ITEM1_13_2.write(set.writeShort(1), item());
+                    Types.ITEM1_13_2.write(set.writeShort(isMouse ? -1 : 1), item());
                 }
                 case 4 -> {
                     final var set = toClient("CONTAINER_SET_CONTENT").writeByte(random.nextInt(3));
@@ -132,8 +133,14 @@ final class Around1_18 {
         if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2)) return;
         final var click = toServer("CONTAINER_CLICK").writeByte(random.nextInt(3));
         if (client.newerThanOrEqualTo(ProtocolVersion.v1_17_1)) Types.VAR_INT.writePrimitive(click, random.nextInt(5));
-        click.writeShort(1).writeByte(0);
-        Types.VAR_INT.writePrimitive(click, 0);
+        final boolean isPlain = random.nextBoolean();
+        click.writeShort(isPlain ? 1 : List.of(1, -1, -999).get(random.nextInt(3))).writeByte(isPlain ? 0 : random.nextInt(5));
+        if (client.olderThan(ProtocolVersion.v1_17)) click.writeShort(random.nextInt());
+        Types.VAR_INT.writePrimitive(click, random.nextBoolean() ? 0 : random.nextInt(6));
+        if (client.olderThan(ProtocolVersion.v1_17)) {
+            Types.ITEM1_13_2.write(click, item());
+            return;
+        }
         Types.VAR_INT.writePrimitive(click, 1);
         Types.ITEM1_13_2.write(click.writeShort(2), item());
         Types.ITEM1_13_2.write(click, item());
@@ -146,6 +153,7 @@ final class Around1_18 {
     /** With levels that a client since 1.17.1 doesn't show, or what became of them when it comes back */
     private Item item() {
         if (random.nextInt(5) == 0) return null;
+        if (random.nextInt(4) == 0) return map();
         final var tag = new CompoundTag();
         for (final String name : List.of("Enchantments", "StoredEnchantments")) {
             if (random.nextInt(3) == 0) continue;
@@ -165,6 +173,15 @@ final class Around1_18 {
             tag.put("VV|Protocol1_17To1_17_1|" + name, name.equals("display") ? display() : name.equals("HideFlags") ? new IntTag(random.nextInt(3)) : new ByteTag((byte) 1));
         }
         return new DataItem(1, (byte) 1, tag);
+    }
+
+    /** One without a number shows nothing since 1.17 */
+    private Item map() {
+        final var tag = new CompoundTag();
+        if (random.nextInt(3) == 0) tag.putInt("map", 3);
+        if (random.nextInt(3) == 0) tag.putBoolean("VV|Protocol1_16_4To1_17|map", true);
+        if (random.nextInt(3) == 0) tag.putInt("a", 1);
+        return new DataItem(random.nextBoolean() ? 733 : 847, (byte) random.nextInt(1, 65), random.nextInt(3) == 0 ? null : tag);
     }
 
     private CompoundTag display() {

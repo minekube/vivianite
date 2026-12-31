@@ -237,7 +237,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -320,7 +320,9 @@ final class Sessions {
         for (int i = random.nextInt(5); i > 0; i--) {
             if (session(played).getProtocolInfo().getServerState() != State.CONFIGURATION) return true;
             final String name = Around1_20_2.TO_SERVER.get(random.nextInt(Around1_20_2.TO_SERVER.size()));
-            if (!invented(played, Direction.SERVERBOUND, types.unmappedServerboundType(State.PLAY, name).getId(), null, beginning(name))) return false;
+            // There is no pong before 1.17
+            final PacketType type = types.unmappedServerboundType(State.PLAY, name);
+            if (type != null && !invented(played, Direction.SERVERBOUND, type.getId(), null, beginning(name))) return false;
         }
         return true;
     }
@@ -746,6 +748,15 @@ final class Sessions {
         return true;
     }
 
+    private boolean around1_17(final List<Packet> played) {
+        if (!Around1_17.isMeant(client, server)) return true;
+        final var around = new Around1_17(random, serverProtocol(), client, server);
+        for (int i = random.nextInt(8); i > 0; i--) {
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
+        }
+        return true;
+    }
+
     private boolean around1_18(final List<Packet> played) {
         if (!Around1_18.isMeant(client, server)) return true;
         final var around = new Around1_18(random, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
@@ -1150,6 +1161,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_17)) return com.viaversion.viaversion.api.type.types.version.Types1_16.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_18)) return com.viaversion.viaversion.api.type.types.version.Types1_17.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19)) return com.viaversion.viaversion.api.type.types.version.Types1_18.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19_3)) return com.viaversion.viaversion.api.type.types.version.Types1_19.ENTITY_DATA_TYPES.values();
@@ -1175,8 +1187,10 @@ final class Sessions {
         final var types = protocol.getPacketTypesProvider();
         // The steps between 26.4 and 26.4.1 have none, and look at no chunk. The one from 1.17 to 1.17.1 has none either, and the next one has.
         final var tracker = manager.getProtocolPath(client, server).reversed().stream().<com.viaversion.viaversion.api.data.entity.EntityTracker>map(it -> session.getEntityTracker(it.protocol())).filter(Objects::nonNull).findFirst().orElse(null);
-        if (tracker == null || tracker.currentWorldSectionHeight() <= 0) return true;
-        if (server.olderThan(ProtocolVersion.v1_18)) return chunks1_17(played, new Chunks(random, tags, data, client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent()));
+        // All worlds have 16 sections until 1.16.4
+        final int sections = tracker == null || tracker.currentWorld() == null ? 0 : server.olderThan(ProtocolVersion.v1_17) ? 16 : tracker.currentWorldSectionHeight();
+        if (sections <= 0) return true;
+        if (server.olderThan(ProtocolVersion.v1_18)) return chunks1_17(played, new Chunks(random, tags, data, client, server, sections, tracker.biomesSent()));
         for (int i = random.nextInt(3); i > 0; i--) {
             final var made = new Chunks(random, tags, data, client, server, tracker.currentWorldSectionHeight(), tracker.biomesSent());
             final boolean isWhole = random.nextBoolean() || server.olderThan(ProtocolVersion.v1_19_4);
@@ -1195,10 +1209,12 @@ final class Sessions {
     private boolean chunks1_17(final List<Packet> played, final Chunks made) {
         final int x = random.nextInt(-2, 2), z = random.nextInt(3) == 0 ? random.nextInt() : random.nextInt(2);
         for (int i = random.nextInt(8); i > 0; i--) {
-            final String name = List.of("LIGHT_UPDATE", "LIGHT_UPDATE", "LEVEL_CHUNK", "LEVEL_CHUNK", "FORGET_LEVEL_CHUNK").get(random.nextInt(5));
+            final String name = List.of("LIGHT_UPDATE", "LIGHT_UPDATE", "LEVEL_CHUNK", "LEVEL_CHUNK", "FORGET_LEVEL_CHUNK", "CHUNK_BLOCKS_UPDATE").get(random.nextInt(server.olderThan(ProtocolVersion.v1_16_2) ? 6 : 5));
             final var packet = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, name));
             if (name.equals("LEVEL_CHUNK")) {
                 made.chunk1_17(packet, x, z);
+            } else if (name.equals("CHUNK_BLOCKS_UPDATE")) {
+                made.blocks1_16_1(packet, x, z);
             } else if (name.equals("LIGHT_UPDATE")) {
                 com.viaversion.viaversion.api.type.Types.VAR_INT.writePrimitive(packet, x);
                 com.viaversion.viaversion.api.type.Types.VAR_INT.writePrimitive(packet, z);

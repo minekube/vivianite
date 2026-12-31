@@ -2,6 +2,7 @@ import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
+import com.viaversion.viaversion.protocols.v1_15_2to1_16.data.DimensionRegistries1_16;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
@@ -37,11 +38,12 @@ final class Around1_20_2 {
     byte[] login(final boolean isAgain) {
         if (!isAgain || random.nextBoolean()) registries = before.registries();
         final ByteBuf made = Unpooled.buffer();
+        final boolean isBefore1_16_2 = server.olderThan(ProtocolVersion.v1_16_2);
         made.writeInt(random.nextInt(4) == 0 ? 0 : 7);
-        made.writeBoolean(random.nextBoolean());
-        made.writeByte(random.nextInt(4)).writeByte(random.nextInt(-1, 4));
+        if (!isBefore1_16_2) made.writeBoolean(random.nextBoolean());
+        made.writeByte(random.nextInt(4) | (isBefore1_16_2 ? random.nextInt(2) * 8 : 0)).writeByte(random.nextInt(-1, 4));
         Types.STRING_ARRAY.write(made, new String[]{"minecraft:overworld", "a"});
-        Types.NAMED_COMPOUND_TAG.write(made, registries);
+        Types.NAMED_COMPOUND_TAG.write(made, isBefore1_16_2 ? DimensionRegistries1_16.getDimensionsTag() : registries);
         dimension(made);
         Types.STRING.write(made, random.nextBoolean() ? "minecraft:overworld" : "a");
         made.writeLong(random.nextLong());
@@ -64,10 +66,15 @@ final class Around1_20_2 {
             Types.STRING.write(packet, List.of("minecraft:overworld", "overworld", "minecraft:the_nether", "test:flat").get(random.nextInt(4)));
             return;
         }
+        if (server.olderThan(ProtocolVersion.v1_16_2)) {
+            Types.STRING.write(packet, random.nextInt(40) == 0 ? "test:flat" : List.of("minecraft:overworld", "minecraft:overworld_caves", "minecraft:the_nether", "minecraft:the_end").get(random.nextInt(4)));
+            return;
+        }
         CompoundTag registry = registries.getCompoundTag("dimension_type");
         if (registry == null) registry = registries.getCompoundTag("minecraft:dimension_type");
         final var all = registry.getListTag("value", CompoundTag.class);
         final CompoundTag dimension = all.get(random.nextInt(all.size())).getCompoundTag("element").copy();
+        if (random.nextInt(4) != 0) dimension.putString("effects", List.of("minecraft:overworld", "the_nether", "minecraft:the_end", "a").get(random.nextInt(4)));
         if (random.nextInt(3) == 0) {
             final var names = List.copyOf(dimension.keySet());
             dimension.remove(names.get(random.nextInt(names.size())));

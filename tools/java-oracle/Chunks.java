@@ -30,6 +30,9 @@ final class Chunks {
     private final boolean hasLight;
     /** Since 1.18 a section can say that it is the same everywhere */
     private final boolean canBeSingle;
+    private final boolean isBefore1_17, isBefore1_16_2;
+    /** The client reads from the masks how many parts there are */
+    private final boolean countsLight;
     private final MappingData data;
     private final int sections, blockBits, biomes, biomeEntries, maxBiomeBits;
     /** Few different ones, so that the answers of Java can be compressed */
@@ -50,6 +53,9 @@ final class Chunks {
         this.hasNames = server.olderThan(ProtocolVersion.v1_20_2);
         this.hasLight = client.olderThan(ProtocolVersion.v1_18);
         this.canBeSingle = server.newerThanOrEqualTo(ProtocolVersion.v1_18);
+        this.isBefore1_17 = server.olderThan(ProtocolVersion.v1_17);
+        this.isBefore1_16_2 = server.olderThan(ProtocolVersion.v1_16_2);
+        this.countsLight = client.olderThan(ProtocolVersion.v1_17);
         this.isTrusting = server.olderThan(ProtocolVersion.v1_20);
         this.biomeEntries = isForEachBlock ? BLOCKS : 64;
         this.maxBiomeBits = isForEachBlock ? 8 : 3;
@@ -98,12 +104,16 @@ final class Chunks {
         packet.writeInt(x);
         packet.writeInt(z);
         final long mask = random.nextInt(6) == 0 ? random.nextLong() : random.nextInt(1 << Math.min(sections, 20));
-        Types.LONG_ARRAY_PRIMITIVE.write(packet, random.nextInt(10) == 0 ? new long[]{mask, 0} : new long[]{mask});
-        tag().write(packet, new CompoundTag());
-        final int missing = random.nextInt(40) == 0 ? 1 : 0;
-        Types.VAR_INT.writePrimitive(packet, sections * 64 - missing);
-        final int biome = random.nextInt(Math.max(biomes, 1));
-        for (int i = missing; i < sections * 64; i++) Types.VAR_INT.writePrimitive(packet, random.nextInt(64) != 0 ? biome : random.nextInt(-1, Math.max(biomes, 1)));
+        final boolean isWhole = !isBefore1_17 || random.nextInt(4) != 0;
+        if (isBefore1_17) {
+            packet.writeBoolean(isWhole);
+            if (isBefore1_16_2) packet.writeBoolean(random.nextBoolean());
+            Types.VAR_INT.writePrimitive(packet, (int) mask);
+        } else {
+            Types.LONG_ARRAY_PRIMITIVE.write(packet, random.nextInt(10) == 0 ? new long[]{mask, 0} : new long[]{mask});
+        }
+        tag().write(packet, random.nextInt(60) == 0 ? null : heights());
+        if (isWhole) biomes1_17(packet);
         final ByteBuf inside = Unpooled.buffer();
         for (int i = 0; i < sections; i++) {
             if ((mask >> i & 1) == 0) continue;
@@ -111,6 +121,35 @@ final class Chunks {
             palette(inside, BLOCKS, 4, 8, 15, data.getBlockStateMappings().size(), 4);
         }
         withLength(packet, inside);
+        blockEntities1_17(packet);
+    }
+
+    private CompoundTag heights() {
+        final var tag = new CompoundTag();
+        if (random.nextInt(3) == 0) tag.putString("a", "b");
+        for (final String name : List.of("MOTION_BLOCKING", "WORLD_SURFACE")) {
+            if (random.nextInt(4) == 0) continue;
+            final long[] heights = new long[random.nextInt(8) == 0 ? random.nextInt(60) : 37];
+            final long some = random.nextLong();
+            for (int i = 0; i < heights.length; i++) heights[i] = i % 5 == 0 ? some : i;
+            tag.put(name, new com.viaversion.nbt.tag.LongArrayTag(heights));
+        }
+        return tag;
+    }
+
+    private void biomes1_17(final ByteBuf packet) {
+        if (isBefore1_16_2) {
+            final int biome = random.nextInt(100);
+            for (int i = 0; i < 1024; i++) packet.writeInt(random.nextInt(64) != 0 ? biome : random.nextInt(-1, 180));
+            return;
+        }
+        final int missing = random.nextInt(40) == 0 ? 1 : 0;
+        Types.VAR_INT.writePrimitive(packet, sections * 64 - missing);
+        final int biome = random.nextInt(Math.max(biomes, 1));
+        for (int i = missing; i < sections * 64; i++) Types.VAR_INT.writePrimitive(packet, random.nextInt(64) != 0 ? biome : random.nextInt(-1, Math.max(biomes, 1)));
+    }
+
+    private void blockEntities1_17(final ByteBuf packet) {
         final int blockEntities = random.nextInt(6);
         Types.VAR_INT.writePrimitive(packet, blockEntities);
         for (int i = 0; i < blockEntities; i++) {
@@ -144,12 +183,28 @@ final class Chunks {
         return tag;
     }
 
+    /** Until 1.16.1 the changed blocks of a whole chunk came together */
+    void blocks1_16_1(final ByteBuf packet, final int x, final int z) {
+        packet.writeInt(x).writeInt(z);
+        final int count = random.nextInt(8);
+        Types.VAR_INT.writePrimitive(packet, count);
+        for (int i = 0; i < count; i++) {
+            packet.writeShort(random.nextInt());
+            Types.VAR_INT.writePrimitive(packet, random.nextInt(data.getBlockStateMappings().size()));
+        }
+    }
+
     /** Which sections have light from the sky and from blocks, which have none, and how much each block has */
     void lightParts(final ByteBuf packet) {
-        for (int i = 0; i < 4; i++) Types.LONG_ARRAY_PRIMITIVE.write(packet, random.nextInt(4) == 0 ? new long[0] : new long[]{random.nextInt(1 << 10)});
+        final long[] masks = new long[4];
+        for (int i = 0; i < 4; i++) {
+            masks[i] = random.nextInt(4) == 0 ? 0 : countsLight || isBefore1_17 ? random.nextInt(1 << 26) & random.nextInt() & random.nextInt() : random.nextInt(1 << 10);
+            if (isBefore1_17) Types.VAR_INT.writePrimitive(packet, (int) masks[i]);
+            else Types.LONG_ARRAY_PRIMITIVE.write(packet, masks[i] == 0 ? new long[0] : new long[]{masks[i]});
+        }
         for (int kind = 0; kind < 2; kind++) {
-            final int parts = random.nextInt(4);
-            Types.VAR_INT.writePrimitive(packet, parts);
+            final int parts = isBefore1_17 ? Long.bitCount(masks[kind] & (1 << 18) - 1) : countsLight ? Long.bitCount(masks[kind]) + random.nextInt(3) / 2 : random.nextInt(4);
+            if (!isBefore1_17) Types.VAR_INT.writePrimitive(packet, parts);
             for (int i = 0; i < parts; i++) {
                 final byte[] light = new byte[random.nextInt(10) == 0 ? random.nextInt(3) : 2048];
                 java.util.Arrays.fill(light, (byte) random.nextInt(256));
