@@ -484,6 +484,39 @@ export class Vivianite implements World {
     return result;
   }
 
+  private inItems: Set<Node> | null = null;
+
+  /** What a rewriter does with its own item: whoever has called it has the same one */
+  private own(): Set<Node> {
+    return this.inItems ??= new Set([...this.program.classes.values()].flatMap((it) => it.methods).filter((it) => /^handleItemTo(Client|Server)$/.test(it.name) && it.node.body).flatMap((it) => [...walk(it.node.body)]));
+  }
+
+  private readonly copying = new Map<Method, boolean>();
+
+  losesChanges(node: Node): boolean {
+    const method = node.k === "call" ? this.program.method(node.o ?? "", node.n!, node.sig ?? []) : undefined;
+    const isTag = (type: string | undefined): boolean => /\.nbt\.tag\.(Compound|List)?Tag$/.test(erased(type ?? ""));
+    if (!method?.node.body || !isTag(method.node.t) || this.inPlace(method) !== null || this.partOf(method) !== null) return false;
+    const known = this.copying.get(method);
+    if (known !== undefined) return known;
+    this.copying.set(method, false);
+    const all = [...walk(method.node.body)];
+    // What it takes out belongs to nobody else
+    if (all.some((it) => it.k === "call" && it.n === "remove" && /\.CompoundTag$/.test(it.o ?? ""))) return false;
+    const isPart = (it: Node | undefined, depth: number): boolean => {
+      if (!it || depth > 20) return false;
+      if (it.k === "id") return (method.node.params as Node[]).some((one) => one.n === it.n && isTag(one.t)) || all.some((one) => one.n === it.n && one.k === "var" && isPart(one.init, depth + 1));
+      if (it.k === "cond") return isPart(it.a, depth + 1) || isPart(it.b, depth + 1);
+      if (it.k === "cast") return isPart(it.a, depth + 1);
+      if (it.k !== "call" || /^(copy|clone|remove\w*)$/.test(it.n!)) return false;
+      if (it.of && !it.static) return isPart(it.of, depth + 1);
+      return (it.args as Node[]).some((one) => isTag(one.t) && isPart(one, depth + 1));
+    };
+    const result = all.some((it) => it.k === "return" && isPart(it.a, 0));
+    this.copying.set(method, result);
+    return result;
+  }
+
   /** `item = handle(user, item)`, where the method changes what it is given and gives the same back */
   givesBack(node: Node): boolean {
     if (node.k !== "assign" || node.op || node.b?.k !== "call") return false;
@@ -491,6 +524,8 @@ export class Vivianite implements World {
     const isElement = node.a.k === "at" && node.a.a.k === "id" && node.a.i.k === "id";
     if (node.a.k !== "id" && !isElement) return false;
     const method = this.program.method(node.b.o ?? "", node.b.n!, node.b.sig ?? []);
+    // Those of the shared rewriters are Rust, and nothing gives nothing
+    if (this.own().has(node) && node.a.k === "id" && node.a.s === "parameter" && /^handleItemTo(Client|Server)$/.test(node.b.n!) && node.b.args[1]?.k === "id" && node.b.args[1].n === node.a.n) return true;
     const index = (node.b.args as Node[]).findIndex((it) =>
       isElement ? it.k === "at" && it.a.k === "id" && it.a.n === node.a.a.n && it.i.k === "id" && it.i.n === node.a.i.n : it.k === "id" && it.n === node.a.n);
     return !!method && index >= 0 && this.inPlace(method) === method.node.params[index]?.n;
@@ -696,7 +731,7 @@ export class Vivianite implements World {
   private setsKept(body: Body, node: Node, method: Method, receiver: Value | null): Value | null {
     const [param] = method.node.params as Node[];
     const [only] = (method.node.body?.all ?? []) as Node[];
-    if (receiver?.symbol !== "stored" || method.node.params.length !== 1 || method.node.body.all.length !== 1 || only?.k !== "do" || only.a.k !== "assign" || only.a.op) return null;
+    if (receiver?.symbol !== "stored" || method.node.params.length !== 1 || method.node.body?.all?.length !== 1 || only?.k !== "do" || only.a.k !== "assign" || only.a.op) return null;
     const of = this.program.classes.get(erased(param!.t!));
     if (only.a.b.k !== "id" || only.a.b.n !== param!.n || !of || this.life(of) !== "stored") return null;
     const { place, optional, type } = this.field(body, node, method.of.name, only.a.a.n!, receiver);
@@ -1799,7 +1834,8 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const optional = this.isOptional(of, field);
     if (receiver?.symbol === "new") return { code: `this_${snake(name)}`, type, mode: "place", optional };
     if (receiver === null) return refuse(node, `${title}.${name} without an object`);
-    if (life === "stored") {
+    // One that was taken out is a value like others
+    if (life === "stored" && receiver.mode === "symbol") {
       this.struct(of, node);
       const inner = this.program.classes.get(erased(type));
       if (inner && this.life(inner) === "stored") return { code: receiver.code, type, mode: "symbol", symbol: "stored", optional, place: `${this.stored(of, receiver.code, node, body.around.step)}.${variable(name)}` };

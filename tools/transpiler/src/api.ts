@@ -579,6 +579,7 @@ export const API: Record<string, Entry> = {
   "EntityDataHandlerEvent.trackedEntity/0": (body, node) => symbol("tracked", node.t!, `${body.expression(node.of!).code}.context|${body.expression(node.of!).code}.entity`, true),
   "EntityDataHandlerEvent.dataAtIndex/1": "$0.others.at($1, $0.extra)? -> mut?",
   "EntityDataType.typeId/0": (body, node) => own(body.copy(node.of!), "int"),
+  "EntityDataHandlerEvent.hasExtraData/0": "$0.has_extra()",
   "EntityDataHandlerEvent.createExtraData/1": "$0.extra.push($1o)",
   "EntityData.setId/1": (body, node) => nothing(`${body.expression(node.of!, true).code}.index = ${body.copy(node.args[0]!)}`),
   "EntityData.dataType/0": (body, node) => (body.startsAs(node.of!, "dataAtIndex") ? own(`java::new_kind(${body.shared(body.present(body.expression(node.of!), node, false), node)})`, node.t!) : body.template("$0.kind", node, false)),
@@ -592,7 +593,7 @@ export const API: Record<string, Entry> = {
   },
   "new EntityData/3": (body, node) => {
     const value = node.args[2]!;
-    if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String)|com\.viaversion\.viaversion\.api\.minecraft\.Particle)$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
+    if (!/^(boolean|byte|int|long|float|java\.lang\.(Boolean|Byte|Integer|Long|Float|String)|com\.viaversion\.viaversion\.api\.minecraft\.(Particle|Quaternion))$/.test(value.t ?? "")) return refuse(node, "data of an entity that aren't a number or a text");
     if (/^optional|State/.test(node.args[1]!.n ?? "")) return refuse(node, "data of an entity that can be nothing");
     return own(`java::entity_data(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!)}, ${body.owned(body.expression(value), value)})`, node.t!);
   },
@@ -954,6 +955,11 @@ export const API: Record<string, Entry> = {
     if (of.fields.size > 0) return refuse(node, "something that the connection keeps from now on");
     return nothing(`${context(body, node)}.storage::<${body.types(of.name, node).rust}>()?`);
   },
+  "UserConnection.remove/1": (body, node) => {
+    const of = classLiteral(body, node.args[0]!);
+    const code = `${context(body, node)}.storage::<Option<${body.types(of, node).rust}>>()?`;
+    return isStatement(node) ? nothing(`*${code} = None`) : own(`${code}.take()`, of, true);
+  },
   "UserConnection.storables/1": (body, node) => symbol("stored", node.t!, context(body, node)),
   "UserConnection.get/1": (body, node) => symbol("stored", node.t!, context(body, node), true),
   "UserConnection.getProtocolInfo/0": (body, node) => symbol("info", node.t!, context(body, node)),
@@ -1004,6 +1010,10 @@ export const API: Record<string, Entry> = {
     const [connection, id] = it.code.split("|");
     const rust = body.types(classLiteral(body, node.args[0]!), node).rust;
     return { code: it.optional ? `${connection}.note_of::<${rust}>(${id})?` : `${connection}.note::<${rust}>(${id})`, type: node.t!, mode: "mut", optional: true, entity: id! };
+  },
+  "TrackedEntity.hasSentEntityData/0": (body, node) => {
+    const [connection, id] = body.expression(node.of!).code.split("|");
+    return own(`${connection}.has_sent(${id})`, "boolean");
   },
   "TrackedEntity.has/1": (body, node) => {
     const [connection, id] = body.expression(node.of!).code.split("|");
@@ -1195,7 +1205,12 @@ export const API: Record<string, Entry> = {
   },
   ...Object.fromEntries(["Byte", "Short", "Int", "Long", "Float", "Double"].map((it) => [`CompoundTag.put${it}/2`, putNumber(it)])),
   "CompoundTag.putBoolean/2": "*$0.put($1, Tag::Byte(i8::from($2)))",
-  "CompoundTag.remove/1": "*$0.remove($1) -> own?",
+  "CompoundTag.remove/1": (body, node) => {
+    const removed = body.template("*$0.remove($1) -> own?", node, true);
+    const before = isStatement(node) ? body.detached(node) : "";
+    return before ? nothing(`${before}${removed.code}`) : removed;
+  },
+  "ListTag.equals/1": (body, node) => own(`java::equals(Some(${body.shared(body.expression(node.of!), node)}), Some(${body.shared(body.expression(node.args[0]!), node)}))`, "boolean"),
   // Java casts it where it is kept, and fails there too
   "CompoundTag.removeUnchecked/1": (body, node) => {
     const kind = simple(node.t!).slice(0, -3);
@@ -1280,6 +1295,7 @@ export const API: Record<string, Entry> = {
   "Tag.copy/0": "$0.clone()",
   "TagUtil.getNamespacedCompoundTag/2": (body, node) => ({ code: `rewriter::nbt::find_compound(${body.changeable(body.expression(node.args[0]!, true), node.args[0]!)}, ${body.text(body.expression(node.args[1]!), node.args[1]!)})`, type: node.t!, mode: "mut", optional: true }),
   "TagUtil.getNamespacedCompoundTagList/2": (body, node) => ({ code: `rewriter::nbt::find_compounds(${body.changeable(body.expression(node.args[0]!, true), node.args[0]!)}, ${body.text(body.expression(node.args[1]!), node.args[1]!)})`, type: node.t!, mode: "mut", optional: true }),
+  "TagUtil.getRegistryEntries/2": (body, node) => ({ code: `rewriter::nbt::entries(${body.changeable(body.expression(node.args[0]!, true), node.args[0]!)}, ${body.text(body.expression(node.args[1]!), node.args[1]!)})`, type: node.t!, mode: "mut", optional: true }),
   "TagUtil.removeNamespaced/2": "rewriter::nbt::remove($1m, $2)",
   "TagUtil.containsNamespaced/2": "rewriter::nbt::contains($1, $2)",
 
@@ -1676,7 +1692,7 @@ None => drop(${items}.remove(&${key.code})),
   },
   "ComponentRewriter.processText/2": processText,
   "ComponentRewriterBase.processText/2": processText,
-  "Mappings.isIntIdIdentity/1": (body, node) => own(`!rewriter::changes_ids(${body.expression(node.args[0]!).code})`, "boolean"),
+  "Mappings.isIntIdIdentity/1": (body, node) => own(`rewriter::keeps_ids(${body.expression(node.args[0]!).code})`, "boolean"),
   "ComponentUtil.tagToJson/1": (body, node) => {
     const tag = body.expression(node.args[0]!);
     if (tag.optional) return own(`${body.argument(node.args[0]!, node.sig![0]!, true, false)}.map(text::convert::tag_to_json).transpose()?`, node.t!, true);
@@ -1709,6 +1725,7 @@ None => drop(${items}.remove(&${key.code})),
   "ProtocolVersion.newerThanOrEqualTo/1": "$0 >= $1",
   "ProtocolVersion.equalTo/1": "$0 == $1",
   "ProtocolVersion.equals/1": "$0 == $1",
+  "BlockPosition.equals/1": "$0 == $1",
 };
 
 /** Constants of classes that aren't translated */

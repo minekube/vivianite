@@ -171,6 +171,8 @@ export interface World {
   hasNullItems(step: Step, direction: "client" | "server"): boolean;
   isOfStep(of: Class, step: Step): boolean;
   givesBack(node: Node): boolean;
+  /** Whether a method gives a part of what it is given, which its translation has copied */
+  losesChanges(node: Node): boolean;
   leavesNotes(tracker: string, note: string): boolean;
   /** What a method that only makes a handler gives, and the place where it stands */
   givenHandler(body: Body, node: Node): [Body, Node];
@@ -191,7 +193,7 @@ const CHANGES = /^(put|add|set|remove|clear|insert|sort|computeIf|merge|replace|
 const CHANGED: Record<string, number[]> = {
   "ComponentRewriterBase.removeDataComponents/2": [0], "ParticleRewriter.rewriteParticle/2": [1], "BlockRewriter1_21_5.handleBlockEntity/2": [1], "BlockRewriter.handleBlockEntity/2": [1],
   "ComponentRewriter.processText/2": [1], "ComponentRewriterBase.processText/2": [1],
-  "TagUtil.getNamespacedCompoundTag/2": [0], "ComponentRewriterBase.processTag/2": [1], "ComponentRewriterBase.handleShowItem/3": [1, 2], "TagUtil.getNamespacedCompoundTagList/2": [0],
+  "TagUtil.getNamespacedCompoundTag/2": [0], "TagUtil.getRegistryEntries/2": [0], "ComponentRewriterBase.processTag/2": [1], "ComponentRewriterBase.handleShowItem/3": [1, 2], "TagUtil.getNamespacedCompoundTagList/2": [0],
 };
 
 /** The method that a function of Java has */
@@ -1010,7 +1012,10 @@ export class Body {
       const known = this.decided(node);
       if (known !== null) return String(known);
       const it = isNull(b) ? a : b;
-      const value = this.expression(it);
+      // What a variable already holds can't be asked for again while it can change
+      const holder = it.k === "call" && it.of?.k === "id" && it.args.length === 0 ? [...new Set(this.variables.values())].find((one) => one.mutated && one.assigned.length === 0 && one.node.init?.k === "call" &&
+        one.node.init.n === it.n && one.node.init.of?.k === "id" && this.variables.get(one.node.init.of) === this.variables.get(it.of) && this.lookup(one)?.mode === "mut") : undefined;
+      const value = holder ? this.lookup(holder)! : this.expression(it);
       if (value.symbol === "tracked") {
         const [context, id] = value.code.split("|");
         return `${context}.entity(${id}).is_${op === "==" ? "none" : "some"}()`;
@@ -1020,6 +1025,9 @@ export class Body {
       if (value.symbol === "stored") return value.place ? `${value.place}.is_${op === "==" ? "none" : "some"}()` : refuse(node, "whether something that is kept is there");
       if (value.symbol !== undefined && !value.optional) return refuse(node, `whether ${value.symbol} is null`);
       if (!value.optional) return op === "==" ? "false" : "true";
+      // The one that is handled is among them too
+      const others = /^(.*)\.others\.at\((.*), \1\.extra\)\?$/.exec(value.code);
+      if (others) return `${op === "==" ? "!" : ""}${others[1]}.has_at(${others[2]})?`;
       return `${paren(value.code)}.is_${op === "==" ? "none" : "some"}()`;
     }
     const [from, to] = [unboxed(a.t!), unboxed(b.t!)];
@@ -1638,6 +1646,21 @@ export class Body {
     return `let ${of.rust} = ${value.code.replace(/\.compound\((.*)\)\?$/, ".compound_or_new($1)?")};`;
   }
 
+  /** `part = tag.getCompoundTag("a"); tag.remove("a"); use(part)`: what is taken out of a tag lives on for whoever has it in the hands */
+  detached(node: Call): string {
+    const [key] = node.args;
+    if (typeof key?.c !== "string" || node.of?.k !== "id") return "";
+    const from = this.variables.get(node.of);
+    return [...new Set(this.variables.values())].flatMap((it) => {
+      // Others have their own already, if they need one
+      const get = (it.assigned.length === 1 && !it.node.init ? it.assigned[0]!.b : null) as Node | null;
+      const known = this.lookup(it);
+      if (get?.k !== "call" || !/^get\w*Tag$/.test(get.n!) || get.args[0]?.c !== key.c || get.of?.k !== "id" || this.variables.get(get.of) !== from) return [];
+      if (!known || known.mode === "own" || known.optional || !it.uses.some((use) => this.order.get(use)! > this.order.get(node)!)) return [];
+      return [`let ${known.code} = &${known.mode === "mut" ? "mut " : ""}${known.code}.clone();\n`];
+    }).join("");
+  }
+
   /** Two values of a packet that are changed after both have passed */
   private both(first: Node, second: Node | undefined): string | null {
     const all = [first, second].map((it) => {
@@ -1946,12 +1969,19 @@ export class Body {
       const number = isNumber(unboxed(type)) && /^-?[\d_]+$/.test(value.code) ? `: ${this.types(type, node).rust}` : "";
       return optional ? bind(this.optionalOwned(value, node.init, type), {}) : bind(this.owned(value, node.init, type), {}, number);
     }
+    if (value.mode === "own" && of.mutated && kind === "object" && node.init.k === "call" && this.world.losesChanges(node.init)) return refuse(node, "a change to a part of something, which is a copy here");
     if (value.mode === "own") return bind(value.code, value.literal ? { mode: "ref" } : {});
     if (value.mode === "place") {
       if (kind === "value" || kind === "text" || (kind === "object" && !of.mutated && value.code.startsWith(`${this.around.context}.storage`) && this.isSentMeanwhile(node, of))) return bind(value.optional ? this.optionalOwned(value, node.init, type) : this.owned(value, node.init, type), {});
       return bind(`${of.mutated ? "&mut" : "&"} ${value.code}`.replace(/^(&(?:mut)?) (.*)$/, value.optional ? (of.mutated ? "$2.as_mut()" : "$2.as_ref()") : "$1 $2"), { mode: of.mutated ? "mut" : "ref" }).replace(/^let (?!mut )/, value.optional && of.mutated ? "let mut " : "let ");
     }
     if (value.temporary && of.mutated && kind === "object") return refuse(node, "a change inside of something that nobody keeps");
+    // It stays in the packet, which goes on meanwhile
+    const passed = /^(\w+)\.passthrough\(([^()]*)\)\?(\.as_mut\(\))?$/.exec(value.code);
+    if (passed && of.mutated && kind === "object" && this.goesOnMeanwhile(node, of)) {
+      this.bind(of, { ...value, code: `${passed[1]}.at(${passed[2]}, ${of.rust})?${passed[3] ?? ""}`, of, path: true });
+      return `let ${of.rust} = ${passed[1]}.passthrough_place(${passed[2]})?;`;
+    }
     // Something else needs what this is a part of
     if (value.temporary || (!of.mutated && (this.isNeededMeanwhile(node, of) || (value.entity !== undefined && !value.path)))) {
       const code = value.optional ? this.optionalOwned(value, node.init, type) : this.owned(value, node.init, type);
@@ -2155,6 +2185,14 @@ export class Body {
       }
     }
     return false;
+  }
+
+  /** Whether something else of the packet that a variable came from is read or written before the variable is used for the last time */
+  private goesOnMeanwhile(node: Node, of: Variable): boolean {
+    const [from, end] = [this.order.get(node)!, Math.max(...of.uses.map((it) => this.order.get(it)!))];
+    const packet = this.root(node.init);
+    return [...this.order].some(([it, at]) => at > from && at < end && it.k === "call" && /^(passthrough|read|write|create|set|get)\b/.test(it.n!) && it.of?.k === "id" &&
+      this.variables.get(it.of) === packet && !!packet && it !== node.init);
   }
 
   /** Whether a packet goes out, for which the connection is needed, before a variable is used for the last time */
@@ -2390,7 +2428,9 @@ export class Body {
       if (isCounter && this.isSteady(node.while.b, node.body)) {
         const [from, to] = [this.copy(init!.init, "int"), this.copy(node.while.b, "int")];
         this.bind(of!, { code: of!.rust, type: "int", mode: "place", of });
-        return `for ${of!.uses.length > 2 ? of!.rust : "_"} in ${from}..${paren(to)} {\n${this.loop(node.body, null)}\n}`;
+        // Nothing else would say which numbers these are
+        const typed = /^\d+$/.test(from) && /^\d+$/.test(to) && of!.uses.length > 2 ? `${from}_i32` : from;
+        return `for ${of!.uses.length > 2 ? of!.rust : "_"} in ${typed}..${paren(to)} {\n${this.loop(node.body, null)}\n}`;
       }
       const start = (node.init as Node[]).map((it) => this.statement(it)).join("\n");
       const after = (node.next as Node[]).map((it) => this.statement(it)).join("\n");

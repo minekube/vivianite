@@ -431,6 +431,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       parts.push(`fn old_texts(&self) -> Option<rewriter::text::OldTexts> {\nSome(rewriter::text::OldTexts { input: ${version("inputSerializerVersion")}, output: ${version("outputSerializerVersion")} })\n}`);
     }
     if (!this.own("getRegistryDataRewriter")) parts.push("fn has_registries(&self) -> bool {\nfalse\n}");
+    if (texts && !world.readsTags(texts.type, this.step)) parts.push("fn has_json_texts(&self) -> bool {\ntrue\n}");
     if (!this.own("getComponentRewriter")) parts.push("fn has_texts(&self) -> bool {\nfalse\n}");
     if (texts && [...world.program.family(texts.type)].some((it) => it.name.startsWith("com.viaversion.viabackwards.api.rewriters.text."))) {
       const version = protocol.simple.replace("Protocol", "").split("To")[0];
