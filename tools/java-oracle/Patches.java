@@ -137,6 +137,29 @@ final class Patches {
         Files.write(file, changed);
     }
 
+    private static final String CHUNKS = "com/viaversion/viabackwards/protocol/v1_14to1_13_2/rewriter/BlockItemPacketRewriter1_14.class";
+
+    /**
+     * And across players: 1.14 to 1.13.2 makes blocks dark that don't fill their place, and does so in the light that it keeps, or in the one
+     * for sections without any, which is the same for everybody. So it gets dark in the chunks of other players. Here each section gets a copy.
+     */
+    private static void copyLight(final JarFile jar, final Path classes) throws Exception {
+        final Path file = classes.resolve(CHUNKS);
+        final var bytesOf = ClassDesc.ofDescriptor("[B");
+        final int[] copies = {0};
+        final var transform = ClassTransform.transformingMethodBodies((code, element) -> {
+            if (element instanceof final InvokeInstruction call && call.name().equalsString("setBlockLight")) {
+                code.invokestatic(ClassDesc.of("Repairs"), "copy", MethodTypeDesc.of(bytesOf, bytesOf));
+                copies[0]++;
+            }
+            code.with(element);
+        });
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(Files.exists(file) ? Files.readAllBytes(file) : jar.getInputStream(jar.getEntry(CHUNKS)).readAllBytes()), transform);
+        if (copies[0] != 2) throw new IllegalStateException("1.14 to 1.13.2 gives light to sections in " + copies[0] + " places, not 2");
+        Files.createDirectories(file.getParent());
+        Files.write(file, changed);
+    }
+
     private static final String REGISTRIES = "com/viaversion/viabackwards/protocol/v1_20_2to1_20/storage/ConfigurationPacketStorage.class";
 
     /** The registries of 1.20.2 to 1.20 too: what later steps put into them is still there if the server sends another login without a configuration. */
@@ -257,10 +280,12 @@ final class Patches {
             // It can be there from the last time
             Files.deleteIfExists(classes.resolve(EXPLOSIONS));
             Files.deleteIfExists(classes.resolve(BOATS));
+            Files.deleteIfExists(classes.resolve(CHUNKS));
             fixRandom(jar, classes);
             copyParticles(classes);
             copyExplosionParticles(jar, classes);
             copyBoatData(jar, classes);
+            copyLight(jar, classes);
             copyRegistries(jar, classes);
             copyWorld(jar, classes);
             compareLists(jar, classes);

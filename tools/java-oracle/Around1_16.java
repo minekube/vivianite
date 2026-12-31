@@ -18,9 +18,11 @@ import com.viaversion.viaversion.libs.gson.JsonParser;
 import com.viaversion.viabackwards.protocol.v1_16to1_15_2.Protocol1_16To1_15_2;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import com.viaversion.viaversion.protocols.v1_13_2to1_14.Protocol1_13_2To1_14;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.random.RandomGenerator;
 
@@ -48,7 +50,7 @@ final class Around1_16 {
 
     /** Whether one of both is before 1.16. Servers since 1.19 say all of it in other ways. */
     static boolean isMeant(final ProtocolVersion client, final ProtocolVersion server) {
-        return (client.olderThan(ProtocolVersion.v1_16) || server.olderThan(ProtocolVersion.v1_16)) && server.olderThan(ProtocolVersion.v1_19) && server.newerThanOrEqualTo(ProtocolVersion.v1_14);
+        return (client.olderThan(ProtocolVersion.v1_16) || server.olderThan(ProtocolVersion.v1_16)) && server.olderThan(ProtocolVersion.v1_19) && server.newerThanOrEqualTo(ProtocolVersion.v1_13);
     }
 
     private boolean isOld() {
@@ -57,7 +59,10 @@ final class Around1_16 {
 
     List<Around1_19_3.Said> packets() {
         all.clear();
-        switch (random.nextInt(14)) {
+        final int kind = random.nextInt(14);
+        // Around1_14 has menus and entities as they were before it
+        if (Around1_14.isBefore(server) && Set.of(7, 9, 10, 12).contains(kind)) return List.of();
+        switch (kind) {
             case 0 -> blockEntity();
             case 1 -> equipment();
             case 2, 3 -> items();
@@ -126,7 +131,7 @@ final class Around1_16 {
     private void blockEntity() {
         final boolean isOld = random.nextInt(10) == 0 ? !isOld() : isOld();
         final var packet = toClient("BLOCK_ENTITY_DATA");
-        Types.BLOCK_POSITION1_14.write(packet, new BlockPosition(1, 2, 3));
+        Around1_14.position(server, packet, 1, 2, 3);
         final int kind = random.nextInt(4);
         if (server.newerThanOrEqualTo(ProtocolVersion.v1_18)) {
             all.clear();
@@ -152,8 +157,8 @@ final class Around1_16 {
     private Item item(final ProtocolVersion of) {
         if (random.nextInt(6) == 0) return null;
         final boolean isOld = random.nextInt(10) == 0 ? of.newerThanOrEqualTo(ProtocolVersion.v1_16) : of.olderThan(ProtocolVersion.v1_16);
-        final int[] heads = {of.olderThan(ProtocolVersion.v1_16) ? 771 : before(771), 838, 839, 954};
-        final int[] books = {of.olderThan(ProtocolVersion.v1_16) ? 759 : before(759), 826, 827, 942};
+        final int[] heads = {before(771, of), 838, 839, 954};
+        final int[] books = {before(759, of), 826, 827, 942};
         final String uuid = isOld ? "\"" + any(ID, "1-2-3-4-5") + "\"" : any("[I;1,2,-3,4]", "[I;1,2,3,4]");
         final String modifier = "{AttributeName:\"" + any("generic.maxHealth", "minecraft:generic.max_health", "generic.max_health", "a", "zombie.spawnReinforcements") + "\",Name:\"" + any("generic.attackSpeed", "generic.attack_speed", "b c") + "\","
             + any("UUIDLeast:1L,UUIDMost:-2L", "UUID:[I;1,-2,3,4]", "UUID:[I;1,2]", "UUIDLeast:3L") + ",Amount:1d}";
@@ -167,24 +172,29 @@ final class Around1_16 {
         };
     }
 
-    /** The number in 1.16 of an item of 1.15 */
-    private static int before(final int id) {
+    /** The number of an item of 1.15 in another version */
+    private static int before(final int id, final ProtocolVersion of) {
+        if (Around1_14.isBefore(of)) {
+            for (int i = 0; i < 1000; i++) if (Protocol1_13_2To1_14.MAPPINGS.getNewItemId(i) == id) return i;
+            throw new IllegalStateException();
+        }
+        if (of.olderThan(ProtocolVersion.v1_16)) return id;
         for (int i = id; i < 1000; i++) if (Protocol1_16To1_15_2.MAPPINGS.getNewItemId(i) == id) return i;
         throw new IllegalStateException();
     }
 
     private void items() {
-        if (random.nextInt(3) == 0 && client.newerThanOrEqualTo(ProtocolVersion.v1_14) && client.olderThan(ProtocolVersion.v1_20_2)) {
+        if (random.nextInt(3) == 0 && client.newerThanOrEqualTo(ProtocolVersion.v1_13) && client.olderThan(ProtocolVersion.v1_20_2)) {
             final var put = toServer("SET_CREATIVE_MODE_SLOT");
             put.writeShort(1);
-            Types.ITEM1_13_2.write(put, item(client));
+            Around1_14.item(client).write(put, item(client));
             return;
         }
         final var set = toClient("CONTAINER_SET_SLOT");
         set.writeByte(0);
         if (server.newerThanOrEqualTo(ProtocolVersion.v1_17_1)) Types.VAR_INT.writePrimitive(set, 1);
         set.writeShort(2);
-        Types.ITEM1_13_2.write(set, item(server));
+        Around1_14.item(server).write(set, item(server));
     }
 
     private void equipment() {
@@ -192,7 +202,7 @@ final class Around1_16 {
             final var packet = toClient("SET_EQUIPPED_ITEM");
             Types.VAR_INT.writePrimitive(packet, 5);
             Types.VAR_INT.writePrimitive(packet, random.nextInt(6));
-            Types.ITEM1_13_2.write(packet, item(server));
+            Around1_14.item(server).write(packet, item(server));
             return;
         }
         final var packet = toClient("SET_EQUIPMENT");
@@ -234,6 +244,7 @@ final class Around1_16 {
         if (isOld()) {
             packet.writeInt(random.nextInt(-1, 2));
             if (server.newerThanOrEqualTo(ProtocolVersion.v1_15)) packet.writeLong(5);
+            if (Around1_14.isBefore(server)) packet.writeByte(2);
             packet.writeByte(1);
             Types.STRING.write(packet, any("default", "flat"));
             return;

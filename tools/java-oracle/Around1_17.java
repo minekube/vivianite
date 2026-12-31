@@ -1,4 +1,5 @@
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
+import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_13;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_14;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_15;
 import com.viaversion.viaversion.api.minecraft.entities.EntityTypes1_16;
@@ -106,7 +107,7 @@ final class Around1_17 {
         final var mob = toClient("ADD_MOB");
         Types.VAR_INT.writePrimitive(mob, id);
         Types.UUID.write(mob, new UUID(1, id));
-        Types.VAR_INT.writePrimitive(mob, random.nextInt(8) == 0 ? dragon() : random.nextInt(105));
+        Types.VAR_INT.writePrimitive(mob, random.nextInt(8) == 0 ? dragon() : random.nextInt(Around1_14.isBefore(server) ? 94 : 105));
         for (int i = 0; i < 3; i++) mob.writeDouble(i);
         mob.writeByte(1).writeByte(2).writeByte(3).writeShort(1).writeShort(2).writeShort(3);
         if (server.olderThan(ProtocolVersion.v1_15)) mob.writeByte(255); // No data
@@ -115,6 +116,7 @@ final class Around1_17 {
     }
 
     private int dragon() {
+        if (Around1_14.isBefore(server)) return EntityTypes1_13.EntityType.ENDER_DRAGON.getId();
         if (server.olderThan(ProtocolVersion.v1_15)) return EntityTypes1_14.ENDER_DRAGON.getId();
         if (server.olderThan(ProtocolVersion.v1_16)) return EntityTypes1_15.ENDER_DRAGON.getId();
         return (isBefore1_16_2() ? EntityTypes1_16.ENDER_DRAGON : EntityTypes1_16_2.ENDER_DRAGON).getId();
@@ -128,6 +130,10 @@ final class Around1_17 {
         }
         Types.VAR_INT.writePrimitive(frame, entity());
         Types.UUID.write(frame, new UUID(1, 1));
+        if (Around1_14.isBefore(server)) {
+            Around1_14.object(random, frame, EntityTypes1_13.EntityType.ITEM_FRAME.getId());
+            return;
+        }
         Types.VAR_INT.writePrimitive(frame, server.olderThan(ProtocolVersion.v1_15) ? EntityTypes1_14.ITEM_FRAME.getId() : server.olderThan(ProtocolVersion.v1_16) ? EntityTypes1_15.ITEM_FRAME.getId() : isBefore1_16_2() ? EntityTypes1_16.ITEM_FRAME.getId() : isOld() ? EntityTypes1_16_2.ITEM_FRAME.getId() : random.nextBoolean() ? EntityTypes1_17.GLOW_ITEM_FRAME.getId() : EntityTypes1_17.ITEM_FRAME.getId());
         for (int i = 0; i < 3; i++) frame.writeDouble(i);
         frame.writeByte(random.nextInt(256)).writeByte(random.nextInt(256)).writeInt(random.nextInt(-7, 8)).writeShort(1).writeShort(2).writeShort(3);
@@ -176,7 +182,7 @@ final class Around1_17 {
         Types.VAR_INT.writePrimitive(map, 1);
         map.writeByte(2);
         if (isOld()) map.writeBoolean(random.nextBoolean());
-        map.writeBoolean(random.nextBoolean());
+        if (!Around1_14.isBefore(server)) map.writeBoolean(random.nextBoolean());
         final int icons = random.nextInt(3);
         if (!isOld()) map.writeBoolean(icons > 0);
         if (isOld() || icons > 0) Types.VAR_INT.writePrimitive(map, icons);

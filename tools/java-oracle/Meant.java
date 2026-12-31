@@ -96,7 +96,7 @@ final class Meant {
                 }
                 case "PLAYER_ACTION" -> {
                     number(made, any(0, 0, 0, 1, 1, random.nextInt(9)));
-                    Types.BLOCK_POSITION1_14.write(made, new BlockPosition(random.nextInt(100), random.nextInt(100), random.nextInt(100)));
+                    Around1_14.position(client, made, random.nextInt(100), random.nextInt(100), random.nextInt(100));
                     made.writeByte(random.nextInt(6));
                 }
                 case "CLIENT_COMMAND", "DEBUG_SUBSCRIPTION_REQUEST" -> number(made, random.nextInt(9));
@@ -265,13 +265,13 @@ final class Meant {
                 case "LEVEL_EVENT" -> {
                     if (random.nextInt(3) == 0) {
                         made.writeInt(PLAYS_RECORD);
-                        Types.BLOCK_POSITION1_14.write(made, new BlockPosition(1, 2, 3));
+                        Around1_14.position(server, made, 1, 2, 3);
                         made.writeInt(random.nextInt(4) == 0 ? random.nextInt(1500) : server.olderThan(ProtocolVersion.v1_21) ? record() : random.nextInt(20));
                         break;
                     }
                     if (random.nextInt(3) == 0) {
                         made.writeInt(BREAKS_BLOCK);
-                        Types.BLOCK_POSITION1_14.write(made, new BlockPosition(1, 2, 3));
+                        Around1_14.position(server, made, 1, 2, 3);
                         made.writeInt(random.nextInt(24000));
                         break;
                     }
@@ -279,7 +279,7 @@ final class Meant {
                     if (!events.isEmpty()) made.writeInt(events.get(random.nextInt(events.size())));
                 }
                 case "BLOCK_UPDATE" -> {
-                    Types.BLOCK_POSITION1_14.write(made, new BlockPosition(random.nextInt(-100, 100), random.nextInt(-60, 300), random.nextInt(-100, 100)));
+                    Around1_14.position(server, made, random.nextInt(-100, 100), random.nextInt(-60, 300), random.nextInt(-100, 100));
                     number(made, state());
                 }
                 case "SECTION_BLOCKS_UPDATE" -> {

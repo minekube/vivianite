@@ -35,4 +35,8 @@ public final class Repairs {
     public static Object unwrap(final Object tag) {
         return tag instanceof final CompoundTag compound && compound.size() == 1 && compound.contains("") ? compound.get("") : tag;
     }
+
+    public static byte[] copy(final byte[] light) {
+        return light.clone();
+    }
 }

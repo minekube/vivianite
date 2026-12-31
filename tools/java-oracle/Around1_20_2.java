@@ -67,9 +67,11 @@ final class Around1_20_2 {
         made.writeInt(random.nextInt(4) == 0 ? 0 : 7);
         made.writeByte(random.nextInt(4) | random.nextInt(2) * 8);
         environment(made);
+        if (Around1_14.isBefore(server)) made.writeByte(random.nextInt(4));
         made.writeByte(20);
         Types.STRING.write(made, levelType());
-        made.writeByte(10).writeBoolean(random.nextBoolean());
+        if (!Around1_14.isBefore(server)) made.writeByte(10);
+        made.writeBoolean(random.nextBoolean());
         if (server.newerThanOrEqualTo(ProtocolVersion.v1_15)) made.writeBoolean(random.nextBoolean());
         return ByteBufUtil.getBytes(made);
     }
@@ -111,6 +113,7 @@ final class Around1_20_2 {
         final ByteBuf made = Unpooled.buffer();
         if (server.olderThan(ProtocolVersion.v1_16)) {
             environment(made);
+            if (Around1_14.isBefore(server)) made.writeByte(random.nextInt(4));
             made.writeByte(random.nextInt(4));
             Types.STRING.write(made, levelType());
             return ByteBufUtil.getBytes(made);

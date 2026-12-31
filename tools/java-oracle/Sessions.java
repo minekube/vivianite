@@ -120,6 +120,11 @@ final class Sessions {
             // There is none from a version to itself
             .filter(Objects::nonNull).map(List::reversed).flatMap(List::stream).map(it -> it.protocol().getMappingData()).filter(Objects::nonNull).findFirst().orElse(null);
         this.meant = new Meant(random, dictionaries, tags, serverProtocol(), data, client, server, items);
+        if (Around1_14.isBefore(server)) {
+            entityTypes.addAll(Around1_14.entityTypes());
+            findPlaces();
+            return;
+        }
         if (data == null || data.getEntityMappings() == null) return;
         for (int id = 0; id < data.getEntityMappings().size(); id++) {
             final String name = data.getEntityMappings().identifier(id);
@@ -136,10 +141,10 @@ final class Sessions {
         if (!(rewriter instanceof com.viaversion.viaversion.rewriter.EntityRewriter<?, ?>)) return;
         final var field = com.viaversion.viaversion.rewriter.EntityRewriter.class.getDeclaredField("entityDataFilters");
         field.setAccessible(true);
-        final var mappings = data.getEntityMappings();
+        final var mappings = data == null ? null : data.getEntityMappings();
         for (final int id : new java.util.TreeSet<>(entityTypes)) {
             // Entities have the types of the newer version
-            final var type = rewriter.typeFromId(client.newerThan(server) && serverProtocol().getMappingData() != null ? mappings.getNewId(id) : id);
+            final var type = rewriter.typeFromId(!client.newerThan(server) ? id : Around1_14.isBefore(server) ? rewriter.newEntityId(id) : serverProtocol().getMappingData() != null ? mappings.getNewId(id) : id);
             if (type == null) continue;
             for (final var filter : (List<com.viaversion.viaversion.rewriter.entitydata.EntityDataFilter>) field.get(rewriter)) {
                 if (filter.type() == null) continue;
@@ -175,7 +180,7 @@ final class Sessions {
     private List<Target> targets() {
         final var path = manager.getProtocolPath(client, server);
         final var fromServer = path.getLast().protocol().getPacketTypesProvider().unmappedClientboundPacketTypes();
-        final var fromClient = path.getFirst().protocol().getPacketTypesProvider().unmappedServerboundPacketTypes();
+        final var fromClient = clientProtocol().getPacketTypesProvider().unmappedServerboundPacketTypes();
         final List<Target> targets = new ArrayList<>();
         fromServer.forEach((state, types) -> types.types().forEach(it -> {
             final int times = TIMES.getOrDefault(it.getName(), 1);
@@ -237,7 +242,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -328,7 +333,7 @@ final class Sessions {
 
     /** What a client that knows no configuration says while the server is there */
     private boolean early(final List<Packet> played) {
-        final var types = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var types = clientProtocol().getPacketTypesProvider();
         for (int i = random.nextInt(5); i > 0; i--) {
             if (session(played).getProtocolInfo().getServerState() != State.CONFIGURATION) return true;
             final String name = Around1_20_2.TO_SERVER.get(random.nextInt(Around1_20_2.TO_SERVER.size()));
@@ -344,7 +349,7 @@ final class Sessions {
         final var info = session(played).getProtocolInfo();
         if (info.getServerState() != State.PLAY || info.getClientState() != State.PLAY) return true;
         final var types = serverProtocol().getPacketTypesProvider();
-        final var ofClient = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var ofClient = clientProtocol().getPacketTypesProvider();
         final PacketType login = types.unmappedClientboundType(State.PLAY, "LOGIN");
         if (server.olderThan(ProtocolVersion.v1_20_2)) {
             if (!invented(played, Direction.CLIENTBOUND, login.getId(), null, login(true))) return false;
@@ -420,6 +425,14 @@ final class Sessions {
     private static final List<PacketType> LOGIN = Stream.of(ClientboundLoginPackets.values(), ServerboundLoginPackets.values()).<PacketType>flatMap(Arrays::stream)
         .filter(it -> it != ClientboundLoginPackets.LOGIN_FINISHED && it != ServerboundLoginPackets.LOGIN_ACKNOWLEDGED).toList();
 
+    /** The step that knows what the client sends. 1.14.2 to 1.14.4 don't have any, as nothing of it is new for them. */
+    private Protocol<?, ?, ?, ?> clientProtocol() {
+        for (final var it : manager.getProtocolPath(client, server)) {
+            if (it.protocol().getPacketTypesProvider().unmappedServerboundPacketTypes().containsKey(State.PLAY)) return it.protocol();
+        }
+        return manager.getProtocol(com.viaversion.viabackwards.protocol.v1_14_1to1_14.Protocol1_14_1To1_14.class);
+    }
+
     private Protocol<?, ?, ?, ?> serverProtocol() {
         return manager.getProtocolPath(client, server).getLast().protocol();
     }
@@ -493,7 +506,7 @@ final class Sessions {
         final boolean isToClient = direction == Direction.CLIENTBOUND;
         final var path = manager.getProtocolPath(client, server);
         final var types = isToClient ? path.getLast().protocol().getPacketTypesProvider().unmappedClientboundPacketTypes().get(State.CONFIGURATION)
-            : path.getFirst().protocol().getPacketTypesProvider().unmappedServerboundPacketTypes().get(State.CONFIGURATION);
+            : clientProtocol().getPacketTypesProvider().unmappedServerboundPacketTypes().get(State.CONFIGURATION);
         if (types != null) return types.types().stream().sorted(java.util.Comparator.comparing(PacketType::getId)).map(it -> (PacketType) it).toList();
         if (!(isToClient ? server : client).equalTo(ProtocolVersion.v1_20_2)) return List.of();
         return isToClient ? List.of(ClientboundConfigurationPackets1_20_2.values()) : List.of(ServerboundConfigurationPackets1_20_2.values());
@@ -540,7 +553,7 @@ final class Sessions {
         final var info = session(played).getProtocolInfo();
         if (items == null || info.getServerState() != State.PLAY || info.getClientState() != State.PLAY) return true;
         final var toClient = serverProtocol().getPacketTypesProvider();
-        final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var toServer = clientProtocol().getPacketTypesProvider();
         final var creative = packet(toClient.unmappedClientboundType(State.PLAY, "GAME_EVENT"));
         creative.writeByte(3); // Another game mode
         creative.writeFloat(random.nextInt(4) == 0 ? 0 : 1);
@@ -619,7 +632,7 @@ final class Sessions {
     /** Recipes, what the player knows of them, and clicks on them */
     private boolean recipes(final List<Packet> played) {
         final var toClient = serverProtocol().getPacketTypesProvider();
-        final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var toServer = clientProtocol().getPacketTypesProvider();
         final boolean hasDisplays = server.newerThanOrEqualTo(ProtocolVersion.v1_21_2);
         for (final String name : hasDisplays
             ? List.of("RECIPE_BOOK_ADD", "RECIPE_BOOK_ADD", "PLACE_GHOST_RECIPE", "PLACE_RECIPE", "RECIPE_BOOK_SEEN_RECIPE")
@@ -638,7 +651,7 @@ final class Sessions {
         final var steps = manager.getProtocolPath(client, server).stream().map(it -> it.protocol()).toList();
         if (steps.stream().noneMatch(it -> it instanceof Protocol1_21_2To1_21 || it instanceof Protocol1_21To1_21_2)) return true;
         final var toClient = serverProtocol().getPacketTypesProvider();
-        final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var toServer = clientProtocol().getPacketTypesProvider();
         final double[] at = {random.nextInt(-100, 100), 64, random.nextInt(-100, 100)};
         final float[] looks = {random.nextInt(-180, 180), 0};
         if (client.equalTo(ProtocolVersion.v1_21) && random.nextInt(20) == 0 && !clearInventory(played)) return false;
@@ -715,7 +728,7 @@ final class Sessions {
 
     /** Clears all of it in creative mode, which clients say slot by slot, and a step sees that by the order */
     private boolean clearInventory(final List<Packet> played) {
-        final var types = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var types = clientProtocol().getPacketTypesProvider();
         final List<ByteBuf> slots = new ArrayList<>();
         for (int slot = 1; slot <= 45; slot++) slots.add(packet(types.unmappedServerboundType(State.PLAY, "SET_CREATIVE_MODE_SLOT")).writeShort(slot).writeByte(0));
         return toServer(played, slots);
@@ -730,7 +743,7 @@ final class Sessions {
             if (server.newerThanOrEqualTo(ProtocolVersion.v1_20)) open.writeBoolean(random.nextInt(3) == 0);
             if (!all(played, Direction.CLIENTBOUND, List.of(open))) return false;
             for (int j = random.nextInt(3); j > 0; j--) {
-                final ByteBuf text = packet(manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider().unmappedServerboundType(State.PLAY, "SIGN_UPDATE"));
+                final ByteBuf text = packet(clientProtocol().getPacketTypesProvider().unmappedServerboundType(State.PLAY, "SIGN_UPDATE"));
                 text.writeLong(random.nextInt(2));
                 if (client.newerThanOrEqualTo(ProtocolVersion.v1_20)) text.writeBoolean(random.nextBoolean());
                 for (int line = 0; line < 4; line++) Types.STRING.write(text, "a" + line);
@@ -753,7 +766,7 @@ final class Sessions {
 
     private boolean around1_19_3(final List<Packet> played) {
         if (!Around1_19_3.isMeant(client, server)) return true;
-        final var around = new Around1_19_3(random, tags, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
+        final var around = new Around1_19_3(random, tags, serverProtocol(), clientProtocol(), client, server);
         for (int i = random.nextInt(5); i > 0; i--) {
             for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
         }
@@ -774,7 +787,18 @@ final class Sessions {
         for (int i = random.nextInt(12); i > 0; i--) {
             session(played);
             final var tracker = last.getEntityTracker(serverProtocol().getClass());
-            final var around = new Around1_16(random, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server, tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId());
+            final var around = new Around1_16(random, serverProtocol(), clientProtocol(), client, server, tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId());
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
+        }
+        return true;
+    }
+
+    private boolean around1_14(final List<Packet> played) {
+        if (!Around1_14.isMeant(client, server)) return true;
+        for (int i = random.nextInt(12); i > 0; i--) {
+            session(played);
+            final var tracker = last.getEntityTracker(serverProtocol().getClass());
+            final var around = new Around1_14(random, serverProtocol(), clientProtocol(), client, server, tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId());
             for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
         }
         return true;
@@ -782,7 +806,7 @@ final class Sessions {
 
     private boolean around1_18(final List<Packet> played) {
         if (!Around1_18.isMeant(client, server)) return true;
-        final var around = new Around1_18(random, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
+        final var around = new Around1_18(random, serverProtocol(), clientProtocol(), client, server);
         for (int i = random.nextInt(6); i > 0; i--) {
             for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
         }
@@ -791,7 +815,7 @@ final class Sessions {
 
     private boolean around1_19(final List<Packet> played) {
         if (!Around1_19.isMeant(client, server)) return true;
-        final var around = new Around1_19(random, tags, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
+        final var around = new Around1_19(random, tags, serverProtocol(), clientProtocol(), client, server);
         for (int i = random.nextInt(6); i > 0; i--) {
             for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
         }
@@ -884,7 +908,7 @@ final class Sessions {
 
     /** The server puts the player somewhere, the client says that it saw it and where it is now */
     private boolean teleport(final List<Packet> played, final double[] at, final float[] looks) {
-        final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var toServer = clientProtocol().getPacketTypesProvider();
         final int id = random.nextInt(4);
         final int relative = random.nextBoolean() ? 0 : random.nextInt(server.olderThan(ProtocolVersion.v1_21_2) ? 32 : 512);
         final boolean hasMovement = server.newerThanOrEqualTo(ProtocolVersion.v1_21_2);
@@ -918,7 +942,7 @@ final class Sessions {
     /** What a client since 1.21.2 says to the packets that it has just got: that it is still there, and that it is where it was put. It says the latter last. */
     private boolean answer(final List<Packet> played, final double[] at, final float[] looks) {
         if (client.olderThan(ProtocolVersion.v1_21_2)) return true;
-        final var types = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var types = clientProtocol().getPacketTypesProvider();
         final int ping = types.mappedClientboundType(State.PLAY, "PING").getId();
         final int position = types.mappedClientboundType(State.PLAY, "PLAYER_POSITION").getId();
         final List<ByteBuf> answers = new ArrayList<>();
@@ -968,7 +992,7 @@ final class Sessions {
     private Packet aboutDialog() {
         final var storage = last.get(ChestDialogStorage.class);
         final var toClient = serverProtocol().getPacketTypesProvider();
-        final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
+        final var toServer = clientProtocol().getPacketTypesProvider();
         final boolean isWaiting = storage != null && storage.phase() == ChestDialogStorage.Phase.WAITING_FOR_RESPONSE;
         if (isWaiting && random.nextInt(3) > 0) return ticks(random.nextInt(6) == 0 ? 125 * 20 : random.nextInt(1, 40 * 20));
         final int action = random.nextInt(20);
@@ -1122,8 +1146,10 @@ final class Sessions {
             final var from = isMeant ? List.copyOf(places.keySet()) : entityTypes;
             final var chosen = !often.isEmpty() && random.nextInt(4) == 0 ? often : from;
             final int type = chosen.get(random.nextInt(chosen.size()));
-            Types.VAR_INT.writePrimitive(spawn, type);
-            if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "ADD_ENTITY").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
+            final boolean isObject = !Around1_14.isBefore(server) || Around1_14.isObject(type);
+            if (Around1_14.isBefore(server) && isObject) Around1_14.object(random, spawn, type);
+            else Types.VAR_INT.writePrimitive(spawn, type);
+            if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, isObject ? "ADD_ENTITY" : "ADD_MOB").getId(), null, ByteBufUtil.getBytes(spawn))) return false;
             for (int i = 0; i < 2; i++) {
                 if (often.contains(type) && server.newerThanOrEqualTo(ProtocolVersion.v1_16)) {
                     final ByteBuf worn = Unpooled.buffer();
@@ -1184,6 +1210,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (Around1_14.isBefore(server)) return com.viaversion.viaversion.api.type.types.version.Types1_13_2.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_16)) return com.viaversion.viaversion.api.type.types.version.Types1_14.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_17)) return com.viaversion.viaversion.api.type.types.version.Types1_16.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_18)) return com.viaversion.viaversion.api.type.types.version.Types1_17.ENTITY_DATA_TYPES.values();
@@ -1231,9 +1258,11 @@ final class Sessions {
 
     /** Until 1.17.1 the light of a chunk came before it, and changed later. The same chunk can also come again without it. */
     private boolean chunks1_17(final List<Packet> played, final Chunks made) {
+        final var world = Around1_14.isBefore(server) ? last.<com.viaversion.viaversion.api.connection.ProtocolStorables>storables(serverProtocol()).clientWorld() : null;
+        made.hasSky = world != null && world.getEnvironment() == com.viaversion.viaversion.api.minecraft.Environment.NORMAL;
         final int x = random.nextInt(-2, 2), z = random.nextInt(3) == 0 ? random.nextInt() : random.nextInt(2);
         for (int i = random.nextInt(8); i > 0; i--) {
-            final String name = List.of("LIGHT_UPDATE", "LIGHT_UPDATE", "LEVEL_CHUNK", "LEVEL_CHUNK", "FORGET_LEVEL_CHUNK", "CHUNK_BLOCKS_UPDATE").get(random.nextInt(server.olderThan(ProtocolVersion.v1_16_2) ? 6 : 5));
+            final String name = List.of("LIGHT_UPDATE", "LIGHT_UPDATE", "LEVEL_CHUNK", "LEVEL_CHUNK", "FORGET_LEVEL_CHUNK", "CHUNK_BLOCKS_UPDATE").get(random.nextInt(Around1_14.isBefore(server) ? 2 : 0, server.olderThan(ProtocolVersion.v1_16_2) ? 6 : 5));
             final var packet = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, name));
             if (name.equals("LEVEL_CHUNK")) {
                 made.chunk1_17(packet, x, z);

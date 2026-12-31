@@ -19,7 +19,7 @@ final class Chunks {
     private final Tags tags;
     private final boolean countsFluids;
     /**
-     * Whether a step counts fluids or seeks beds. For indexes of things that aren't there it takes what the last chunk of anybody had at that place
+     * Whether a step counts fluids, or seeks beds or blocks that don't fill their place. For indexes of things that aren't there it takes what the last chunk of anybody had at that place
      * (DataPaletteImpl.MATCHING_INDEXES), so its answer says nothing.
      */
     private final boolean remembers;
@@ -30,7 +30,9 @@ final class Chunks {
     private final boolean hasLight;
     /** Since 1.18 a section can say that it is the same everywhere */
     private final boolean canBeSingle;
-    private final boolean isBefore1_17, isBefore1_16_2, isBefore1_16, hasFlatBiomes;
+    private final boolean isBefore1_17, isBefore1_16_2, isBefore1_16, hasFlatBiomes, isBefore1_14;
+    /** Until 1.13.2 each section had its light, and that from the sky only where there is one */
+    boolean hasSky;
     /** The client reads from the masks how many parts there are */
     private final boolean countsLight;
     private final MappingData data;
@@ -47,7 +49,7 @@ final class Chunks {
         this.biomes = biomes;
         final boolean isForEachBlock = server.newerThanOrEqualTo(ProtocolVersion.v26_4);
         final boolean seeksBeds = client.olderThan(ProtocolVersion.v26_2) && server.newerThanOrEqualTo(ProtocolVersion.v26_2);
-        this.remembers = seeksBeds || client.newerThanOrEqualTo(ProtocolVersion.v26_1) && server.olderThan(ProtocolVersion.v26_1);
+        this.remembers = seeksBeds || Around1_14.isBefore(client) && !Around1_14.isBefore(server) || client.newerThanOrEqualTo(ProtocolVersion.v26_1) && server.olderThan(ProtocolVersion.v26_1);
         this.countsFluids = server.newerThanOrEqualTo(ProtocolVersion.v26_1);
         this.hasLengths = server.olderThan(ProtocolVersion.v1_21_5);
         this.hasNames = server.olderThan(ProtocolVersion.v1_20_2);
@@ -57,6 +59,7 @@ final class Chunks {
         this.isBefore1_16_2 = server.olderThan(ProtocolVersion.v1_16_2);
         this.isBefore1_16 = server.olderThan(ProtocolVersion.v1_16);
         this.hasFlatBiomes = server.olderThan(ProtocolVersion.v1_15);
+        this.isBefore1_14 = Around1_14.isBefore(server);
         this.countsLight = client.olderThan(ProtocolVersion.v1_17);
         this.isTrusting = server.olderThan(ProtocolVersion.v1_20);
         this.biomeEntries = isForEachBlock ? BLOCKS : 64;
@@ -114,13 +117,19 @@ final class Chunks {
         } else {
             Types.LONG_ARRAY_PRIMITIVE.write(packet, random.nextInt(10) == 0 ? new long[]{mask, 0} : new long[]{mask});
         }
-        tag().write(packet, random.nextInt(60) == 0 ? null : heights());
+        if (!isBefore1_14) tag().write(packet, random.nextInt(60) == 0 ? null : heights());
         if (isWhole && !hasFlatBiomes) biomes1_17(packet);
         final ByteBuf inside = Unpooled.buffer();
         for (int i = 0; i < sections; i++) {
             if ((mask >> i & 1) == 0) continue;
-            inside.writeShort(random.nextInt(BLOCKS));
+            if (!isBefore1_14) inside.writeShort(random.nextInt(BLOCKS));
             palette(inside, BLOCKS, 4, 8, isBefore1_16 ? 14 : 15, data.getBlockStateMappings().size(), 4);
+            for (int kind = 0; isBefore1_14 && kind < (hasSky ? 2 : 1); kind++) {
+                final byte[] light = new byte[2048];
+                if (random.nextInt(3) != 0) java.util.Arrays.fill(light, (byte) random.nextInt(256));
+                if (random.nextBoolean()) light[random.nextInt(light.length)] = 7;
+                inside.writeBytes(light);
+            }
         }
         if (isWhole && hasFlatBiomes) for (int i = 0; i < 256; i++) inside.writeInt(random.nextInt(100));
         withLength(packet, inside);
