@@ -43,7 +43,7 @@ pub(crate) fn to_client(rules: Rules, _: &mut Context<'_>, item: &mut Item) -> R
     if item.is_hole() {
         return Ok(());
     }
-    if rules.is_backwards() {
+    if rules.backs_up_items() {
         if rules.has_texts() {
             texts_to_client(rules, item)?;
         }
@@ -59,7 +59,7 @@ pub(crate) fn to_client(rules: Rules, _: &mut Context<'_>, item: &mut Item) -> R
 /// the id stays the old one
 pub(crate) fn to_client_and_forget(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     let display = item.tag.as_ref().and_then(|it| it.get("display")).and_then(Tag::as_compound);
-    let is_another = rules.is_backwards() && rules.has_texts() && item.read_texts.is_none() && display.is_some();
+    let is_another = rules.backs_up_items() && rules.has_texts() && item.read_texts.is_none() && display.is_some();
     let id = item.id;
     super::item::to_client(rules, context, item, false)?;
     if is_another {
@@ -74,7 +74,7 @@ pub(crate) fn to_server(rules: Rules, _: &mut Context<'_>, item: &mut Item) -> R
         return Ok(());
     }
     move_id(rules, item, false);
-    if rules.is_backwards()
+    if rules.backs_up_items()
         && let Some(tag) = &mut item.tag
     {
         if let Some(Tag::Compound(display)) = tag.get_mut("display") {

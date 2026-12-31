@@ -73,8 +73,8 @@ impl Protocol for Protocol1_13_2To1_14 {
                 registry,
                 packets::clientbound_play_1_13::SET_EQUIPPED_ITEM,
             )?;
-            rewriter::block::register_block_event(registry, RULES, packets::clientbound_play_1_13::BLOCK_EVENT);
-            rewriter::block::register_block_update(registry, RULES, packets::clientbound_play_1_13::BLOCK_UPDATE);
+            rewriter::block::register_block_event_1_8(registry, RULES, packets::clientbound_play_1_13::BLOCK_EVENT);
+            rewriter::block::register_block_update_1_8(registry, RULES, packets::clientbound_play_1_13::BLOCK_UPDATE);
             rewriter::block::register_level_event_1_13(registry, RULES, packets::clientbound_play_1_13::LEVEL_EVENT);
             crate::generated::v1_13_2_to_1_14::block_rewriter::register_chunk_blocks_update(
                 registry,

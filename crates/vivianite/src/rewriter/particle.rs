@@ -4,14 +4,25 @@ use super::{Rules, item, sound};
 use crate::particle::{Argument, Particle, Reader};
 use crate::protocol::Registry;
 use crate::types::{BLOCK_POSITION1_14, BOOLEAN, DOUBLE, FLOAT, INT, OPTIONAL_SOUND_EVENT, STRING, VAR_INT};
-use crate::version_types::ITEM1_13_2;
+use crate::version_types::old_item;
 use crate::{Context, Error, PacketType, Wrapper};
+
+fn is_falling_dust(rules: Rules, id: i32) -> bool {
+    let names = rules.data().particles.as_ref().and_then(|it| it.names);
+    names.and_then(|it| it.0.get(id)) == Some("falling_dust")
+}
 
 /// `ParticleRewriter.rewriteParticle` without what is particular about a step
 pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
     let reader = usize::try_from(particle.id).ok().and_then(|it| item::types(rules).ok()?.0.particle.readers.get(it).copied()).flatten();
+    // 1.13 reads falling dust as four numbers, and then there is no block in it
+    let is_block = match reader {
+        Some(Reader::BlockState) => true,
+        Some(Reader::Values(_)) => is_falling_dust(rules, particle.id),
+        _ => false,
+    };
     match reader {
-        Some(Reader::BlockState) => {
+        _ if is_block => {
             let state = particle.argument(0)?.int_mut()?;
             *state = rules.new_block_state(*state);
         }
@@ -73,7 +84,7 @@ pub(crate) fn put(rules: Rules, wrapper: &mut Wrapper<'_>, argument: &Argument) 
         Argument::Text(it) => wrapper.write(STRING, it.clone()),
         Argument::Position(it) => wrapper.write(BLOCK_POSITION1_14, *it),
         Argument::Item(it) => wrapper.write(&item::types(rules)?.1.item, it.clone()),
-        Argument::NamedItem(it) => wrapper.write(&ITEM1_13_2, it.clone()),
+        Argument::OldItem(it, format) => wrapper.write(old_item(*format), it.clone()),
     }
     Ok(())
 }

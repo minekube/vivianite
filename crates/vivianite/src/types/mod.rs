@@ -22,7 +22,7 @@ pub use number::{
 };
 pub use optional::Optional;
 pub use position::{
-    BlockChange, BlockChange1_8, BlockPosition, BlockPosition1_8, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition,
+    BlockChange, BlockChange1_8, BlockFace, BlockPosition, BlockPosition1_8, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition,
     GlobalPosition, LowPrecisionVector, OldBlockChange, VarLongBlockChange, Vector,
 };
 pub use sound::{Holder, HolderOf, ProfileProperty, Property, Sound, SoundEvent};

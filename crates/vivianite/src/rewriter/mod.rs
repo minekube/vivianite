@@ -48,6 +48,10 @@ pub(crate) trait Rewriters: Send + Sync {
 
     /// Whether the step belongs to ViaBackwards or ViaRewind
     fn is_backwards(&self) -> bool;
+    /// Whether the rewriter of items is one of ViaBackwards, which writes into an item what it was
+    fn backs_up_items(&self) -> bool {
+        self.is_backwards()
+    }
 
     /// `getRegistryDataRewriter() != null`
     fn has_registries(&self) -> bool {

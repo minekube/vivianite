@@ -5,22 +5,37 @@ use crate::chunk::old::{OldChunk, OldChunkType};
 use crate::chunk::{BLOCKS_PER_SECTION, BlockEntity, Chunk, ChunkFormat, ChunkType, ceil_log2};
 use crate::nbt::Compound;
 use crate::protocol::Registry;
-use crate::types::Named;
 use crate::types::{
-    BLOCK_POSITION1_14, INT, LONG, NAMED_COMPOUND_TAG, TRUSTED_COMPOUND_TAG, UNSIGNED_BYTE, VAR_INT, VAR_LONG_BLOCK_CHANGE_ARRAY,
+    BLOCK_POSITION1_8, BLOCK_POSITION1_14, BlockPosition, INT, LONG, NAMED_COMPOUND_TAG, TRUSTED_COMPOUND_TAG, UNSIGNED_BYTE, VAR_INT,
+    VAR_LONG_BLOCK_CHANGE_ARRAY,
 };
+use crate::types::{Named, Type};
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 use std::sync::Arc;
+
+/// Either of the two ways to write the place of a block
+trait Position: Type<Value = BlockPosition> + Send + Sync + 'static {}
+
+impl<T: Type<Value = BlockPosition> + Send + Sync + 'static> Position for T {}
 
 const RECORD_PLAYS: i32 = 1010;
 const BLOCK_BREAKS: i32 = 2001;
 
 pub(crate) fn register_block_event(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    block_event(registry, rules, packet, BLOCK_POSITION1_14);
+}
+
+/// Of a rewriter that `BlockRewriter.legacy` makes
+pub(crate) fn register_block_event_1_8(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    block_event(registry, rules, packet, BLOCK_POSITION1_8);
+}
+
+fn block_event(registry: &mut Registry, rules: Rules, packet: PacketType, position: &'static Named<impl Position>) {
     if !changes_ids(&rules.data().blocks) {
         return;
     }
     registry.register(packet, move |wrapper, _| {
-        wrapper.passthrough(BLOCK_POSITION1_14)?;
+        wrapper.passthrough(position)?;
         wrapper.passthrough(UNSIGNED_BYTE)?; // Action
         wrapper.passthrough(UNSIGNED_BYTE)?; // Its parameter
         let block = wrapper.passthrough(VAR_INT)?;
@@ -33,11 +48,19 @@ pub(crate) fn register_block_event(registry: &mut Registry, rules: Rules, packet
 }
 
 pub(crate) fn register_block_update(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    block_update(registry, rules, packet, BLOCK_POSITION1_14);
+}
+
+pub(crate) fn register_block_update_1_8(registry: &mut Registry, rules: Rules, packet: PacketType) {
+    block_update(registry, rules, packet, BLOCK_POSITION1_8);
+}
+
+fn block_update(registry: &mut Registry, rules: Rules, packet: PacketType, position: &'static Named<impl Position>) {
     if !changes_ids(&rules.data().block_states) {
         return;
     }
     registry.register(packet, move |wrapper, _| {
-        wrapper.passthrough(BLOCK_POSITION1_14)?;
+        wrapper.passthrough(position)?;
         let state = wrapper.passthrough(VAR_INT)?;
         *state = rules.new_block_state(*state);
         Ok(())

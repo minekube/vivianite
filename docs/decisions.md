@@ -229,3 +229,5 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 112. **`Fault::Json` is a text that isn't one though it is right JSON.** Java throws a `JsonParseException` for it, which some handlers catch where they don't catch wrong JSON.
 113. **A rewriter that a protocol only makes to register its packets counts as the one of the step** for the generator (`texts` in `step.ts`), as long as there is just one. The shared code still
     doesn't ask it, as in Java.
+114. **A particle of falling dust from a server before 1.13.2 has four numbers, not a block.** `Types1_13` reads it like that, and the rewriter of particles then fails at it, so the
+    entry of the entity is lost. We do the same, since what is behind it would shift. One from a newer server has its block.

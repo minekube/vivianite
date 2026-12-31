@@ -95,15 +95,26 @@ impl VersionTypes {
 /// What the argument of a particle can have in newer versions, too
 pub(crate) static ITEM1_13_2: Named<ItemType> = Named::new("ITEM1_13_2", ItemType(ItemFormat::NamedTagged, &NO_COMPONENTS));
 
+pub(crate) static ITEM1_13: Named<ItemType> = Named::new("ITEM1_13", ItemType(ItemFormat::Numbered, &NO_COMPONENTS));
+
+/// One of both
+pub(crate) fn old_item(format: ItemFormat) -> &'static Named<ItemType> {
+    if format == ItemFormat::Numbered { &ITEM1_13 } else { &ITEM1_13_2 }
+}
+
 /// Where Java can tell that it isn't there
 pub(crate) static OPTIONAL_ITEM1_13_2: Named<OptionalItemType> =
     Named::new("ITEM1_13_2", OptionalItemType(ItemFormat::NamedTagged, &NO_COMPONENTS));
+pub(crate) static OPTIONAL_ITEM1_13: Named<OptionalItemType> =
+    Named::new("ITEM1_13", OptionalItemType(ItemFormat::Numbered, &NO_COMPONENTS));
 pub(crate) static OPTIONAL_ITEM1_20_2: Named<OptionalItemType> =
     Named::new("ITEM1_20_2", OptionalItemType(ItemFormat::Tagged, &NO_COMPONENTS));
 
 /// Items with their number in two bytes, as in a container until 1.17
 pub(crate) static ITEM1_13_2_SHORT_ARRAY: Named<ShortItems> =
     Named::new("ITEM1_13_2_SHORT_ARRAY", ShortItems(ItemType(ItemFormat::NamedTagged, &NO_COMPONENTS)));
+pub(crate) static ITEM1_13_SHORT_ARRAY: Named<ShortItems> =
+    Named::new("ITEM1_13_SHORT_ARRAY", ShortItems(ItemType(ItemFormat::Numbered, &NO_COMPONENTS)));
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemShortArrayType.java
 pub(crate) struct ShortItems(ItemType);

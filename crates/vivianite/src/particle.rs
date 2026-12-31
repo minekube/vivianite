@@ -5,7 +5,7 @@ use crate::item::{Item, ItemFormat, ItemType};
 use crate::key::strip_minecraft_namespace;
 use crate::types::{BLOCK_POSITION1_14, BlockPosition, STRING, Type, VarInt};
 use crate::value::boxed;
-use crate::version_types::ITEM1_13_2;
+use crate::version_types::old_item;
 use crate::{Error, ErrorKind, Input};
 use std::sync::LazyLock;
 
@@ -26,14 +26,22 @@ pub(crate) enum Argument {
     Text(String),
     Position(BlockPosition),
     Item(Item),
-    /// With [`ItemFormat::NamedTagged`], which stays for all versions that it goes through
-    NamedItem(Item),
+    /// As it was before 1.20.2, which stays for all versions that it goes through
+    OldItem(Item, ItemFormat),
 }
 
 const NO_ARGUMENT: ErrorKind = ErrorKind::Malformed("the argument of a particle");
 
 #[allow(dead_code)] // Steps that aren't generated yet ask for the rest
 impl Argument {
+    fn of_item(item: Item, format: ItemFormat) -> Self {
+        if matches!(format, ItemFormat::NamedTagged | ItemFormat::Numbered) {
+            Argument::OldItem(item, format)
+        } else {
+            Argument::Item(item)
+        }
+    }
+
     pub(crate) fn int(&self) -> Result<i32, Error> {
         if let Argument::VarInt(it) | Argument::Int(it) = self { Ok(*it) } else { Err(NO_ARGUMENT.into()) }
     }
@@ -51,14 +59,13 @@ impl Argument {
     }
 
     pub(crate) fn item_mut(&mut self) -> Result<&mut Item, Error> {
-        if let Argument::Item(it) | Argument::NamedItem(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
+        if let Argument::Item(it) | Argument::OldItem(it, _) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
     }
 
     /// An item that is written as another version does it
     pub(crate) fn set_item_format(&mut self, format: ItemFormat) {
-        if let Argument::Item(it) | Argument::NamedItem(it) = self {
-            let item = std::mem::take(it);
-            *self = if format == ItemFormat::NamedTagged { Argument::NamedItem(item) } else { Argument::Item(item) };
+        if let Argument::Item(it) | Argument::OldItem(it, _) = self {
+            *self = Argument::of_item(std::mem::take(it), format);
         }
     }
 }
@@ -210,7 +217,7 @@ impl Type for ParticleType {
             Some(BlockState) => particle.add(Argument::VarInt(VarInt::get(input)?)),
             Some(Reader::Item) => {
                 let item = input.nested(|it| self.item.read(it))?;
-                particle.add(if self.item.0 == ItemFormat::NamedTagged { Argument::NamedItem(item) } else { Argument::Item(item) });
+                particle.add(Argument::of_item(item, self.item.0));
             }
             Some(Values(kinds)) => {
                 particle.arguments.reserve_exact(kinds.len());
@@ -272,7 +279,7 @@ impl Type for ParticleType {
                     ItemType(ItemFormat::Tagged, self.item.1).write(output, it)?
                 }
                 Argument::Item(it) => self.item.write(output, it)?,
-                Argument::NamedItem(it) => ITEM1_13_2.write(output, it)?,
+                Argument::OldItem(it, format) => old_item(*format).write(output, it)?,
             }
         }
         Ok(())

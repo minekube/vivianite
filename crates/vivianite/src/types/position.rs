@@ -13,6 +13,33 @@ pub struct Vector {
 
 boxed!(Option<BlockPosition>, Vector, BlockChange, Vec<BlockChange>, BlockChange1_8, Vec<BlockChange1_8>);
 
+/// One of the sides of a block
+// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockFace.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockFace {
+    NORTH,
+    SOUTH,
+    EAST,
+    WEST,
+    TOP,
+    BOTTOM,
+}
+
+impl BlockPosition {
+    /// The block at one of its sides, `getRelative`
+    pub fn relative(self, face: BlockFace) -> Self {
+        let (x, y, z) = match face {
+            BlockFace::NORTH => (0, 0, -1),
+            BlockFace::SOUTH => (0, 0, 1),
+            BlockFace::EAST => (1, 0, 0),
+            BlockFace::WEST => (-1, 0, 0),
+            BlockFace::TOP => (0, 1, 0),
+            BlockFace::BOTTOM => (0, -1, 0),
+        };
+        Self { x: self.x.wrapping_add(x), y: self.y.wrapping_add(y), z: self.z.wrapping_add(z) }
+    }
+}
+
 /// Three numbers of 15 bits and what they are multiplied with
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/math/LowPrecisionVectorType.java
 #[derive(Debug, Clone, Copy)]

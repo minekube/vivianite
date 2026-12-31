@@ -34,6 +34,12 @@ impl Object {
         self.0.iter().map(|(name, value)| (name, value))
     }
 
+    /// How many entries it has
+    #[allow(clippy::len_without_is_empty)]
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
+
     pub fn get(&self, name: &str) -> Option<&Json> {
         self.0.iter().find(|it| it.0 == *name).map(|it| &it.1)
     }
