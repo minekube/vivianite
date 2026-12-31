@@ -34,6 +34,7 @@ pub(crate) mod either_holder_type;
 pub(crate) mod enchantable;
 pub(crate) mod enchantments;
 pub(crate) mod entity_data;
+pub(crate) mod entity_types1_16_2;
 pub(crate) mod entity_types1_17;
 pub(crate) mod entity_types1_19;
 pub(crate) mod entity_types1_19_3;

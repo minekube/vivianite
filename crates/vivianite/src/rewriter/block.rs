@@ -1,6 +1,7 @@
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/rewriter/BlockRewriter.java
 
 use super::{Rules, changes_ids, nbt, text};
+use crate::chunk::old::{OldChunk, OldChunkType};
 use crate::chunk::{BLOCKS_PER_SECTION, BlockEntity, Chunk, ChunkFormat, ChunkType, ceil_log2};
 use crate::nbt::Compound;
 use crate::protocol::Registry;
@@ -111,6 +112,31 @@ pub(crate) fn register_level_chunk_1_18(registry: &mut Registry, rules: Rules, p
         rules.handle_chunk(context, chunk)?;
         handle_block_entities(rules, context, chunk)
     });
+}
+
+pub(crate) type ChangeOldChunk = fn(&mut Context<'_>, &mut OldChunk) -> Result<(), Error>;
+
+/// Until 1.16.4. The change comes after the ids are new.
+pub(crate) fn register_level_chunk(
+    registry: &mut Registry,
+    rules: Rules,
+    packet: PacketType,
+    [before, after]: [&'static Named<OldChunkType>; 2],
+    change: Option<ChangeOldChunk>,
+) {
+    registry.register(packet, move |wrapper, context| {
+        let mut chunk = wrapper.read(before)?;
+        handle_old_chunk(rules, &mut chunk)?;
+        change.map_or(Ok(()), |it| it(context, &mut chunk))?;
+        wrapper.write(after, chunk);
+        Ok(())
+    });
+}
+
+/// `handleChunk`
+pub(crate) fn handle_old_chunk(rules: Rules, chunk: &mut OldChunk) -> Result<(), Error> {
+    let mut sections = chunk.sections.iter_mut().flatten();
+    sections.try_for_each(|it| it.blocks.replace_ids(BLOCKS_PER_SECTION, |it| rules.new_block_state(it)))
 }
 
 /// Reads and writes a chunk with new ids for its blocks

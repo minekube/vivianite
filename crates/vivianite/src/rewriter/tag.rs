@@ -51,9 +51,10 @@ impl Changes {
     pub(crate) const NONE: Self = Self { removed_registries: &[], renamed: &[], removed: &[], added: [&[], &[]] };
 }
 
-type Rewrite = Box<dyn Fn(i32) -> Option<i32>>;
+pub(crate) type Rewrite = Box<dyn Fn(i32) -> Option<i32>>;
 
-fn rewrite(rules: Rules, of: RegistryType) -> Option<Rewrite> {
+/// `getRewriter`
+pub(crate) fn rewrite(rules: Rules, of: RegistryType) -> Option<Rewrite> {
     let data = rules.data();
     match of {
         RegistryType::Block if changes_ids(&data.blocks) => Some(Box::new(|id| rules.new_block(id))),
@@ -85,6 +86,25 @@ fn table(rules: Rules, of: RegistryType) -> Option<&'static TagTable> {
         RegistryType::Entity => tags.entities.as_ref(),
         _ => None,
     }
+}
+
+/// `appendNewTags`
+pub(crate) fn append_new(rules: Rules, wrapper: &mut Wrapper<'_>, of: RegistryType) {
+    let new = new_tags(rules, of).into_iter().flatten().map(|(name, ids)| (name.into(), ids));
+    write(wrapper, new.collect());
+}
+
+/// Without the names of the registries, in an order that everybody knows, until this one
+pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType, last: Option<RegistryType>) {
+    registry.register(packet, move |wrapper, context| {
+        for (of, _) in RegistryType::ALL {
+            rules.handle_tags(rules, wrapper, context, of)?;
+            if Some(of) == last {
+                break;
+            }
+        }
+        Ok(())
+    });
 }
 
 pub(crate) fn register_generic(registry: &mut Registry, rules: Rules, packet: PacketType) {

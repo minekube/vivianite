@@ -22,8 +22,8 @@ pub use number::{
 };
 pub use optional::Optional;
 pub use position::{
-    BlockChange, BlockPosition, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition, GlobalPosition, LowPrecisionVector,
-    VarLongBlockChange, Vector,
+    BlockChange, BlockChange1_8, BlockPosition, BlockPosition1_14, Chunk, ChunkPosition, GlobalBlockPosition, GlobalPosition,
+    LowPrecisionVector, OldBlockChange, VarLongBlockChange, Vector,
 };
 pub use sound::{Holder, HolderOf, ProfileProperty, Property, Sound, SoundEvent};
 pub use text::{Component, Text};
@@ -237,6 +237,7 @@ types! {
     OPTIONAL_GLOBAL_POSITION: Optional<GlobalPosition> = Optional(GlobalPosition);
     LOW_PRECISION_VECTOR: LowPrecisionVector = LowPrecisionVector;
     CHUNK_POSITION: Chunk = Chunk;
+    BLOCK_CHANGE_ARRAY: Array<OldBlockChange> = Array(OldBlockChange);
     VAR_LONG_BLOCK_CHANGE_ARRAY: Array<VarLongBlockChange> = Array(VarLongBlockChange);
     COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: false, has_name: false };
     TRUSTED_COMPOUND_TAG: CompoundTag = CompoundTag { is_trusted: true, has_name: false };

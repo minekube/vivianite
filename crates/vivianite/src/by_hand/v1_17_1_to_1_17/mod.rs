@@ -16,9 +16,15 @@ use crate::{Context, Error, Wrapper};
 #[derive(Debug, Clone, Default)]
 pub(crate) struct InventoryStateIds(BTreeMap<i16, i32>);
 
+impl InventoryStateIds {
+    pub(crate) fn set(&mut self, container: i32, id: i32) {
+        self.0.insert(container as i16, id);
+    }
+}
+
 // Instead of: InventoryStateIds.setStateId/2 #235f9faa
 pub(crate) fn set_state_id(context: &mut Context<'_>, container: i32, id: i32) -> Result<(), Error> {
-    context.storage::<ProtocolStorables1_17_1>()?.inventory_state_ids.0.insert(container as i16, id);
+    context.storage::<ProtocolStorables1_17_1>()?.inventory_state_ids.set(container, id);
     Ok(())
 }
 

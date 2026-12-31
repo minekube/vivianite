@@ -11,7 +11,7 @@ pub struct Vector {
     pub z: f64,
 }
 
-boxed!(Vector, BlockChange, Vec<BlockChange>);
+boxed!(Vector, BlockChange, Vec<BlockChange>, BlockChange1_8, Vec<BlockChange1_8>);
 
 /// Three numbers of 15 bits and what they are multiplied with
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/math/LowPrecisionVectorType.java
@@ -158,6 +158,33 @@ impl Type for GlobalPosition {
     fn write(&self, output: &mut Vec<u8>, value: &GlobalBlockPosition) -> Result<(), Error> {
         super::Text::MAX.write(output, &value.dimension)?;
         BlockPosition1_14.write(output, &value.position)
+    }
+}
+
+/// A block of a chunk that has another state now, until 1.16.1
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockChangeRecord1_8.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockChange1_8 {
+    /// Four bits each for x and z, and eight for y
+    pub position: u16,
+    pub block: i32,
+}
+
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/block/BlockChangeRecordType.java
+#[derive(Debug, Clone, Copy)]
+pub struct OldBlockChange;
+
+impl Type for OldBlockChange {
+    type Value = BlockChange1_8;
+
+    fn read(&self, input: &mut Input<'_>) -> Result<BlockChange1_8, Error> {
+        Ok(BlockChange1_8 { position: input.i16()?.cast_unsigned(), block: VarInt::get(input)? })
+    }
+
+    fn write(&self, output: &mut Vec<u8>, value: &BlockChange1_8) -> Result<(), Error> {
+        output.extend_from_slice(&value.position.to_be_bytes());
+        VarInt::put(output, value.block);
+        Ok(())
     }
 }
 

@@ -154,6 +154,16 @@ pub(crate) fn remove_from<T>(list: &mut Vec<T>, place: i32) -> Result<T, Error> 
     Ok(list.remove(place))
 }
 
+/// `List.subList(...).clear()`
+pub(crate) fn remove_part<T>(list: &mut Vec<T>, places: std::ops::Range<i32>) -> Result<(), Error> {
+    let places = index(places.start)?..index(places.end)?;
+    if places.start > places.end || places.end > list.len() {
+        return Err(ErrorKind::Malformed("an index beyond the end").into());
+    }
+    list.drain(places);
+    Ok(())
+}
+
 /// `List.add(int, ...)`
 pub(crate) fn insert_at<T>(list: &mut Vec<T>, place: i32, new: T) -> Result<(), Error> {
     let place = index(place)?;

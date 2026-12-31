@@ -198,3 +198,10 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 96. **Bits that a chunk before 1.18 has left over are zero when it is copied** (`Section::copied`): Java reads the cells and writes them again, and what stands between or behind them
     is lost. From 1.18 on nobody looks at the cells of a chunk that only changes its form, so there they stay.
 97. **A null for a parameter that doesn't say `@Nullable` is an error at the call** in what is generated. Where Java only looks at it later, or never, the handler is written by hand.
+98. **A head whose look isn't a text gets the same id as others like it** (`by_hand/v1_16_2_to_1_16_1`). Clients before 1.16.2 keep how a player looks by the id of the player, so
+    ViaBackwards makes it from the hash of the look. For arrays, and for all but empty lists and compounds, this hash is a place in memory or needs what is in them. No server
+    sends one, and a client only takes it to tell two heads apart.
+99. **A chunk before 1.17 that isn't whole becomes changes of blocks** (`by_hand/v1_16_4_to_1_17`), one packet for each section, as in Java, for which it also is a chunk that a
+    client can't have any more. All formats of chunks from 1.14 to 1.17.1 are one type (`OldChunkType`), which knows since which version it has which field.
+100. **What a handler still needs of a packet that it empties is taken out before** (`keptFromPacket` in the generator). A value that passes otherwise stays in the packet and is
+    looked up there, as Java has the same object at two places.

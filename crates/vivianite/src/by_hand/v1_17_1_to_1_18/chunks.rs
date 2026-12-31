@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::light;
-use crate::chunk::old::{ChunkType1_17, OldChunk};
+use crate::chunk::old::{OldChunk, chunk_1_17};
 use crate::chunk::{BlockEntity, CHUNK_1_18, Chunk, ChunkType, Palette, QUARTS_PER_SECTION, Section, ceil_log2};
 use crate::generated::v1_17_1_to_1_18::RULES;
 use crate::java::{NULL, Tags, tag_to_int, tag_to_short};
@@ -90,7 +90,7 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     let states = RULES.data().block_states.as_ref().ok_or(NULL)?.ids.mapped_size;
     let after = sizes(context, states)?;
     let sections = after.sections;
-    let old = wrapper.read(&Arc::new(Named::new("chunk", ChunkType1_17 { sections })))?;
+    let old = wrapper.read(&chunk_1_17(sections))?;
     let OldChunk { x, z, height_tag, biomes, .. } = old;
     let mut block_entities = Vec::with_capacity(old.block_entities.len());
     for tag in old.block_entities {
@@ -101,7 +101,8 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
         biomes: Palette::of(biomes.iter().map(|it| if *it == -1 { 0 } else { *it })),
         ..section.unwrap_or_else(|| Section { filled: 0, fluids: 0, blocks: Palette::single(0), biomes: Palette::empty() })
     };
-    let biomes = biomes.get(..sections * QUARTS_PER_SECTION).ok_or(ErrorKind::Malformed("the biomes of a chunk"))?;
+    let biomes =
+        biomes.as_ref().and_then(|it| it.get(..sections * QUARTS_PER_SECTION)).ok_or(ErrorKind::Malformed("the biomes of a chunk"))?;
     let sections = old.sections.into_iter().zip(biomes.chunks(QUARTS_PER_SECTION)).map(fill).collect();
     let chunk = Chunk { x, z, heightmaps: Vec::new(), height_tag, sections, block_entities };
     wrapper.write(&Arc::new(Named::new("chunk", after)), chunk);

@@ -230,6 +230,22 @@ impl TextMap {
     }
 }
 
+/// The ids of a few names
+#[derive(Debug)]
+pub struct IdsByName {
+    /// Sorted
+    pub names: Texts,
+    /// `u16`
+    pub ids: &'static [u8],
+}
+
+impl IdsByName {
+    pub fn get(&self, name: &str) -> Option<i32> {
+        let index = partition(self.names.len(), |it| self.names.bytes(it).is_some_and(|it| it < name.as_bytes()));
+        (self.names.bytes(index)? == name.as_bytes()).then(|| u16_at(self.ids, index).map(i32::from))?
+    }
+}
+
 /// Tags that are new in a version, with the ids after the step
 #[derive(Debug)]
 pub struct TagTable {

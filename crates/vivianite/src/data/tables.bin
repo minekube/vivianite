@@ -3457,7 +3457,8 @@ z  =z  pz  ¡z  åz  {  <{  f{  {  ¹{  Ô{  |  ,|  \|  ||  ¬|  Ê|  ø|  }  ?}  o
   Ï
   ß
   ö
-    commands.stopsound.success.allStopped all sounds for %scommands.stopsound.success.individualSoundStopped sound '%s' with source '%s' for %scommands.stopsound.success.soundSourceStopped source '%s' for %scommands.stopsound.unknownSoundSourceSource %s is unknowncommands.stopsound.usage/stopsound <player> [source] [sound]   7   a   ‹   ±   Ë   ğ       @  attribute.name.generic.armorToughnessArmor Toughnessentity.MinecartChest.nameMinecart with Chestentity.MinecartHopper.nameMinecart with Hopper%   4   M   `   z      - / 1 3 5 7 9 ; = ? A C E G I K M O Q S V W X Y Z [ \ ] ^ _ ` a b c d e f g h i j k l m n o p q r s t u £ ü ş  
+    commands.stopsound.success.allStopped all sounds for %scommands.stopsound.success.individualSoundStopped sound '%s' with source '%s' for %scommands.stopsound.success.soundSourceStopped source '%s' for %scommands.stopsound.unknownSoundSourceSource %s is unknowncommands.stopsound.usage/stopsound <player> [source] [sound]   7   a   ‹   ±   Ë   ğ       @  attribute.name.generic.armorToughnessArmor Toughnessentity.MinecartChest.nameMinecart with Chestentity.MinecartHopper.nameMinecart with Hopper%   4   M   `   z      badlandsbadlands_plateaubamboo_junglebamboo_jungle_hillsbasalt_deltasbeachbirch_forestbirch_forest_hillscherry_grovecold_oceancrimson_forestdappled_forestdark_forestdark_forest_hillsdeep_cold_oceandeep_darkdeep_frozen_oceandeep_lukewarm_oceandeep_oceandeep_warm_oceandesertdesert_hillsdesert_lakesdripstone_cavesend_barrensend_highlandsend_midlandseroded_badlandsflower_forestforestfrozen_oceanfrozen_peaksfrozen_rivergiant_spruce_taigagiant_spruce_taiga_hillsgiant_tree_taigagiant_tree_taiga_hillsgravelly_mountainsgroveice_cavesice_spikesjagged_peaksjunglejungle_edgejungle_hillslukewarm_oceanlush_cavesmangrove_swampmeadowmodified_badlands_plateaumodified_gravelly_mountainsmodified_junglemodified_jungle_edgemodified_wooded_badlands_plateaumountain_edgemountainsmushroom_field_shoremushroom_fieldsnethernether_wastesoceanold_growth_birch_forestold_growth_pine_taigaold_growth_spruce_taigapale_gardenplainsriversavannasavanna_plateaushattered_savannashattered_savanna_plateausmall_end_islandssnowy_beachsnowy_mountainssnowy_plainssnowy_slopessnowy_taigasnowy_taiga_hillssnowy_taiga_mountainssnowy_tundrasoul_sand_valleysparse_junglestone_shorestony_peaksstony_shoresulfur_cavessunflower_plainsswampswamp_hillstaigataiga_hillstaiga_mountainstall_birch_foresttall_birch_hillsthe_endthe_voidwarm_oceanwarped_forestwindswept_forestwindswept_gravelly_hillswindswept_hillswindswept_savannawooded_badlandswooded_badlands_plateauwooded_hillswooded_mountains      %   8   E   J   V   h   t   ~   Œ   š   ¥   ¶   Å   Î   ß   ò   ü         )  8  C  P  \  k  x  ~  Š  –  ¢  ´  Ì  Ü  ò    	      (  .  9  E  S  ]  k  q  Š  ¥  ´  È  è  õ  ş    !  '  4  9  P  e  |  ‡    ’  ™  ¨  ¹  Ò  ã  î  ı  	       1  F  R  b  o  z  …    œ  ¬  ±  ¼  Á  Ì  Û  ì  ü        "  2  J  Y  j  y    œ  ¬  % ' ¨ ©     „ .  „   1  2 0  /   ‚  + * ) ¥ „  
+     ¡   ! ƒ   Œ     -    § ¢ • — ¦         ›     ƒ   # $ £ ¤ (                 †   … › œ 	  ,  " ƒ  £ & &  " - / 1 3 5 7 9 ; = ? A C E G I K M O Q S V W X Y Z [ \ ] ^ _ ` a b c d e f g h i j k l m n o p q r s t u £ ü ş  
  "$&(*,.02468:<>@BDFHJLNPRTVXZ\^`bdfhjlnprtvxz|~€‚„†ˆŠŒ’”–˜šœ ¢¤¦¨ª¬®°²´¶¸º¼¾ÀÂÄÆÈÊÌÎĞÒÔÖØÚÜŞàâäæèêìîğòôöøúüş 
  "$&(*,.‹‘“•—™›Ÿ¡£¥§©«­¯±³µ·¹ÎÏĞ(
 *
@@ -5024,6 +5025,435 @@ exhaustion=ÌÌÍ 
  unattributed_fireball 
 message_id onFire scaling  when_caused_by_living_non_player 
 exhaustion=ÌÌÍ effects burning  
+  
+ minecraft:dimension_type type minecraft:dimension_type	 value
+    name minecraft:overworld id    
+ element piglin_safe  natural ambient_light     
+infiniburn minecraft:infiniburn_overworld respawn_anchor_works  has_skylight 	bed_works effects minecraft:overworld 	has_raids logical_height    coordinate_scale?ğ       	ultrawarm  has_ceiling    name minecraft:overworld_caves id   
+ element piglin_safe  natural ambient_light     
+infiniburn minecraft:infiniburn_overworld respawn_anchor_works  has_skylight 	bed_works effects minecraft:overworld 	has_raids logical_height    coordinate_scale?ğ       	ultrawarm  has_ceiling   name minecraft:the_nether id   
+ element piglin_safe natural  ambient_light=ÌÌÍ 
+infiniburn minecraft:infiniburn_nether respawn_anchor_works has_skylight  	bed_works  effects minecraft:the_nether 
+fixed_time      FP 	has_raids  logical_height   € coordinate_scale@        	ultrawarm has_ceiling   name minecraft:the_end id   
+ element piglin_safe  natural  ambient_light     
+infiniburn minecraft:infiniburn_end respawn_anchor_works  has_skylight  	bed_works  effects minecraft:the_end 
+fixed_time      p 	has_raids logical_height    coordinate_scale?ğ       	ultrawarm  has_ceiling    
+ minecraft:worldgen/biome type minecraft:worldgen/biome	 value
+   O name minecraft:ocean id    
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿€   temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:plains id   
+ element precipitation rain
+ effects 	sky_color x§ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>    temperature?LÌÍ scale=LÌÍ downfall>ÌÌÍ category plains   name minecraft:desert id   
+ element precipitation none
+ effects 	sky_color n±ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>    temperature@    scale=LÌÍ downfall     category desert   name minecraft:mountains id   
+ element precipitation rain
+ effects 	sky_color }¢ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?€   temperature>LÌÍ scale?    downfall>™™š category extreme_hills   name minecraft:forest id   
+ element precipitation rain
+ effects 	sky_color y¦ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?333 scale>LÌÍ downfall?LÌÍ category forest   name minecraft:taiga id   
+ element precipitation rain
+ effects 	sky_color }£ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature>€   scale>LÌÍ downfall?LÌÍ category taiga   name minecraft:swamp id   
+ element precipitation rain
+ effects grass_color_modifier swamp 	sky_color x§ÿ foliage_color jp9 water_fog_color ## 	fog_color ÀØÿ water_color a{d
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¾LÌÍ temperature?LÌÍ scale=ÌÌÍ downfall?fff category swamp   name minecraft:river id   
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿    temperature?    scale     downfall?    category river   name minecraft:nether_wastes id   
+ element precipitation none
+ effects
+ music replace_current_music  	max_delay  ]À sound $minecraft:music.nether.nether_wastes 	min_delay  .à  	sky_color n±ÿ ambient_sound $minecraft:ambient.nether_wastes.loop
+ additions_sound sound )minecraft:ambient.nether_wastes.additions tick_chance?†»˜Çâ‚A  water_fog_color 3 	fog_color 3 water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound $minecraft:ambient.nether_wastes.mood block_search_extent      depth=ÌÌÍ temperature@    scale>LÌÍ downfall     category nether   name minecraft:the_end id   	
+ element precipitation none
+ effects 	sky_color     water_fog_color 3 	fog_color  €  water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?    scale>LÌÍ downfall?    category the_end   name minecraft:frozen_ocean id   
+
+ element precipitation snow
+ effects 	sky_color ¡ÿ water_fog_color 3 	fog_color ÀØÿ water_color 98É
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿€   temperature     scale=ÌÌÍ downfall?    category ocean temperature_modifier frozen   name minecraft:frozen_river id   
+ element precipitation snow
+ effects 	sky_color ¡ÿ water_fog_color 3 	fog_color ÀØÿ water_color 98É
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿    temperature     scale     downfall?    category river   name minecraft:snowy_tundra id   
+ element precipitation snow
+ effects 	sky_color ¡ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>    temperature     scale=LÌÍ downfall?    category icy   name minecraft:snowy_mountains id   
+ element precipitation snow
+ effects 	sky_color ¡ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature     scale>™™š downfall?    category icy   name minecraft:mushroom_fields id   
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature?fff scale>™™š downfall?€   category mushroom   name minecraft:mushroom_field_shore id   
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth     temperature?fff scale<ÌÌÍ downfall?€   category mushroom   name minecraft:beach id   
+ element precipitation rain
+ effects 	sky_color x§ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth     temperature?LÌÍ scale<ÌÌÍ downfall>ÌÌÍ category beach   name minecraft:desert_hills id   
+ element precipitation none
+ effects 	sky_color n±ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature@    scale>™™š downfall     category desert   name minecraft:wooded_hills id   
+ element precipitation rain
+ effects 	sky_color y¦ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature?333 scale>™™š downfall?LÌÍ category forest   name minecraft:taiga_hills id   
+ element precipitation rain
+ effects 	sky_color }£ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature>€   scale>™™š downfall?LÌÍ category taiga   name minecraft:mountain_edge id   
+ element precipitation rain
+ effects 	sky_color }¢ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?LÌÍ temperature>LÌÍ scale>™™š downfall>™™š category extreme_hills   name minecraft:jungle id   
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?s33 scale>LÌÍ downfall?fff category jungle   name minecraft:jungle_hills id   
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature?s33 scale>™™š downfall?fff category jungle   name minecraft:jungle_edge id   
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?s33 scale>LÌÍ downfall?LÌÍ category jungle   name minecraft:deep_ocean id   
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿æff temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:stone_shore id   
+ element precipitation rain
+ effects 	sky_color }¢ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature>LÌÍ scale?LÌÍ downfall>™™š category none   name minecraft:snowy_beach id   
+ element precipitation snow
+ effects 	sky_color ¡ÿ water_fog_color 3 	fog_color ÀØÿ water_color =WÖ
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth     temperature=LÌÍ scale<ÌÌÍ downfall>™™š category beach   name minecraft:birch_forest id   
+ element precipitation rain
+ effects 	sky_color z¥ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?™š scale>LÌÍ downfall?™š category forest   name minecraft:birch_forest_hills id   
+ element precipitation rain
+ effects 	sky_color z¥ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature?™š scale>™™š downfall?™š category forest   name minecraft:dark_forest id   
+ element precipitation rain
+ effects grass_color_modifier dark_forest 	sky_color y¦ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?333 scale>LÌÍ downfall?LÌÍ category forest   name minecraft:snowy_taiga id   
+ element precipitation snow
+ effects 	sky_color ƒÿ water_fog_color 3 	fog_color ÀØÿ water_color =WÖ
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature¿    scale>LÌÍ downfall>ÌÌÍ category taiga   name minecraft:snowy_taiga_hills id   
+ element precipitation snow
+ effects 	sky_color ƒÿ water_fog_color 3 	fog_color ÀØÿ water_color =WÖ
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature¿    scale>™™š downfall>ÌÌÍ category taiga   name minecraft:giant_tree_taiga id    
+ element precipitation rain
+ effects 	sky_color |£ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature>™™š scale>LÌÍ downfall?LÌÍ category taiga   name  minecraft:giant_tree_taiga_hills id   !
+ element precipitation rain
+ effects 	sky_color |£ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature>™™š scale>™™š downfall?LÌÍ category taiga   name minecraft:wooded_mountains id   "
+ element precipitation rain
+ effects 	sky_color }¢ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?€   temperature>LÌÍ scale?    downfall>™™š category extreme_hills   name minecraft:savanna id   #
+ element precipitation none
+ effects 	sky_color uªÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>    temperature?™™š scale=LÌÍ downfall     category savanna   name minecraft:savanna_plateau id   $
+ element precipitation none
+ effects 	sky_color v¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?À   temperature?€   scale<ÌÌÍ downfall     category savanna   name minecraft:badlands id   %
+ element precipitation none
+ effects 	sky_color n±ÿ grass_color M foliage_color M water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature@    scale>LÌÍ downfall     category mesa   name !minecraft:wooded_badlands_plateau id   &
+ element precipitation none
+ effects 	sky_color n±ÿ grass_color M foliage_color M water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?À   temperature@    scale<ÌÌÍ downfall     category mesa   name minecraft:badlands_plateau id   '
+ element precipitation none
+ effects 	sky_color n±ÿ grass_color M foliage_color M water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?À   temperature@    scale<ÌÌÍ downfall     category mesa   name minecraft:small_end_islands id   (
+ element precipitation none
+ effects 	sky_color     water_fog_color 3 	fog_color  €  water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?    scale>LÌÍ downfall?    category the_end   name minecraft:end_midlands id   )
+ element precipitation none
+ effects 	sky_color     water_fog_color 3 	fog_color  €  water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?    scale>LÌÍ downfall?    category the_end   name minecraft:end_highlands id   *
+ element precipitation none
+ effects 	sky_color     water_fog_color 3 	fog_color  €  water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?    scale>LÌÍ downfall?    category the_end   name minecraft:end_barrens id   +
+ element precipitation none
+ effects 	sky_color     water_fog_color 3 	fog_color  €  water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?    scale>LÌÍ downfall?    category the_end   name minecraft:warm_ocean id   ,
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color CÕî
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿€   temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:lukewarm_ocean id   -
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color E­ò
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿€   temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:cold_ocean id   .
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color =WÖ
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿€   temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:deep_warm_ocean id   /
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color CÕî
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿æff temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:deep_lukewarm_ocean id   0
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color E­ò
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿æff temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:deep_cold_ocean id   1
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color =WÖ
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿æff temperature?    scale=ÌÌÍ downfall?    category ocean   name minecraft:deep_frozen_ocean id   2
+ element precipitation rain
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color 98É
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth¿æff temperature?    scale=ÌÌÍ downfall?    category ocean temperature_modifier frozen   name minecraft:the_void id   
+ element precipitation none
+ effects 	sky_color {¤ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?    scale>LÌÍ downfall?    category none   name minecraft:sunflower_plains id   
+ element precipitation rain
+ effects 	sky_color x§ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>    temperature?LÌÍ scale=LÌÍ downfall>ÌÌÍ category plains   name minecraft:desert_lakes id   ‚
+ element precipitation none
+ effects 	sky_color n±ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>fff temperature@    scale>€   downfall     category desert   name minecraft:gravelly_mountains id   ƒ
+ element precipitation rain
+ effects 	sky_color }¢ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?€   temperature>LÌÍ scale?    downfall>™™š category extreme_hills   name minecraft:flower_forest id   „
+ element precipitation rain
+ effects 	sky_color y¦ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?333 scale>ÌÌÍ downfall?LÌÍ category forest   name minecraft:taiga_mountains id   …
+ element precipitation rain
+ effects 	sky_color }£ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>™™š temperature>€   scale>ÌÌÍ downfall?LÌÍ category taiga   name minecraft:swamp_hills id   †
+ element precipitation rain
+ effects grass_color_modifier swamp 	sky_color x§ÿ foliage_color jp9 water_fog_color ## 	fog_color ÀØÿ water_color a{d
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth½ÌÌÍ temperature?LÌÍ scale>™™š downfall?fff category swamp   name minecraft:ice_spikes id   Œ
+ element precipitation snow
+ effects 	sky_color ¡ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>Ù™š temperature     scale>æfg downfall?    category icy   name minecraft:modified_jungle id   •
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature?s33 scale>ÌÌÍ downfall?fff category jungle   name minecraft:modified_jungle_edge id   —
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature?s33 scale>ÌÌÍ downfall?LÌÍ category jungle   name minecraft:tall_birch_forest id   ›
+ element precipitation rain
+ effects 	sky_color z¥ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature?™š scale>ÌÌÍ downfall?™š category forest   name minecraft:tall_birch_hills id   œ
+ element precipitation rain
+ effects 	sky_color z¥ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?ÌÍ temperature?™š scale?    downfall?™š category forest   name minecraft:dark_forest_hills id   
+ element precipitation rain
+ effects grass_color_modifier dark_forest 	sky_color y¦ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature?333 scale>ÌÌÍ downfall?LÌÍ category forest   name minecraft:snowy_taiga_mountains id   
+ element precipitation snow
+ effects 	sky_color ƒÿ water_fog_color 3 	fog_color ÀØÿ water_color =WÖ
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>™™š temperature¿    scale>ÌÌÍ downfall>ÌÌÍ category taiga   name minecraft:giant_spruce_taiga id    
+ element precipitation rain
+ effects 	sky_color }£ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature>€   scale>LÌÍ downfall?LÌÍ category taiga   name "minecraft:giant_spruce_taiga_hills id   ¡
+ element precipitation rain
+ effects 	sky_color }£ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>LÌÍ temperature>€   scale>LÌÍ downfall?LÌÍ category taiga   name %minecraft:modified_gravelly_mountains id   ¢
+ element precipitation rain
+ effects 	sky_color }¢ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?€   temperature>LÌÍ scale?    downfall>™™š category extreme_hills   name minecraft:shattered_savanna id   £
+ element precipitation none
+ effects 	sky_color v©ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>¹™š temperature?ŒÌÍ scale?œÌÍ downfall     category savanna   name #minecraft:shattered_savanna_plateau id   ¤
+ element precipitation none
+ effects 	sky_color v¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth?†ff temperature?€   scale?›34 downfall     category savanna   name minecraft:eroded_badlands id   ¥
+ element precipitation none
+ effects 	sky_color n±ÿ grass_color M foliage_color M water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature@    scale>LÌÍ downfall     category mesa   name *minecraft:modified_wooded_badlands_plateau id   ¦
+ element precipitation none
+ effects 	sky_color n±ÿ grass_color M foliage_color M water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature@    scale>™™š downfall     category mesa   name #minecraft:modified_badlands_plateau id   §
+ element precipitation none
+ effects 	sky_color n±ÿ grass_color M foliage_color M water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature@    scale>™™š downfall     category mesa   name minecraft:bamboo_jungle id   ¨
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth=ÌÌÍ temperature?s33 scale>LÌÍ downfall?fff category jungle   name minecraft:bamboo_jungle_hills id   ©
+ element precipitation rain
+ effects 	sky_color w¨ÿ water_fog_color 3 	fog_color ÀØÿ water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound minecraft:ambient.cave block_search_extent      depth>æff temperature?s33 scale>™™š downfall?fff category jungle   name minecraft:soul_sand_valley id   ª
+ element precipitation none
+ effects
+ music replace_current_music  	max_delay  ]À sound 'minecraft:music.nether.soul_sand_valley 	min_delay  .à  	sky_color n±ÿ ambient_sound 'minecraft:ambient.soul_sand_valley.loop
+ additions_sound sound ,minecraft:ambient.soul_sand_valley.additions tick_chance?†»˜Çâ‚A 
+ particle probability;ÌÌÍ
+ options type minecraft:ash   water_fog_color 3 	fog_color GE water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound 'minecraft:ambient.soul_sand_valley.mood block_search_extent      depth=ÌÌÍ temperature@    scale>LÌÍ downfall     category nether   name minecraft:crimson_forest id   «
+ element precipitation none
+ effects
+ music replace_current_music  	max_delay  ]À sound %minecraft:music.nether.crimson_forest 	min_delay  .à  	sky_color n±ÿ ambient_sound %minecraft:ambient.crimson_forest.loop
+ additions_sound sound *minecraft:ambient.crimson_forest.additions tick_chance?†»˜Çâ‚A 
+ particle probability<ÌÌÍ
+ options type minecraft:crimson_spore   water_fog_color 3 	fog_color 3 water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound %minecraft:ambient.crimson_forest.mood block_search_extent      depth=ÌÌÍ temperature@    scale>LÌÍ downfall     category nether   name minecraft:warped_forest id   ¬
+ element precipitation none
+ effects
+ music replace_current_music  	max_delay  ]À sound $minecraft:music.nether.warped_forest 	min_delay  .à  	sky_color n±ÿ ambient_sound $minecraft:ambient.warped_forest.loop
+ additions_sound sound )minecraft:ambient.warped_forest.additions tick_chance?†»˜Çâ‚A 
+ particle probability<iö©
+ options type minecraft:warped_spore   water_fog_color 3 	fog_color  water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound $minecraft:ambient.warped_forest.mood block_search_extent      depth=ÌÌÍ temperature@    scale>LÌÍ downfall     category nether   name minecraft:basalt_deltas id   ­
+ element precipitation none
+ effects
+ music replace_current_music  	max_delay  ]À sound $minecraft:music.nether.basalt_deltas 	min_delay  .à  	sky_color n±ÿ ambient_sound $minecraft:ambient.basalt_deltas.loop
+ additions_sound sound )minecraft:ambient.basalt_deltas.additions tick_chance?†»˜Çâ‚A 
+ particle probability=ñÚë
+ options type minecraft:white_ash   water_fog_color B>B 	fog_color h_p water_color ?vä
+ 
+mood_sound 
+tick_delay  p offset@        sound $minecraft:ambient.basalt_deltas.mood block_search_extent      depth=ÌÌÍ temperature@    scale>LÌÍ downfall     category nether    
   	 armor_stand
     type place_armor_stand 	 boat
     type 

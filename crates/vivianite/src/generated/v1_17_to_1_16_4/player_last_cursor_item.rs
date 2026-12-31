@@ -13,3 +13,15 @@ impl Default for PlayerLastCursorItem {
         Self { last_cursor_item: Default::default() }
     }
 }
+
+pub(crate) fn set_last_cursor_item(this: &mut PlayerLastCursorItem, item: &Item) -> Result<(), Error> {
+    this.last_cursor_item = copy_item(Some(item))?;
+    Ok(())
+}
+
+pub(crate) fn copy_item(item: Option<&Item>) -> Result<Option<Item>, Error> {
+    let Some(item) = item else {
+        return Ok(None);
+    };
+    return Ok(Some(item.clone()));
+}

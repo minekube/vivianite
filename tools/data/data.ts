@@ -16,6 +16,7 @@ const TARGET = join(ROOT, "crates/vivianite/src/data");
 const assets = (project: string) => join(ROOT, `upstream/${project}/common/src/main/resources/assets/${project.toLowerCase()}/data`);
 const VERSION = assets("ViaVersion");
 const BACKWARDS = assets("ViaBackwards");
+const BIOMES = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_16_2to1_16_1/data");
 const REWIND = assets("ViaRewind");
 const ENTITY_TYPES = join(ROOT, "upstream/ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entities");
 
@@ -48,7 +49,7 @@ const ONE_WAY = new Set(["blockstates", "statistics", "menus", "enchantments", "
 const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "fluids", enchantment: "enchantments" } as const;
 
 /** Registries that a step sends as a whole */
-const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "chat-registry-1.19", "chat-registry-1.19.1", "chat-types-1.19", "damage-types-1.19.4", "damage-types-1.20.3", "dispense-behavior-registry-26.4", "enchantments-1.21", "jukebox-songs-1.21", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
+const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "chat-registry-1.19", "chat-registry-1.19.1", "chat-types-1.19", "damage-types-1.19.4", "damage-types-1.20.3", "dimension-registry-1.16.2", "dispense-behavior-registry-26.4", "enchantments-1.21", "jukebox-songs-1.21", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
 const BACKWARDS_REGISTRY_FILES = ["chat-types-1.19.1", "trim_pattern-1.19.4"];
 
 /** What `loadExtras` of ViaBackwards changes with the settings that it brings along: from an id to another one, and the new id */
@@ -344,6 +345,20 @@ const generate = Effect.gen(function* () {
     define(`TRANSLATIONS_${constant(version)}`, "TextMap", `TextMap(${pool.texts(sorted.flat())})`);
   }
 
+  // The biomes before 1.16.2 and the ones that became one of them, `BiomeMappings1_16_1`
+  const source = new TextDecoder().decode(yield* read(BIOMES, "BiomeMappings1_16_1.java"));
+  const legacy = new Map([...source.matchAll(/^ +add\((\d+), "(\w+)"\);$/gm)].map((it) => [it[2]!, Number(it[1])]));
+  const becomes = yield* Effect.flatMap(read(BACKWARDS, "biome-mappings.json"), (bytes) =>
+    attempt("biome-mappings.json", () => JSON.parse(new TextDecoder().decode(bytes)) as Record<string, string>));
+  const biomes = new Map(legacy);
+  for (const [name, to] of Object.entries(becomes)) {
+    const id = legacy.get(to);
+    if (id === undefined) return yield* new DataError({ message: `biome-mappings.json: ${to} is no biome before 1.16.2` });
+    biomes.set(name, id);
+  }
+  const byName = [...biomes].sort(([a], [b]) => byBytes(a, b));
+  define("LEGACY_BIOMES", "IdsByName", `IdsByName { names: ${pool.texts(byName.map((it) => it[0]))}, ids: ${pool.add(u16(byName.map((it) => it[1])))} }`);
+
   // `IdRanges.decode`: how far each range is from the end of the one before it, and its length without its last id
   const fluids = parseNbt(yield* read(VERSION, "fluids-26.1.nbt")).get("fluids");
   if (!(fluids instanceof Int8Array) && !(fluids instanceof Uint8Array)) throw new Error("the fluids of 26.1 are no ranges");
@@ -364,7 +379,7 @@ const generate = Effect.gen(function* () {
 //! SHA-256 of the sources: ${hash.digest("hex")}
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
-use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, Kind, Mapped, Names, NamesById, StepData, TagTable, Tags, TextMap, Texts};
+use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Mapped, Names, NamesById, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
 

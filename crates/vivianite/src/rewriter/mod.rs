@@ -9,6 +9,7 @@ pub(crate) mod entity;
 pub(crate) mod entity_data;
 pub(crate) mod item;
 pub(crate) mod item_packets;
+pub(crate) mod map;
 pub(crate) mod nbt;
 pub(crate) mod old_enchantments;
 pub(crate) mod particle;
@@ -332,6 +333,10 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     fn before_remove(&self) -> Option<entity::BeforeRemove> {
+        None
+    }
+
+    fn after_clear(&self) -> Option<entity::AfterClear> {
         None
     }
 

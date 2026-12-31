@@ -136,6 +136,39 @@ fn pack(output: &mut Vec<u8>, bits: u32, mut values: impl Iterator<Item = u64>) 
     }
 }
 
+/// `CompactArrayUtil.iterateCompactArray`
+fn unpack_spanning(packed: &[u8], bits: u32, entries: usize) -> impl Iterator<Item = u64> {
+    let (mut kept, mut has) = (0_u128, 0);
+    let mut cells = packed.as_chunks().0.iter().map(|it| u64::from_be_bytes(*it));
+    (0..entries).map_while(move |_| {
+        if has < bits {
+            kept |= u128::from(cells.next()?) << has;
+            has += 64;
+        }
+        let value = kept as u64 & ((1 << bits) - 1);
+        kept >>= bits;
+        has -= bits;
+        Some(value)
+    })
+}
+
+/// `CompactArrayUtil.createCompactArray`
+fn pack_spanning(output: &mut Vec<u8>, bits: u32, values: impl Iterator<Item = u64>) {
+    let (mut kept, mut has) = (0_u128, 0);
+    for value in values {
+        kept |= u128::from(value & ((1 << bits) - 1)) << has;
+        has += bits;
+        if has >= 64 {
+            output.extend_from_slice(&(kept as u64).to_be_bytes());
+            kept >>= 64;
+            has -= 64;
+        }
+    }
+    if has > 0 {
+        output.extend_from_slice(&(kept as u64).to_be_bytes());
+    }
+}
+
 impl Palette {
     /// The same everywhere
     pub(crate) fn single(id: i32) -> Self {
@@ -257,6 +290,8 @@ struct PaletteType {
     has_lengths: bool,
     /// Since 1.18 there is only the id if it is the same everywhere
     can_be_single: bool,
+    /// Until 1.15.2 an index can begin in a number of 8 bytes and end in the next one
+    spans: bool,
 }
 
 impl PaletteType {
@@ -267,15 +302,14 @@ impl PaletteType {
             self.cells(input, 0)?;
             return Ok(palette);
         }
-        let entries = self.kind.entries;
         if bits > self.kind.max_bits {
             // With a single biome there is nothing to say
             if self.global_bits == 0 {
                 self.cells(input, 0)?;
                 return Ok(Palette::empty());
             }
-            let Some(packed) = self.cells(input, cells(entries, self.global_bits)?)? else { return Ok(Palette::empty()) };
-            return Ok(Palette::of(unpack(packed, self.global_bits, entries).map(|it| it as i32)));
+            let Some(packed) = self.cells(input, self.count(self.global_bits)?)? else { return Ok(Palette::empty()) };
+            return Ok(Palette::of(self.unpack(packed, self.global_bits).map(|it| it as i32)));
         }
         let bits = if self.kind.min_bits > 1 { bits.max(self.kind.min_bits) } else { bits };
         let length = VarInt::get_length(input)?;
@@ -283,8 +317,31 @@ impl PaletteType {
             return Err(ErrorKind::Limit("the size of a palette").into());
         }
         let ids = (0..length).map(|_| VarInt::get(input)).collect::<Result<_, _>>()?;
-        let cells = self.cells(input, cells(entries, bits)?)?;
-        Ok(Palette { ids, indexes: cells.map_or(Indexes::Zero, |it| Indexes::Packed { cells: self.copied(it, bits), bits }) })
+        let indexes = |it| {
+            if self.spans {
+                Indexes::Unpacked(self.unpack(it, bits).map(|it| it as u16).collect())
+            } else {
+                Indexes::Packed { cells: self.copied(it, bits), bits }
+            }
+        };
+        Ok(Palette { ids, indexes: self.cells(input, self.count(bits)?)?.map_or(Indexes::Zero, indexes) })
+    }
+
+    /// How many numbers of 8 bytes there have to be
+    fn count(&self, bits: u32) -> Result<usize, Error> {
+        if self.spans { Ok((self.kind.entries * bits as usize).div_ceil(64)) } else { cells(self.kind.entries, bits) }
+    }
+
+    fn unpack<'a>(&self, packed: &'a [u8], bits: u32) -> Box<dyn Iterator<Item = u64> + 'a> {
+        if self.spans {
+            Box::new(unpack_spanning(packed, bits, self.kind.entries))
+        } else {
+            Box::new(unpack(packed, bits, self.kind.entries))
+        }
+    }
+
+    fn pack(&self, output: &mut Vec<u8>, bits: u32, values: impl Iterator<Item = u64>) {
+        if self.spans { pack_spanning(output, bits, values) } else { pack(output, bits, values) }
     }
 
     /// The numbers that all indexes are in. `None` if there are not as many as there have to be, which Java ignores.
@@ -322,23 +379,24 @@ impl PaletteType {
         let entries = self.kind.entries;
         if palette.ids.len() > 1 << self.kind.max_bits {
             output.push(self.global_bits as u8);
-            self.write_length(output, cells(entries, self.global_bits)?)?;
+            self.write_length(output, self.count(self.global_bits)?)?;
             let ids = palette.unpacked(entries).into_iter().map(|it| palette.ids.get(usize::from(it)).map(|it| i64::from(*it) as u64));
             let ids = ids.collect::<Option<Vec<_>>>().ok_or(NO_SUCH_INDEX)?;
-            pack(output, self.global_bits, ids.into_iter());
+            self.pack(output, self.global_bits, ids.into_iter());
             return Ok(());
         }
         let needed = ceil_log2(i32::try_from(palette.ids.len()).unwrap_or(i32::MAX)).max(self.kind.min_bits);
         output.push(needed as u8);
         VarInt::put_length(output, palette.ids.len())?;
         palette.ids.iter().for_each(|it| VarInt::put(output, *it));
-        self.write_length(output, cells(entries, needed)?)?;
+        let count = self.count(needed)?;
+        self.write_length(output, count)?;
         match &palette.indexes {
-            Indexes::Zero => output.resize(output.len() + cells(entries, needed)? * 8, 0),
+            Indexes::Zero => output.resize(output.len() + count * 8, 0),
             Indexes::Packed { cells, bits } if *bits == needed && self.can_be_single => output.extend_from_slice(cells),
-            Indexes::Packed { cells, bits } if *bits == needed => output.extend(self.copied(cells, *bits)),
-            Indexes::Packed { cells, bits } => pack(output, needed, unpack(cells, *bits, entries)),
-            Indexes::Unpacked(all) => pack(output, needed, all.iter().map(|it| u64::from(*it))),
+            Indexes::Packed { cells, bits } if *bits == needed && !self.spans => output.extend(self.copied(cells, *bits)),
+            Indexes::Packed { cells, bits } => self.pack(output, needed, unpack(cells, *bits, entries)),
+            Indexes::Unpacked(all) => self.pack(output, needed, all.iter().map(|it| u64::from(*it))),
         }
         Ok(())
     }
@@ -395,7 +453,8 @@ pub(crate) struct ChunkType {
 
 impl ChunkType {
     fn palettes(&self) -> (PaletteType, PaletteType) {
-        let blocks = PaletteType { kind: BLOCKS, global_bits: self.block_bits, has_lengths: self.format.is_old, can_be_single: true };
+        let blocks =
+            PaletteType { kind: BLOCKS, global_bits: self.block_bits, has_lengths: self.format.is_old, can_be_single: true, spans: false };
         (blocks, PaletteType { kind: self.format.biomes, global_bits: self.biome_bits, ..blocks })
     }
 
@@ -492,7 +551,13 @@ pub(crate) struct ChunkBiomesType {
 impl ChunkBiomesType {
     pub(crate) fn new(format: ChunkFormat, sections: i32, biome_bits: u32) -> Self {
         Self {
-            kind: PaletteType { kind: format.biomes, global_bits: biome_bits, has_lengths: format.is_old, can_be_single: true },
+            kind: PaletteType {
+                kind: format.biomes,
+                global_bits: biome_bits,
+                has_lengths: format.is_old,
+                can_be_single: true,
+                spans: false,
+            },
             sections,
         }
     }
@@ -518,7 +583,7 @@ impl Type for ChunkBiomesType {
 mod tests {
     use super::*;
 
-    const KIND: PaletteType = PaletteType { kind: BIOMES, global_bits: 5, has_lengths: false, can_be_single: true };
+    const KIND: PaletteType = PaletteType { kind: BIOMES, global_bits: 5, has_lengths: false, can_be_single: true, spans: false };
 
     fn again(palette: &Palette) -> (Vec<u8>, Vec<i32>) {
         let mut bytes = Vec::new();

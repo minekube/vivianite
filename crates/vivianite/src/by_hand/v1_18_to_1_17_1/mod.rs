@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::v1_17_1_to_1_18::chunks::{BLOCK_ENTITIES, OLD_IDS, SPAWNER, sizes};
-use crate::chunk::old::{ChunkType1_17, OldChunk, mask_of};
+use crate::chunk::old::{OldChunk, chunk_1_17, mask_of};
 use crate::chunk::{BlockEntity, QUARTS_PER_SECTION, Section};
 use crate::generated::v1_18_to_1_17_1::RULES;
 use crate::java::{self, NULL, Tags};
@@ -89,8 +89,9 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     };
     let mask = mask_of(sections.iter().map(Option::is_some));
     let block_entities = chunk.block_entities.into_iter().filter_map(entity).collect();
-    let old = OldChunk { x, z, mask, height_tag: chunk.height_tag, biomes, sections, block_entities };
-    wrapper.write(&Arc::new(Named::new("chunk", ChunkType1_17 { sections: before.sections })), old);
+    let old =
+        OldChunk { x, z, ignores_old_light: false, mask, height_tag: chunk.height_tag, biomes: Some(biomes), sections, block_entities };
+    wrapper.write(&chunk_1_17(before.sections), old);
 
     let mut light = Wrapper::new(LIGHT_UPDATE);
     light.write(VAR_INT, x);

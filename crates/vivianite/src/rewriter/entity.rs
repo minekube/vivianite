@@ -56,6 +56,9 @@ impl Kinds {
 /// What a step does before it forgets an entity, `EntityTracker.removeEntity`. Perhaps it never knew it.
 pub(crate) type BeforeRemove = fn(&mut Context<'_>, i32) -> Result<(), Error>;
 
+/// What it does after it has forgotten all of them, `EntityTracker.clearEntities`
+pub(crate) type AfterClear = fn(&mut Context<'_>) -> Result<(), Error>;
+
 pub(crate) fn remove(rules: Rules, context: &mut Context<'_>, id: i32) -> Result<(), Error> {
     if let Some(before) = rules.before_remove() {
         before(context, id)?;
@@ -72,7 +75,7 @@ pub(crate) fn clear(rules: Rules, context: &mut Context<'_>) -> Result<(), Error
         }
     }
     context.clear_entities();
-    Ok(())
+    rules.after_clear().map_or(Ok(()), |after| after(context))
 }
 
 pub(crate) fn register_remove_entities(registry: &mut Registry, rules: Rules, packet: PacketType) {
