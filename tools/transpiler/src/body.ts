@@ -1586,7 +1586,9 @@ export class Body {
     try {
       const done = new Set<Node>();
       const left = all.filter((it) => !this.preparations.has(it) && !(isWithoutLast && it === all.at(-1)));
+      let isOver = false;
       return left.flatMap((it, index) => {
+        if (isOver) return [];
         const both = done.has(it) ? null : (this.renamed(it, left[index + 1]) ?? this.both(it, left[index + 1]) ?? this.orNew(it, left[index + 1]));
         if (both) {
           done.add(left[index + 1]!);
@@ -1595,7 +1597,10 @@ export class Body {
         if (done.has(it) || this.world.fillsByHand(this.around.of, it)) return [];
         const own = this.componentByHand(it, all) ?? this.statementByHand(it);
         own?.all.forEach((one) => done.add(one));
-        return [own ? own.code : this.statement(it), ...this.changedComponents(all, it)];
+        const code = own ? own.code : this.statement(it);
+        // In a step without data the question for them is answered here
+        isOver = it.k === "if" && /^return [^;{]*;$/.test(code.trim());
+        return [code, ...this.changedComponents(all, it)];
       }).join("\n");
     } finally {
       this.blocks.pop();

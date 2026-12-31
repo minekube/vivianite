@@ -127,12 +127,25 @@ export const prune = (root: Node, setting: Setting) => {
     return out;
   };
 
+  /** `Wider name = user.get(Narrower.class)`: what is kept is told by its own class, so all that is done with it is done with that one */
+  const narrow = (all: Node[]) => {
+    for (const it of all) {
+      if (it.k !== "var" || it.init?.k !== "call" || it.init.n !== "get" || simple(it.init.o ?? "") !== "UserConnection" || !it.t || it.t === it.init.t) continue;
+      const [wider, own] = [it.t, it.init.t];
+      it.t = own;
+      for (const one of all.flatMap((other) => [...walk(other)])) {
+        if (one.k === "id" && one.n === it.n && one.t === wider) one.t = own;
+        if (one.k === "call" && one.o === wider && one.of?.k === "id" && one.of.n === it.n) one.o = own;
+      }
+    }
+  };
+
   const visit = (node: Node): Node => {
     for (const [key, it] of Object.entries(node)) {
       if (it === null || typeof it !== "object" || NOT_NODES.has(key)) continue;
       node[key] = Array.isArray(it) ? it.map((one: unknown) => (one !== null && typeof one === "object" ? visit(one as Node) : one)) : visit(it as Node);
     }
-    if (Array.isArray(node.all)) node.all = statements(node.all as Node[]);
+    if (Array.isArray(node.all)) narrow(node.all = statements(node.all as Node[]));
     for (const key of ["then", "else", "body"]) {
       const it = node[key] as Node | undefined;
       if (it && chosen(it) !== it) node[key] = chosen(it) ?? { k: "block", l: it.l, all: [] };
