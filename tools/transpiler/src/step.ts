@@ -316,6 +316,10 @@ serverbound_to: &[${server}],
           usedByHand.set(own, it.node.body);
           return [`fn before_remove(&self) -> Option<rewriter::entity::BeforeRemove> {\nSome(${own.path}::${own.name})\n}`];
         }
+        if (own && /^clear(Entities)?$/.test(it.name)) {
+          usedByHand.set(own, it.node.body);
+          return it.name === "clear" ? [] : [`fn after_clear(&self) -> Option<rewriter::entity::AfterClear> {\nSome(${own.path}::${own.name})\n}`];
+        }
         this.problems.push(this.note(new Refused(it.node, `an own EntityTracker.${it.name}/${it.sig.length}`), of));
         return [];
       });
@@ -409,7 +413,7 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const [before, after] = ["types", "mappedTypes"].map((it, index) => {
       const given = only(this.own(it));
       // Before 1.20.5 only the rewriters say what they read and write, and that is what these versions have
-      const own = isOfItems && (step.versions ? `TYPES_${step.versions[index]!.replaceAll(".", "_")}` : `TYPES_${world.lastTypes(/^v(\w+)to(\w+)$/.exec(step.java)![index + 1]!)}`);
+      const own = isOfItems && (step.versions && world.known.versions.has(`TYPES_${step.versions[index]!.replaceAll(".", "_")}`) ? `TYPES_${step.versions[index]!.replaceAll(".", "_")}` : `TYPES_${world.lastTypes(/^v(\w+)to(\w+)$/.exec(step.java)![index + 1]!)}`);
       if (!given) return own && world.known.versions.has(own) ? own : null;
       const name = `TYPES_${given.k === "new" ? /^Types(1_\w+)$/.exec(simple(given.o ?? given.t!))?.[1] : given.n?.replace(/^V/, "")}`;
       if (world.known.versions.has(name)) return name;

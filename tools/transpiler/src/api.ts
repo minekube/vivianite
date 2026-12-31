@@ -374,7 +374,8 @@ const mapEntries = (of: string): [string, Entry][] => Object.entries({
   "getOrDefault/2": (body, node) => {
     const [key, value] = entry(node.of!.t!)!;
     if (body.kind(value, node) !== "copy") return refuse(node, "a value in the place of a missing one");
-    return own(`${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).copied().unwrap_or(${body.copy(node.args[1]!, value)})`, value);
+    const found = isConstants(body, node.of!) ? (mapGet as Extract<Entry, Function>)(body, node, false).code : `${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).copied()`;
+    return own(`${found}.unwrap_or(${body.copy(node.args[1]!, value)})`, value);
   },
   "remove/1": (body, node) => own(`${filled(body, node, true)}.remove(${keyOf(body, node.args[0]!, entry(node.of!.t!)![0])})`, node.t!, true),
   "size/0": "$0.len() as i32",
@@ -692,6 +693,24 @@ export const API: Record<string, Entry> = {
     if (typeof file !== "string") return refuse(node, "a file without a name");
     return own(`java::file(tables::${file.replace(/\.nbt$/, "").replace(/\W+/g, "_").toUpperCase()})?`, node.t!, true);
   }])),
+  "MapColorRewriter.rewriteMapColors/3": (body, node) => {
+    const [wrapper, change, icons] = node.args as [Node, Node, Node];
+    const color = body.function(change, [{ code: "color", type: "int", mode: "place" }], "int");
+    return nothing(`rewriter::map::change_colors(${body.changeable(body.expression(wrapper, true), wrapper)}, ${body.copy(icons)}, |color| ${color})?`);
+  },
+  "List.subList/2": (body, node, change) => {
+    if (!change) return refuse(node, "a part of a list");
+    const [of, from, to] = [body.expression(node.of!, true), node.args[0] as Node, node.args[1] as Node];
+    return symbol("part of a list", node.t!, `${body.changeable(of, node.of!)}, ${body.copy(from)}..${body.copy(to)}`);
+  },
+  ...Object.fromEntries([3, 4].map((count): [string, Entry] => [`BlockRewriter.registerLevelChunk/${count}`, (body, node) => {
+    const [packet, before, after, change] = node.args as [Node, Node, Node, Node | undefined];
+    const [from, to] = [before, after].map((it) => `crate::chunk::old::CHUNK_${/^ChunkType(1_\d+(?:_\d+)?)$/.exec(simple(it.o ?? ""))?.[1] ?? refuse(it, "a kind of chunks")}`);
+    const own = !change || (change.k === "lit" && change.c === undefined) ? "None" : `Some(${body.world.handler(body, change, "LEVEL_CHUNK")})`;
+    return nothing(`rewriter::block::register_level_chunk(registry, RULES, ${body.expression(packet).code}, [${from}, ${to}], ${own})`);
+  }])),
+  "TagRewriter.register/2": (body, node) =>
+    nothing(`rewriter::tag::register(registry, RULES, ${body.expression(node.args[0]!).code}, ${node.args[1]!.k === "lit" ? "None" : `Some(${body.copy(node.args[1]!)})`})`),
   "TagRewriter.removeTags/1": tagChange("removed_registries", ["name"]),
   "TagRewriter.removeTag/2": tagChange("removed", ["type", "name"]),
   "TagRewriter.renameTag/3": tagChange("renamed", ["type", "name", "text"]),
@@ -940,7 +959,7 @@ export const API: Record<string, Entry> = {
   "PacketWrapper.rewindReader/1": (body, node) => nothing(`${packet(body, node).code}.rewind_reader(${index(body, node.args[0]!)})`),
   "PacketWrapper.passthroughAll/0": "*$0.passthrough_all()?",
   "PacketWrapper.clearInputBuffer/0": "*$0.clear_input()",
-  "PacketWrapper.clearPacket/0": "*$0.clear()",
+  "PacketWrapper.clearPacket/0": (body, node) => nothing(`${body.keptFromPacket(node)}${packet(body, node).code}.clear()`),
   "PacketWrapper.setPacketType/1": "*$0.set_packet_type($1)",
   "PacketWrapper.create/1": (body, node) => create(body, node, null),
   "PacketWrapper.create/2": (body, node) => create(body, node, /UserConnection$/.test(node.sig[1]!) ? null : node.args[1]!),
@@ -1522,6 +1541,10 @@ export const API: Record<string, Entry> = {
   "ItemBase.setAmount/1": (body, node) => nothing(`${paren(body.changeable(body.expression(node.of!, true), node))}.amount = ${body.copy(node.args[0]!)}`),
   // Before 1.20.5
   "Item.tag/0": (body, node, change) => ({ code: `${paren(body.present(body.expression(node.of!, change), node, change).code)}.tag`, type: node.t!, mode: "place", optional: true }),
+  "List.clear/0": (body, node) => {
+    const it = body.expression(node.of!, true);
+    return nothing(it.symbol === "part of a list" ? `java::remove_part(${it.code})?` : `${paren(body.changeable(it, node.of!)).replace(/^\(&mut ([\w.]+)\)$/, "$1")}.clear()`);
+  },
   "Item.setTag/1": (body, node) => nothing(`${paren(body.changeable(body.expression(node.of!, true), node.of!)).replace(/^\(&mut \*?(.*)\)$/, "$1")}.tag = ${body.optionalOwned(body.expression(node.args[0]!), node.args[0]!, node.sig[0]!)}`),
   "Item.copy/0": "$0.clone()",
   "Item.dataContainer/0": (body, node, change) => {

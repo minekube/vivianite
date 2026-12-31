@@ -1187,6 +1187,7 @@ export class Body {
       if (isOwn) return { ...sure, optional: true, sure, code: mapped(value.code, `${name}_from`) };
       return { ...sure, optional: true, sure, code: mapped(value.mode === "mut" ? value.code : `${paren(value.code)}.as_mut()`, `${name}_tag_mut`) };
     }
+    if (from === "null") return value;
     return refuse(node, `a cast from ${simple(from)} to ${simple(to)}`);
   }
 
@@ -2214,6 +2215,20 @@ export class Body {
     const packet = this.root(node.init);
     return [...this.order].some(([it, at]) => at > from && at < end && it.k === "call" && /^(passthrough|read|write|create|set|get)\b/.test(it.n!) && it.of?.k === "id" &&
       this.variables.get(it.of) === packet && !!packet && it !== node.init);
+  }
+
+  /** What stays in a packet is taken out before the packet is cleared, if it is still needed then */
+  keptFromPacket(node: Node): string {
+    const now = this.order.get(node)!;
+    const known = new Map(this.scopes.flatMap((it) => [...it]));
+    return [...known].flatMap(([of, value]) => {
+      const place = /^(\w+\.at\([^()]*\)\?)(\.as_mut\(\))?$/.exec(value.code);
+      if (!place || !value.path || !of.uses.some((it) => this.order.get(it)! > now)) return [];
+      const name = of.rust!;
+      this.bind(of, { code: name, type: value.type, mode: "place", of });
+      const isChanged = [...(of.changes ?? [])].some((it) => this.order.get(it)! > now);
+      return [`let ${isChanged ? "mut " : ""}${name} = ${place[1]}.clone();\n`];
+    }).join("");
   }
 
   /** Whether a packet goes out, for which the connection is needed, before a variable is used for the last time */

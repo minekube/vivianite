@@ -1148,19 +1148,23 @@ export class Vivianite implements World {
   }
 
   /** The value of a setting if it is the same for everybody */
-  private setting(node: Node): string | number | boolean | null {
+  private setting(node: Node): string | number | boolean | undefined | null {
     if (OUR_SETTINGS.includes(node.n!) || !/^(ViaVersion|ViaBackwards|ViaRewind)Config$/.test(simple(node.o ?? "")) || node.args.length > 0) return null;
     // We keep no log
     if (node.n === "logTextComponentConversionErrors" || node.n === "logOtherConversionWarnings") return false;
     const above = this.program.classes.get(erased(node.o!));
     for (const it of above ? this.program.below(above.name) : []) {
-      const field = it.methods.find((one) => one.name === node.n)?.node.body?.all?.[0]?.a?.n as string | undefined;
+      const gives = it.methods.find((one) => one.name === node.n)?.node.body?.all?.[0]?.a as Node | undefined;
+      // Nobody starts us with properties of Java
+      const isAlsoProperty = gives?.k === "bin" && gives.op === "||" && `${simple(gives.b.o ?? "")}.${gives.b.n}` === "Boolean.getBoolean";
+      const field = (isAlsoProperty ? gives.a.n : gives?.n) as string | undefined;
       const all = it.methods.flatMap((one) => (one.node.body ? [...walk(one.node.body)] : []));
-      const given = field && all.find((one) => one.k === "assign" && one.a.n === field && one.b.k === "call" && /^get(Boolean|Int|String|Double)$/.test(one.b.n!));
+      const given = field && all.find((one) => one.k === "assign" && one.a.n === field && one.b.k === "call" && /^get(Boolean|Int|String|Double|SerializedComponent)$/.test(one.b.n!));
       if (!given) continue;
       const [key, otherwise] = given.b.args as Node[];
       const written = this.known.settings.get(String(key!.c));
       const value = written ?? otherwise?.c;
+      if (given.b.n === "getSerializedComponent") return value === undefined || value === "" ? undefined : null;
       if (value === undefined) return null;
       return given.b.n === "getBoolean" ? String(value) === "true" : given.b.n === "getString" ? String(value) : Number(value);
     }
@@ -1956,6 +1960,11 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const init = field.init as Node;
     const texts = (all: Node[]) => all.map((it) => (typeof it.c === "string" ? string(it.c) : refuse(at, `the static ${simple(type)}`)));
     let made: { type: string; code: string } | null = null;
+    const tag = this.filledTag(of, field, at);
+    if (tag) {
+      this.statics.set(id, { module, code: `pub(crate) fn ${snake(field.n!)}() -> Result<Compound, Error> {\n${tag}\n}` });
+      return { code: `${module}::${snake(field.n!)}()?`, type, mode: "own" };
+    }
     const filled = this.filled(of, field, at);
     if (filled) {
       this.statics.set(id, { module, code: `pub(crate) static ${name}: [${filled.of}; ${filled.count}] = [${filled.code}];` });
@@ -2017,6 +2026,25 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       const call = it.k === "do" ? (it.a as Node) : it;
       return call?.k === "call" && call.n === "put" && call.of && isIt(call.of) ? (call.args as Node[]) : refuse(at, `${field.n}, which a class fills in another way than with constants`);
     });
+  }
+
+  /** A tag that a class fills once and then only copies: made anew each time, by what the class does when it is there */
+  private filledTag(of: Class, field: Node, at: Node): string | null {
+    const isIt = (it: Node) => it.k === "id" && it.n === field.n && it.s === "field";
+    const type = field.t!;
+    if (simple(type) !== "CompoundTag" || field.init?.k !== "new" || field.init.args.length > 0) return null;
+    const blocks = (of.node.members as Node[]).filter((it) => it.k === "block" && it.static && [...walk(it)].some(isIt));
+    if (blocks.length !== 1) return null;
+    const onlyCopied = of.methods.every((it) => !it.node.body || [...walk(it.node.body)].every((one) => !isIt(one) || [...walk(it.node.body)].some((call) => call.k === "call" && call.n === "copy" && call.of === one)));
+    if (!onlyCopied) return refuse(at, `${field.n}, which a class changes later`);
+    const local = (it: unknown): unknown =>
+      Array.isArray(it) ? it.map(local) : it && typeof it === "object" ? (isIt(it as Node) ? { ...it, n: "made", s: "local_variable" } : Object.fromEntries(Object.entries(it).map(([key, value]) => [key, local(value)]))) : it;
+    const made = { k: "var", l: at.l, n: "made", t: type, s: "local_variable", init: field.init } as Node;
+    const result = { k: "return", l: at.l, a: { k: "id", l: at.l, n: "made", t: type, s: "local_variable" } } as unknown as Node;
+    const block = { k: "block", l: at.l, all: [made, ...(local(blocks[0]!.all) as Node[]), result] } as unknown as Node;
+    const body = new Body(this, { of, step: null, dynamic: of.name, self: null, context: null, target: { label: null, used: false, type, optional: false, inPlace: null } });
+    body.prepare(block, []);
+    return body.statements(block.all);
   }
 
   private filled(of: Class, field: Node, at: Node) {
@@ -2268,7 +2296,7 @@ ${inner.code}.write(output, &it)
     return stepOf(of.file) === step.java;
   }
 
-  /** A step without data is between two versions with the same items, those of the last one that has some */
+  /** What there is no version of its own for has the items and the data of entities of the last one that has some */
   lastTypes(version: string): string | undefined {
     const known = [...this.known.versions].map((it) => /^TYPES_(\w+)$/.exec(it)?.[1]).filter((it) => it !== undefined && versionNumber(it) <= versionNumber(version)) as string[];
     return known.sort((a, b) => versionNumber(b) - versionNumber(a))[0];

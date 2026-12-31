@@ -12,7 +12,8 @@ export const leaves = (node: Node | undefined): boolean => {
 
 const isLog = (it: Node) => it.k === "do" && it.a.k === "call" && /^(Protocol)?Logger$/.test(simple(it.a.o ?? "")) && /^(log|info|warning|severe|fine)$/.test(it.a.n!);
 
-type Setting = (node: Node) => string | number | boolean | null;
+/** `undefined` is Java's null, and `null` something else than a setting */
+type Setting = (node: Node) => string | number | boolean | undefined | null;
 
 /**
  * What only a program at the side of the player has, which signs messages with the account it is logged in with, and what it gives the
@@ -32,7 +33,7 @@ export const prune = (root: Node, setting: Setting) => {
   const missing = new Set([...walk(root)].filter((it) => it.k === "var" && isNeverThere(it.init)).map((it) => it.n));
   const isMissing = (it: Node) => (it.k === "id" && missing.has(it.n)) || isNeverThere(it);
 
-  const literal = (at: Node, c: string | number | boolean): Node => ({ k: "lit", l: at.l, t: at.t ?? "boolean", c });
+  const literal = (at: Node, c: string | number | boolean | undefined): Node => ({ k: "lit", l: at.l, t: at.t ?? "boolean", c });
 
   const expression = (node: Node): Node => {
     if (node.k === "call") {
@@ -140,12 +141,37 @@ export const prune = (root: Node, setting: Setting) => {
     }
   };
 
+  /**
+   * `tag = item.tag(); if (tag == null) item.setTag(tag = new CompoundTag());`: what the variable has is always what the item has, so the
+   * item is asked for it each time. Only where a method does this.
+   */
+  const share = (all: Node[]): Node[] => all.filter((it, index) => {
+    const from = it.init as Node | undefined;
+    if (it.k !== "var" || from?.k !== "call" || from.n !== "tag" || simple(from.o ?? "") !== "Item" || from.of?.k !== "id") return true;
+    const rest = all.slice(index + 1).flatMap((one) => [...walk(one)]);
+    const isTag = (one: Node | undefined) => one?.k === "id" && one.n === it.n;
+    const isItem = (one: Node | undefined) => one?.k === "id" && one.n === from.of.n;
+    const sets = rest.filter((one) => one.k === "call" && one.n === "setTag" && isItem(one.of));
+    const isBoth = (one: Node) => one.args[0].k === "assign" && isTag(one.args[0].a);
+    const both = sets.filter(isBoth);
+    const assigned = rest.filter((one) => one.k === "assign" && (isTag(one.a) || isItem(one.a)));
+    const last = rest.findLastIndex(isTag);
+    if (both.length === 0 || assigned.length !== both.length || sets.some((one) => !isBoth(one) && rest.indexOf(one) < last)) return true;
+    for (const one of both) one.args = [one.args[0].b];
+    for (const one of rest.filter(isTag)) {
+      const { l } = one;
+      for (const key of Object.keys(one)) delete one[key];
+      Object.assign(one, structuredClone(from), { l });
+    }
+    return false;
+  });
+
   const visit = (node: Node): Node => {
     for (const [key, it] of Object.entries(node)) {
       if (it === null || typeof it !== "object" || NOT_NODES.has(key)) continue;
       node[key] = Array.isArray(it) ? it.map((one: unknown) => (one !== null && typeof one === "object" ? visit(one as Node) : one)) : visit(it as Node);
     }
-    if (Array.isArray(node.all)) narrow(node.all = statements(node.all as Node[]));
+    if (Array.isArray(node.all)) narrow(node.all = share(statements(node.all as Node[])));
     for (const key of ["then", "else", "body"]) {
       const it = node[key] as Node | undefined;
       if (it && chosen(it) !== it) node[key] = chosen(it) ?? { k: "block", l: it.l, all: [] };
