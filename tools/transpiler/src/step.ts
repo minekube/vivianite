@@ -70,6 +70,7 @@ const BY_HAND: { getter: string; method: string; of?: string; rust: string; give
   { getter: "getRecipeRewriter", method: "handleSlotDisplay", rust: "slot_display(&self, wrapper: &mut Wrapper<'_>, name: &str) -> Result<bool, Error>", given: "wrapper, name" },
   { getter: "getRecipeRewriter", method: "handleSmithingTrimSlotDisplay", rust: "recipes(&self) -> rewriter::recipe::Format", given: "" },
   { getter: "getComponentRewriter", method: "processText", rust: "own_json(&self, object: &mut crate::json::Object) -> Result<(), Error>", given: "object" },
+  { getter: "getComponentRewriter", method: "processJsonObject", rust: "own_json(&self, object: &mut crate::json::Object) -> Result<(), Error>", given: "object" },
   { getter: "getComponentRewriter", method: "handleHoverEvent", of: "JsonObject", rust: `own_json_hover_event(&self, ${CONTEXT}, event: &mut crate::json::Object) -> Result<(), Error>`, given: "context, event" },
   { getter: "getItemRewriter", method: "storeOriginalHashedItemIfNeeded", rust: "stores_all_hashes(&self) -> bool", given: "" },
   { getter: "getItemRewriter", method: "handleItemToClient", rust: "own_item_to_client(&self) -> Option<rewriter::item::ItemToClient>", given: null },
@@ -225,7 +226,7 @@ export class StepWriter {
     const { fields, methods } = this.step.protocol;
     const kept = [...fields.values()].filter((it) => !this.world.fieldByHand(this.step.protocol, it.n!)).map((it) => it.init as Node | undefined).filter(isForTexts);
     // One that is only made to register packets
-    const made = () => methods.flatMap((it) => (it.node.body ? [...walk(it.node.body)] : [])).filter((it) => isForTexts(it) && stepOf(program.classes.get(erased(it.o ?? it.t!))?.file ?? ""));
+    const made = () => methods.flatMap((it) => (it.node.body ? [...walk(it.node.body)] : [])).filter((it) => isForTexts(it) && ((it.args as Node[])[0]?.n === "this" || stepOf(program.classes.get(erased(it.o ?? it.t!))?.file ?? "")));
     const own = kept.length > 0 ? kept : made();
     return own.length === 1 ? { code: "RULES", type: erased(own[0]!.o ?? own[0]!.t!), mode: "symbol", symbol: "rewriter" } : null;
   }
@@ -393,6 +394,16 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     if (gone.length > 0) parts.push(`fn removed_enchantment_effects(&self) -> &'static [&'static str] {\n&[${gone.map(string).join(", ")}]\n}`);
     const old = of("old enchantment").map((it) => it.key);
     if (old.length > 0) parts.push(`fn old_enchantments(&self) -> rewriter::old_enchantments::Unknown {\nrewriter::old_enchantments::Unknown { names: &[${old.map((it) => it.slice(it.indexOf(" ") + 1)).join(", ")}], is_json: ${old[0]!.split(" ")[0]} }\n}`);
+    const legacy = of("legacy enchantment").map((it) => it.key);
+    if (legacy.length > 0) parts.push(`fn legacy_enchantments(&self) -> rewriter::legacy_enchantments::Unknown {\nrewriter::legacy_enchantments::Unknown { names: &[${legacy.map((it) => it.slice(it.indexOf(" ") + 1)).join(", ")}], without_level: &[${of("legacy hidden levels").map((it) => it.key).join(", ")}], keeps_glowing: ${legacy[0]!.split(" ")[0]} }\n}`);
+    const sounds = of("legacy sound").map((it) => it.key);
+    if (sounds.length > 0) parts.push(`fn legacy_sounds(&self) -> &'static [rewriter::legacy_sounds::Sound] {\n&[\n${sounds.join(",\n")}\n]\n}`);
+    const objects = of("object replacement").map((it) => it.key);
+    if (objects.length > 0) parts.push(`fn object_replacements(&self) -> &'static [(crate::data::ObjectType, rewriter::legacy_items::Object)] {\nconst ALL: &[(crate::data::ObjectType, rewriter::legacy_items::Object)] = &[\n${objects.join(",\n")}\n];\nALL\n}`);
+    for (const it of of("legacy block entity")) {
+      if (it.refused) refused(it);
+      else parts.push(`fn legacy_block_entity(&self) -> Option<(i32, rewriter::legacy_items::BlockEntityHandler)> {\nSome((${it.key}, ${it.name}))\n}`);
+    }
     const effects = of("effect");
     if (effects.length > 0) {
       const lines = effects.map((it) => `${string(it.key)} => ${refused(it) || `${it.name}(effect).map(|_| true)`},`);
@@ -413,7 +424,9 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     if (!this.own("getMappingData") && getters.every((it) => !this.own(it)) && !world.configured.some((it) => it.step === step)) return null;
     const parts: string[] = [`fn is_backwards(&self) -> bool {\n${step.isBackwards}\n}`];
     const items = this.own("getItemRewriter") ? this.attempt(() => this.rewriter("getItemRewriter"))?.type : undefined;
-    if (step.isBackwards && items && !world.program.family(erased(items)).some((it) => /^Backwards(Structured)?ItemRewriter(Base)?$/.test(it.simple))) parts.push("fn backs_up_items(&self) -> bool {\nfalse\n}");
+    const isLegacy = !!items && world.program.family(erased(items)).some((it) => it.simple === "LegacyBlockItemRewriter");
+    if (this.legacyItems) parts.push(`fn legacy_items(&self) -> Option<&'static crate::data::LegacyItems> {\nSome(&tables::${this.legacyItems})\n}`);
+    if (step.isBackwards && items && (isLegacy || !world.program.family(erased(items)).some((it) => /^Backwards(Structured)?ItemRewriter(Base)?$/.test(it.simple)))) parts.push("fn backs_up_items(&self) -> bool {\nfalse\n}");
     if (step.table) parts.push(`fn data(&self) -> &'static StepData {\n&tables::${step.table}\n}`);
 
     const entities = this.attempt(() => this.rewriter("getEntityRewriter"));
@@ -555,6 +568,9 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     }
   }
 
+  /** The table of the blocks and items that a client before 1.12.2 doesn't know */
+  private legacyItems: string | null = null;
+
   /** What rewriters do when they are made, besides keeping what they are given */
   private constructors(): string[] {
     const { world, step } = this;
@@ -570,6 +586,12 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       for (const one of statements) {
         const call = one.k === "do" && one.a.k === "call" ? one.a : null;
         if (call && (call.n === "super" || call.n === "<init>" || call.n === "this")) {
+          // `LegacyBlockItemRewriter`: the name of a table
+          const [title, ...more] = (call.args as Node[]).filter((given) => typeof given.c === "string").map((given) => `LEGACY_ITEMS_${String(given.c).replaceAll(".", "_")}`);
+          if (title && more.length === 0 && world.program.family(of.name).some((it) => it.simple === "LegacyBlockItemRewriter") && world.known.tables.has(title)) {
+            this.legacyItems = title;
+            continue;
+          }
           // The types of a version are in its table
           if ((call.args as Node[]).some((given) => given.k === "lambda" || typeof given.c === "string")) this.problems.push(this.note(new Refused(one, "what a rewriter gives the class above it"), of));
           continue;

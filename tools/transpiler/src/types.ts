@@ -106,6 +106,10 @@ const KNOWN: Record<string, RustType> = {
   [`${API}protocol.packet.State`]: { kind: "copy", rust: "State" },
   [`${API}protocol.packet.PacketType`]: { kind: "copy", rust: "PacketType" },
   "com.viaversion.viabackwards.api.entities.storage.EntityReplacement": { kind: "copy", rust: "&'static rewriter::entity_data::Replacement" },
+  "com.viaversion.viabackwards.api.entities.storage.WrappedEntityData": { kind: "object", rust: "Vec<EntityData>" },
+  "com.viaversion.viabackwards.api.entities.storage.EntityObjectData": { kind: "copy", rust: "rewriter::legacy_items::Object" },
+  "com.viaversion.viabackwards.api.data.MappedLegacyBlockItem": { kind: "copy", rust: "&'static crate::data::LegacyItem" },
+  "com.viaversion.viaversion.util.IdAndData": { kind: "copy", rust: "rewriter::legacy_items::Block" },
   "com.viaversion.viabackwards.protocol.v1_14to1_13_2.storage.EntityPositionStorage1_14": { kind: "object", rust: "rewriter::position::Position" },
   "com.viaversion.viaversion.util.Unit": { kind: "copy", rust: "()" },
   "com.viaversion.viaversion.util.Key": { kind: "value", rust: "java::Key" },
@@ -155,7 +159,7 @@ export const entry = (type: string): [string, string] | null => {
   return /^(Hash|LinkedHash|Tree|Concurrent\w*|Bi|HashBi)?Map$/.test(name) ? [given[0] ?? "java.lang.Object", given[1] ?? "java.lang.Object"] : null;
 };
 
-export const isList = (type: string) => /^(List|ArrayList|LinkedList|Collection|IntList|IntArrayList|Collection|Deque|ArrayDeque|Queue)$/.test(simple(type));
+export const isList = (type: string) => /^(List|ArrayList|LinkedList|Collection|IntList|IntArrayList|Collection|Deque|ArrayDeque)$/.test(simple(type));
 export const isSet = (type: string) => /^(LongSet|LongOpenHashSet|Set|HashSet|LinkedHashSet|EnumSet|IntSet|IntOpenHashSet|IntArraySet|IntSortedSet|IntLinkedOpenHashSet)$/.test(simple(type));
 
 export class Types {
@@ -231,6 +235,10 @@ export class Types {
     if (simple(type) === "Optional") {
       const [value] = given();
       return value === undefined ? null : { kind: "value", rust: `Option<${value}>` };
+    }
+    if (/^(Concurrent\w*)?Queue$/.test(simple(type))) {
+      const inside = simple(element(type)) === "PacketWrapper" ? "crate::Wrapper<'static>" : this.of(element(type))?.rust;
+      return inside === undefined ? null : { kind: "object", rust: `java::Queue<${inside}>` };
     }
     const pair = entry(type);
     if (pair) {

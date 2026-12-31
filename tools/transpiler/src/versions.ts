@@ -46,7 +46,7 @@ const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalB
 const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17", "1_16", "1_14", "1_13_2", "1_13"];
 
 /** Before them everything stood in `Types`, and the types of data in enums */
-const OLDER: Record<string, { item: string; entities: string }> = { "1_12": { item: "WithData", entities: "EntityDataTypes1_12" } };
+const OLDER: Record<string, { item: string; entities: string }> = { "1_12": { item: "WithData", entities: "EntityDataTypes1_12" }, "1_9": { item: "WithData", entities: "EntityDataTypes1_9" } };
 
 export const versionNumber = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */

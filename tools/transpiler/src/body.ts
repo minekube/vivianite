@@ -98,6 +98,8 @@ interface Target {
   inPlace: string | null;
   /** Returns a part of what it was given, see [World.partOf] */
   isPart?: boolean;
+  /** Inside of a `try` that something comes after */
+  isTried?: boolean;
 }
 
 /** What surrounds the code */
@@ -159,7 +161,7 @@ export interface World {
   mutatesDeeply(method: Method, parameter: number): boolean;
   /** Makes the type of a class, if there is none yet */
   struct(of: Class, at: Node): void;
-  configure(body: Body, node: Node, kind: "filter" | "registry entry" | "entries" | "removed registry" | "tags" | "effect" | "removed effects" | "replacement" | "old enchantment", key: string, code: (name: string) => string): Value;
+  configure(body: Body, node: Node, kind: "filter" | "registry entry" | "entries" | "removed registry" | "tags" | "effect" | "removed effects" | "replacement" | "old enchantment" | "legacy enchantment" | "legacy hidden levels" | "legacy block entity" | "legacy sound" | "object replacement", key: string, code: (name: string) => string): Value;
   dynamic(value: Value, body: Body): string | null;
   /** Whether two components are written in the same way */
   isSameType(a: string, b: string): boolean;
@@ -189,6 +191,7 @@ export interface World {
   transformer(body: Body, node: Node, read?: Node): string | null;
   /** The table of entities that a class uses, if there is only one */
   onlyEntities(of: Class): string | null;
+  entityTable(step: Step | null): string | null;
   /** Which variable a name stands for, for a function that is written somewhere else than where its names are declared */
   readonly declared: WeakMap<Node, Node>;
   changesReceiver(method: Method): boolean;
@@ -1124,6 +1127,14 @@ export class Body {
     const [left, right] = [this.expression(a), this.expression(b)];
     if (left.symbol !== undefined || right.symbol !== undefined) return refuse(node, `whether ${left.symbol ?? "it"} is ${right.symbol ?? "it"}`);
     if (this.kind(from, a) !== "copy") return refuse(node, `the identity of ${simple(from)}`);
+    // Each version has types of its own, which are never those of another one, also when they have the same name
+    const table = this.world.entityTable(this.around.step);
+    const [constant, other] = left.code.startsWith("entity_type!(") ? [left.code, right.code] : [right.code, left.code];
+    const its = /^entity_type!\((\w+), /.exec(constant)?.[1];
+    if (table && its && its !== table && !other.startsWith("entity_type!(")) {
+      if (process.env.WARN) console.error(`${this.around.of.simple}:${node.l} ${its} in ${table}: ${other}`);
+      if (/^context\.entity\([\w.]+\)$/.test(other)) return op === "==" ? "false" : "true";
+    }
     if (left.optional || right.optional) return `${paren(this.optionalOwned(left, a, from))} ${op} ${this.optionalOwned(right, b, to)}`;
     return `${paren(this.owned(left, a))} ${op} ${paren(this.owned(right, b))}`;
   }
@@ -1444,6 +1455,10 @@ export class Body {
     if (simple(wanted) === "AttributeModifiers1_21.OverrideText") {
       if (of) this.bind(of, { code: of.rust, type: wanted, mode: "ref", of });
       return `let Some(${of ? of.rust : "_"}) = Some(${this.shared(value, node.a)}).filter(|it| it.text.is_some())`;
+    }
+    // Data of an entity whose value is an item
+    if (!of && node.a.k === "call" && /^(getValue|value)$/.test(node.a.n!) && simple(node.a.o ?? "") === "EntityData" && /^(Data)?Item$/.test(simple(wanted))) {
+      return `java::is_item(&${paren(this.expression(node.a.of!).code)}.value)`;
     }
     const tag = /^com\.viaversion\.nbt\.tag\.(\w+)Tag$/.exec(erased(wanted))?.[1];
     if (tag === undefined || simple(value.type) !== "Tag") return refuse(node, `whether a ${simple(value.type)} is a ${simple(wanted)}`);
@@ -2016,7 +2031,8 @@ export class Body {
   private declaration(node: Node): string {
     const of = this.variables.get(node)!;
     // A number of any kind is of the kind that it gets
-    const type = node.t === "java.lang.Number" && node.init && of.assigned.length === 0 ? this.expression(node.init).type : node.t!;
+    const isWide = node.t === "java.lang.Number" || (simple(node.t!) === "EntityReplacement" && node.init?.n === "getObjectData");
+    const type = isWide && node.init && of.assigned.length === 0 ? this.expression(node.init).type : node.t!;
     const name = of.rust;
     const isNullLater = of.assigned.some((it) => it.b?.k === "lit" && it.b.c === undefined) || (this.isAsked(of) && of.assigned.some((it) => it.b?.k === "call" && this.mayGiveNull(it.b)));
     if (!node.init) {
@@ -2450,7 +2466,14 @@ export class Body {
       const value = this.within(() => this.owned(this.expression(assigned.b), assigned.b, type));
       return `${name} = match (|| -> Result<_, Error> { Ok(${value}) })() {\nOk(it) => it,\n${arms()}\n};`;
     }
-    if ([...walk(node.body)].some((it) => ["return", "break", "continue"].includes(it.k) || (it.k === "assign" && it.a.k === "id"))) return refuse(node, "try with a way out");
+    const has = (kinds: string[]) => [...walk(node.body)].some((it) => kinds.includes(it.k) || (it.k === "assign" && it.a.k === "id"));
+    if (!has(["break", "continue"]) && has(["return"]) && target.inPlace === null && !target.label && !target.isPart && target.type !== "void") {
+      this.targets.push({ label: null, used: false, type: target.type, optional: target.optional, inPlace: null, isTried: true });
+      const code = this.within(() => this.statements(statements));
+      this.targets.pop();
+      return `match (|| -> Result<_, Error> {\n${code}\nOk(None)\n})() {\nOk(Some(it)) => return Ok(it),\nOk(None) => {}\n${arms()}\n}`;
+    }
+    if (has(["return", "break", "continue"])) return refuse(node, "try with a way out");
     const code = this.within(() => this.statements(statements));
     return `match (|| -> Result<(), Error> {\n${code}\nOk(())\n})() {\nOk(()) => {}\n${arms()}\n}`;
   }
@@ -2477,7 +2500,8 @@ export class Body {
       return `return Ok(${id !== "None" && value.optional && !value.made ? (target.optional ? `${value.code.split("|")[0]}.has_entity(${id}).then_some(${id})` : refuse(node, "an entity that can be missing")) : target.optional && id !== "None" && !(value.made && value.optional) ? `Some(${id})` : id});`;
     }
     if (target.type === "void") return `${value.code};\nreturn Ok(());`;
-    return `return Ok(${target.optional ? this.optionalOwned(value, node.a, target.type) : this.owned(value, node.a, target.type)});`;
+    const code = target.optional ? this.optionalOwned(value, node.a, target.type) : this.owned(value, node.a, target.type);
+    return `return Ok(${target.isTried ? `Some(${code})` : code});`;
   }
 
   /** The body of a loop, with a place where `continue` goes to if something has to happen there */

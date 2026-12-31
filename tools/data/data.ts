@@ -20,6 +20,7 @@ const BACKWARDS = assets("ViaBackwards");
 const OLD_ITEMS = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_13to1_12_2/data");
 const BIOMES = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_16_2to1_16_1/data");
 const REWIND = assets("ViaRewind");
+const LEGACY_COLORS = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_12to1_11_1/data");
 const ENTITY_TYPES = join(ROOT, "upstream/ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entities");
 
 class DataError extends Data.TaggedError("DataError")<{ message: string }> {}
@@ -516,6 +517,31 @@ const generate = Effect.gen(function* () {
     define(name, "TextMap", `TextMap(${pool.texts(all.toSorted(([a], [b]) => byBytes(a, b)).flatMap(([a, b]) => [a, b.join(" ")]))})`);
   }
 
+  // `LegacyBlockItemRewriter`: what ViaBackwards and ViaRewind show for the blocks and items of the version after, by their numbers
+  const colors = [...new TextDecoder().decode(yield* read(LEGACY_COLORS, "BlockColors1_11_1.java")).matchAll(/COLORS\[\d+\] = "([^"]+)"/g)].map((it) => it[1]!);
+  type Shown = Record<string, { id: number; data?: number; name?: string }>;
+  // Nobody asks for those that ViaBackwards has for 1.8 and 1.9
+  for (const [folder, versions] of [[BACKWARDS, ["1.10", "1.11", "1.11.1", "1.12"]], [REWIND, ["1.8", "1.9"]]] as const) for (const version of versions) {
+    const file = `item-mappings-${version}.json`;
+    const bytes = yield* read(folder, file);
+    const all = yield* attempt(file, () => JSON.parse(new TextDecoder().decode(bytes)) as Partial<Record<"items" | "block-items" | "blocks", Shown>>);
+    const legacy = (kinds: ("items" | "block-items" | "blocks")[]) => {
+      const made = new Map<number, string>();
+      for (const kind of kinds) for (const [key, { id, data = 0, name }] of Object.entries(all[kind] ?? {})) {
+        const [from, to] = key.split("-").map((it) => Number(it.split(":")[0])) as [number, number?];
+        const of = key.includes(":") ? Number(key.split(":")[1]) & 0xffff : 0xffff;
+        if (kind !== "blocks" && name === undefined) throw new Error(`${file}: ${key} has no name`);
+        for (let it = from; it <= (to ?? from); it++) {
+          const shown = kind === "blocks" ? undefined : to === undefined ? name! : name!.replaceAll("%color%", colors[it - from] ?? "Unknown color");
+          made.set(it * 0x10000 + of, `LegacyItem { key: 0x${(it * 0x10000 + of).toString(16).toUpperCase()}, id: ${id}, data: ${data}, name: ${shown === undefined ? "None" : `Some("\\u{a7}f${shown}")`} }`);
+        }
+      }
+      return [...made].sort(([a], [b]) => a - b).map(([, it]) => it).join(", ");
+    };
+    const tables = yield* attempt(file, () => `LegacyItems { items: &[${legacy(["items", "block-items"])}], blocks: &[${legacy(["blocks", "block-items"])}] }`);
+    define(`LEGACY_ITEMS_${constant(version)}`, "LegacyItems", tables);
+  }
+
   // Without the setting for more of them
   define("CHANNELS_1_12_TO_1_13", "TextMap", `TextMap(${pool.texts(Object.entries(yield* json<Record<string, string>>("channelmappings-1.13.json")).sort(([a], [b]) => byBytes(a, b)).flat())})`);
 
@@ -565,7 +591,7 @@ const generate = Effect.gen(function* () {
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
 use super::connections::{Attached, BlockKind, Connections};
-use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
+use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, LegacyItem, LegacyItems, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");
 

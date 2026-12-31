@@ -364,7 +364,7 @@ export class Vivianite implements World {
   private putBy(of: Class): Step | null {
     for (const step of this.steps.values()) {
       const all = step.protocol.methods.filter((it) => it.name === "init" && it.node.body).flatMap((it) => [...walk(it.node.body)]);
-      if (all.some((it) => it.k === "call" && it.n === "put" && it.args.length === 1 && it.args[0].k === "new" && it.args[0].args.length === 0 && erased(it.args[0].o) === of.name)) return step;
+      if (all.some((it) => it.k === "call" && it.n === "put" && it.args.length === 1 && it.args[0].k === "new" && (it.args[0].args as Node[]).every((one) => simple(one.t ?? "") === "UserConnection") && erased(it.args[0].o) === of.name)) return step;
     }
     return null;
   }
@@ -1214,6 +1214,8 @@ export class Vivianite implements World {
     const above = this.program.classes.get(erased(node.o!));
     for (const it of above ? this.program.below(above.name) : []) {
       const gives = it.methods.find((one) => one.name === node.n)?.node.body?.all?.[0]?.a as Node | undefined;
+      // Only another platform has it
+      if (gives?.k === "lit" && gives.c !== undefined) return gives.c;
       // Nobody starts us with properties of Java
       const isAlsoProperty = gives?.k === "bin" && gives.op === "||" && `${simple(gives.b.o ?? "")}.${gives.b.n}` === "Boolean.getBoolean";
       const field = (isAlsoProperty ? gives.a.n : gives?.n) as string | undefined;
@@ -1567,7 +1569,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   /** What is in a field of the only object of a class, and what looks at it from there */
   private inField(body: Body, node: Node): { field: Node; inner: Body } | null {
-    if (node.k !== "id" || node.s !== "field") return null;
+    if ((node.k !== "id" && !(node.k === "sel" && node.static)) || node.s !== "field") return null;
     for (let of: Class | null | undefined = this.program.classes.get(erased(node.o ?? "")) ?? body.around.of; of; of = of.outer) {
       const field = of.fields.get(node.n!);
       if (field) return field.init && this.life(of) === "one" ? { field, inner: new Body(this, { ...body.around, of, dynamic: of.name }) } : null;
@@ -1596,6 +1598,14 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const given = (code: string, type: string, mode: "mut" | "own"): Node => ({ k: "given", l: node.l, t: type, value: { code, type, mode } });
     const call: Node = { k: "call", l: node.l, static: true, o: of.name, n: method.name, sig: method.sig, t: method.node.t!, args: [given("wrapper", WRAPPER, "mut"), given("value", method.sig[1]!, "own")] };
     return `{\nlet value = wrapper.read(${from.code})?;\nlet value = ${inner.owned(inner.expression(call), call, method.node.t!)};\nwrapper.write(${to.code}, value);\n}`;
+  }
+
+  /** The types that a step knows its entities by */
+  entityTable(step: Step | null): string | null {
+    const rewriter = step && this.program.method(step.protocol.name, "getEntityRewriter", [])?.node.t;
+    const found = rewriter ? this.program.method(erased(rewriter), "typeFromId", ["int"]) : null;
+    const name = found?.node.body ? [...walk(found.node.body)].map((it) => /^EntityTypes(\d\w*?)(?:\.EntityType)?$/.exec(simple(it.o ?? ""))?.[1]).find((it) => it !== undefined) : undefined;
+    return name ? `ENTITY_TYPES_${name.toUpperCase()}` : null;
   }
 
   onlyEntities(of: Class): string | null {
@@ -1846,7 +1856,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const defaults: string[] = [];
     const isRecord = of.node.kind === "record";
     const constructors = of.methods.filter((it) => it.name === "<init>");
-    const hasDefault = !isRecord && (constructors.length === 0 || constructors.some((it) => it.sig.length === 0) || (this.program.is(of.name, `${VIA}api.data.entity.EntityTracker`) && constructors.every((it) => it.node.body?.all.length === 1)));
+    const hasDefault = !isRecord && (constructors.length === 0 || constructors.some((it) => it.sig.length === 0) || (this.program.is(of.name, `${VIA}api.connection.StoredObject`) && constructors.every((it) => it.node.body?.all.length === 1)) || (this.program.is(of.name, `${VIA}api.data.entity.EntityTracker`) && constructors.every((it) => it.node.body?.all.length === 1)));
     const all = [...of.fields.values()].filter((it) => !it.static);
     // The types of fields are structs too. `false` if there is none for one of them.
     const isThere = (type: string) => (type.match(/[\w.]+/g) ?? []).every((one) => {
@@ -1902,7 +1912,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
         if (/^ITEM1_(8|13(_2)?)_SHORT_ARRAY$/.test(name)) return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
         const arrays = { ITEM1_20_2_ARRAY: "1_20_3", ITEM1_13_2_ARRAY: "1_20", ITEM1_13_ARRAY: "1_13", ITEM1_8_ARRAY: "1_12", }[name];
         if (arrays) return { code: `&TYPES_${arrays}.items`, type: node.t!, mode: "symbol", symbol: "type" };
-        const list = /^ENTITY_DATA_LIST(1_12)$/.exec(name)?.[1];
+        const list = /^ENTITY_DATA_LIST(1_9|1_12)$/.exec(name)?.[1];
         if (list) return { code: `&TYPES_${list}.entity_data`, type: node.t!, mode: "symbol", symbol: "type" };
         if (/^ITEM1_(20_2|13_2|13|8)$/.test(name)) return { code: `&OPTIONAL_${name}`, type: node.t!, mode: "symbol", symbol: "type", optional: true };
         const of = this.program.classes.get(erased(owner))!;
@@ -2188,6 +2198,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     const value = (it: Node, known: Known): Node => {
       if (it.c !== undefined) return it;
       if (it.k === "id" && known.has(it.n!)) return known.get(it.n!)!;
+      if (it.k === "new" && !it.body && this.program.classes.get(it.t ?? "")?.node.kind === "record") return { ...it, args: (it.args as Node[]).map((one) => value(one, known)) };
       if (it.k === "cast") {
         const inside = value(it.a, known);
         const bits = ({ byte: 24, short: 16, int: 0 } as Record<string, number>)[it.t!];
@@ -2296,7 +2307,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (!all?.length) return null;
     const init = field.init as Node;
     // The last value of a key counts. How many are expected doesn't.
-    const isEmpty = (init.k === "new" || (init.k === "call" && init.n === "create")) && (init.args as Node[]).every((it) => typeof it.c === "number");
+    const isEmpty = (init.k === "new" || (init.k === "call" && init.n === "create")) && (init.args as Node[]).every((it) => it.k === "lit" && typeof it.c !== "boolean");
     const last = [...new Map(all.map((it) => [it[0]!.c, it])).values()];
     const made = !isEmpty ? null : all[0]!.length === 1 ? this.list(last.map((it) => it[0]!)) : this.pairs(last);
     return made ?? refuse(at, `what is put into ${field.n}`);
@@ -2352,6 +2363,14 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
 
   private constant(it: Node): { code: string; type: string } | null {
     if (typeof it.c === "string") return { code: string(it.c), type: "&str" };
+    // A record of numbers
+    const of = it.k === "new" ? this.program.classes.get(it.t ?? "") : undefined;
+    if (of?.node.kind === "record" && (it.args as Node[]).every((one) => /^(boolean|number)$/.test(typeof one.c))) {
+      this.struct(of, it);
+      const type = `${this.moduleOf(of)}::${this.name(of)}`;
+      const names = [...of.fields].filter(([, one]) => !one.static).map(([name]) => variable(name));
+      return { code: `${type} { ${names.map((name, index) => `${name}: ${it.args[index].c}`).join(", ")} }`, type };
+    }
     return typeof it.c === "number" ? { code: String(it.c), type: "i32" } : null;
   }
 
