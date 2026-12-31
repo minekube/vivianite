@@ -451,6 +451,8 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const code = this.ownItem(it);
       if (code) parts.push(code);
     }
+    const json = texts && [...world.program.family(texts.type)].map((it) => world.known.byHand.get(`${this.step.name} ${it.simple}.handleTranslate/2`)).find((it) => it);
+    if (json) parts.push(`fn handle_translate_json(&self, _: Rules, object: &mut crate::json::Object, key: &str) -> Result<(), Error> {\n${json.path}::${json.name}(object, key)\n}`);
     for (const it of HOOKS) {
       const code = this.hook(it);
       if (code) parts.push(code);
@@ -629,6 +631,14 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
     const family = [...world.program.family(entities.type)];
     const of = family[0]!;
     const method = of.methods.find((it) => it.name === "onMappingDataLoaded" && it.node.body);
+    // What an entity has besides is translated like what stands anywhere else
+    const spawning = ((method?.node.body.all ?? []) as Node[]).filter((it) => it.k === "do" && it.a.k === "call" && it.a.n === "spawnEntityData");
+    if (method && spawning.length > 0) this.attempt(() => {
+      const body = new Body(world, { ...this.body.around, of, dynamic: of.name });
+      body.prepare(method.node.body, method.node.params);
+      body.statements((method.node.body.all as Node[]).filter((it) => it.k === "var" && it.init?.k === "lambda"));
+      for (const it of spawning) body.expression(it.a);
+    }, of);
     const told = world.configured.filter((it) => it.step === this.step && it.kind === "replacement");
     for (const it of told) if (it.refused) this.problems.push(`${it.refused.of.file.split("/").at(-1)}:${it.refused.at.l} ${it.refused.shape}`);
     const lines = told.map((it) => `rewriter::entity_data::Replacement { of: ${it.key}, name: None, spawn: ${it.code === "" ? "None" : `Some(${it.name})`} },`);
@@ -640,7 +650,10 @@ added: [${list("added", tags.slice(0, this.tagsBefore))}, ${list("added", tags.s
       const chain: Node[] = [];
       for (let one: Node | undefined = it.k === "do" ? it.a : undefined; one; one = one.of) if (one.k === "call") chain.unshift(one);
       const [first, second, ...rest] = chain;
+      // Something that is used below
+      if (it.k === "var" && it.init?.k === "lambda") return;
       if (first?.n === "onMappingDataLoaded" && !second) return;
+      if (second?.n === "spawnEntityData" && rest.length === 0) return;
       if (first?.n !== "mapEntityTypeWithData" || rest.length > 0 || (second && !/^(tag|json|plain)Name$/.test(second.n!))) return void refuse(it, "what stands for an entity");
       const name = first.args[0].n as string;
       const words = name.toLowerCase().split("_").map((one) => one[0]!.toUpperCase() + one.slice(1)).join(" ");

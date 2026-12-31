@@ -245,7 +245,10 @@ const filtered = (write: (body: Body, node: Call, name: string) => string, also:
     ...(it.type ? [`event.is${it.exact ? "_exactly" : "_a"}(${it.type})`] : []), ...(it.index ? [`event.data.index == ${it.index}`] : []), ...(it.kind ? [`event.data.kind == ${it.kind}`] : []),
     ...(it.isKept === undefined ? [] : [`${it.isKept ? "" : "!"}event.keeps_type`]),
   ];
-  return body.world.configure(body, node, "filter", conditions.join(" && "), (name) => write(body, node, name));
+  // `TEXT_DISPLAY_22`: the type and the place that it is for
+  const part = [/"(\w+)"/.exec(it.type ?? "")?.[1], it.index].filter((one) => one).join("_");
+  const own = body.world.partByHand(body, node, part);
+  return body.world.configure(body, node, "filter", conditions.join(" && "), (name) => (own ? `use ${own} as ${name};` : write(body, node, name)));
 };
 
 const simpleFilter = (code: (it: string) => string) => filtered((body, node, name) => `fn ${name}(${EVENT}) -> Result<(), Error> {\n${code(body.copy(node.args[0]!, "int"))}\nOk(())\n}`);
@@ -264,7 +267,7 @@ const dataValue: Entry = (body, node, change) => {
   if (inside) {
     // Java gives the object itself, so whoever changes it changes the data
     const of = paren(body.expression(node.of!, change).code);
-    return { code: `java::data_${inside}${change ? "_mut" : ""}(${change ? "&mut " : "&"}${of}.value)?`, type: node.t!, mode: change ? "mut" : "ref" };
+    return { code: `java::data_${inside}${change ? "_mut" : ""}(${change ? "&mut " : "&"}${of}.value)?`, type: node.t!, mode: change ? "mut" : "ref", optional: inside === "item" && !change };
   }
   if (/^(int|java\.lang\.Integer)$/.test(node.t!)) return own(`java::data_number(&${paren(body.expression(node.of!).code)}.value)?`, node.t!, true);
   const value = `&${paren(body.expression(node.of!).code)}.value`;
@@ -1693,6 +1696,15 @@ None => drop(${items}.remove(&${key.code})),
   "ComponentRewriter.processText/2": processText,
   "ComponentRewriterBase.processText/2": processText,
   "Mappings.isIntIdIdentity/1": (body, node) => own(`rewriter::keeps_ids(${body.expression(node.args[0]!).code})`, "boolean"),
+  "ComponentUtil.emptyJsonComponent/0": (_, node) => own("text::convert::empty_json()", node.t!.replace("JsonObject", "JsonElement")),
+  "Base64.getEncoder/0": (_, node) => symbol("base64", node.t!),
+  "Base64.getDecoder/0": (_, node) => symbol("base64", node.t!),
+  "Base64.Encoder.encodeToString/1": "java::to_base64($1)",
+  "Base64.Decoder.decode/1": (body, node) => {
+    const text = node.args[0]!;
+    if (text.k !== "call" || text.n !== "getBytes" || !isText(text.of?.t)) return refuse(node, "Base64 that isn't a text");
+    return own(`java::from_base64(${body.text(body.expression(text.of!), text.of!)})?`, node.t!);
+  },
   "ComponentUtil.tagToJson/1": (body, node) => {
     const tag = body.expression(node.args[0]!);
     if (tag.optional) return own(`${body.argument(node.args[0]!, node.sig![0]!, true, false)}.map(text::convert::tag_to_json).transpose()?`, node.t!, true);
