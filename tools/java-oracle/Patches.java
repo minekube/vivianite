@@ -38,6 +38,8 @@ final class Patches {
                 code.with(element);
             } else if (call.owner().asSymbol().equals(CHANCE)) {
                 code.invokestatic(ClassDesc.of("FixedRandom"), call.name().stringValue(), call.typeSymbol().insertParameterTypes(0, CHANCE));
+            } else if (call.name().equalsString("encryptNonce")) {
+                code.invokestatic(ClassDesc.of("FixedRandom"), "encryptNonce", call.typeSymbol());
             } else if (call.owner().asInternalName().equals("java/util/UUID") && call.name().equalsString("randomUUID")) {
                 code.invokestatic(ClassDesc.of("FixedRandom"), "randomUUID", call.typeSymbol());
             } else {
@@ -48,7 +50,7 @@ final class Patches {
             final byte[] bytes = jar.getInputStream(entry).readAllBytes();
             // The names of classes and methods stand in it as they are
             final String text = new String(bytes, StandardCharsets.ISO_8859_1);
-            if (!text.contains("java/util/concurrent/ThreadLocalRandom") && !text.contains("randomUUID")) continue;
+            if (!text.contains("java/util/concurrent/ThreadLocalRandom") && !text.contains("randomUUID") && !text.contains("encryptNonce")) continue;
             final Path file = classes.resolve(entry.getName());
             Files.createDirectories(file.getParent());
             Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(bytes), transform));
@@ -127,7 +129,7 @@ final class Patches {
             code.invokestatic(ClassDesc.of("Repairs"), "copy", MethodTypeDesc.of(list, list));
             copies[0]++;
         });
-        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(jar.getInputStream(jar.getEntry(BOATS)).readAllBytes()), transform);
+        final byte[] changed = ClassFile.of().transformClass(ClassFile.of().parse(Files.exists(file) ? Files.readAllBytes(file) : jar.getInputStream(jar.getEntry(BOATS)).readAllBytes()), transform);
         if (copies[0] != 1) throw new IllegalStateException("the boats of 1.21 to 1.21.2 are sent " + copies[0] + " times, not once");
         Files.createDirectories(file.getParent());
         Files.write(file, changed);
@@ -161,6 +163,7 @@ final class Patches {
         try (var jar = new JarFile(jarPath.toFile())) {
             // It can be there from the last time
             Files.deleteIfExists(classes.resolve(EXPLOSIONS));
+            Files.deleteIfExists(classes.resolve(BOATS));
             fixRandom(jar, classes);
             copyParticles(classes);
             copyExplosionParticles(jar, classes);

@@ -70,6 +70,8 @@ final class Tags {
             components.add(data.getDataComponentSerializerMappings());
             if (data.changedEnvironmentAttributes() != null) environment.changed.addAll(data.changedEnvironmentAttributes());
             if (data.changedBlocks() != null) data.changedBlocks().forEach(it -> blocks.changed.add(data.getFullBlockMappings().identifier(it)));
+            if (protocol instanceof com.viaversion.viaversion.protocols.v1_19_1to1_19_3.Protocol1_19_1To1_19_3) translations.changed.addAll(List.of("commands.locate.poi.invalid",
+                "commands.locate.biome.invalid", "multiplayer.disconnect.missing_public_key", "multiplayer.disconnect.invalid_public_key"));
             if (protocol instanceof BackwardsProtocol<?, ?, ?, ?> backwards) translations.changed.addAll(TranslatableMappings.translatablesFor(backwards).keySet());
         }
         environment.all.addAll(List.of("visual/sky_color", "visual/has_sky_occluder", "audio/background_music"));

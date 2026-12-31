@@ -1,3 +1,8 @@
+import java.math.BigInteger;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -45,6 +50,21 @@ public final class FixedRandom {
     private static long timesAsked(final String method) {
         final long calls = StackWalker.getInstance().walk(all -> all.filter(it -> it.getMethodName().equals(method)).count());
         return Math.max(calls - 1, 0);
+    }
+
+    /** `CipherUtil.encryptNonce`, whose padding is made of random numbers: `rsa.rs` has the same */
+    public static byte[] encryptNonce(final byte[] publicKey, final byte[] nonce) throws GeneralSecurityException {
+        final var key = (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(publicKey));
+        final int length = (key.getModulus().bitLength() + 7) / 8;
+        if (nonce.length > length - 11) throw new GeneralSecurityException("too much for the key");
+        final byte[] message = new byte[length];
+        message[1] = 2;
+        for (int i = 0; i < length - 3 - nonce.length; i++) message[i + 2] = (byte) ((RANDOM >>> (56 - i % 8 * 8) & 0xFF) % 255 + 1);
+        System.arraycopy(nonce, 0, message, length - nonce.length, nonce.length);
+        final byte[] number = new BigInteger(1, message).modPow(key.getPublicExponent(), key.getModulus()).toByteArray();
+        final byte[] bytes = new byte[length];
+        for (int i = 0; i < Math.min(length, number.length); i++) bytes[length - 1 - i] = number[number.length - 1 - i];
+        return bytes;
     }
 
     public static UUID randomUUID() {

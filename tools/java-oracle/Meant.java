@@ -374,13 +374,13 @@ final class Meant {
             final boolean isSizeFirst = server.olderThan(ProtocolVersion.v1_20_3);
             if (type == 0 && isSizeFirst) number(packet, width, height);
             if (type < 2 || type >= 15 && type < 20) Types.STRING.write(packet, random.nextInt(3) == 0 ? "group" : "");
-            if (type < 19 || type == 22) number(packet, random.nextInt(3)); // Its place in the book
+            if ((type < 19 || type == 22) && server.newerThanOrEqualTo(ProtocolVersion.v1_19_3)) number(packet, random.nextInt(3)); // Its place in the book
             if (type == 0 && !isSizeFirst) number(packet, width, height);
             if (type == 1) number(packet, width);
             final int ingredients = type == 0 ? width * height : type == 1 ? width : type >= 15 && type < 20 ? 1 : type == 20 || type == 21 ? 3 : type == 23 ? 2 : 0;
             for (int one = 0; one < ingredients; one++) ingredient(packet);
             if (type < 2 || type >= 15 && type < 21 || type == 23) items(packet, 1);
-            if (type == 0) packet.writeBoolean(random.nextBoolean());
+            if (type == 0 && server.newerThanOrEqualTo(ProtocolVersion.v1_19_4)) packet.writeBoolean(random.nextBoolean());
             if (type >= 15 && type < 19) {
                 packet.writeFloat(random.nextInt(3));
                 number(packet, random.nextInt(300));

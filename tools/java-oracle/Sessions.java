@@ -231,7 +231,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -375,6 +375,13 @@ final class Sessions {
             final ByteBuf text = Unpooled.buffer();
             Types.STRING.write(text, new Json(random).of(tags.text(3, false)));
             body = ByteBufUtil.getBytes(text);
+        } else if (type == ClientboundLoginPackets.CUSTOM_QUERY && random.nextBoolean()) {
+            // How a proxy asks who the player is, up to the version that both of them speak
+            final ByteBuf query = Unpooled.buffer();
+            Types.VAR_INT.writePrimitive(query, random.nextInt(4));
+            Types.STRING.write(query, "velocity:player_info");
+            query.writeBytes(new byte[][]{{}, {1}, {2}, {4}, {-1}, {4, 5}}[random.nextInt(6)]);
+            body = ByteBufUtil.getBytes(query);
         } else {
             body = new byte[0];
         }
@@ -590,7 +597,6 @@ final class Sessions {
 
     /** Recipes, what the player knows of them, and clicks on them */
     private boolean recipes(final List<Packet> played) {
-        if (server.olderThan(ProtocolVersion.v1_20_3)) return true;
         final var toClient = serverProtocol().getPacketTypesProvider();
         final var toServer = manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider();
         final boolean hasDisplays = server.newerThanOrEqualTo(ProtocolVersion.v1_21_2);
@@ -720,6 +726,15 @@ final class Sessions {
             if (session(played).getProtocolInfo().getServerState() != State.PLAY) return true;
             final var tracker = last.getEntityTracker(serverProtocol().getClass());
             if (!toClient(played, around.packets(tracker == null || !tracker.hasClientEntityId() ? 5 : tracker.clientEntityId()))) return false;
+        }
+        return true;
+    }
+
+    private boolean around1_19_3(final List<Packet> played) {
+        if (!Around1_19_3.isMeant(client, server)) return true;
+        final var around = new Around1_19_3(random, tags, serverProtocol(), manager.getProtocolPath(client, server).getFirst().protocol(), client, server);
+        for (int i = random.nextInt(5); i > 0; i--) {
+            for (final var it : around.packets()) if (!all(played, it.direction(), List.of(it.packet()))) return false;
         }
         return true;
     }
@@ -972,8 +987,40 @@ final class Sessions {
     private boolean hasNoText(final List<Packet> played, final byte[] packet) {
         if (client.newerThan(ProtocolVersion.v1_19_3) || server.olderThan(ProtocolVersion.v1_20_3) ) return false;
         final var types = serverProtocol().getPacketTypesProvider();
+        if (client.olderThan(ProtocolVersion.v1_19_3) && session(played).getProtocolInfo().getServerState() == State.PLAY && hasNoName(packet)) return true;
         final int place = packet[0] == types.unmappedClientboundType(State.PLAY, "SERVER_DATA").getId() ? 1 : packet[0] == types.unmappedClientboundType(State.PLAY, "OPEN_SCREEN").getId() ? 3 : packet.length;
         return place < packet.length && packet[place] == 0 && session(played).getProtocolInfo().getServerState() == State.PLAY;
+    }
+
+    /** A message of nobody. If the kind of the message is an unknown one, a step to 1.19.1 leaves it out before anybody misses the name. */
+    private boolean hasNoName(final byte[] packet) {
+        final var types = serverProtocol().getPacketTypesProvider();
+        final boolean isSigned = packet[0] == types.unmappedClientboundType(State.PLAY, "PLAYER_CHAT").getId();
+        if (!isSigned && packet[0] != types.unmappedClientboundType(State.PLAY, "DISGUISED_CHAT").getId()) return false;
+        final ByteBuf chat = Unpooled.wrappedBuffer(packet).skipBytes(1);
+        try {
+            if (isSigned) {
+                if (server.newerThanOrEqualTo(ProtocolVersion.v1_21_5)) Types.VAR_INT.readPrimitive(chat);
+                chat.skipBytes(16);
+                Types.VAR_INT.readPrimitive(chat);
+                Types.OPTIONAL_SIGNATURE_BYTES.read(chat);
+                Types.STRING.read(chat);
+                chat.skipBytes(16);
+                for (int seen = Types.VAR_INT.readPrimitive(chat); seen > 0; seen--) if (Types.VAR_INT.readPrimitive(chat) == 0) chat.skipBytes(256);
+                Types.TRUSTED_OPTIONAL_TAG.read(chat);
+                if (Types.VAR_INT.readPrimitive(chat) == 2) {
+                    if (server.newerThanOrEqualTo(ProtocolVersion.v26_3)) Types.BIT_SET.read(chat);
+                    else Types.LONG_ARRAY_PRIMITIVE.read(chat);
+                }
+            } else if (Types.TRUSTED_TAG.read(chat) == null) {
+                return true;
+            }
+            Types.VAR_INT.readPrimitive(chat);
+            return Types.TRUSTED_TAG.read(chat) == null;
+        } catch (final RuntimeException e) {
+            // It fails anyway
+            return false;
+        }
     }
 
     private boolean mayFail() {
@@ -1078,6 +1125,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_19_3)) return com.viaversion.viaversion.api.type.types.version.Types1_19.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_19_4)) return com.viaversion.viaversion.api.type.types.version.Types1_19_3.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_20)) return com.viaversion.viaversion.api.type.types.version.Types1_19_4.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_20_2)) return com.viaversion.viaversion.api.type.types.version.Types1_20.ENTITY_DATA_TYPES.values();

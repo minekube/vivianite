@@ -279,6 +279,20 @@ final class Before1_20_5 {
                 tag.put("effects", effects);
                 return tag;
             }
+            case "chat_type" -> {
+                final Supplier<Tag> parameters = tags.list(tags.word("sender", "content", "target", "team_name", "a"));
+                final Supplier<Tag> style = () -> tags.compound("color", tags.word("gray", "a"), "bold", tags.bool(), "italic", number());
+                final Supplier<Tag> look = () -> {
+                    final CompoundTag tag = tags.compound("parameters", parameters, "parameters", parameters, "parameters", number(), "style", style);
+                    if (!tags.oneIn(20)) tag.putString("translation_key", tags.any("chat.type.text", "a \"%s\""));
+                    // Around all of that until 1.19
+                    if (tags.oneIn(2)) tag.put("decoration", tag.copy());
+                    return tag;
+                };
+                final CompoundTag tag = tags.compound("narration", look, "overlay", look);
+                if (!tags.oneIn(12)) tag.put("chat", look.get());
+                return tag;
+            }
             case "trim_pattern" -> {
                 final CompoundTag tag = tags.compound("description", (Supplier<Tag>) () -> tags.text(1, false), "a", number());
                 if (!tags.oneIn(60)) tag.putString("template_item", tags.any("host", "minecraft:raiser", "silence", "minecraft:eye") + "_armor_trim_smithing_template");
