@@ -36,7 +36,7 @@ const KINDS: Record<string, string> = {
   "Types.COMPOUND_TAG": "Shape(&COMPOUND)", "Types.VILLAGER_DATA": "VarInts(3)", "Types.OPTIONAL_VAR_INT": "OptionalVarInt",
   "Types.OPTIONAL_GLOBAL_POSITION": "OptionalGlobalPosition", "Types.VECTOR3F": "Fixed(12)", "Types.QUATERNION": "Fixed(16)",
   "Types.RESOLVABLE_PROFILE": "Shape(&RESOLVABLE_PROFILE)", "PaintingVariant.TYPE1_21_2": "Painting",
-  "PaintingVariant.TYPE1_21": "Painting1_21", "Types.ITEM1_20_2": "Item", "Types.ITEM1_13_2": "Item", "Types.ITEM1_13": "Item", "Types.ITEM1_8": "Item", "Types.NAMED_COMPOUND_TAG": "NamedCompound", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
+  "PaintingVariant.TYPE1_21": "Painting1_21", "Types.ITEM1_20_2": "Item", "Types.ITEM1_13_2": "Item", "Types.ITEM1_13": "Item", "Types.ITEM1_8": "Item", "RewindTypes.COMPRESSED_NBT_ITEM": "Item", "Types.NAMED_COMPOUND_TAG": "NamedCompound", "WolfVariant.TYPE": "Shape(&WOLF1_21)",
   "item": "Item", "particle": "Particle", ".particleType": "Particle", "particles": "Particles",
 };
 /** Numbers that a step changes, which only their names say */
@@ -46,7 +46,7 @@ const BLOCKS: Record<string, string> = { blockStateType: "BlockState", optionalB
 const TAGGED = ["1_20_3", "1_20_2", "1_20", "1_19_4", "1_19_3", "1_19", "1_18", "1_17", "1_16", "1_14", "1_13_2", "1_13"];
 
 /** Before them everything stood in `Types`, and the types of data in enums */
-const OLDER: Record<string, { item: string; entities: string }> = { "1_8": { item: "WithData", entities: "EntityDataTypes1_8" }, "1_12": { item: "WithData", entities: "EntityDataTypes1_12" }, "1_9": { item: "WithData", entities: "EntityDataTypes1_9" } };
+const OLDER: Record<string, { item: string; entities: string }> = { "1_7": { item: "Packed", entities: "EntityDataTypes1_7_6_10" }, "1_8": { item: "WithData", entities: "EntityDataTypes1_8" }, "1_12": { item: "WithData", entities: "EntityDataTypes1_12" }, "1_9": { item: "WithData", entities: "EntityDataTypes1_9" } };
 
 export const versionNumber = (version: string) => version.split("_").reduce((all, it, index) => all + Number(it) * 1000 ** (3 - index), 0);
 /** Which chunks there are since when */
@@ -63,10 +63,10 @@ export class Versions {
     const all = program.classes.get(`${API}type.types.version.VersionedTypes`)!;
     for (const version of TAGGED) this.known.set(version, this.tagged(version));
     for (const [version, { item, entities }] of Object.entries(OLDER)) {
-      const of = program.classes.get(`${API}minecraft.entitydata.types.${entities}`)!;
-      const kinds = [...of.fields].filter(([, it]) => it.init?.k === "new" && simple(it.t ?? "") === entities).map(([title, it]) => (title === "OPTIONAL_BLOCK_STATE" ? "OptionalBlockState" : KINDS[name(it.init.args[0])]) ?? refuse(it, `the type ${name(it.init.args[0])} of data of ${entities}`));
+      const of = program.classes.get(`${API}minecraft.entitydata.types.${entities}`) ?? program.classes.get(`com.viaversion.viarewind.api.minecraft.entitydata.${entities}`)!;
+      const kinds = [...of.fields].filter(([, it]) => it.init?.k === "new" && simple(it.t ?? "") === entities).map(([title, it]) => (title === "OPTIONAL_BLOCK_STATE" ? "OptionalBlockState" : KINDS[name(it.init.args.at(-1))]) ?? refuse(it, `the type ${name(it.init.args.at(-1))} of data of ${entities}`));
       this.known.set(version, `static READERS_${version}: LazyReaders = LazyLock::new(Vec::new);
-pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(&TYPES_${version}, ItemFormat::${item}, ItemFormat::${item}, &READERS_${version}, &[${kinds.map((it) => `Kind::${it}`).join(", ")}], NO_CHUNK)${version === "1_8" ? ".before_1_9()" : ""};`);
+pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(&TYPES_${version}, ItemFormat::${item}, ItemFormat::${item}, &READERS_${version}, &[${kinds.map((it) => `Kind::${it}`).join(", ")}], NO_CHUNK)${version === "1_8" ? ".before_1_9()" : version === "1_7" ? ".before_1_8()" : ""};`);
     }
     for (const [title, field] of all.fields) {
       const version = title.slice(1);

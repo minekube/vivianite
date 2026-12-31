@@ -341,6 +341,15 @@ serverbound_to: &[${server}],
           usedByHand.set(own, it.node.body);
           return [`fn before_remove(&self) -> Option<rewriter::entity::BeforeRemove> {\nSome(${own.path}::${own.name})\n}`];
         }
+        // Whoever calls it calls this one before
+        if (own && it.name === "addEntity") {
+          usedByHand.set(own, it.node.body);
+          return [];
+        }
+        if (own && it.name === "setClientEntityId") {
+          usedByHand.set(own, it.node.body);
+          return [`fn before_client_entity(&self) -> Option<rewriter::entity::BeforeRemove> {\nSome(${own.path}::${own.name})\n}`];
+        }
         if (own && /^clear(Entities)?$/.test(it.name)) {
           usedByHand.set(own, it.node.body);
           return it.name === "clear" ? [] : [`fn after_clear(&self) -> Option<rewriter::entity::AfterClear> {\nSome(${own.path}::${own.name})\n}`];

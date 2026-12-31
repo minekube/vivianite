@@ -121,6 +121,8 @@ export interface Around {
 
 /** What the rest of the generator knows and does */
 export interface World {
+  /** What the tracker of a step does before it adds an entity */
+  beforeAdd(step: Step | null): string | null;
   /** Whether a method can give `null` */
   optionalResult(method: Method): boolean;
   /** The name of the pairs of a map of constants in the order in which Java gives them */
@@ -1680,7 +1682,8 @@ export class Body {
   private construct(node: Node): Value {
     node = this.packed(node);
     const key = `new ${simple(node.o ?? node.t!)}/${(node.sig ?? []).length}`;
-    const known = API[key];
+    // Its class of the same name is another one
+    const known = key === "new Vector3d/3" && /\.viarewind\./.test(node.o ?? node.t!) ? undefined : API[key];
     if (known) return typeof known === "string" ? this.template(known, node, false) : known(this, node as Call, false);
     return this.world.construct(this, node);
   }
@@ -2521,7 +2524,7 @@ export class Body {
 
   /** The body of a loop, with a place where `continue` goes to if something has to happen there */
   private loop(body: Node, after: string | null): string {
-    const hasContinue = after !== null && [...walk(body)].some((it) => it.k === "continue");
+    const hasContinue = after !== null && [...walk(body)].some((it) => it.k === "continue" && (it.n || !isOfInnerLoop(it, body)));
     if (!hasContinue) {
       this.breaks.push("");
       this.continues.push("continue");

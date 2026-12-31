@@ -95,6 +95,10 @@ export interface ByHand {
   takesNothing: boolean[];
   /** Whether it wants to have the context first, also where Java doesn't know the connection */
   takesContext: boolean;
+  /** Whether it only reads the object that it belongs to */
+  keepsReceiver: boolean;
+  /** Whether it is something small that is copied, and everything else is in the connection */
+  isHandle: boolean;
 }
 
 /**
@@ -126,6 +130,9 @@ type Parameter =
   | { how: "buffer"; isOutput: boolean }
   /** `taken` if it is changed and given back, so whoever calls it doesn't have it any more */
   | { how: "value"; rust: RustType; optional: boolean; change: boolean; taken: boolean };
+
+/** Classes of ViaRewind whose names another one has too */
+const REWIND_TOO = new Set(["Vector3d"]);
 
 const STATEMENTS = new Set(["do", "if", "for", "each", "while", "repeat", "return", "yield", "throw", "break", "continue", "switch", "try", "var"]);
 
@@ -261,7 +268,7 @@ export class Vivianite implements World {
   moduleOf(of: Class, step: Step | null = null): string {
     while (of.outer) of = of.outer;
     const own = step?.name ?? (stepOf(of.file) ? stepModule(stepOf(of.file)!) : "api");
-    return `crate::generated::${own}::${snake(of.simple)}`;
+    return `crate::generated::${own}::${own === "api" && REWIND_TOO.has(of.simple) && of.name.includes(".viarewind.") ? "rewind_" : ""}${snake(of.simple)}`;
   }
 
   /** `Outer.Inner` becomes `OuterInner` */
@@ -273,7 +280,7 @@ export class Vivianite implements World {
     const of = this.program.classes.get(name);
     if (!of) return null;
     const byHand = this.structByHand(of);
-    if (byHand) return { kind: "object", rust: `${byHand.path}::${byHand.name}` };
+    if (byHand) return { kind: byHand.isHandle ? "copy" : "object", rust: `${byHand.path}::${byHand.name}` };
     const life = this.life(of);
     if (life === "one") return { kind: "symbol", rust: "" };
     if (life === "many") return null;
@@ -425,6 +432,7 @@ export class Vivianite implements World {
   }
 
   changesReceiver(method: Method): boolean {
+    if (this.known.byHand.get(`${stepOf(method.of.file) ? stepModule(stepOf(method.of.file)!) : "api"} ${method.of.simple}.${method.name}/${method.sig.length}`)?.keepsReceiver) return false;
     return this.settled(`${method.id}#this`, () => {
     let result = false;
     const isOwn = (node: Node | undefined): boolean => {
@@ -755,6 +763,11 @@ export class Vivianite implements World {
 
   readonly configured: { step: Step; kind: string; key: string; name: string; code: string; refused: { of: Class; at: Node; shape: string } | null }[] = [];
 
+  beforeAdd(step: Step | null): string | null {
+    const own = step && [...this.known.byHand].find(([name]) => name.startsWith(`${step.name} `) && name.endsWith(".addEntity/2"))?.[1];
+    return own ? `${own.path}::${own.name}` : null;
+  }
+
   configure(body: Body, node: Node, kind: string, key: string, code: (name: string) => string): Value {
     const step = body.around.step ?? refuse(node, "a rule for an unknown step");
     const name = `${snake(kind.replaceAll(" ", "_"))}_${this.configured.filter((it) => it.step === step && it.kind === kind).length + 1}`;
@@ -914,6 +927,8 @@ export class Vivianite implements World {
         if (node.handled && index === 0) return;
         return void refuse(node, "a call with fewer values than parameters");
       }
+      // What is written by hand knows the only one there is
+      if (written.byHand && this.program.is(it.t!, REWRITER)) return;
       const parameter = this.types.bound(bindings, () => this.parameter(method, index)) ?? refuse(argument, `${simple(it.t!)} as a parameter`);
       switch (parameter.how) {
         case "wrapper": {
@@ -997,8 +1012,10 @@ export class Vivianite implements World {
       if (!name) continue;
       const at = given.indexOf(name);
       for (let index = 0; index < given.length; index++) if (index !== at && isUsed(given[index]!, name) && given[index] !== name && !given[index]!.startsWith(`${name}.context`)) {
-        first.push(`let given_${index} = ${given[index]};`);
-        given[index] = `given_${index}`;
+        // What is only a handle is copied out of the connection
+        const isHandle = index === given.length - others.length - 1 && isInstance && life === "object" && written.byHand && !this.changesReceiver(method);
+        first.push(`let given_${index} = ${isHandle ? `*(${given[index]!})` : given[index]};`);
+        given[index] = `${isHandle ? "&" : ""}given_${index}`;
       }
     }
     // A tag is changed there, and something else is read out of it
@@ -1523,10 +1540,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     // A static method belongs to the step that it stands in
     const home = body.around.step?.name ?? (stepOf(body.around.of.file) ? stepModule(stepOf(body.around.of.file)!) : "");
     const known = (packet: string) => this.known.byHand.get(`${home} ${body.around.of.simple}.${this.current.at(-1)}#${packet}`);
-    // The same name can be in two states
-    const isConfiguration = typeof of !== "string" && /Configuration/.test(simple(String(of.o ?? of.t ?? "")));
+    // The same name can be in two states and in both directions
+    const list = typeof of === "string" ? "" : simple(String(of.o ?? of.t ?? ""));
     const packet = typeof of === "string" ? of : of.n ?? "";
-    const own = (isConfiguration ? known(`CONFIGURATION/${packet}`) : undefined) ?? known(packet);
+    const own = (/Configuration/.test(list) ? known(`CONFIGURATION/${packet}`) : undefined) ?? (/^Serverbound/.test(list) ? known(`SERVERBOUND/${packet}`) : undefined) ?? known(packet);
     if (own) {
       this.usedByHand.set(own, node);
       return `${own.path}::${own.name}`;
@@ -1966,8 +1983,16 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     if (owner === "component") return this.componentType(body, node, name);
     const title = simple(owner);
     const packets = this.known.packets.get(title);
-    if (packets) return own(`packets::${packets}::${name}`);
-    if (title === "Types") {
+    if (packets) {
+      // Old names of a packet are fields with the constant of the new one
+      const other = this.program.classes.get(erased(owner))?.fields.get(name);
+      return own(`packets::${packets}::${other && other.s !== "enum_constant" && other.init?.k === "id" ? other.init.n : name}`);
+    }
+    // What ViaRewind has for clients before 1.8
+    const packed = ({ "RewindTypes.COMPRESSED_NBT": "COMPRESSED_NBT", "RewindTypes.COMPRESSED_NBT_ITEM": "COMPRESSED_NBT_ITEM", "RewindTypes.COMPRESSED_NBT_ITEM_ARRAY": "COMPRESSED_NBT_ITEM_ARRAY",
+      "RewindTypes.ENTITY_DATA_LIST1_7": "TYPES_1_7.entity_data", "ChunkType1_7_6.TYPE": "crate::chunk::old::PACKED_CHUNK", "BulkChunkType1_7_6.TYPE": "crate::chunk::old::PACKED_CHUNKS" } as Record<string, string>)[`${title}.${name}`];
+    if (packed) return { code: `&${packed}`, type: node.t!, mode: "symbol", symbol: "type", optional: /NBT(_ITEM)?$/.test(name) };
+    if (title === "Types" || title === "RewindTypes") {
       const type = this.known.types.get(name);
       if (!type) {
         if (/^ITEM1_(8|13(_2)?)_SHORT_ARRAY$/.test(name)) return { code: `&${name}`, type: node.t!, mode: "symbol", symbol: "type" };
@@ -2001,7 +2026,7 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
       return { code: `&${types}.${part}`, type: node.t!, mode: "symbol", symbol: "type" };
     }
     // Before 1.13 they were the constants of an enum, in the order of their numbers
-    if (/^EntityDataTypes1_(8|9|12)$/.test(title)) {
+    if (/^EntityDataTypes1_(7_6_10|8|9|12)$/.test(title)) {
       const place = [...this.program.classes.get(erased(owner))!.fields.values()].filter((it) => it.s === "enum_constant").findIndex((it) => it.n === name);
       return place === -1 ? refuse(node, `${title}.${name}`) : { ...own(`${place}`), type: "com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType", literal: true };
     }

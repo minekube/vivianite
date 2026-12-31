@@ -69,6 +69,7 @@ const KNOWN: Record<string, RustType> = {
   [`${MINECRAFT}entitydata.EntityDataType`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entitydata.types.EntityDataTypes1_12`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entitydata.types.EntityDataTypes1_9`]: { kind: "copy", rust: "i32" },
+  "com.viaversion.viarewind.api.minecraft.entitydata.EntityDataTypes1_7_6_10": { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entitydata.types.EntityDataTypes1_8`]: { kind: "copy", rust: "i32" },
   [`${MINECRAFT}entities.EntityType`]: { kind: "copy", rust: "EntityType" },
   [`${MINECRAFT}BlockFace`]: { kind: "copy", rust: "crate::types::BlockFace" },

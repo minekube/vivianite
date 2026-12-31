@@ -437,9 +437,19 @@ const mapEntries = (of: string): [string, Entry][] => Object.entries({
   },
   "getOrDefault/2": (body, node) => {
     const [key, value] = entry(node.of!.t!)!;
-    if (body.kind(value, node) !== "copy") return refuse(node, "a value in the place of a missing one");
+    if (body.kind(value, node) !== "copy") {
+      if (isConstants(body, node.of!)) return refuse(node, "a value in the place of a missing one");
+      return own(`${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).cloned().unwrap_or(${body.owned(body.expression(node.args[1]!), node.args[1]!, value)})`, value);
+    }
     const found = isConstants(body, node.of!) ? entryOf(body, node, false).code : `${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).copied()`;
     return own(`${found}.unwrap_or(${body.copy(node.args[1]!, value)})`, value);
+  },
+  // The new value doesn't depend on the key
+  "computeIfAbsent/2": (body, node) => {
+    const [key, value] = entry(node.of!.t!)!;
+    const [given, made] = node.args as [Node, Node];
+    const lambda = made.k === "lambda" && ["new", "array"].includes(made.body.k) && ![...walk(made.body)].some((it) => it.k === "id") ? (made.body as Node) : refuse(node, "a value for a key that isn't there");
+    return { code: `${filled(body, node, true)}.or_put(${body.owned(body.expression(given), given, key)}, ${body.owned(body.expression(lambda), lambda, value)})?`, type: value, mode: "mut" };
   },
   "remove/1": (body, node) => own(withKey(filled(body, node, true), "remove", keyOf(body, node.args[0]!, entry(node.of!.t!)![0])), node.t!, true),
   "size/0": "$0.len() as i32",
@@ -449,7 +459,8 @@ const mapEntries = (of: string): [string, Entry][] => Object.entries({
   "getInt/1": mapGet,
   "forEach/1": forEachPair,
   "containsKey/1": (body, node, change) => own(isConstants(body, node.of!) ? `${entryOf(body, node, change).code}.is_some()` : withKey(filled(body, node, false), "contains", keyOf(body, node.args[0]!, entry(node.of!.t!)![0])), "boolean"),
-} as Record<string, Entry>).map(([name, it]) => [`${of}.${name}`, it]);
+  // The one of numbers and objects is only there for items, see below
+} as Record<string, Entry>).filter(([name]) => name !== "computeIfAbsent/2" || of !== "Int2ObjectMap").map(([name, it]) => [`${of}.${name}`, it]);
 
 const forEachPair: Entry = (body, node) => {
   const [key, value] = entry(node.of!.t!)!.map((type, index) => ({ code: ["key", "value"][index]!, type, mode: "ref" as const }));
@@ -477,6 +488,9 @@ const setEntries = (of: string): [string, Entry][] => Object.entries({
 
 const contains: Entry = (body, node) => {
   const [set, key] = [node.of!, node.args[0]!];
+  // Java may say less about the type than what is known here
+  const type = isList(set.t!) && !isText(element(set.t!)) && !isConstants(body, set) ? body.expression(set).type : set.t!;
+  if (!isConstants(body, set) && isList(type) && isText(element(type))) return own(`${paren(body.present(body.expression(set), node, false).code)}.iter().any(|it| it == ${body.text(body.expression(key), key)})`, "boolean");
   if (!isConstants(body, set)) return own(`${paren(body.present(body.expression(set), node, false).code)}.contains(${keyOf(body, key, element(set.t!))})`, "boolean");
   return own(`java::is_one_of(${constants(body, set)}, ${isText(key.t) ? body.text(body.expression(key), key) : body.copy(key, "int")})`, "boolean");
 };
@@ -1304,6 +1318,10 @@ export const API: Record<string, Entry> = {
   "EntityTracker.addEntity/2": (body, node) => {
     const connection = body.expression(node.of!).code;
     const [id, type] = [body.copy(node.args[0]!), body.copy(node.args[1]!)];
+    // What the tracker of the step does before it
+    const before = body.world.beforeAdd(body.around.step);
+    if (before && isStatement(node)) return nothing(`{\nlet (id, kind) = (${id}, ${type});\n${before}(${connection}, id, kind)?;\n${connection}.add_entity(id, kind)?;\n}`);
+    if (before) return refuse(node, "an entity that a step adds in its own way");
     // Whoever wants the entity finds it by its id
     if (isStatement(node)) return nothing(`${connection}.add_entity(${id}, ${type})?`);
     return { code: "", type: node.t!, mode: "symbol", symbol: "tracked", made: { code: `{\n${connection}.add_entity(${id}, ${type})?;\n${id}\n}`, keep: (name) => `${connection}|${name}` } };
@@ -1353,7 +1371,7 @@ export const API: Record<string, Entry> = {
   ...Object.fromEntries(["1_8", "1_9", "1_10", "1_11", "1_12", "1_13"].flatMap((version): [string, Entry][] => {
     const [entities, objects] = [`tables::ENTITY_TYPES_${version}`, `tables::OBJECT_TYPES_${version}`];
     return [
-      [`EntityTypes${version}.EntityType.findById/1`, (body, node) => own(`${entities}.by_id(${body.copy(node.args[0]!)})`, node.t!, true)],
+      [`EntityTypes${version}.EntityType.findById/1`, (body, node) => own(`${entities}.by_id(${body.copy(node.args[0]!, "int")})`, node.t!, true)],
       [`EntityTypes${version}.EntityType.getId/0`, `${entities}.id($0)`],
       [`EntityTypes${version}.ObjectType.findById/2`, (body, node) => own(`${objects}.by_id(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!, "int")})`, node.t!, true)],
       [`EntityTypes${version}.ObjectType.getEntityType/2`, (body, node) => own(`${objects}.by_id(${body.copy(node.args[0]!, "int")}, ${body.copy(node.args[1]!, "int")}).map(crate::data::ObjectType::kind)`, node.t!, true)],
@@ -1778,6 +1796,14 @@ export const API: Record<string, Entry> = {
   "Int2ObjectLinkedOpenHashMap.removeFirst/0": (body, node) => own(`${filled(body, node, true)}.remove_first()?`, entry(node.of!.t!)![1]),
   "IntCollection.removeIf/1": removeIf,
   "Collection.removeIf/1": removeIf,
+  // The first entry with this value
+  "Collection.remove/1": (body, node) => {
+    const of = node.of!;
+    if (of.k !== "call" || of.n !== "values" || !isText(entry(of.of!.t!)?.[1] ?? "")) return refuse(node, "Collection.remove/1");
+    const map = body.changeable(body.expression(of.of!, true), of.of!);
+    const value = body.text(body.expression(node.args[0]!), node.args[0]!);
+    return own(`java::remove_value(${map}, ${value})?`, "boolean");
+  },
   "Collections.addAll/2": (body, node) => {
     const type = element(node.args[0]!.t!);
     return nothing(`for it in ${body.shared(body.expression(node.args[1]!), node.args[1]!)} {\n${paren(body.changeable(body.expression(node.args[0]!, true), node.args[0]!))}.${isSet(node.args[0]!.t!) ? "add" : "push"}(${body.kind(type, node) === "copy" ? "*it" : "it.clone()"})${isSet(node.args[0]!.t!) ? "?" : ""};\n}`);
@@ -1856,8 +1882,11 @@ export const API: Record<string, Entry> = {
   "new IntLinkedOpenHashSet/1": (body, node) => (node.sig[0] === "int" ? own("java::Set::in_line()", node.t!) : own(`java::Set::of_line(${body.expression(node.args[0]!).code}.iter().copied())?`, node.t!)),
   // The order of the library depends on what was removed, so it is the one in which they came, decision 16
   "new Int2IntOpenHashMap/0": "java::Map::in_line()",
+  "new Int2IntArrayMap/0": "java::Map::in_line()",
+  "new Int2ObjectArrayMap/0": "java::Map::in_line()",
+  "new Object2IntOpenHashMap/0": "java::Map::without_order()",
   "new Int2ObjectOpenHashMap/0": "java::Map::in_line()",
-  "List.remove/1": (body, node) => (node.sig[0] === "int" ? own(`java::remove_from(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")})?`, element(node.of!.t!)) : refuse(node, "to remove something from a list")),
+  "List.remove/1": (body, node) => (node.sig[0] === "int" ? own(`java::remove_from(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")})?`, element(node.of!.t!)) : !isText(element(node.of!.t!)) ? refuse(node, "to remove something from a list") : own(`java::remove_first_of(${body.changeable(body.expression(node.of!, true), node.of!)}, ${body.text(body.expression(node.args[0]!), node.args[0]!)})`, "boolean")),
   "List.add/2": (body, node) => nothing(`java::insert_at(&mut ${paren(body.present(body.expression(node.of!, true), node, true).code)}, ${body.copy(node.args[0]!, "int")}, ${body.owned(body.expression(node.args[1]!), node.args[1]!, element(node.of!.t!))})?`),
   "List.get/1": (body, node) => {
     const [list, type] = [body.present(body.expression(node.of!), node, false), element(node.of!.t!)];
@@ -1865,7 +1894,7 @@ export const API: Record<string, Entry> = {
   },
   "List.add/1": (body, node) => nothing(`${paren(body.present(body.expression(node.of!, true), node, true).code)}.push(${body.owned(body.expression(node.args[0]!), node.args[0]!, element(node.of!.t!))})`),
   ...Object.fromEntries(["List", "ArrayList", "IntList", "IntArrayList"].flatMap((of): [string, Entry][] => [
-    [`${of}.size/0`, "$0.len() as i32"], [`${of}.isEmpty/0`, "$0.is_empty()"], [`${of}.clear/0`, "*$0.clear()"], [`${of}.contains/1`, "$0.contains(&$1)"],
+    [`${of}.size/0`, "$0.len() as i32"], [`${of}.isEmpty/0`, "$0.is_empty()"], [`${of}.clear/0`, "*$0.clear()"], [`${of}.contains/1`, contains],
   ])),
   "new IntArrayList/0": "Vec::<i32>::new()",
   "new IntArrayList/1": (body, node) =>
