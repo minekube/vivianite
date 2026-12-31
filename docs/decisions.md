@@ -299,3 +299,5 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     ViaProxy, on which vialite is built. So clients of 1.7 can join new servers here too.
 150. **An order of a `HashMap` depends on how something came in.** `put` adds behind the others of the same place, `computeIfAbsent` before them.
     `Map::or_put` does the same: which of two teams with the same player decides about the name above it is seen by clients of 1.7.
+151. **A text that has to be there and isn't ends the connection at once.** Java carries the `null` on, and only fails when it writes it, so a step that
+    throws the packet away saves the connection. No server sends that.

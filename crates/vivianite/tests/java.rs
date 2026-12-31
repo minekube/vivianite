@@ -395,6 +395,12 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
             session = None;
             continue;
         }
+        // Java only notices a text that isn't there when it writes it, and by then another step can have thrown the packet away
+        let is_missing = matches!(result.as_ref().map_err(|it| it.kind()), Err(ErrorKind::Malformed("something that isn't there")));
+        if is_missing && expected.first().is_some_and(|it| it == "=cancel") {
+            session = None;
+            continue;
+        }
         if is_packed && ours != expected {
             [&mut ours, &mut expected].into_iter().flatten().for_each(|it| *it = unpacked(it));
         }

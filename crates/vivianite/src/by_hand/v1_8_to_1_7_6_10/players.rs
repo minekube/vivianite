@@ -428,7 +428,8 @@ fn payload(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, channel: String
         "MC|Brand" => content = wrapper.read(STRING)?.into_bytes(),
         _ => {}
     }
-    content.extend(wrapper.read(REMAINING_BYTES)?);
+    // Another step can have read or written some of it as something else
+    wrapper.write_body(&mut content)?;
     if content.len() > i16::MAX as usize {
         return Ok(());
     }
