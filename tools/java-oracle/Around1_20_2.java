@@ -18,11 +18,13 @@ final class Around1_20_2 {
     private static final List<String> CHANNELS = List.of("minecraft:brand", "brand", "minecraft:brand", "debug/game_test_add_marker", "minecraft:debug/game_test_clear", "a:b", "A b");
     private final RandomGenerator random;
     private final Before1_20_5 before;
+    private final ProtocolVersion server;
     /** What the last world came with */
     private CompoundTag registries;
 
-    Around1_20_2(final RandomGenerator random, final Before1_20_5 before) {
+    Around1_20_2(final RandomGenerator random, final Before1_20_5 before, final ProtocolVersion server) {
         this.random = random;
+        this.server = server;
         this.before = before;
     }
 
@@ -51,7 +53,7 @@ final class Around1_20_2 {
             Types.STRING.write(made, "a");
             Types.BLOCK_POSITION1_14.write(made, new BlockPosition(1, 2, 3));
         }
-        made.writeByte(random.nextInt(3));
+        if (server.newerThanOrEqualTo(ProtocolVersion.v1_20)) made.writeByte(random.nextInt(3));
         return ByteBufUtil.getBytes(made);
     }
 

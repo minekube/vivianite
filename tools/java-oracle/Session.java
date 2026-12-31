@@ -173,7 +173,9 @@ final class Session extends UserConnectionImpl {
         } catch (final Cancelled e) {
             events.add(new Object[]{"=cancel"});
         } catch (final Throwable e) {
+            // The connection is over, so nobody gets what was scheduled
             events.add(new Object[]{"=error"});
+            return List.copyOf(events);
         }
         channel.runPendingTasks();
         final ChestDialogStorage storage = get(ChestDialogStorage.class);

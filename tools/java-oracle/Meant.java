@@ -209,7 +209,7 @@ final class Meant {
                     number(made, 0);
                     made.writeBoolean(false);
                     number(made, 0, 0);
-                    made.writeBoolean(true); // Not read by older clients
+                    if (server.newerThanOrEqualTo(ProtocolVersion.v1_20)) made.writeBoolean(true); // Not read by older clients
                 }
                 case "LEVEL_PARTICLES" -> particles(made);
                 case "CONTAINER_SET_SLOT" -> { // The one that the mouse holds, and the ones of the player
@@ -266,6 +266,7 @@ final class Meant {
                 }
                 case "SECTION_BLOCKS_UPDATE" -> {
                     made.writeLong(random.nextLong());
+                    if (server.olderThan(ProtocolVersion.v1_20)) made.writeBoolean(random.nextBoolean());
                     number(made, 2);
                     for (int i = 0; i < 2; i++) Types.VAR_LONG.writePrimitive(made, (long) state() << 12 | random.nextInt(4096));
                 }
@@ -574,6 +575,6 @@ final class Meant {
         packet.writeLong(random.nextLong());
         number(packet, id);
         final String type = types.identifier(id);
-        Types.TRUSTED_COMPOUND_TAG.write(packet, tags.blockEntity(type != null ? type : List.of("skull", "banner", "sign", "chest").get(random.nextInt(4))));
+        (server.olderThan(ProtocolVersion.v1_20_2) ? Types.NAMED_COMPOUND_TAG : Types.TRUSTED_COMPOUND_TAG).write(packet, tags.blockEntity(type != null ? type : List.of("skull", "banner", "sign", "chest").get(random.nextInt(4))));
     }
 }

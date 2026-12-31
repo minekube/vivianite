@@ -60,7 +60,7 @@ final class Before1_20_5 {
             "EntityTag", (Supplier<Tag>) () -> tags.compound("id", tags.of(tags.entities), "variant", tags.plain("kebab"), "a", number()),
             "BlockEntityTag", block(depth), "BlockEntityTag", block(depth), "BlockEntityTag", block(depth),
             "DebugProperty", (Supplier<Tag>) () -> tags.compound("minecraft:stone", tags.plain("facing")),
-            "Trim", (Supplier<Tag>) () -> tags.compound("material", tags.either(tags.plain("minecraft:a", "entry_1", "gold"), this::material), "pattern", tags.either(tags.plain("minecraft:a", "entry_1"), this::pattern)),
+            "Trim", (Supplier<Tag>) () -> tags.compound("material", tags.either(tags.plain("minecraft:a", "entry_1", "gold"), this::material), "pattern", tags.either(tags.plain("minecraft:a", "entry_1", "silence", "minecraft:host"), this::pattern)),
             "Trim", (Supplier<Tag>) () -> tags.compound("material", tags.either(tags.plain("minecraft:gold", "iron"), this::material), "pattern", tags.either(tags.plain("minecraft:entry_0", "entry_1"), this::pattern)),
             "Explosion", explosion, "Fireworks", (Supplier<Tag>) () -> tags.compound("Flight", number(), "Explosions", tags.list(explosion)),
             "Recipes", tags.list(tags.plain("minecraft:a", "b")),
@@ -226,11 +226,11 @@ final class Before1_20_5 {
             final boolean isNeeded = name.equals("dimension_type") || name.equals("worldgen/biome");
             if (!isNeeded && tags.oneIn(4)) continue;
             final var entries = new ListTag<>(CompoundTag.class);
-            final int count = name.equals("dimension_type") ? DIMENSIONS.size() : isNeeded ? random.nextInt(1, 80) : random.nextInt(tags.oneIn(12) ? 0 : 1, 5);
+            final int count = name.equals("dimension_type") ? DIMENSIONS.size() : name.equals("damage_type") ? random.nextInt(8) : isNeeded ? random.nextInt(1, 80) : random.nextInt(tags.oneIn(12) ? 0 : 1, 5);
             final boolean hasGaps = !name.equals("damage_type") && tags.oneIn(6);
             for (int id = 0; id < count; id++) {
                 final var entry = new CompoundTag();
-                entry.putString("name", name.equals("dimension_type") ? DIMENSIONS.get(id) : name.equals("damage_type") ? tags.any("arrow", "minecraft:cactus", "minecraft:spit", "a:b") + (tags.oneIn(2) ? id : "")
+                entry.putString("name", name.equals("dimension_type") ? DIMENSIONS.get(id) : name.equals("damage_type") ? (tags.oneIn(3) ? tags.any("outside_border", "minecraft:generic_kill", "minecraft:outside_border") : tags.any("arrow", "minecraft:cactus", "minecraft:spit", "a:b") + (tags.oneIn(2) ? id : ""))
                     : name.equals("trim_material") ? tags.any("minecraft:gold", "iron", "minecraft:entry_") + (tags.oneIn(2) ? id : "") : "minecraft:entry_" + id);
                 entry.putInt("id", hasGaps ? id * 2 + 1 : id);
                 entry.put("element", element(name));
@@ -240,7 +240,7 @@ final class Before1_20_5 {
             final var registry = new CompoundTag();
             registry.putString("type", "minecraft:" + name);
             registry.put("value", entries);
-            all.put(tags.oneIn(8) && isNeeded ? name : "minecraft:" + name, registry);
+            all.put(tags.oneIn(8) ? name : "minecraft:" + name, registry);
         }
         return all;
     }
@@ -274,6 +274,11 @@ final class Before1_20_5 {
                 }
                 final CompoundTag tag = tags.compound("temperature", number());
                 tag.put("effects", effects);
+                return tag;
+            }
+            case "trim_pattern" -> {
+                final CompoundTag tag = tags.compound("description", (Supplier<Tag>) () -> tags.text(1, false), "a", number());
+                if (!tags.oneIn(60)) tag.putString("template_item", tags.any("host", "minecraft:raiser", "silence", "minecraft:eye") + "_armor_trim_smithing_template");
                 return tag;
             }
             default -> {

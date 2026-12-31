@@ -105,7 +105,7 @@ final class Sessions {
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         if (server.olderThan(ProtocolVersion.v1_21_5)) tags.before1_21_5();
         this.before = new Before1_20_5(random, tags);
-        this.around1_20_2 = new Around1_20_2(random, before);
+        this.around1_20_2 = new Around1_20_2(random, before, server);
         if (server.olderThan(ProtocolVersion.v1_20_5)) tags.before1_20_5(before);
         tags.addTranslations(dictionaries.getFirst().words());
         this.items = Items.of(manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList(), random, dictionaries, tags, server.olderThan(ProtocolVersion.v1_20_5) ? before : null);
@@ -231,7 +231,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -262,7 +262,7 @@ final class Sessions {
             final Direction direction = step[0] == 0 ? Direction.SERVERBOUND : Direction.CLIENTBOUND;
             all.add(new Packet(direction, session(all).invent(direction, step[1], new Inventing(random, MAX_BYTES, dictionaries, tags, null))));
         }
-        final var login = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN")).writeBytes(new Around1_20_2(random, before).login(false));
+        final var login = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN")).writeBytes(new Around1_20_2(random, before, server).login(false));
         all.add(new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(login)));
         all.add(new Packet(Direction.SERVERBOUND, ByteBufUtil.getBytes(packet(configuration(Direction.SERVERBOUND, "FINISH_CONFIGURATION")))));
         return all;
@@ -476,7 +476,8 @@ final class Sessions {
     }
 
     private boolean finishConfiguration(final List<Packet> played, final Direction direction) {
-        return invented(played, direction, configuration(direction, "FINISH_CONFIGURATION").getId(), null);
+        final PacketType finish = configuration(direction, "FINISH_CONFIGURATION");
+        return finish == null || invented(played, direction, finish.getId(), null); // Whoever has no configuration has no end of it
     }
 
     private boolean all(final List<Packet> played, final List<Target> targets, final State state) {
@@ -691,6 +692,25 @@ final class Sessions {
         final List<ByteBuf> slots = new ArrayList<>();
         for (int slot = 1; slot <= 45; slot++) slots.add(packet(types.unmappedServerboundType(State.PLAY, "SET_CREATIVE_MODE_SLOT")).writeShort(slot).writeByte(0));
         return toServer(played, slots);
+    }
+
+    /** Both sides of a sign have a text since 1.20. A step keeps which side is open, until the client sends the text of the same or another sign. */
+    private boolean signs(final List<Packet> played) {
+        if (client.newerThanOrEqualTo(ProtocolVersion.v1_20) == server.newerThanOrEqualTo(ProtocolVersion.v1_20)) return true;
+        for (int i = random.nextInt(4); i > 0; i--) {
+            final ByteBuf open = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "OPEN_SIGN_EDITOR"));
+            open.writeLong(random.nextInt(2));
+            if (server.newerThanOrEqualTo(ProtocolVersion.v1_20)) open.writeBoolean(random.nextInt(3) == 0);
+            if (!all(played, Direction.CLIENTBOUND, List.of(open))) return false;
+            for (int j = random.nextInt(3); j > 0; j--) {
+                final ByteBuf text = packet(manager.getProtocolPath(client, server).getFirst().protocol().getPacketTypesProvider().unmappedServerboundType(State.PLAY, "SIGN_UPDATE"));
+                text.writeLong(random.nextInt(2));
+                if (client.newerThanOrEqualTo(ProtocolVersion.v1_20)) text.writeBoolean(random.nextBoolean());
+                for (int line = 0; line < 4; line++) Types.STRING.write(text, "a" + line);
+                if (!all(played, Direction.SERVERBOUND, List.of(text))) return false;
+            }
+        }
+        return true;
     }
 
     private boolean around1_20_5(final List<Packet> played) {
@@ -1038,6 +1058,7 @@ final class Sessions {
     private com.viaversion.viaversion.api.minecraft.entitydata.EntityDataType[] dataTypes() {
         final var types = serverProtocol().types();
         if (types != null) return types.entityDataTypes().values();
+        if (server.olderThan(ProtocolVersion.v1_20)) return com.viaversion.viaversion.api.type.types.version.Types1_19_4.ENTITY_DATA_TYPES.values();
         if (server.olderThan(ProtocolVersion.v1_20_2)) return com.viaversion.viaversion.api.type.types.version.Types1_20.ENTITY_DATA_TYPES.values();
         return server.olderThan(ProtocolVersion.v1_20_3) ? com.viaversion.viaversion.api.type.types.version.Types1_20_2.ENTITY_DATA_TYPES.values()
             : com.viaversion.viaversion.api.type.types.version.Types1_20_3.ENTITY_DATA_TYPES.values();

@@ -25,6 +25,7 @@ final class Chunks {
     /** Before 1.21.5 the length of what is in a section was there twice, and the heightmaps were a tag */
     private final boolean hasLengths;
     private final boolean hasNames;
+    private final boolean isTrusting;
     private final MappingData data;
     private final int sections, blockBits, biomes, biomeEntries, maxBiomeBits;
     /** Few different ones, so that the answers of Java can be compressed */
@@ -43,6 +44,7 @@ final class Chunks {
         this.countsFluids = server.newerThanOrEqualTo(ProtocolVersion.v26_1);
         this.hasLengths = server.olderThan(ProtocolVersion.v1_21_5);
         this.hasNames = server.olderThan(ProtocolVersion.v1_20_2);
+        this.isTrusting = server.olderThan(ProtocolVersion.v1_20);
         this.biomeEntries = isForEachBlock ? BLOCKS : 64;
         this.maxBiomeBits = isForEachBlock ? 8 : 3;
     }
@@ -79,6 +81,7 @@ final class Chunks {
             tag().write(packet, name == null || random.nextInt(8) == 0 ? null : tags.blockEntity(name));
         }
         // The light, which no step since 1.18 reads
+        if (isTrusting) packet.writeBoolean(random.nextBoolean());
         for (int i = 0; i < 6; i++) packet.writeByte(0);
     }
 
