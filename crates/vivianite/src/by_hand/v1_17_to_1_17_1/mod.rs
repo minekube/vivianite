@@ -2,7 +2,7 @@
 
 use crate::generated::v1_17_to_1_17_1::RULES;
 use crate::item::Item;
-use crate::java::{self, NULL, Tags, tag_to_int, tag_to_short};
+use crate::java::{NULL, Tags, tag_to_int, tag_to_short};
 use crate::key::Key;
 use crate::nbt::{Compound, List, Tag, TagKind};
 use crate::rewriter::item::backup_name;
@@ -86,12 +86,6 @@ pub(crate) fn replace_invalid_enchantments(tag: &mut Compound, key: &str) -> Res
     if display.list_of("Lore", TagKind::String).is_none() {
         display.put("Lore", Tag::List(List::of(TagKind::String)));
     }
-    let lore = display.list_of_mut("Lore", TagKind::String).ok_or(NULL)?;
-    if !lines.is_empty() {
-        // Java can't write a list whose kind it doesn't know once there is something in it
-        java::check(lore.kind().is_some())?;
-        lines.extend(std::mem::replace(lore, List::of(TagKind::String)).into_tags());
-        *lore = List::from_tags(lines);
-    }
+    display.list_of_mut("Lore", TagKind::String).ok_or(NULL)?.prepend_unchecked(lines);
     Ok(())
 }

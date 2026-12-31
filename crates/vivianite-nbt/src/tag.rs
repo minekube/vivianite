@@ -246,10 +246,21 @@ fn write_length(length: usize, output: &mut Vec<u8>) -> Result<(), Error> {
 /// A list of tags of one kind, or of several since 1.21.5.
 ///
 /// On the wire several kinds are compounds: each other tag is in one of its own with the empty name.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, PartialEq, Default)]
 pub struct List {
     elements: Elements,
     tags: Vec<Tag>,
+}
+
+/// `copy()`, which adds the tags one by one and so learns the kind that [List::prepend_unchecked] didn't write down
+impl Clone for List {
+    fn clone(&self) -> Self {
+        let elements = match (self.elements, self.tags.first()) {
+            (Elements::Undecided, Some(first)) => Elements::Only(first.kind()),
+            (elements, _) => elements,
+        };
+        Self { elements, tags: self.tags.clone() }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -315,6 +326,11 @@ impl List {
         }
         self.tags.push(tag);
         Ok(())
+    }
+
+    /// `getValue().addAll(0, tags)`: past the list, which doesn't learn its kind from that and can't be written without one
+    pub fn prepend_unchecked(&mut self, tags: impl IntoIterator<Item = Tag>) {
+        self.tags.splice(..0, tags);
     }
 
     /// Gives the tag back if the list is of another kind or shorter, where Java throws
@@ -385,7 +401,7 @@ impl List {
             _ if self.tags.is_empty() => 0,
             Elements::Mixed => TagKind::Compound as u8,
             Elements::Only(kind) => kind as u8,
-            Elements::Undecided => 0,
+            Elements::Undecided => return Err(Error::UndecidedList),
         });
         write_length(self.tags.len(), output)?;
         for tag in &self.tags {

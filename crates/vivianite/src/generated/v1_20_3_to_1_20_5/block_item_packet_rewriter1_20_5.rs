@@ -847,7 +847,7 @@ pub(crate) fn update_attributes(data: &mut Entries, attribute_modifiers_tag: &Li
                 modifiers.push(crate::generated::api::attribute_modifiers1_20_5::AttributeModifiers1_20_5AttributeModifier {
                     attribute: attribute_id,
                     modifier: crate::generated::api::attribute_modifiers1_20_5::AttributeModifiers1_20_5ModifierData {
-                        uuid: java::uuid_of_ints(&&uuid_tag.to_vec())?,
+                        uuid: java::uuid_of_ints(&&uuid_tag.to_vec()),
                         name: String::from(name),
                         amount: java::tag_to_double(amount_tag),
                         operation: operation_id,
@@ -1437,7 +1437,7 @@ pub(crate) fn update_profile(data: &mut Entries, skull_owner_tag: Option<&Tag>) 
         let id_tag = skull_owner.int_array("Id");
         let mut uuid: Option<u128> = None;
         if let Some(id_tag) = id_tag {
-            uuid = Some(java::uuid_of_ints(&&id_tag.to_vec())?);
+            uuid = Some(java::uuid_of_ints(&&id_tag.to_vec()));
         }
         let mut properties = Vec::new();
         let properties_tag = skull_owner.compound("Properties");

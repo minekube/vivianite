@@ -28,6 +28,8 @@ pub enum Error {
     MalformedText,
     /// Text that needs more than 65,535 bytes
     TextTooLong,
+    /// A list with tags whose kind it was never told
+    UndecidedList,
 }
 
 impl std::fmt::Display for Error {
@@ -39,6 +41,7 @@ impl std::fmt::Display for Error {
             Error::NegativeLength => f.write_str("a length in NBT is negative"),
             Error::MalformedText => f.write_str("text in NBT is malformed"),
             Error::TextTooLong => f.write_str("text is too long for NBT"),
+            Error::UndecidedList => f.write_str("a list with tags doesn't know their kind"),
         }
     }
 }

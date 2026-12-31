@@ -94,5 +94,5 @@ fn uuid_of(tag: Option<&Tag>) -> u128 {
         }
         _ => Vec::new(),
     };
-    java::uuid_of_ints(&parts).unwrap_or(0)
+    java::uuid_of_ints(&parts)
 }

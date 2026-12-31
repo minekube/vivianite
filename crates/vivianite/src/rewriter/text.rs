@@ -11,7 +11,7 @@ use super::{Rules, changes, full_name, registry};
 use crate::data::Mapped;
 use crate::json::{Json, Object};
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
-use crate::text::SerializerVersion;
+use crate::text::{SerializerVersion, WRONG_SYNTAX};
 use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
 use crate::{Context, Error, ErrorKind, ProtocolVersion, Wrapper};
 use std::borrow::Cow;
@@ -342,8 +342,23 @@ pub(crate) fn process_text(rules: Rules, json: Option<&mut Json>) -> Result<(), 
 pub(crate) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
     match json {
         Some(Json::Array(all)) => all.iter_mut().try_for_each(|it| process_json(rules, Some(it))),
-        Some(Json::Object(object)) => process_json_object(rules, object),
+        Some(Json::Object(object)) => {
+            process_json_object(rules, object)?;
+            rules.own_json(object)
+        }
         _ => Ok(()),
+    }
+}
+
+/// `processText` of a string. One that isn't JSON is the text itself.
+pub(crate) fn process_json_text(rules: Rules, text: &str) -> Result<Json, Error> {
+    let mut json = match Json::parse(text) {
+        Err(error) if crate::java::is_caught(&error, true) => return Ok(Json::Text(text.into())),
+        result => result?,
+    };
+    match process_json(rules, Some(&mut json)) {
+        Err(error) if *error.kind() == WRONG_SYNTAX => Ok(Json::Text(text.into())),
+        result => result.map(|()| json),
     }
 }
 
@@ -425,4 +440,32 @@ fn rename_json(event: &mut Object, registry: &Option<Mapped>) {
 /// In a login texts are JSON in every version
 pub(crate) fn passthrough_json(rules: Rules, wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     process_json(rules, Some(wrapper.passthrough(COMPONENT)?))
+}
+
+/// What Java can't cast
+pub(crate) const WRONG_JSON: ErrorKind = ErrorKind::Malformed("JSON of another kind");
+
+/// `getAsJsonObject`
+pub(crate) fn as_object(json: &Json) -> Result<&Object, Error> {
+    if let Json::Object(it) = json { Ok(it) } else { Err(WRONG_JSON.into()) }
+}
+
+/// `getAsJsonArray`
+pub(crate) fn as_array(json: &Json) -> Result<&[Json], Error> {
+    if let Json::Array(it) = json { Ok(it) } else { Err(WRONG_JSON.into()) }
+}
+
+/// `getAsJsonPrimitive`
+pub(crate) fn as_primitive(json: &Json) -> Result<&Json, Error> {
+    if matches!(json, Json::Null | Json::Array(_) | Json::Object(_)) { Err(WRONG_JSON.into()) } else { Ok(json) }
+}
+
+/// `getAsString`: an array with one value is that value
+pub(crate) fn text_of(mut json: &Json) -> Result<Cow<'_, str>, Error> {
+    while let Json::Array(all) = json
+        && let [only] = all.as_slice()
+    {
+        json = only;
+    }
+    json.as_text().ok_or_else(|| WRONG_JSON.into())
 }

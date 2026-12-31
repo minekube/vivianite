@@ -28,12 +28,19 @@ pub(crate) struct Entities {
 /// `TrackedEntity.data`, by the entity
 trait Notes: Any + Send {
     fn remove(&mut self, id: i32);
+    fn rename(&mut self, from: i32, to: i32);
     fn clear(&mut self);
 }
 
 impl<T: Send + 'static> Notes for HashMap<i32, T> {
     fn remove(&mut self, id: i32) {
         HashMap::remove(self, &id);
+    }
+
+    fn rename(&mut self, from: i32, to: i32) {
+        if let Some(note) = HashMap::remove(self, &from) {
+            self.insert(to, note);
+        }
     }
 
     fn clear(&mut self) {
@@ -100,6 +107,18 @@ impl Entities {
         if row.iter().all(|it| *it == 0) {
             self.rows.remove(&id);
         }
+    }
+
+    /// Gives an entity another id, with all that is known of it. Whether there was one.
+    pub(crate) fn rename(&mut self, step: usize, from: i32, to: i32) -> Result<bool, Error> {
+        let Some(slot) = self.slot(step, from) else { return Ok(false) };
+        if from != to {
+            self.forget(step, to);
+            self.notes.iter_mut().filter(|it| it.0 == step).for_each(|it| it.1.rename(from, to));
+            self.remove(step, from);
+            self.put(step, to, slot)?;
+        }
+        Ok(true)
     }
 
     /// What a step knows, in the order of the ids
@@ -189,6 +208,33 @@ impl SyncedNames for Registries {
     }
 }
 
+/// Partly from ViaVersion's `Environment`, by its ids
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Environment {
+    Nether,
+    #[default]
+    Normal,
+    End,
+}
+
+impl Environment {
+    pub(crate) fn of(id: i32) -> Self {
+        match id {
+            0 => Self::Normal,
+            1 => Self::End,
+            _ => Self::Nether,
+        }
+    }
+
+    pub(crate) fn id(self) -> i32 {
+        match self {
+            Self::Nether => -1,
+            Self::Normal => 0,
+            Self::End => 1,
+        }
+    }
+}
+
 /// The world that the client is in, as one step knows it
 pub(crate) struct World {
     pub(crate) client_entity: Option<i32>,
@@ -201,6 +247,8 @@ pub(crate) struct World {
     /// The number of biomes, -1 before the registry was sent
     pub(crate) biomes: i32,
     pub(crate) insta_build: bool,
+    /// Until 1.15.2, where a world is one of three
+    pub(crate) environment: Environment,
     pub(crate) registries: Registries,
 }
 
@@ -215,6 +263,7 @@ impl Default for World {
             dimensions: Vec::new(),
             biomes: -1,
             insta_build: false,
+            environment: Environment::default(),
             registries: Registries::default(),
         }
     }

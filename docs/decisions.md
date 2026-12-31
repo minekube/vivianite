@@ -205,3 +205,15 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     client can't have any more. All formats of chunks from 1.14 to 1.17.1 are one type (`OldChunkType`), which knows since which version it has which field.
 100. **What a handler still needs of a packet that it empties is taken out before** (`keptFromPacket` in the generator). A value that passes otherwise stays in the packet and is
     looked up there, as Java has the same object at two places.
+101. **What kind of world an entity tracker is in is kept once per connection** (`World.environment`), and only steps before 1.16 set it. Chunks before 1.14 need it for the light of the
+    sky.
+102. **Biomes of a server before 1.15 are one per column, also for clients since 26.4** (`repeat_columns`). The step to 1.15 keeps the 256 columns at the beginning of the array, as in
+    Java, and the last step reads them there.
+103. **The names of the worlds of a server before 1.16 are always the ones of vanilla.** ViaVersion can take others from its settings or from a plugin (`WorldIdentifiers`). The
+    generator takes out the question.
+104. **A step before 1.16 can have work of its own on each object of a text** (`Rewriters::own_json`), which runs after the shared one, as Java calls `super.processText` first. A text that
+    isn't JSON, also where only a part inside of it isn't, stays the text that it is.
+105. **What is known of the player stays when a second login gives them another id** (`rename_entity`), and a step that forgets all entities still knows the player (`clear_others`).
+    Java has the player as an object that its trackers add again.
+106. **A list can have tags without knowing their kind** (`List::prepend_unchecked`), as when 1.17.1 puts lines into an empty lore past the list. It can't be written then, but that is
+    only an error if somebody wants to: a client since 1.20 never gets the recipe in which it was found.

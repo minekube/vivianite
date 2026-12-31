@@ -24,10 +24,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             track_spawn_with_data1_19_of_entity_rewriter(wrapper, context, data)?;
             return Ok(());
         }
-        {
-            context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_21_5, "EXPERIENCE_ORB"))?;
-            entity_id
-        };
+        context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_21_5, "EXPERIENCE_ORB"))?;
         wrapper.set_packet_type(packets::clientbound_play_1_21_2::ADD_EXPERIENCE_ORB);
         wrapper.passthrough(DOUBLE)?;
         wrapper.passthrough(DOUBLE)?;

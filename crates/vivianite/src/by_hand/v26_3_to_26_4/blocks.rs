@@ -1,5 +1,5 @@
 //! Biomes for clients that have one for each block, where older versions have one for four blocks in each direction
-// Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/rewriter/BlockPacketRewriter26_4.java
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v26_3to26_4/rewriter/BlockPacketRewriter26_4.java
 
 use crate::chunk::{BLOCKS_PER_SECTION, Chunk, ChunkBiomesType, Palette, ceil_log2};
 use crate::generated::v26_3_to_26_4::protocol_storables26_4::ProtocolStorables26_4;
@@ -30,7 +30,7 @@ pub(crate) fn handle_chunk(context: &mut Context<'_>, chunk: &mut Chunk) -> Resu
 
 fn upgrade(context: &mut Context<'_>, biomes: &[&Palette], x: i32, z: i32) -> Result<Vec<Palette>, Error> {
     if context.route().server() < ProtocolVersion::V1_15 {
-        return Err(ErrorKind::NotPorted("biomes from before 1.15").into());
+        return repeat_columns(biomes);
     }
     if !context.route().settings().emulate_26_3_biome_zoom {
         return biomes.iter().map(|it| expand(it)).collect();
@@ -52,6 +52,19 @@ fn expand(quarts: &Palette) -> Result<Palette, Error> {
         [id] => Ok(Palette::single(*id)),
         ids => Palette::packed(ids.to_vec(), (0..BLOCKS_PER_SECTION).map(|it| quarts.index(quart_of(it)) as u8)),
     }
+}
+
+/// `expandBiomes1_15`: until 1.14.4 there is one biome for each column. The step to 1.15 leaves them as they are, 64 in each section.
+fn repeat_columns(sections: &[&Palette]) -> Result<Vec<Palette>, Error> {
+    const NO_SECTION: ErrorKind = ErrorKind::Malformed("a chunk without sections");
+    let of_column = |it: usize| sections.get(it >> 6).ok_or(NO_SECTION)?.id(it & 63);
+    let columns = (0..256).map(of_column).collect::<Result<Vec<_>, Error>>()?;
+    let layer = Palette::of(columns.into_iter());
+    let section = match layer.ids() {
+        [id] => Palette::single(*id),
+        ids => Palette::packed(ids.to_vec(), (0..BLOCKS_PER_SECTION).map(|it| layer.index(it & 0xFF) as u8))?,
+    };
+    Ok(vec![section; sections.len()])
 }
 
 /// How many corners of quarts there are in each direction around a section

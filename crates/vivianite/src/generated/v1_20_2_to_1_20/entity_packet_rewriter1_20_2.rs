@@ -19,10 +19,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 let entity_id = *wrapper.passthrough(VAR_INT)?;
                 wrapper.passthrough(UUID)?;
                 let entity_type = wrapper.read(VAR_INT)?;
-                {
-                    context.add_entity(entity_id, type_from_id(entity_type)?)?;
-                    entity_id
-                };
+                context.add_entity(entity_id, type_from_id(entity_type)?)?;
                 if entity_type != tables::ENTITY_TYPES_1_19_4.id(entity_type!(ENTITY_TYPES_1_19_4, "PLAYER")) {
                     wrapper.write(VAR_INT, entity_type);
                     if entity_type == tables::ENTITY_TYPES_1_19_4.id(entity_type!(ENTITY_TYPES_1_19_4, "FALLING_BLOCK")) {

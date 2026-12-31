@@ -4,7 +4,13 @@
 #![allow(clippy::style, clippy::complexity, clippy::pedantic, clippy::perf, clippy::manual_unwrap_or_default, clippy::vec_init_then_push)]
 
 pub(crate) mod api;
+pub(crate) mod v1_14_4_to_1_15;
+pub(crate) mod v1_15_1_to_1_15;
+pub(crate) mod v1_15_1_to_1_15_2;
+pub(crate) mod v1_15_2_to_1_15_1;
 pub(crate) mod v1_15_2_to_1_16;
+pub(crate) mod v1_15_to_1_14_4;
+pub(crate) mod v1_15_to_1_15_1;
 pub(crate) mod v1_16_1_to_1_16;
 pub(crate) mod v1_16_1_to_1_16_2;
 pub(crate) mod v1_16_2_to_1_16_1;
@@ -13,6 +19,7 @@ pub(crate) mod v1_16_3_to_1_16_2;
 pub(crate) mod v1_16_3_to_1_16_4;
 pub(crate) mod v1_16_4_to_1_16_3;
 pub(crate) mod v1_16_4_to_1_17;
+pub(crate) mod v1_16_to_1_15_2;
 pub(crate) mod v1_16_to_1_16_1;
 pub(crate) mod v1_17_1_to_1_17;
 pub(crate) mod v1_17_1_to_1_18;
@@ -123,6 +130,14 @@ pub(crate) static STEPS: &[&dyn crate::protocol::Protocol] = &[
     &v1_16_3_to_1_16_2::Protocol1_16_3To1_16_2,
     &v1_16_to_1_16_1::Protocol1_16To1_16_1,
     &v1_16_1_to_1_16::Protocol1_16_1To1_16,
+    &v1_15_2_to_1_16::Protocol1_15_2To1_16,
+    &v1_16_to_1_15_2::Protocol1_16To1_15_2,
+    &v1_15_1_to_1_15_2::Protocol1_15_1To1_15_2,
+    &v1_15_2_to_1_15_1::Protocol1_15_2To1_15_1,
+    &v1_15_to_1_15_1::Protocol1_15To1_15_1,
+    &v1_15_1_to_1_15::Protocol1_15_1To1_15,
+    &v1_14_4_to_1_15::Protocol1_14_4To1_15,
+    &v1_15_to_1_14_4::Protocol1_15To1_14_4,
     &v1_19_3_to_1_19_4::Protocol1_19_3To1_19_4,
     &v1_19_4_to_1_19_3::Protocol1_19_4To1_19_3,
 ];

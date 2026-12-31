@@ -14,8 +14,14 @@ pub(crate) fn dimensions_tag() -> Result<Compound, Error> {
     return Ok(made);
 }
 
+pub(crate) static WORLD_NAMES: [&'static str; 3] = ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"];
+
 pub(crate) fn get_dimensions_tag() -> Result<Compound, Error> {
     return Ok(dimensions_tag()?.clone());
+}
+
+pub(crate) fn get_world_names() -> Result<Vec<String>, Error> {
+    return Ok((&WORLD_NAMES).map(String::from).to_vec());
 }
 
 pub(crate) fn create_overworld_entry() -> Result<Compound, Error> {

@@ -261,6 +261,11 @@ pub(crate) trait Rewriters: Send + Sync {
         ""
     }
 
+    /// `newEntityId`
+    fn new_entity_id(&self, id: i32) -> i32 {
+        self.data().entities.as_ref().and_then(|it| it.ids.get(id)).unwrap_or(id)
+    }
+
     /// Whether the client of the step sends only hashes of the items that it has, `addItemHasher`
     fn hashes_items(&self) -> bool {
         false
@@ -269,6 +274,11 @@ pub(crate) trait Rewriters: Send + Sync {
     /// Keeps what the client doesn't know, `backupInconvertibleData`
     fn back_up_item(&self, rules: Rules, context: &mut Context<'_>, item: &mut Item, _backup: &mut Compound) -> Result<(), Error> {
         if rules.is_backwards() { item::back_up_mapped(rules, context, item) } else { Ok(()) }
+    }
+
+    /// What a step does with each part of a text after what all do with it, `processText`
+    fn own_json(&self, _: &mut Object) -> Result<(), Error> {
+        Ok(())
     }
 
     /// Where a step doesn't do what all do with an item, `handleItemToClient`
@@ -403,7 +413,7 @@ impl dyn Rewriters {
     }
 
     pub(crate) fn new_entity(&self, id: i32) -> i32 {
-        self.data().entities.as_ref().and_then(|it| it.ids.get(id)).unwrap_or(id)
+        self.new_entity_id(id)
     }
 
     /// The type of what the server calls so

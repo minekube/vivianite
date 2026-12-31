@@ -1150,7 +1150,7 @@ pub(crate) fn profile_from_tag(tag: &Tag) -> Result<crate::generated::api::game_
     let value = java::compound_tag(tag)?;
     let name = value.text("name");
     let id_tag = value.int_array("id");
-    let id = (if let Some(id_tag) = id_tag { Some(java::uuid_of_ints(&&id_tag.to_vec())?) } else { None });
+    let id = (if let Some(id_tag) = id_tag { Some(java::uuid_of_ints(&&id_tag.to_vec())) } else { None });
     let properties = properties_from_tag(value)?;
     return Ok(crate::generated::api::game_profile::new(name.as_deref(), id, properties)?);
 }
@@ -1335,7 +1335,7 @@ pub(crate) fn modifier_data_to_tag(
 pub(crate) fn modifier_data_from_tag(
     tag: &Compound,
 ) -> Result<crate::generated::api::attribute_modifiers1_20_5::AttributeModifiers1_20_5ModifierData, Error> {
-    let uuid = java::uuid_of_ints(&&tag.int_array("uuid").ok_or(NULL)?.to_vec())?;
+    let uuid = java::uuid_of_ints(&&tag.int_array("uuid").ok_or(NULL)?.to_vec());
     let name = tag.text("name");
     let amount = tag.double("amount");
     let operation_name = tag.text("operation");

@@ -38,12 +38,16 @@ pub(crate) enum Fault {
     Limit,
 }
 
+/// What is a `JsonSyntaxException`, which some callers catch
+pub(crate) const WRONG_SYNTAX: ErrorKind = ErrorKind::Malformed("the JSON of a text");
+
 pub(crate) type Part<T> = Result<T, Fault>;
 
 impl From<Fault> for Error {
     fn from(fault: Fault) -> Self {
         match fault {
             Fault::Limit => ErrorKind::Limit("a text").into(),
+            Fault::Syntax => WRONG_SYNTAX.into(),
             _ => ErrorKind::Malformed("a text").into(),
         }
     }

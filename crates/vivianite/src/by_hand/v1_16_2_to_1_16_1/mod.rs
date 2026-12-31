@@ -18,7 +18,6 @@ pub(crate) struct BiomeStorage {
 
 impl BiomeStorage {
     /// -1 for one that isn't known
-    #[allow(dead_code)] // The step to 1.15.2 needs it
     pub(crate) fn legacy(&self, biome: i32) -> i32 {
         self.modern_to_legacy_biomes.get(&biome).copied().unwrap_or(-1)
     }

@@ -219,6 +219,13 @@ pub(crate) fn set_kind(rules: Rules, data: &mut EntityData, new: i32) -> Result<
     Ok(())
 }
 
+/// A new one with the value of another one and one of the types after the step
+pub(crate) fn like(rules: Rules, index: i32, kind: i32, other: &EntityData) -> Result<EntityData, Error> {
+    let mut data = EntityData { index, kind, is_new: true, value: other.value.clone() };
+    set_kind(rules, &mut data, kind)?;
+    Ok(data)
+}
+
 /// `byId` of the types after the step
 pub(crate) fn known_kind(rules: Rules, kind: i32) -> Result<i32, Error> {
     let kinds = &item::types(rules)?.1.entity_data.kinds;

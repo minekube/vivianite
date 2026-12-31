@@ -9,7 +9,7 @@ use crate::java;
 use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Compound, Tag, TagKind};
 use crate::protocol::Registry;
-use crate::state::Dimension;
+use crate::state::{Dimension, Environment};
 use crate::types::{
     BOOLEAN, BYTE, DOUBLE, FLOAT, INT, LONG, LOW_PRECISION_VECTOR, STRING, STRING_ARRAY, UNSIGNED_BYTE, UUID, VAR_INT,
     VAR_INT_ARRAY_PRIMITIVE,
@@ -219,6 +219,11 @@ pub(crate) fn track_world_named(context: &mut Context<'_>, rules: Rules, dimensi
     change_world(context, rules, Kinds::of(rules), name)
 }
 
+/// `ClientWorld.setEnvironment`: whether it is another one. An id that isn't known never is the one before.
+pub(crate) fn set_environment(context: &mut Context<'_>, id: i32) -> bool {
+    std::mem::replace(&mut context.world().environment, Environment::of(id)).id() != id
+}
+
 /// `trackWorld`
 pub(crate) fn track_world_name(context: &mut Context<'_>, rules: Rules, name: &str) -> Result<(), Error> {
     change_world(context, rules, Kinds::of(rules), name)
@@ -295,7 +300,12 @@ fn change_world(context: &mut Context<'_>, rules: Rules, kinds: Kinds, name: &st
     Ok(())
 }
 
-/// All but the player
+/// `EntityTracker.clearEntities`
+pub(crate) fn clear_others(context: &mut Context<'_>, rules: Rules) -> Result<(), Error> {
+    clear_entities(context, rules, Kinds::of(rules))
+}
+
+/// All but the player, of whom only the type is known afterwards
 fn clear_entities(context: &mut Context<'_>, rules: Rules, kinds: Kinds) -> Result<(), Error> {
     clear(rules, context)?;
     match (context.world().client_entity, kinds.player) {
@@ -304,14 +314,16 @@ fn clear_entities(context: &mut Context<'_>, rules: Rules, kinds: Kinds) -> Resu
     }
 }
 
-/// `trackPlayer`: the player has another id now, and nothing is known of it but the type
+/// `trackPlayer`: the player has another id now, and all that was known of it stays
 pub(crate) fn track_player(context: &mut Context<'_>, rules: Rules, id: i32) -> Result<(), Error> {
     enter(context, Kinds::of(rules), id)
 }
 
 fn enter(context: &mut Context<'_>, kinds: Kinds, id: i32) -> Result<(), Error> {
-    if let Some(before) = context.world().client_entity.replace(id) {
-        context.remove_entity(before);
+    if let Some(before) = context.world().client_entity.replace(id)
+        && context.rename_entity(before, id)?
+    {
+        return Ok(());
     }
     kinds.player.map_or(Ok(()), |player| context.add_entity(id, player))
 }

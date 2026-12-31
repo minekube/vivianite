@@ -372,11 +372,9 @@ pub(crate) fn uuid_to_ints(uuid: u128) -> Vec<i32> {
     [96, 64, 32, 0].iter().map(|by| (uuid >> by) as i32).collect()
 }
 
-pub(crate) fn uuid_of_ints(ints: &[i32]) -> Result<u128, Error> {
-    match ints {
-        &[a, b, c, d] => Ok([a, b, c, d].iter().fold(0, |all, it| all << 32 | u128::from(it.cast_unsigned()))),
-        _ => Err(ErrorKind::Malformed("a UUID").into()),
-    }
+/// `UUIDUtil.fromIntArray`: 0 if there aren't 4
+pub(crate) fn uuid_of_ints(ints: &[i32]) -> u128 {
+    if ints.len() == 4 { ints.iter().fold(0, |all, it| all << 32 | u128::from(it.cast_unsigned())) } else { 0 }
 }
 
 /// `List.indexOf`
@@ -565,6 +563,11 @@ pub(crate) fn is_one_of<T: Ord>(all: &[T], wanted: T) -> bool {
 /// A map of constants, in the order of the keys
 pub(crate) fn find<K: Ord + Copy, V: Copy>(all: &[(K, V)], wanted: K) -> Option<V> {
     all.binary_search_by(|it| it.0.cmp(&wanted)).ok().and_then(|it| all.get(it)).map(|it| it.1)
+}
+
+/// `BiMap.inverse().get`
+pub(crate) fn find_key(all: &[(&'static str, &'static str)], wanted: &str) -> Option<&'static str> {
+    all.iter().find(|it| it.1 == wanted).map(|it| it.0)
 }
 
 /// `Limit.max`

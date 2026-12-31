@@ -589,6 +589,11 @@ impl Context<'_> {
         self.connection.entities.add(self.step, id, of_type)
     }
 
+    /// The same entity with another id, if there is one
+    pub(crate) fn rename_entity(&mut self, from: i32, to: i32) -> Result<bool, Error> {
+        self.connection.entities.rename(self.step, from, to)
+    }
+
     /// The type of an entity as this step knows it
     pub(crate) fn entity(&self, id: i32) -> Option<EntityType> {
         self.connection.entities.get(self.step, id)

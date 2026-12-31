@@ -115,10 +115,7 @@ pub(crate) fn register_tracker_of_entity_rewriter_2(
 ) -> Result<(), Error> {
     registry.register(packet_type, move |wrapper, context| {
         let entity_id = *wrapper.passthrough(VAR_INT)?;
-        {
-            context.add_entity(entity_id, entity_type)?;
-            entity_id
-        };
+        context.add_entity(entity_id, entity_type)?;
         Ok(())
     });
     Ok(())

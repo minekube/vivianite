@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{BLOCKS, Palette, PaletteType, QUARTS_PER_SECTION, Section, boxed, with_length};
+use super::{BLOCKS, Palette, PaletteType, QUARTS_PER_SECTION, Section, boxed, pack, pack_spanning, unpack, unpack_spanning, with_length};
 use crate::nbt::Compound;
 use crate::types::{Array, BOOLEAN, CompoundTag, INT, LongArray, Named, Type, VarInt, VarIntArray};
 use crate::{Error, Input};
@@ -28,9 +28,9 @@ pub struct OldChunk {
 /// The first version that writes chunks so
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Since {
-    // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_14.java
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_14.java
     V1_14,
-    // Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_15.java
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_15.java
     V1_15,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_16.java
     V1_16,
@@ -52,7 +52,7 @@ pub(crate) const SECTIONS: usize = 16;
 
 macro_rules! chunks {
     ($($name:ident: $since:ident;)*) => {
-        $(#[allow(dead_code)] // The steps to 1.14 need the first two
+        $(
         pub(crate) const $name: &Named<OldChunkType> = {
             static TYPE: Named<OldChunkType> = Named::new("chunk", OldChunkType { since: Since::$since, sections: SECTIONS });
             &TYPE
@@ -81,6 +81,36 @@ const SECTION_1_16: PaletteType = PaletteType { kind: BLOCKS, global_bits: 15, h
 const SECTION_1_13: PaletteType = PaletteType { global_bits: 14, spans: true, ..SECTION_1_16 };
 
 const COLUMNS: usize = 256;
+
+/// How many bits the height of a column has
+const HEIGHT_BITS: u32 = 9;
+
+fn bytes_of(cells: &[i64]) -> Vec<u8> {
+    cells.iter().flat_map(|it| it.to_be_bytes()).collect()
+}
+
+fn cells_of(bytes: &[u8]) -> Box<[i64]> {
+    bytes.as_chunks().0.iter().map(|it| i64::from_be_bytes(*it)).collect()
+}
+
+/// A height map until 1.15.2 as one since 1.16, whose numbers don't go over the end of a cell. `None` if it is too short.
+pub(crate) fn with_padding(cells: &[i64]) -> Option<Box<[i64]>> {
+    if cells.len() * 64 < COLUMNS * HEIGHT_BITS as usize {
+        return None;
+    }
+    let mut output = Vec::new();
+    pack(&mut output, HEIGHT_BITS, unpack_spanning(&bytes_of(cells), HEIGHT_BITS, COLUMNS));
+    Some(cells_of(&output))
+}
+
+/// The other way. What isn't there is 0.
+pub(crate) fn without_padding(cells: &[i64]) -> Box<[i64]> {
+    let mut output = Vec::new();
+    let bytes = bytes_of(cells);
+    let heights = unpack(&bytes, HEIGHT_BITS, COLUMNS).chain(std::iter::repeat(0)).take(COLUMNS);
+    pack_spanning(&mut output, HEIGHT_BITS, heights);
+    cells_of(&output)
+}
 
 /// `BitSet.toLongArray`: zeros at the end aren't there
 pub(crate) fn trimmed(mut mask: Vec<i64>) -> Vec<i64> {
@@ -177,7 +207,7 @@ impl Type for OldChunkType {
                 self.blocks().write(output, &section.blocks)
             })?;
             if let Some(biomes) = chunk.biomes.as_ref().filter(|_| self.has_flat_biomes()) {
-                put_ints(output, biomes);
+                biomes.iter().for_each(|it| output.extend_from_slice(&(it & 0xFF).to_be_bytes()));
             }
             Ok(())
         })?;
