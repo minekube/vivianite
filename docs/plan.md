@@ -61,7 +61,7 @@ These counts are per kind, not per traffic. Movement packets are most of the tra
 |---|---|---|
 | `vivianite-nbt` | NBT with the order of insertion kept, limits for depth, size and number of tags. Port of ViaNBT | - |
 | `vivianite` | The library: types, packet wrapper, data, connection state, rewriters, all steps. No sockets, no threads, no async | `vivianite-nbt` |
-| `vivianite-proxy` | Small program: accepts, connects, frames, compresses, encrypts. For tests and standalone use | `vivianite`, tokio |
+| `vivianite-proxy` | Small program: accepts, connects, frames, compresses. Called like vialite, for Gate and for tests | `vivianite`, tokio |
 | `vivianite-ffi` (later) | C interface with the functions of vialite, and its Go module on top | `vivianite-proxy` |
 
 One crate holds all steps. Splitting them would make every shared rewriter public API, and feature flags for steps would create
@@ -162,7 +162,7 @@ Where the packets come from:
    through all 50 steps, 126 of 145 kinds of packets got valid ones without any knowledge about them. For the pair 26.3 and 26.4 it was 420 of
    427. What is missing needs state first (login, registries), which comes from 2, or better guesses (component text, entity data).
 2. **A beginning for each version:** handshake, login, configuration with registries, the login packet, a chunk, some entities.
-3. **Recorded sessions** of a real client on a real server, for what is typical and for the weights of the measurement.
+3. **Recorded sessions** of a real client on a real server (`bun run oracle replay`), for what is typical and for the weights of the measurement.
 
 Additional comparisons: folded against plain chain in Rust, on the same input. Coverage of the Java classes per step, so that a handler that
 never ran is visible. Time and `ThreadLocalRandom` are set to fixed values on both sides.
@@ -187,7 +187,8 @@ The owner has agreed (30 December 2026) that agents may take over what the gener
 
 From part 1 on, each against the same work in Java (the jar of vialite on Linux for memory):
 
-- Time per packet for a recorded session, for the chains of 1, 5, 25 and 50 steps, folded and plain.
+- **Real clients:** `tools/real-clients` starts a server, the program and the real game without a screen, and shows it all the server knows.
+- Time per packet for a recorded session (the example `replay`), for the chains of 1, 5, 25 and 50 steps, folded and plain.
 - Allocations per packet, counted by the allocator. Goal: 0 for packets without items, text or chunks.
 - Bytes per connection, idle and with 200 entities, counted by the allocator, and the process as RSS in a Linux container.
 - Start until the first packet. vialite's docs say 204 MB for an idle process, 148 MB with limits. Goal: under 10 MB (a goal, not a measurement).

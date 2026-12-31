@@ -43,5 +43,6 @@ cargo fmt --check
 cd tools/port-analyzer && bun test && bun run typecheck && bun run port check
 cd tools/transpiler && bun run typecheck && bun run transpile check   # after a new pin or in a new checkout: `transpile read` first, needs Java
 cd tools/data && bun run typecheck && bun run check
+cd tools/real-clients && bun run typecheck && bun run join build && bun run join 1.21.4 26.4.1   # the real game, needs Docker
 cd tools/java-oracle && bun run typecheck && bun run oracle   # needs Java 24 or newer, asks the real Via
 ```

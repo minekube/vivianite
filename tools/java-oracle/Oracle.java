@@ -16,6 +16,10 @@ import io.netty.buffer.Unpooled;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import com.viaversion.viaversion.api.protocol.packet.Direction;
+import com.viaversion.viaversion.api.protocol.packet.State;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import java.nio.file.Files;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.SplittableRandom;
@@ -79,6 +83,10 @@ public final class Oracle {
             Via.getManager().getProviders().use(KeyExchangeProvider.class, new Session.Keys());
             Via.getManager().getProviders().use(LegacyKeyExchangeProvider.class, new Session.LegacyKeys());
             Via.getManager().getProviders().use(TransferProvider.class, new Session.Transfers());
+            if ("replay".equals(only)) {
+                replay(Path.of(args[4]), answers.resolve("sessions-recorded.txt"));
+                System.exit(0);
+            }
             if (only == null) Chains.write(answers, manager, (effort + 1) / 2);
             // One that is asked for doesn't have to be among them
             for (final String[] pair : only == null ? PAIRS : new String[][]{only.split("-on-")}) {
@@ -90,6 +98,38 @@ public final class Oracle {
             System.exit(1);
         }
         System.exit(0);
+    }
+
+    /** What Java makes of a connection that the program has recorded */
+    private static void replay(final Path record, final Path answers) throws Exception {
+        try (var in = Files.newBufferedReader(record); var out = new Answers(answers)) {
+            final String head = in.readLine();
+            Settings.zoomBiomes(false);
+            Settings.readClicks(false);
+            final var server = ProtocolVersion.getProtocol(Integer.parseInt(head.split(" ")[2]));
+            final var session = new Session(server);
+            out.line(head);
+            for (String line = in.readLine(); line != null; line = in.readLine()) {
+                final String[] columns = line.split(" ");
+                // The last one can be cut off, if the program was ended
+                if (columns.length != 2 || columns[1].length() % 2 != 0) break;
+                final byte[] bytes = HexFormat.of().parseHex(columns[1]);
+                // Without compression, as Java can't take an older client to such a server with it, decision 152
+                if (server.newerThanOrEqualTo(ProtocolVersion.v26_4) && columns[0].equals(">to-client") && session.getProtocolInfo().getServerState() == State.LOGIN) {
+                    if (bytes[0] == 3) continue;
+                    if (bytes[0] == 2) bytes[bytes.length - 1] = 0;
+                }
+                out.line(columns[0], bytes);
+                final var events = session.play(switch (columns[0]) {
+                    case ">tick" -> null;
+                    case ">to-client" -> Direction.CLIENTBOUND;
+                    default -> Direction.SERVERBOUND;
+                }, bytes);
+                for (final Object[] event : events) out.line(event);
+                if (events.stream().anyMatch(it -> it[0].equals("=error"))) break;
+                out.line("state", session.getProtocolInfo().getServerState(), session.getProtocolInfo().getClientState());
+            }
+        }
     }
 
     /** Everything that is not a session */

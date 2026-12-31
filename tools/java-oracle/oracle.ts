@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /** Asks the real ViaVersion, ViaBackwards and ViaRewind, and compares Vivianite with them. */
 
-import { join } from "path";
+import { join, resolve } from "path";
 import { mkdir, rename, rm } from "fs/promises";
 import { Console, Data, Effect } from "effect";
 
@@ -12,6 +12,7 @@ const USAGE = `Usage: bun run oracle [command]
                      of the same Rust: \`rustup component add llvm-tools\`, or unpacked into target/coverage/llvm.
   store              Renew the small set of answers in this directory, which the tests compare without Java
   packets            Generate crates/vivianite/src/packets.rs from the packets of the pinned version
+  replay <record>    Compare a connection that the program has recorded (option record of its file)
   steps              Write down which packets each step reads, for tools/port-analyzer`;
 
 /** ViaProxy ships exactly the versions that are pinned under upstream/ */
@@ -67,6 +68,12 @@ const compare = (effort: string) => Effect.gen(function* () {
   const answers = join(TARGET, "answers");
   yield* java("Oracle", [answers, effort]);
   yield* run(["cargo", "test", "--workspace", "--locked", "--test", "java", "--", "--nocapture"], { cwd: ROOT, env: { VIVIANITE_ANSWERS: answers } });
+});
+
+const replay = (record: string) => Effect.gen(function* () {
+  const answers = join(TARGET, "replay");
+  yield* java("Oracle", [answers, "1", "replay", resolve(record)]);
+  yield* run(["cargo", "test", "-p", "vivianite", "--locked", "--test", "java", "sessions", "--", "--nocapture"], { cwd: ROOT, env: { VIVIANITE_ANSWERS: answers } });
 });
 
 const text = (command: string[], env: Record<string, string> = {}) => attempt(command[0]!, async () => {
@@ -174,6 +181,7 @@ const [command = "compare", argument] = process.argv.slice(2);
 const effort = argument ?? "100";
 const main: Effect.Effect<unknown, OracleError> =
   command === "compare" && /^[1-9]\d*$/.test(effort) ? compare(effort)
+  : command === "replay" && argument !== undefined ? replay(argument)
   : command === "cover" ? cover(argument ?? "answers")
   : command === "store" ? java("Oracle", [STORED, "5"])
   : command === "packets" ? packets
