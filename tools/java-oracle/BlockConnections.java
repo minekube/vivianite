@@ -47,8 +47,9 @@ final class BlockConnections {
 
     private BlockConnections(final ProtocolManager manager) throws Exception {
         protocol = manager.getProtocol(Protocol1_12_2To1_13.class);
-        handlers.putAll(map(ConnectionData.class, "connectionHandlerMap"));
-        attached.putAll(map(ConnectionData.class, "blockConnectionData"));
+        // One by one: the maps that Patches puts there call themselves sorted, and a TreeMap would believe it
+        BlockConnections.<ConnectionHandler>map(ConnectionData.class, "connectionHandlerMap").forEach(handlers::put);
+        BlockConnections.<BlockData>map(ConnectionData.class, "blockConnectionData").forEach(attached::put);
         attaching = attached.keySet().stream().mapToInt(it -> it).toArray();
     }
 

@@ -52,6 +52,8 @@ final class Patches {
         final var timed = ClassTransform.transformingMethodBodies((code, element) -> {
             if (element instanceof final InvokeInstruction call && call.name().equalsString("currentTimeMillis")) {
                 code.invokestatic(ClassDesc.of("FixedRandom"), "currentTimeMillis", call.typeSymbol());
+            } else if (element instanceof final InvokeInstruction call && call.name().equalsString("newBuilder") && call.owner().asInternalName().endsWith("/CacheBuilder")) {
+                code.invokestatic(ClassDesc.of("FixedRandom"), "newBuilder", call.typeSymbol());
             } else {
                 code.with(element);
             }
@@ -61,7 +63,7 @@ final class Patches {
             // The names of classes and methods stand in it as they are
             final String text = new String(bytes, StandardCharsets.ISO_8859_1);
             // Only in the steps around 1.8 a packet depends on it
-            final boolean hasTime = text.contains("currentTimeMillis") && entry.getName().matches("com/viaversion/(viarewind|viaversion/protocols/v1_8to1_9)/.*");
+            final boolean hasTime = (text.contains("currentTimeMillis") || text.contains("CacheBuilder")) && entry.getName().matches("com/viaversion/(viarewind|viaversion/protocols/v1_8to1_9)/.*");
             if (!hasTime && !text.contains("java/util/concurrent/ThreadLocalRandom") && !text.contains("randomUUID") && !text.contains("encryptNonce")) continue;
             final Path file = classes.resolve(entry.getName());
             Files.createDirectories(file.getParent());

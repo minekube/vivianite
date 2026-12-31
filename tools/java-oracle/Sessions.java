@@ -244,7 +244,7 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played) || !around1_13(played) || !around1_9(played) || !around1_8(played)) return;
+        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !server1_8(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played) || !around1_13(played) || !around1_9(played) || !around1_8(played)) return;
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -665,7 +665,7 @@ final class Sessions {
             final int action = random.nextInt(29);
             if (action >= 24) {
                 final boolean isAlive = switch (action) {
-                    case 26 -> boat(played, player);
+                    case 26 -> server.olderThan(ProtocolVersion.v1_9) ? teleport(played, at, looks) : boat(played, player);
                     case 27 -> health(played, player);
                     case 28 -> invented(played, Direction.CLIENTBOUND, toClient.unmappedClientboundType(State.PLAY, "RESPAWN").getId(), null) && answer(played, at, looks);
                     default -> teleport(played, at, looks);
@@ -676,6 +676,10 @@ final class Sessions {
             final Packet packet;
             if (action < 6) {
                 packet = ticks(random.nextInt(1, 4));
+            } else if (action == 6 && server.olderThan(ProtocolVersion.v1_9)) {
+                final var link = packet(toClient.unmappedClientboundType(State.PLAY, "SET_ENTITY_LINK"));
+                link.writeInt(player).writeInt(random.nextInt(-1, 4)).writeByte(0);
+                packet = new Packet(Direction.CLIENTBOUND, ByteBufUtil.getBytes(link));
             } else if (action == 6) {
                 final var passengers = packet(toClient.unmappedClientboundType(State.PLAY, "SET_PASSENGERS"));
                 Types.VAR_INT.writePrimitive(passengers, random.nextInt(4));
@@ -847,6 +851,20 @@ final class Sessions {
         return true;
     }
 
+    private boolean server1_8(final List<Packet> played) {
+        if (!Server1_8.isMeant(client, server)) return true;
+        for (int i = random.nextInt(24); i > 0; i--) {
+            session(played);
+            final var tracker = last.getEntityTracker(serverProtocol().getClass());
+            final var made = new Server1_8(random, serverProtocol(), clientProtocol(), client, tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId(), last.getProtocolInfo().getUsername());
+            for (final var it : made.packets()) {
+                final boolean isEqual = it.direction() == null ? record(played, new Packet(null, ByteBufUtil.getBytes(it.packet()))) : all(played, it.direction(), List.of(it.packet()));
+                if (!isEqual) return false;
+            }
+        }
+        return true;
+    }
+
     private boolean around1_18(final List<Packet> played) {
         if (!Around1_18.isMeant(client, server)) return true;
         final var around = new Around1_18(random, serverProtocol(), clientProtocol(), client, server);
@@ -961,10 +979,13 @@ final class Sessions {
         if (hasMovement) for (int i = 0; i < 3; i++) put.writeDouble(random.nextInt(-2, 3) * 0.25);
         for (final float it : looks) put.writeFloat(it);
         if (hasMovement) put.writeInt(relative);
+        else if (server.olderThan(ProtocolVersion.v1_9)) put.writeByte(relative);
         else Types.VAR_INT.writePrimitive(put.writeByte(relative), id);
 
         if (!toClient(played, List.of(put))) return false;
         if (client.newerThanOrEqualTo(ProtocolVersion.v1_21_2)) return answer(played, at, looks);
+        // Until 1.8 it only says where it is
+        if (client.olderThan(ProtocolVersion.v1_9)) return toServer(played, List.of(look(toServer, at, looks)));
         return toServer(played, List.of(accept(toServer, random.nextInt(5) == 0 ? random.nextInt(4) : id), look(toServer, at, looks)));
     }
 
@@ -1109,11 +1130,15 @@ final class Sessions {
         return mayFail || session(played).play(direction, packet).stream().noneMatch(it -> it[0].equals("=error"));
     }
 
-    /** A server that says nothing about itself, or a menu without a title, not even an empty text. That is an error for one step, but two together don't see it (decision 70). */
+    /** A server that says nothing about itself, or a menu or an objective without a title, not even an empty text. That is an error for one step, but two together don't see it (decision 70). */
     private boolean hasNoText(final List<Packet> played, final byte[] packet) {
         if (client.newerThan(ProtocolVersion.v1_19_3) || server.olderThan(ProtocolVersion.v1_20_3) ) return false;
         final var types = serverProtocol().getPacketTypesProvider();
         if (client.olderThan(ProtocolVersion.v1_19_3) && session(played).getProtocolInfo().getServerState() == State.PLAY && hasNoName(packet)) return true;
+        if (packet[0] == types.unmappedClientboundType(State.PLAY, "SET_OBJECTIVE").getId() && session(played).getProtocolInfo().getServerState() == State.PLAY) {
+            final int mode = 2 + packet[1];
+            return packet[1] >= 0 && mode + 1 < packet.length && packet[mode] != 1 && packet[mode + 1] == 0;
+        }
         final int place = packet[0] == types.unmappedClientboundType(State.PLAY, "SERVER_DATA").getId() ? 1 : packet[0] == types.unmappedClientboundType(State.PLAY, "OPEN_SCREEN").getId() ? 3 : packet.length;
         return place < packet.length && packet[place] == 0 && session(played).getProtocolInfo().getServerState() == State.PLAY;
     }
@@ -1308,9 +1333,13 @@ final class Sessions {
         made.hasSky = world != null && world.getEnvironment() == com.viaversion.viaversion.api.minecraft.Environment.NORMAL;
         final int x = random.nextInt(-2, 2), z = random.nextInt(3) == 0 ? random.nextInt() : random.nextInt(2);
         for (int i = random.nextInt(8); i > 0; i--) {
-            final String name = List.of("LIGHT_UPDATE", "LIGHT_UPDATE", "LEVEL_CHUNK", "LEVEL_CHUNK", "FORGET_LEVEL_CHUNK", "CHUNK_BLOCKS_UPDATE").get(random.nextInt(Around1_14.isBefore(server) ? 2 : 0, server.olderThan(ProtocolVersion.v1_16_2) ? 6 : 5));
+            final String name = server.olderThan(ProtocolVersion.v1_9) ? List.of("LEVEL_CHUNK", "LEVEL_CHUNK", "MAP_BULK_CHUNK", "CHUNK_BLOCKS_UPDATE").get(random.nextInt(4)) : List.of("LIGHT_UPDATE", "LIGHT_UPDATE", "LEVEL_CHUNK", "LEVEL_CHUNK", "FORGET_LEVEL_CHUNK", "CHUNK_BLOCKS_UPDATE").get(random.nextInt(Around1_14.isBefore(server) ? 2 : 0, server.olderThan(ProtocolVersion.v1_16_2) ? 6 : 5));
             final var packet = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, name));
-            if (name.equals("LEVEL_CHUNK")) {
+            if (name.equals("LEVEL_CHUNK") && server.olderThan(ProtocolVersion.v1_9)) {
+                made.chunk1_8(packet, x, z);
+            } else if (name.equals("MAP_BULK_CHUNK")) {
+                made.chunks1_8(packet, x, z);
+            } else if (name.equals("LEVEL_CHUNK")) {
                 made.chunk1_17(packet, x, z);
             } else if (name.equals("CHUNK_BLOCKS_UPDATE")) {
                 made.blocks1_16_1(packet, x, z);

@@ -37,7 +37,7 @@ final class Around1_19_4 {
 
     /** Whether one of both is before 1.19.4 and the other one is not */
     static boolean isMeant(final ProtocolVersion client, final ProtocolVersion server) {
-        return client.newerThanOrEqualTo(ProtocolVersion.v1_19_4) != server.newerThanOrEqualTo(ProtocolVersion.v1_19_4);
+        return client.newerThanOrEqualTo(ProtocolVersion.v1_19_4) != server.newerThanOrEqualTo(ProtocolVersion.v1_19_4) && server.newerThanOrEqualTo(ProtocolVersion.v1_9);
     }
 
     /** One of the things, for a player with this id */

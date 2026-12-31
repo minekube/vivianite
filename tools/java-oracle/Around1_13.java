@@ -67,7 +67,7 @@ final class Around1_13 {
 
     /** Whether the step between them is there, and the server is near it */
     static boolean isMeant(final ProtocolVersion client, final ProtocolVersion server) {
-        return Around1_14.isBefore1_13(client) != Around1_14.isBefore1_13(server) && server.olderThan(ProtocolVersion.v1_14);
+        return Around1_14.isBefore1_13(client) != Around1_14.isBefore1_13(server) && server.olderThan(ProtocolVersion.v1_14) && server.newerThanOrEqualTo(ProtocolVersion.v1_9);
     }
 
     List<Around1_19_3.Said> packets() {

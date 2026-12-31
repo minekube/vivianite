@@ -148,6 +148,44 @@ final class Chunks {
         if (hasBlockEntities) blockEntities1_17(packet);
     }
 
+    void chunk1_8(final ByteBuf packet, final int x, final int z) {
+        final boolean isWhole = random.nextInt(4) != 0;
+        final int mask = random.nextInt(8) == 0 ? 0 : random.nextInt(1 << 16) & random.nextInt(1 << 16);
+        packet.writeInt(x).writeInt(z).writeBoolean(isWhole).writeShort(mask);
+        final ByteBuf inside = Unpooled.buffer();
+        inside1_8(inside, mask, isWhole, hasSky);
+        // A server can also send something that is no chunk
+        if (random.nextInt(8) == 0) inside.writerIndex(random.nextInt(inside.writerIndex() + 1));
+        withLength(packet, inside);
+    }
+
+    /** Many whole ones at once */
+    void chunks1_8(final ByteBuf packet, final int x, final int z) {
+        final boolean hasSky = random.nextInt(8) == 0 ? random.nextBoolean() : this.hasSky;
+        final int[] masks = new int[random.nextInt(5)];
+        packet.writeBoolean(hasSky);
+        Types.VAR_INT.writePrimitive(packet, masks.length);
+        for (int i = 0; i < masks.length; i++) {
+            masks[i] = random.nextInt(5) == 0 ? 0 : random.nextInt(1 << 16) & random.nextInt(1 << 16) & random.nextInt(1 << 16);
+            packet.writeInt(x + i).writeInt(z).writeShort(masks[i]);
+        }
+        for (final int mask : masks) inside1_8(packet, mask, true, hasSky);
+    }
+
+    private void inside1_8(final ByteBuf inside, final int mask, final boolean isWhole, final boolean hasSky) {
+        final int count = Integer.bitCount(mask);
+        for (int i = 0; i < count; i++) {
+            final int usual = random.nextInt(4096), kinds = random.nextInt(1, random.nextInt(6) == 0 ? 400 : 12);
+            for (int j = 0; j < BLOCKS; j++) inside.writeShortLE(random.nextInt(4) == 0 ? (usual + random.nextInt(kinds)) & 0xFFF : usual);
+        }
+        for (int i = 0; i < count * (hasSky ? 2 : 1); i++) {
+            final byte[] light = new byte[2048];
+            java.util.Arrays.fill(light, (byte) random.nextInt(256));
+            inside.writeBytes(light);
+        }
+        for (int i = 0; isWhole && i < 256; i++) inside.writeByte(random.nextInt(256));
+    }
+
     private CompoundTag heights() {
         final var tag = new CompoundTag();
         if (random.nextInt(3) == 0) tag.putString("a", "b");

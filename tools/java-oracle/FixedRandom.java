@@ -75,6 +75,16 @@ public final class FixedRandom {
         return 1_700_000_000_123L + ticks * 50L;
     }
 
+    /** What is kept for some time is kept for so many ticks */
+    public static com.google.common.cache.CacheBuilder<Object, Object> newBuilder() {
+        return com.google.common.cache.CacheBuilder.newBuilder().ticker(new com.google.common.base.Ticker() {
+            @Override
+            public long read() {
+                return ticks * 50_000_000L;
+            }
+        });
+    }
+
     public static java.time.Instant now() {
         return java.time.Instant.ofEpochMilli(currentTimeMillis());
     }

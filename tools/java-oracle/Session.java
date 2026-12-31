@@ -12,6 +12,8 @@ import java.lang.reflect.Field;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
+import com.viaversion.viaversion.protocols.v1_8to1_9.provider.CompressionProvider;
+import com.viaversion.viaversion.protocols.v1_8to1_9.task.IdlePacketTask;
 import com.viaversion.viabackwards.protocol.v1_20_5to1_20_3.provider.TransferProvider;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.data.entity.EntityTracker;
@@ -148,6 +150,19 @@ final class Session extends UserConnectionImpl {
         }
     }
 
+    /** The platform would change its channel */
+    static final class Compression extends CompressionProvider {
+        @Override
+        public void handlePlayCompression(final UserConnection connection, final int threshold) {
+            final Options options = new Options();
+            options.applyInbound(connection, COMPRESSION, threshold);
+            options.applyOutbound(connection, COMPRESSION, threshold);
+        }
+    }
+
+    /** The bit of {@link ConnectionOptionsProvider} */
+    private static final byte COMPRESSION = 2;
+
     /** The platform would send the player there: {@code +transfer}, the host and the port */
     static final class Transfers implements TransferProvider {
         @Override
@@ -205,6 +220,7 @@ final class Session extends UserConnectionImpl {
                 else if (waiting++ % DIALOG_PERIOD == 0) storage.tick(this);
                 new LevitationUpdateTask().run();
                 new CooldownIndicatorTask().run();
+                new IdlePacketTask().run();
                 channel.runPendingTasks();
             }
             events.add(new Object[]{"=cancel"});
