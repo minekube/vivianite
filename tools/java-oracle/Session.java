@@ -14,6 +14,8 @@ import java.security.KeyPair;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
 import com.viaversion.viaversion.protocols.v1_8to1_9.provider.CompressionProvider;
 import com.viaversion.viaversion.protocols.v1_8to1_9.task.IdlePacketTask;
+import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.provider.CompressionHandlerProvider;
+import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.task.WorldBorderUpdateTask;
 import com.viaversion.viabackwards.protocol.v1_20_5to1_20_3.provider.TransferProvider;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import com.viaversion.viaversion.api.data.entity.EntityTracker;
@@ -160,6 +162,18 @@ final class Session extends UserConnectionImpl {
         }
     }
 
+    /** Here too. A client of 1.7 can't compress, so it is only about the server. */
+    static final class CompressionOfServer extends CompressionHandlerProvider {
+        @Override
+        public void setCompressionThreshold(final UserConnection connection, final int threshold) {
+            new Compression().handlePlayCompression(connection, threshold);
+        }
+
+        @Override
+        public void onTransformPacket(final UserConnection connection) {
+        }
+    }
+
     /** The bit of {@link ConnectionOptionsProvider} */
     private static final byte COMPRESSION = 2;
 
@@ -221,6 +235,7 @@ final class Session extends UserConnectionImpl {
                 new LevitationUpdateTask().run();
                 new CooldownIndicatorTask().run();
                 new IdlePacketTask().run();
+                new WorldBorderUpdateTask().run();
                 channel.runPendingTasks();
             }
             events.add(new Object[]{"=cancel"});

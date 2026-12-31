@@ -204,7 +204,9 @@ final class Inventing extends UnpooledHeapByteBuf {
         }
     }
 
-    private boolean hasNoNumber;
+    private boolean hasNoNumber = hasOnlyNumbers;
+    /** Clients of 1.7 get where they are in a sum of two packets, and each of them could have one that isn't a number */
+    static boolean hasOnlyNumbers;
 
     /** One of the many ways to say that a float isn't a number. Only one in a packet: which of two stays in a sum isn't defined. */
     private void needNoNumber(final int bytes) {

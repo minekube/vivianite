@@ -106,6 +106,7 @@ final class Sessions {
         this.dictionaries = Dictionary.of(Stream.of(manager.getProtocolPath(client, server), manager.getProtocolPath(server, client))
             .filter(Objects::nonNull).flatMap(List::stream).<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
         this.tags = new Tags(random, manager.getProtocolPath(client, server).stream().<Protocol<?, ?, ?, ?>>map(ProtocolPathEntry::protocol).toList());
+        Inventing.hasOnlyNumbers = client.olderThan(ProtocolVersion.v1_8);
         if (server.olderThan(ProtocolVersion.v1_21_5)) tags.before1_21_5();
         this.before = new Before1_20_5(random, tags);
         before.knowsTrimItems = client.olderThan(ProtocolVersion.v1_21_5);
@@ -244,7 +245,11 @@ final class Sessions {
         final int inventory = random.nextInt(TARGETS_PER_SESSION);
         if (!all(played, targets.subList(0, Math.min(inventory, targets.size())), State.PLAY)) return;
         if (Around1_20_2.isMeant(client, server) && random.nextInt(3) == 0 && !configurationAgain(played)) return;
-        if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !server1_8(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played) || !around1_13(played) || !around1_9(played) || !around1_8(played)) return;
+        if (server.olderThan(ProtocolVersion.v1_8)) {
+            for (final var it : new Around1_7(random, serverProtocol(), clientProtocol(), 7, null, null).packetsOf1_7()) if (!all(played, it.direction(), List.of(it.packet()))) return;
+        } else if (!inventory(played) || !dialogs(played) || !moves(played) || !recipes(played) || !entities(played) || !chunks(played) || !around1_20_5(played) || !signs(played) || !around1_19_4(played) || !server1_8(played) || !around1_7(played) || !around1_19_3(played) || !around1_19(played) || !around1_18(played) || !around1_17(played) || !around1_16(played) || !around1_14(played) || !around1_13(played) || !around1_9(played) || !around1_8(played)) {
+            return;
+        }
         all(played, targets.subList(Math.min(inventory, targets.size()), targets.size()), State.PLAY);
     }
 
@@ -857,6 +862,21 @@ final class Sessions {
             session(played);
             final var tracker = last.getEntityTracker(serverProtocol().getClass());
             final var made = new Server1_8(random, serverProtocol(), clientProtocol(), client, tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId(), last.getProtocolInfo().getUsername());
+            for (final var it : made.packets()) {
+                final boolean isEqual = it.direction() == null ? record(played, new Packet(null, ByteBufUtil.getBytes(it.packet()))) : all(played, it.direction(), List.of(it.packet()));
+                if (!isEqual) return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean around1_7(final List<Packet> played) {
+        if (!Around1_7.isMeant(client, server)) return true;
+        for (int i = random.nextInt(24); i > 0; i--) {
+            session(played);
+            final var tracker = last.getEntityTracker(serverProtocol().getClass());
+            final var info = last.getProtocolInfo();
+            final var made = new Around1_7(random, serverProtocol(), clientProtocol(), tracker == null || !tracker.hasClientEntityId() ? 7 : tracker.clientEntityId(), info.getUuid(), info.getUsername());
             for (final var it : made.packets()) {
                 final boolean isEqual = it.direction() == null ? record(played, new Packet(null, ByteBufUtil.getBytes(it.packet()))) : all(played, it.direction(), List.of(it.packet()));
                 if (!isEqual) return false;

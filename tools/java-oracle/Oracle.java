@@ -1,5 +1,7 @@
 import com.viaversion.viabackwards.protocol.v1_20_5to1_20_3.provider.TransferProvider;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.ConnectionOptionsProvider;
+import com.viaversion.viarewind.api.type.RewindTypes;
+import com.viaversion.viarewind.protocol.v1_8to1_7_6_10.provider.CompressionHandlerProvider;
 import com.viaversion.viaversion.protocols.v1_8to1_9.provider.CompressionProvider;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
@@ -38,11 +40,11 @@ public final class Oracle {
         {"1.15.2", "1.16"}, {"1.16", "1.15.2"}, {"1.15.1", "1.15.2"}, {"1.15.2", "1.15.1"}, {"1.15", "1.15.1"}, {"1.15.1", "1.15"}, {"1.14.4", "1.15"}, {"1.15", "1.14.4"},
         {"1.14.3", "1.14.4"}, {"1.14.4", "1.14.3"}, {"1.14.2", "1.14.3"}, {"1.14.3", "1.14.2"}, {"1.14.1", "1.14.2"}, {"1.14.2", "1.14.1"}, {"1.14", "1.14.1"}, {"1.14.1", "1.14"}, {"1.13.2", "1.14"}, {"1.14", "1.13.2"}, {"1.13.1", "1.13.2"}, {"1.13.2", "1.13.1"}, {"1.13", "1.13.1"}, {"1.13.1", "1.13"},
         {"1.12.2", "1.13"}, {"1.13", "1.12.2"},
-        {"1.8.x", "1.9"}, {"1.9", "1.8.x"}, {"1.9", "1.9.1"}, {"1.9.1", "1.9"}, {"1.9.2", "1.9.3"}, {"1.9.3", "1.9.2"}, {"1.9.3", "1.10"}, {"1.10", "1.9.3"}, {"1.10", "1.11"}, {"1.11", "1.10"}, {"1.11", "1.11.1"}, {"1.11.1", "1.11"}, {"1.11.1", "1.12"}, {"1.12", "1.11.1"}, {"1.12", "1.12.1"}, {"1.12.1", "1.12"}, {"1.12.1", "1.12.2"}, {"1.12.2", "1.12.1"},
+        {"1.7.2-1.7.5", "1.7.6-1.7.10"}, {"1.7.6-1.7.10", "1.8.x"}, {"1.8.x", "1.9"}, {"1.9", "1.8.x"}, {"1.9", "1.9.1"}, {"1.9.1", "1.9"}, {"1.9.2", "1.9.3"}, {"1.9.3", "1.9.2"}, {"1.9.3", "1.10"}, {"1.10", "1.9.3"}, {"1.10", "1.11"}, {"1.11", "1.10"}, {"1.11", "1.11.1"}, {"1.11.1", "1.11"}, {"1.11.1", "1.12"}, {"1.12", "1.11.1"}, {"1.12", "1.12.1"}, {"1.12.1", "1.12"}, {"1.12.1", "1.12.2"}, {"1.12.2", "1.12.1"},
         // The hashes of items go through steps that keep them for the one before 1.21.5
         {"1.21.2", "1.21.5"},
         // All steps there are, one after the other
-        {"1.8.x", "26.4.1"}, {"26.4.1", "1.8.x"},
+        {"1.7.2-1.7.5", "26.4.1"}, {"26.4.1", "1.8.x"},
     };
 
     /** Those of the ported steps that change the components of items */
@@ -73,6 +75,7 @@ public final class Oracle {
             Via.getManager().getProviders().use(VersionProvider.class, new Session.Versions());
             Via.getManager().getProviders().use(ConnectionOptionsProvider.class, new Session.Options());
             Via.getManager().getProviders().use(CompressionProvider.class, new Session.Compression());
+            Via.getManager().getProviders().use(CompressionHandlerProvider.class, new Session.CompressionOfServer());
             Via.getManager().getProviders().use(KeyExchangeProvider.class, new Session.Keys());
             Via.getManager().getProviders().use(LegacyKeyExchangeProvider.class, new Session.LegacyKeys());
             Via.getManager().getProviders().use(TransferProvider.class, new Session.Transfers());
@@ -141,7 +144,10 @@ public final class Oracle {
                 final byte[] output = again(Types.COMPONENT, input.duplicate());
                 out.line("COMPONENT", ByteBufUtil.getBytes(input), output == null ? "error" : output);
             }
-            for (final Field field : Types.class.getFields()) {
+            // What only clients before 1.8 know. A packed tag isn't equal: Java packs it in another way.
+            final var fields = new java.util.ArrayList<>(List.of(Types.class.getFields()));
+            for (final String name : List.of("BYTE_POSITION", "U_BYTE_POSITION", "SHORT_POSITION", "INT_POSITION", "INT_ARRAY")) fields.add(RewindTypes.class.getField(name));
+            for (final Field field : fields) {
                 if (!Type.class.isAssignableFrom(field.getType()) || field.isAnnotationPresent(Deprecated.class)) continue;
                 for (int i = 0; i < effort; i++) {
                     final var random = new SplittableRandom(i * 1000L + field.getName().hashCode());
