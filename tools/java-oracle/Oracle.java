@@ -87,7 +87,12 @@ public final class Oracle {
                 replay(Path.of(args[4]), answers.resolve("sessions-recorded.txt"));
                 System.exit(0);
             }
-            if (only == null) Chains.write(answers, manager, (effort + 1) / 2);
+            if (only == null) {
+                Chains.write(answers, manager, (effort + 1) / 2);
+                try (var records = Files.list(Path.of("../../tools/java-oracle/records"))) {
+                    for (final Path it : records.sorted().toList()) replay(it, answers.resolve("sessions-recorded-" + it.getFileName()));
+                }
+            }
             // One that is asked for doesn't have to be among them
             for (final String[] pair : only == null ? PAIRS : new String[][]{only.split("-on-")}) {
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);

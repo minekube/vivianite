@@ -316,3 +316,5 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     Java what it makes of the same packets. Off by default, as everything that players write is in there.
 156. **Real clients run without a screen** (`tools/real-clients`), in HeadlessMc: the game as it is sold, with only the drawing taken out. The server shows them each
     block, item, entity, particle and sound it knows. Where a client complains, the same with ViaProxy (`--java`) says whose mistake it is.
+157. **What a real session has found stays as a short one** in `tools/java-oracle/records`: only the packets that it needs, in the form of a record. `store` asks Java for
+    the answers, which every test run compares.
