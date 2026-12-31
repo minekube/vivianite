@@ -321,3 +321,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 158. **The program uses the settings of ViaProxy**, as vialite does: `Settings::VIA_PROXY`. They are read at run time, as Java reads them, and the oracle plays more
     sessions with them (`via-proxy` in the head) for each step that asks for one. Except `1_13-tab-complete-delay`: with it Via 5.13.2 never asks a server before 1.13 for
     suggestions, because its task looks for the text in the wrong place. Without it each text is asked for at once, which is the default of Via.
+159. **Real clients play, too** (`bun run join <client> <server> --play`): they talk, walk, dig, build, use chests, craft, hit, eat, shoot, write on a sign, ride and die, and
+    for each of it the server is asked whether it understood. The keys come from the mod HMC-Specifics, so these clients have Fabric, or Forge before 1.13. The game as
+    it is sold joins without the option. Commands for servers before 1.13 go to their own console, as their remote one runs them beside the game and ends the server.
+160. **What several steps do in one tick comes in the order in which ViaVersion, ViaBackwards and ViaRewind start their tasks**, the oldest step first in each. Java
+    has a timer for each, so it promises nothing, but the comparison needs one order.

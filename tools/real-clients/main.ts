@@ -17,6 +17,7 @@ const USAGE = `Usage: bun run join <version of the client> <version of the serve
   --direct       Without the program, to see what a client says about its own version
   --java         Through ViaProxy, the Java that we are compared with
   --gate         With Gate in front, which starts the program as it starts vialite
+  --play         With a mod for its keys: the client walks, digs, builds, trades items, hits, eats and more, and the server says whether it saw that
   --record       Writes down what came in, into target/lab/records
   --only=<name>  Only groups whose name has this in it
   --keep         Leave server and client running`;
@@ -205,7 +206,7 @@ const REFUSED = /^(Unknown|Incorrect|Expected|Invalid|Usage|Can't find|No such|M
 const isOnline = say(["list"]).pipe(Effect.map((it) => it.some((line) => line.includes(PLAYER))));
 
 /** What a client says that has no account, no sound and no screen */
-const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties|Vulkan|FML|nolookups|module-info|\[Client thread\/WARN\]: (=====|MOD HAS|Offendor|Use FML)|refmap|read a class file|headlessmc-lwjgl|LoaderException|IllegalArgumentException(: null)?$|Offender|minVersion|splash.properties|paulscode|Forge Version|Debug labels|Failed to show window|Signaling|status=401|wrapInCompletionException|end_of_frame|missing Services public key/;
+const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties|Vulkan|FML|nolookups|module-info|\[Client thread\/WARN\]: (=====|MOD HAS|Offendor|Use FML)|refmap|read a class file|headlessmc-lwjgl|LoaderException|IllegalArgumentException(: null)?$|Offender|minVersion|splash.properties|java.lang.Char|QuitCommand|picocli|paulscode|Forge Version|Debug labels|Failed to show window|Signaling|status=401|wrapInCompletionException|end_of_frame|missing Services public key/;
 const SAYS = /\/(WARN|ERROR|FATAL)\]|Exception|disconnect|Disconnect/;
 
 const program = Effect.gen(function* () {
@@ -257,13 +258,16 @@ const program = Effect.gen(function* () {
   yield* order(server, prepare);
 
   let isWell = true;
+  const press = (command: string) => docker(["exec", "-i", CLIENT, "sh", "-c", "cat > /tmp/in"], `${command}\n`);
+  // The world is the one of the last time, in which the player can have died
+  if (plays) yield* press("respawn").pipe(Effect.andThen(Effect.sleep("2 seconds")));
   const minor = (version: string) => { const [one = 0, two = 0] = version.split(".").map(Number); return one > 1 ? one : two; };
   for (const { name, before, does, asks, expects, never } of plays ? steps(minor(client), minor(server)).filter((it) => it.name.includes(only)) : []) {
     yield* order(server, before);
     yield* Effect.sleep("700 millis");
     const log = docker(["logs", SERVER]).pipe(Effect.map((it) => it.split("\n")));
     for (const it of does) {
-      yield* typeof it === "number" ? Effect.sleep(Duration.millis(it)) : docker(["exec", "-i", CLIENT, "sh", "-c", "cat > /tmp/in"], `${it}\n`);
+      yield* typeof it === "number" ? Effect.sleep(Duration.millis(it)) : press(it);
     }
     yield* Effect.sleep("300 millis");
     const answers = asks.length === 0 ? yield* log : yield* order(server, asks), lines = yield* complaints, isThere = yield* isOnline;
