@@ -116,7 +116,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     the same: the id of an item in a hover event stands twice in its tag and is changed for both. Where it carries over from one packet to the next, we don't: 26.3 to 26.2 sends
     up to three packets with one particle object, each later step maps its id once per packet, so the second and third particle are other ones than the first. We send the same
     one each time. The oracle gives Java a copy there (`Patches.java`). The same goes for the explosion of 1.21.2 to 1.21, which writes one particle as the small and as the large
-    one: every later step maps it twice, so a client of 1.20.3 gets another particle than the explosion. We map each of them once. Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
+    one: every later step maps it twice, so a client of 1.20.3 gets another particle than the explosion. We map each of them once.
+    And 1.21 to 1.21.2 sends the very list of data that it keeps for a boat, so the later steps change what a second new boat gets. We send what the server said. Only runs through many steps show such things, so the oracle has the newest version on the oldest ported
     server and the other way round, besides the pairs of neighbours.
 60. **Texts of all versions are one model with one description** (`text/`), as in MCStructs: what a version does differently is a comparison with the version where it stands,
     not a copy of the rest. There are two readers and writers, as in Java: codecs since 1.20.3 for JSON and NBT (`codec.rs`), and JSON before that (`json.rs`). Only what Via
@@ -140,6 +141,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     noted in the item says it (`has_shared_name`). An item that a server sends in this form itself misses a second backup of the same name.
 70. **A tag that isn't there is an error where a step makes a text or a tag of it.** The names of an item, its lore or the state of a debug stick can say "no tag" with the id 0.
     No server sends that. Java writes the word `null` for some of them, and fails for others. What only goes through stays as it is.
+    So the text of a server or the title of a menu has to be there for a client before 1.19.4 too. Java misses that such a one is none when two steps come together. The same is true for enchantments without `levels` in the tag of an item:
+    they are an error, also if the component comes a second time.
 71. **What Java keeps in a `static {}` block is translated too, or refused.** The generator left such blocks out without a word until 1.20.5. Maps that are filled there with
     constants become tables. Where a step goes through all of such a `HashMap`, a second table has the order that Java has.
 72. **A type of a data of an entity is one of the version before until its step has handled it** (`EntityData::is_new`). Java compares the types as objects. A step that looks at
@@ -164,3 +167,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     repository each time. While steps are ported only those of new pairs are added, and the longest chain replaces the shorter ones.
 84. **Nothing is sent after an error** (`Connection::clientbound`). Java still runs what a step has scheduled for later, on a connection that it is about to close.
 85. **`Item` and `Option<Item>` become each other between two steps before 1.20.5** (`Item::convert`), as Java has one type for both. Other values of another type are an error.
+86. **A text display has at most 1,024 lines besides the last one for clients before 1.19.4**, as each of them becomes an entity with packets of its own. Java has no limit. The entities
+    that a step makes up count to a limit of their own, the one for entities (`MAX_ENTITIES`). When the id for one is taken, the next one is tried. Java asks for another random number.
+87. **The hash of a text is the one of its bytes.** Java hashes the tag that it has, and one that a step has just made has compounds around the tags of a list with several kinds, which are
+    gone once it was read. So the backup of hashes that 26.2 to 26.3 keeps in an item can have another number than ours. It is only compared with itself. The oracle gives Java
+    the tag as it would be read (`Patches.java`).

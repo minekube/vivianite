@@ -4674,6 +4674,138 @@ predicates
  if_true	 
 predicates
     tag minecraft:turns_into_dirt_path type minecraft:matching_block_tag  offset               tag minecraft:air type minecraft:matching_block_tag  type minecraft:all_of   type minecraft:rule_based  item_damage_per_use     
+   type minecraft:damage_type	 value
+   * name minecraft:arrow id    
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id arrow   name minecraft:bad_respawn_point id   
+ element scaling always 
+exhaustion=ллм 
+message_id badRespawnPoint death_message_type intentional_game_design   name minecraft:cactus id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id cactus   name minecraft:cramming id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id cramming   name minecraft:dragon_breath id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id dragonBreath   name minecraft:drown id   
+ element effects drowning scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id drown   name minecraft:dry_out id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id dryout   name minecraft:explosion id   
+ element scaling always 
+exhaustion=ллм 
+message_id 	explosion   name minecraft:fall id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id fall death_message_type fall_variants   name minecraft:falling_anvil id   	
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id anvil   name minecraft:falling_block id   
+
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id fallingBlock   name minecraft:falling_stalactite id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id fallingStalactite   name minecraft:fireball id   
+ element effects burning scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id fireball   name minecraft:fireworks id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id 	fireworks   name minecraft:fly_into_wall id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id flyIntoWall   name minecraft:freeze id   
+ element effects freezing scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id freeze   name minecraft:generic id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id generic   name minecraft:hot_floor id   
+ element effects burning scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id hotFloor   name minecraft:in_fire id   
+ element effects burning scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id inFire   name minecraft:in_wall id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id inWall   name minecraft:indirect_magic id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id indirectMagic   name minecraft:lava id   
+ element effects burning scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id lava   name minecraft:lightning_bolt id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id lightningBolt   name minecraft:magic id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id magic   name minecraft:mob_attack id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id mob   name minecraft:mob_attack_no_aggro id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id mob   name minecraft:mob_projectile id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id mob   name minecraft:on_fire id   
+ element effects burning scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id onFire   name minecraft:out_of_world id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id 
+outOfWorld   name minecraft:player_attack id   
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id player   name minecraft:player_explosion id   
+ element scaling always 
+exhaustion=ллм 
+message_id explosion.player   name minecraft:sonic_boom id   
+ element scaling always 
+exhaustion     
+message_id 
+sonic_boom   name minecraft:stalagmite id    
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id 
+stalagmite   name minecraft:starve id   !
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id starve   name minecraft:sting id   "
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id sting   name minecraft:sweet_berry_bush id   #
+ element effects poking scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id sweetBerryBush   name minecraft:thorns id   $
+ element effects thorns scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id thorns   name minecraft:thrown id   %
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id thrown   name minecraft:trident id   &
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id trident   name minecraft:unattributed_fireball id   '
+ element effects burning scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id onFire   name minecraft:wither id   (
+ element scaling  when_caused_by_living_non_player 
+exhaustion     
+message_id wither   name minecraft:wither_skull id   )
+ element scaling  when_caused_by_living_non_player 
+exhaustion=ллм 
+message_id witherSkull   
   
  fly_into_wall 
 message_id flyIntoWall scaling  when_caused_by_living_non_player 

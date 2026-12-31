@@ -14,6 +14,7 @@ use crate::nbt::{Compound, List, Tag, TagKind, Text};
 use crate::text::SerializerVersion;
 use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
 use crate::{Context, Error, ErrorKind, ProtocolVersion, Wrapper};
+use std::borrow::Cow;
 
 /// How texts are written before 1.21.5, `JsonNBTComponentRewriter`: an event has its `contents`, and the texts in an item are JSON in a
 /// string. A few steps change how that is written. Without a version they leave alone what needs one.
@@ -345,14 +346,17 @@ pub(super) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), 
     }
 }
 
+/// `handleTranslate` of a text that is JSON
+pub(crate) fn handle_translate_json(rules: Rules, object: &mut Object, key: &str) {
+    if let Some(new) = rules.translations().and_then(|it| it.get(key)) {
+        object.put("translate", Json::Text(new.into()));
+    }
+}
+
 fn process_json_object(rules: Rules, object: &mut Object) -> Result<(), Error> {
     let all = |json: Option<&mut Json>| if let Some(Json::Array(_)) = json { process_json(rules, json) } else { Ok(()) };
-    if let Some(translate) = object.get_mut("translate")
-        && let Some(key) = translate.as_text()
-    {
-        if let Some(new) = rules.translations().and_then(|it| it.get(&key)) {
-            *translate = Json::Text(new.into());
-        }
+    if let Some(key) = object.get("translate").and_then(Json::as_text).map(Cow::into_owned) {
+        rules.handle_translate_json(rules, object, &key)?;
         all(object.get_mut("with"))?;
     }
     all(object.get_mut("extra"))?;

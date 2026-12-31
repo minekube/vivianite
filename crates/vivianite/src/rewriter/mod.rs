@@ -27,6 +27,7 @@ use crate::item::Item;
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
 use crate::java::Event;
+use crate::json::Object;
 use crate::nbt::{Compound, Tag, Text};
 use crate::particle::Particle;
 use crate::types::RegistryEntry;
@@ -189,6 +190,12 @@ pub(crate) trait Rewriters: Send + Sync {
     /// `handleTranslate`: gives a text of the client another key
     fn handle_translate(&self, rules: Rules, _: &mut Context<'_>, key: &mut Text) -> Result<(), Error> {
         text::handle_translate(rules, key);
+        Ok(())
+    }
+
+    /// The same for a text that is JSON
+    fn handle_translate_json(&self, rules: Rules, object: &mut Object, key: &str) -> Result<(), Error> {
+        text::handle_translate_json(rules, object, key);
         Ok(())
     }
 

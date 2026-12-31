@@ -74,6 +74,11 @@ impl Object {
         }
     }
 
+    pub(crate) fn take(&mut self, name: &str) -> Option<Json> {
+        let place = self.0.iter().position(|it| it.0 == *name)?;
+        Some(self.0.remove(place).1)
+    }
+
     pub fn remove(&mut self, name: &str) {
         self.0.retain(|it| it.0.as_bytes() != name.as_bytes());
     }

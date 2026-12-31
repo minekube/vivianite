@@ -84,6 +84,23 @@ pub(crate) fn register_remove_entities(registry: &mut Registry, rules: Rules, pa
     });
 }
 
+/// `defaultSpawnDataHandler`: some entities have data that the server doesn't send. They come right behind the packet, which goes first.
+pub(crate) fn send_spawn_data(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, packet: PacketType) -> Result<(), Error> {
+    let id = *wrapper.get(VAR_INT, 0)?;
+    let mut data = Vec::new();
+    rules.handle_entity(rules, context, id, &mut data)?;
+    if data.is_empty() {
+        return Ok(());
+    }
+    // The first data of the server are still the first ones
+    context.forget_sent(id);
+    context.send_now(wrapper, Direction::Clientbound)?;
+    let mut spawn = Wrapper::new(packet);
+    spawn.write(VAR_INT, id);
+    spawn.write(&super::item::types(rules)?.1.entity_data, data);
+    context.send(spawn)
+}
+
 pub(crate) fn register_game_event(registry: &mut Registry, packet: PacketType) {
     registry.register(packet, |wrapper, context| {
         if *wrapper.passthrough(UNSIGNED_BYTE)? == 3 {

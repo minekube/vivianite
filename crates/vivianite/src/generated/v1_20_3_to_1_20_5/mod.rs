@@ -378,7 +378,13 @@ fn filter_7(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
 fn filter_8(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let item = java::data_item(&event.data.value)?;
-    if (false || item.is_empty()) {
+    if (if let Some(item) = item
+        && !item.is_empty()
+    {
+        false
+    } else {
+        true
+    }) {
         event.cancel();
     }
     Ok(())

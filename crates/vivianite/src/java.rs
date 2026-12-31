@@ -86,6 +86,45 @@ macro_rules! entity_type {
 }
 pub(crate) use entity_type;
 
+/// `Base64.getEncoder().encodeToString`
+pub(crate) fn to_base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for part in bytes.chunks(3) {
+        let bits = (0..3).fold(0_usize, |bits, it| bits << 8 | usize::from(part.get(it).copied().unwrap_or(0)));
+        let letters = [18, 12, 6, 0].map(|it| LETTERS.get(bits >> it & 63).map_or('=', |it| char::from(*it)));
+        text.extend(letters.into_iter().take(part.len() + 1));
+        (part.len()..3).for_each(|_| text.push('='));
+    }
+    text
+}
+
+/// `Base64.getDecoder().decode`, which can do without the signs at the end, but doesn't take a wrong number of them
+pub(crate) fn from_base64(text: &str) -> Result<Vec<u8>, Error> {
+    const WRONG: ErrorKind = ErrorKind::Malformed("a text that isn't Base64");
+    let letters = text.trim_end_matches('=');
+    let is_padded = letters.len() < text.len();
+    check(letters.len() % 4 != 1 && (!is_padded || (text.len().is_multiple_of(4) && text.len() - letters.len() < 3)))?;
+    let mut bytes = Vec::with_capacity(letters.len() / 4 * 3 + 2);
+    for part in letters.as_bytes().chunks(4) {
+        let mut bits = 0_u32;
+        for place in 0..4 {
+            let value = match part.get(place).copied() {
+                None => 0,
+                Some(it @ b'A'..=b'Z') => it - b'A',
+                Some(it @ b'a'..=b'z') => it - b'a' + 26,
+                Some(it @ b'0'..=b'9') => it - b'0' + 52,
+                Some(b'+') => 62,
+                Some(b'/') => 63,
+                Some(_) => return Err(WRONG.into()),
+            };
+            bits = bits << 6 | u32::from(value);
+        }
+        bytes.extend(bits.to_be_bytes().into_iter().skip(1).take(part.len() - 1));
+    }
+    Ok(bytes)
+}
+
 /// `Objects.equals`
 pub(crate) fn equals<T: PartialEq + ?Sized>(a: Option<&T>, b: Option<&T>) -> bool {
     a == b
@@ -1263,9 +1302,23 @@ macro_rules! parts_of_data {
 
 // `EntityData.value` as the object that is kept there
 parts_of_data! {
-    data_item, data_item_mut, Item: crate::item::Item;
+    item_in, data_item_mut, Item: crate::item::Item;
     data_particle, data_particle_mut, Particle: crate::particle::Particle;
     data_particles, data_particles_mut, Particles: Vec<crate::particle::Particle>;
+}
+
+pub(crate) fn data_item(data: &Data) -> Result<Option<&crate::item::Item>, Error> {
+    if is_nothing(data) { Ok(None) } else { item_in(data).map(Some) }
+}
+
+impl DataValue for crate::json::Json {
+    fn of(data: &Data) -> Option<Self> {
+        data_json(data).ok().flatten()
+    }
+
+    fn into_data(self) -> Data {
+        Data::Json(Some(self))
+    }
 }
 
 /// `EntityData.value`
@@ -1704,9 +1757,19 @@ impl<T: Hash> Set<T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Tag, value_text};
+    use super::{Tag, from_base64, to_base64, value_text};
 
     /// What Java 27 says
+    #[test]
+    fn base64_is_the_one_of_java() {
+        for (bytes, text) in [("", ""), ("a", "YQ=="), ("ab", "YWI="), ("abc", "YWJj"), ("abcd", "YWJjZA==")] {
+            assert_eq!(to_base64(bytes.as_bytes()), text);
+            assert_eq!(from_base64(text).unwrap(), bytes.as_bytes());
+            assert_eq!(from_base64(text.trim_end_matches('=')).unwrap(), bytes.as_bytes());
+        }
+        assert!(["Y", "YQ=", "YWJj=", "YWJj====", "YQ===", "=", "Y Q=", "YWJjZ==="].iter().all(|it| from_base64(it).is_err()));
+    }
+
     #[test]
     fn decimals_have_the_text_of_java() {
         let doubles = [0.5, -0.0, 100.0, 1e7, 9999999.5, 1.5e-4, 0.001, 5e-324, 2e-323, 1.0 / 3.0, 1e300, f64::NEG_INFINITY];
