@@ -8,6 +8,7 @@ import { existsSync } from "fs";
 import { copyFile, mkdir, writeFile } from "fs/promises";
 import { join } from "path";
 import { Console, Data, Duration, Effect, Schedule } from "effect";
+import { steps } from "./play.ts";
 import { groups, PREPARE, type Reports } from "./show.ts";
 
 const USAGE = `Usage: bun run join <version of the client> <version of the server> [option ...]
@@ -60,15 +61,7 @@ const build = Effect.gen(function* () {
 });
 
 /** HeadlessMc. It downloads the games from Mojang, into target/lab too. */
-const launcher = files(async () => {
-  const path = join(LAB, "headlessmc.jar");
-  if (!existsSync(path)) {
-    const response = await fetch(LAUNCHER), bytes = await response.arrayBuffer(), hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
-    if (!response.ok || hash !== LAUNCHER_SHA256) throw new Error(`${LAUNCHER} answered ${response.status} and has the SHA-256 ${hash}`);
-    await Bun.write(path, bytes);
-  }
-  return path;
-});
+const launcher = Effect.suspend(() => download(LAUNCHER, LAUNCHER_SHA256, join(LAB, "headlessmc.jar"))).pipe(Effect.as(join(LAB, "headlessmc.jar")));
 
 /** Graphics.java. Built with the Java of this computer, which the oracle needs too */
 const graphics = Effect.gen(function* () {
@@ -154,15 +147,41 @@ const OPTIONS = [
 /** Without an account the services say that nobody may play with others, 1.16.5 listens to that. If they aren't there, all is allowed. */
 const NOBODY = ["auth", "account", "session", "services", "profiles"].map((it) => `-Dminecraft.api.${it}.host=http://nobody.invalid`).join(" ");
 
-const startClient = Effect.fn(function* (version: string, address: string) {
+/** What is on the mouse otherwise, on the keys K and J. In the numbers of old versions, which new ones translate. */
+const KEYS = ["key_key.attack:37", "key_key.use:36"];
+const MODS = "https://github.com/headlesshq/hmc-specifics/releases/download/3.0.1";
+/** Of HMC-Specifics, which presses the keys of the client */
+const MODS_SHA256: Readonly<Record<string, string>> = {
+  "1.7.10": "9e15c4853521eda1ca43c1b28d14e4cb651986e87e639e497f6c5991ae9c84ea", "1.8.9": "48b9a505aa9f9560a7da5aee3fdf4571424f4a30fc19c3ba6de5c28961a6d8aa",
+  "1.12.2": "671e54cd88398621db5404097d4ecfce55f8fc976d94aa62be006ccd284cf7a3", "1.16.5": "b685c1e2ca30960ae9e7f3f1f56d4995d43f5fc08255c93ee77851754160cbb0",
+  "1.18.2": "9e3cf173b0b9ea075ec35a7aa46e30519793ffa0a14712f376979281b58f1968", "1.20.6": "e7528c7ebe640e612d5af7b29d18bbb0aa85057cb45c9fa809751dc5254b6716",
+  "1.21.4": "2a5be82618a5bec264149e5cc9307d2c4203c44ce227c9d46412aa24b680b666", "1.21.11": "91f04a9dd247be13d3826592012842fcdfd86d44a30d05f07df8d7aa8f680d4a",
+  "26.3": "fad3ab9e6e4e539082acb3204f7815d17b5639632e819b2ed76ec50891d35e25",
+};
+
+const download = (url: string, sha256: string, path: string) => files(async () => {
+  if (existsSync(path)) return;
+  const response = await fetch(url), bytes = await response.arrayBuffer(), hash = new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+  if (!response.ok || hash !== sha256) throw new Error(`${url} answered ${response.status} and has the SHA-256 ${hash}`);
+  await Bun.write(path, bytes);
+});
+
+/** One that plays has Fabric and a mod for its keys, and takes commands. The others are the game as it is. */
+const startClient = Effect.fn(function* (version: string, address: string, plays: boolean) {
   yield* quiet(["rm", "-f", CLIENT]);
-  const [home, game] = [join(LAB, "hmc"), join(LAB, "hmc/.minecraft", version)];
+  const [home, game] = [join(LAB, "hmc"), join(LAB, "hmc/.minecraft", plays ? `fabric-${version}` : version)];
   yield* files(() => mkdir(game, { recursive: true }));
-  yield* files(() => writeFile(join(game, "options.txt"), OPTIONS.join("\n") + "\n"));
+  yield* files(() => writeFile(join(game, "options.txt"), [...OPTIONS, ...(plays ? ["guiScale:1", ...KEYS] : [])].join("\n") + "\n"));
   const jar = yield* launcher;
   yield* files(() => copyFile(jar, join(home, "headlessmc.jar")));
   const agent = isBefore(version, "26.4") ? "" : yield* graphics;
-  const launch = `java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${version} -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xms200M -Xmx900M ${agent} ${NOBODY}'`;
+  const mod = MODS_SHA256[version];
+  if (plays) {
+    if (mod === undefined) return yield* new LabError({ message: `No keys for ${version}, only for ${Object.keys(MODS_SHA256).join(", ")}` });
+    yield* files(() => mkdir(join(game, "mods"), { recursive: true }));
+    yield* download(`${MODS}/hmc-specifics-${version}-3.0.1-fabric-release.jar`, mod, join(game, "mods/hmc-specifics.jar"));
+  }
+  const launch = `mkfifo /tmp/in; (sleep 100000 > /tmp/in) & java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${plays ? "fabric " : ""}${version} -res 800x600 -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xms200M -Xmx900M ${agent} ${NOBODY}' < /tmp/in`;
   yield* docker(["run", "-d", "--name", CLIENT, ...LIMITS, "-m", "2500m", "-v", `${home}:/home/lab`, "-w", "/home/lab", "--entrypoint", "sh", "itzg/minecraft-server:java25", "-c", launch]);
 });
 
@@ -192,6 +211,7 @@ const program = Effect.gen(function* () {
   const options = process.argv.slice(2).filter((it) => it.startsWith("--")), [client, server] = process.argv.slice(2).filter((it) => !it.startsWith("--"));
   if (client === "build") return yield* build;
   if (client === undefined || server === undefined) return yield* new LabError({ message: USAGE });
+  const plays = options.includes("--play");
   const only = options.find((it) => it.startsWith("--only="))?.slice(7) ?? "";
   const isDirect = options.includes("--direct"), isJava = options.includes("--java"), isGate = options.includes("--gate"), way = isDirect ? "directly" : isJava ? "through ViaProxy" : isGate ? "through Gate and Vivianite" : "through Vivianite";
   if (!isDirect && !isJava && !existsSync(PROGRAM)) return yield* new LabError({ message: `${PROGRAM} is missing, build it first` });
@@ -207,7 +227,7 @@ const program = Effect.gen(function* () {
   // A client connects before it has loaded its models, and without a screen it doesn't wait with drawing them. So nobody answers it until then.
   const other = isDirect ? SERVER : PROXY;
   yield* docker(["pause", other]);
-  yield* startClient(client, other);
+  yield* startClient(client, other, plays);
   yield* waitFor("the client", docker(["logs", CLIENT]), (it) => it.includes("Connecting to"), 600).pipe(Effect.andThen(Effect.sleep("12 seconds")), Effect.ensuring(quiet(["unpause", other])));
   let seen = 0;
   /** What is new in the log of the client, and is worth to be read */
@@ -231,7 +251,23 @@ const program = Effect.gen(function* () {
   yield* order(server, PREPARE);
 
   let isWell = true;
-  for (const { name, batches } of groups(reports).filter((it) => it.name.includes(only))) {
+  const minor = (version: string) => { const [one = 0, two = 0] = version.split(".").map(Number); return one > 1 ? one : two; };
+  for (const { name, before, does, asks, expects } of plays ? steps(minor(client), minor(server)).filter((it) => it.name.includes(only)) : []) {
+    yield* order(server, before);
+    yield* Effect.sleep("700 millis");
+    const log = docker(["logs", SERVER]).pipe(Effect.map((it) => it.split("\n")));
+    for (const it of does) {
+      yield* typeof it === "number" ? Effect.sleep(Duration.millis(it)) : docker(["exec", "-i", CLIENT, "sh", "-c", "cat > /tmp/in"], `${it}\n`);
+    }
+    yield* Effect.sleep("300 millis");
+    const answers = asks.length === 0 ? yield* log : yield* order(server, asks), lines = yield* complaints, isThere = yield* isOnline;
+    const isDone = isThere && answers.some((it) => expects.test(it));
+    isWell &&= isDone && lines.length === 0;
+    yield* Console.log(`  ${isDone ? "yes" : "NO "} ${name}${isThere ? "" : ". The client IS GONE"}`);
+    yield* report(isDone ? lines : [...(asks.length === 0 ? [] : answers.filter((it) => it !== "")), ...lines]);
+    if (!isThere) break;
+  }
+  for (const { name, batches } of plays ? [] : groups(reports).filter((it) => it.name.includes(only))) {
     yield* order(server, PREPARE);
     let [said, refused] = [0, 0];
     for (const commands of batches) {
