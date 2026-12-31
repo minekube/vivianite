@@ -1,0 +1,28 @@
+[package]
+name = "vivianite-proxy"
+description = "Stands between Gate and servers of other versions, in place of vialite"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "vivianite"
+path = "src/main.rs"
+
+[dependencies]
+bytes.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+vivianite.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
