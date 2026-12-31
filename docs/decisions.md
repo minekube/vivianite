@@ -258,3 +258,11 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 128. **An entity type of another version is never equal to one of this version**, also when both have the same name, as each version has objects of its own in Java. So the generator writes `false` for a
     comparison across versions. The motion of the hook in 1.10 to 1.11 is the only one, and never runs in Java either.
 129. **In steps without names of entities, the player comes from the table of types.** Before 1.13 there is no list of entities to look the name up in.
+130. **The withers that stand for boss bars get their ids per connection.** ViaRewind counts them for all players of a process together (`WitherBossBar.highestId`), so what one player gets
+     depends on the others. The first one of a connection has the same id as the first one of a process there.
+131. **A map without an order in Java keeps the order in which entries came** in the steps of ViaRewind and in 1.8 to 1.9 (`Map::in_line`), and in the oracle too (`Patches`, the linked map in the place of
+     `Int2ObjectOpenHashMap`), as decision 39 does it for entities.
+132. **The clock of a session in the oracle goes on with its ticks**, 50 ms for each (`FixedRandom.currentTimeMillis`), and the tests give the library the same one. Steps to 1.8 and older measure times between
+     packets: hits, titles, mining.
+133. **`trackPlayer` and `setClientEntityId` are two things.** The first one forgets what was known of the player, also when another entity has taken its id. The second one keeps it.
+134. **What isn't there in the data of an entity is `null` whatever its type is**, so a place that isn't there counts as no owner.

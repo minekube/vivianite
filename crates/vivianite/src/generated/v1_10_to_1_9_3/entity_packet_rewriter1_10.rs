@@ -160,7 +160,7 @@ pub(crate) fn register_join_game_of_legacy_entity_rewriter(
             let entity_id = *wrapper.get(INT, 0)?;
 
             context.add_entity(entity_id, player_type)?;
-            rewriter::entity::track_player(context, RULES, entity_id)?;
+            rewriter::entity::set_client_entity(context, RULES, entity_id)?;
         };
         Ok(())
     });

@@ -14,6 +14,7 @@ pub(crate) mod item_packets;
 pub(crate) mod legacy_enchantments;
 pub(crate) mod legacy_items;
 pub(crate) mod legacy_sounds;
+pub(crate) mod legacy_texts;
 pub(crate) mod map;
 pub(crate) mod nbt;
 pub(crate) mod old_enchantments;

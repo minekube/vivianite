@@ -7,14 +7,9 @@ use super::{Rules, changes, full_name, text};
 use crate::data::{Mapped, StepData};
 use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Compound, List, Tag, TagKind};
-use crate::protocol::Registry;
 use crate::state::Dimension;
 use crate::types::{REGISTRY_ENTRY_ARRAY, RegistryEntry, STRING};
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
-
-pub(crate) fn register(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, context| handle_packet(rules, wrapper, context));
-}
 
 pub(crate) fn handle_packet(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let name = strip_minecraft_namespace(wrapper.passthrough(STRING)?).to_owned();

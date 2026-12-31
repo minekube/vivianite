@@ -32,6 +32,22 @@ pub struct OldChunk {
 }
 
 impl OldChunk {
+    /// Tells a client before 1.9 to forget the chunk. It has no biomes, but it isn't a part of one either.
+    pub(crate) fn forgotten(x: i32, z: i32) -> Self {
+        let sections = vec![None; SECTIONS];
+        Self {
+            x,
+            z,
+            ignores_old_light: false,
+            mask: Vec::new(),
+            height_tag: None,
+            biomes: Some(Vec::new()),
+            sections,
+            light: Vec::new(),
+            block_entities: Vec::new(),
+        }
+    }
+
     /// `ChunkUtil.createEmptyChunk`
     fn empty(x: i32, z: i32) -> Self {
         let section = Section { filled: 0, fluids: 0, blocks: Palette::single(0), biomes: Palette::empty() };
@@ -78,6 +94,8 @@ pub(crate) fn set_light(light: &mut LightOfBlocks, place: usize, value: u8) {
 /// The first version that writes chunks so
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Since {
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_8.java
+    V1_8,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_9_1.java
     V1_9_1,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_9_3.java
@@ -132,6 +150,7 @@ macro_rules! chunks_with_light {
 }
 
 chunks_with_light! {
+    chunk_1_8: V1_8;
     chunk_1_9_1: V1_9_1;
     chunk_1_9_3: V1_9_3;
     chunk_1_13: V1_13;
@@ -237,7 +256,7 @@ const NO_LIGHT: ErrorKind = ErrorKind::Malformed("a section without light");
 impl OldChunkType {
     fn blocks(&self) -> PaletteType {
         match self.since {
-            Since::V1_9_1 | Since::V1_9_3 => SECTION_1_9,
+            Since::V1_8 | Since::V1_9_1 | Since::V1_9_3 => SECTION_1_9,
             Since::V1_13 | Since::V1_14 | Since::V1_15 => SECTION_1_13,
             _ => SECTION_1_16,
         }
@@ -262,13 +281,16 @@ impl Type for OldChunkType {
     type Value = OldChunk;
 
     fn read(&self, input: &mut Input<'_>) -> Result<OldChunk, Error> {
+        if self.since == Since::V1_8 {
+            return self.read_1_8(input);
+        }
         let (x, z) = (INT.read(input)?, INT.read(input)?);
         let is_whole = self.since >= Since::V1_17 || BOOLEAN.read(input)?;
         let ignores_old_light = self.since == Since::V1_16 && BOOLEAN.read(input)?;
         let mask = trimmed(if self.since < Since::V1_17 { vec![VarInt::get(input)?.into()] } else { LongArray.read(input)? });
         let height_tag = if self.since < Since::V1_14 { None } else { TAG.read(input)? };
         let biomes = match self.since {
-            Since::V1_9_1 | Since::V1_9_3 | Since::V1_13 | Since::V1_14 => None,
+            Since::V1_8 | Since::V1_9_1 | Since::V1_9_3 | Since::V1_13 | Since::V1_14 => None,
             _ if !is_whole => None,
             Since::V1_15 | Since::V1_16 => Some(ints(input, SECTIONS * QUARTS_PER_SECTION)?),
             Since::V1_16_2 | Since::V1_17 => Some(VarIntArray.read(input)?),
@@ -315,6 +337,10 @@ impl Type for OldChunkType {
         if self.since < Since::V1_17 {
             BOOLEAN.write(output, &chunk.biomes.is_some())?;
         }
+        if self.since == Since::V1_8 {
+            output.extend_from_slice(&(chunk.bits() as u16).to_be_bytes());
+            return with_length(output, |output| chunk.write_1_8(output));
+        }
         if self.since == Since::V1_16 {
             BOOLEAN.write(output, &chunk.ignores_old_light)?;
         }
@@ -353,5 +379,72 @@ impl Type for OldChunkType {
             Ok(())
         })?;
         if self.has_block_entities() { Array(TAG).write(output, &chunk.block_entities) } else { Ok(()) }
+    }
+}
+
+/// Before 1.9 there were first the blocks of all sections, without palettes, then their light
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_8.java
+impl OldChunkType {
+    fn read_1_8(&self, input: &mut Input<'_>) -> Result<OldChunk, Error> {
+        let (x, z) = (INT.read(input)?, INT.read(input)?);
+        let is_whole = BOOLEAN.read(input)?;
+        let bits = input.i16()? as u16;
+        let length = VarInt::get_length(input)?;
+        input.part(length, |input| {
+            if is_whole && bits == 0 {
+                return Ok(OldChunk::forgotten(x, z));
+            }
+            Ok(OldChunk::read_inside(input, (x, z), bits, is_whole, self.has_sky).unwrap_or_else(|_| OldChunk::empty(x, z)))
+        })
+    }
+}
+
+impl OldChunk {
+    fn bits(&self) -> i32 {
+        self.mask.first().map_or(0, |it| *it as i32)
+    }
+
+    /// `ChunkType1_8.deserialize`
+    fn read_inside(input: &mut Input<'_>, (x, z): (i32, i32), bits: u16, is_whole: bool, has_sky: bool) -> Result<Self, Error> {
+        let is_there = |it: usize| bits >> it & 1 != 0;
+        let mut chunk = Self::forgotten(x, z);
+        chunk.mask = trimmed(vec![bits.into()]);
+        chunk.light = vec![None; SECTIONS];
+        for (place, section) in chunk.sections.iter_mut().enumerate().filter(|it| is_there(it.0)) {
+            let ids = input.take(BLOCKS_PER_SECTION * 2)?.as_chunks().0.iter().map(|it| u16::from_le_bytes(*it).into());
+            // Nothing has to be the first one in 1.9
+            *section = Some(Section { filled: 0, fluids: 0, blocks: Palette::beginning_with(0, ids), biomes: Palette::empty() });
+            if let Some(light) = chunk.light.get_mut(place) {
+                *light = Some(SectionLight { block: Box::new([0; BLOCKS_PER_SECTION / 2]), sky: None });
+            }
+        }
+        for light in chunk.light.iter_mut().flatten() {
+            *light.block = input.array()?;
+        }
+        if has_sky {
+            for light in chunk.light.iter_mut().flatten() {
+                light.sky = Some(Box::new(input.array()?));
+            }
+        }
+        chunk.biomes = if is_whole { Some(input.take(COLUMNS)?.iter().map(|it| (*it).into()).collect()) } else { None };
+        Ok(chunk)
+    }
+
+    /// `ChunkType1_8.serialize`
+    fn write_1_8(&self, output: &mut Vec<u8>) -> Result<(), Error> {
+        let bits = self.bits();
+        let is_there = |it: usize| bits >> it & 1 != 0;
+        let mut lights = Vec::new();
+        for (place, section) in self.sections.iter().enumerate().filter(|it| is_there(it.0)) {
+            let section = section.as_ref().ok_or(crate::java::NULL)?;
+            for block in 0..BLOCKS_PER_SECTION {
+                output.extend_from_slice(&(section.blocks.id(block)? as u16).to_le_bytes());
+            }
+            lights.push(self.light.get(place).and_then(Option::as_ref).ok_or(NO_LIGHT)?);
+        }
+        lights.iter().for_each(|it| output.extend_from_slice(it.block.as_slice()));
+        lights.iter().filter_map(|it| it.sky.as_ref()).for_each(|it| output.extend_from_slice(it.as_slice()));
+        output.extend(self.biomes.iter().flatten().map(|it| *it as u8));
+        Ok(())
     }
 }

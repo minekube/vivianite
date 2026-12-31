@@ -160,9 +160,14 @@ pub(crate) struct EntityDataType {
     pub(crate) kinds: &'static [Kind],
     /// Where it stands itself
     pub(crate) version: &'static VersionTypes,
+    /// Before 1.9 the kind and the index were in one byte
+    pub(crate) is_in_one_byte: bool,
 }
 
 const END: u8 = 255;
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/entitydata/EntityDataType1_8.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/entitydata/OldEntityDataType.java
+const OLD_END: u8 = 127;
 
 impl EntityDataType {
     fn value(&self, kind: Kind, input: &mut Input<'_>) -> Result<Data, Error> {
@@ -252,10 +257,10 @@ impl Type for EntityDataType {
         let mut all = Vec::new();
         loop {
             let index = input.u8()?;
-            if index == END {
+            if index == if self.is_in_one_byte { OLD_END } else { END } {
                 return Ok(all);
             }
-            let kind = VarInt::get(input)?;
+            let (index, kind) = if self.is_in_one_byte { (index & 31, (index >> 5).into()) } else { (index, VarInt::get(input)?) };
             let known = usize::try_from(kind).ok().and_then(|it| self.kinds.get(it));
             let value = self.value(*known.ok_or(ErrorKind::Malformed("the type of a value"))?, input)?;
             all.push(EntityData { index: index.into(), kind, of: Some(self.version), value });
@@ -264,17 +269,21 @@ impl Type for EntityDataType {
 
     fn write(&self, output: &mut Vec<u8>, value: &Vec<EntityData>) -> Result<(), Error> {
         for data in value {
-            data.of.map_or(self, |it| &it.entity_data).write_one(output, data)?;
+            if self.is_in_one_byte {
+                output.push((data.kind << 5) as u8 | data.index as u8 & 31);
+            } else {
+                output.push(data.index as u8);
+                VarInt::put(output, data.kind);
+            }
+            data.of.map_or(self, |it| &it.entity_data).write_value(output, data)?;
         }
-        output.push(END);
+        output.push(if self.is_in_one_byte { OLD_END } else { END });
         Ok(())
     }
 }
 
 impl EntityDataType {
-    fn write_one(&self, output: &mut Vec<u8>, data: &EntityData) -> Result<(), Error> {
-        output.push(data.index as u8);
-        VarInt::put(output, data.kind);
+    fn write_value(&self, output: &mut Vec<u8>, data: &EntityData) -> Result<(), Error> {
         let kind = usize::try_from(data.kind).ok().and_then(|it| self.kinds.get(it));
         match &data.value {
             // One of its own has the texts, or none

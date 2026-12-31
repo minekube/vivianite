@@ -1,7 +1,6 @@
 //! All steps, by the version of the server and the one of the client
 
 pub(crate) mod base;
-mod v1_9_to_1_8;
 
 use crate::generated::STEPS;
 use crate::protocol::Protocol;
@@ -10,10 +9,4 @@ use crate::protocol::Protocol;
 pub(crate) fn implementation(name: &str) -> Option<&'static dyn Protocol> {
     // Written by tools/transpiler, and as Java does it in tools/java-oracle
     STEPS.iter().find(|it| it.name() == name).copied()
-}
-
-/// A step whose port has begun. Only [crate::Route::outline] takes it.
-pub(crate) fn in_progress(name: &str) -> Option<&'static dyn Protocol> {
-    static BEGUN: &[&dyn Protocol] = &[&v1_9_to_1_8::Protocol1_9To1_8];
-    BEGUN.iter().find(|it| it.name() == name).copied()
 }

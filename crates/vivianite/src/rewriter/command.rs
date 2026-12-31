@@ -3,9 +3,8 @@
 
 use super::{Rules, full_name};
 use crate::key::strip_minecraft_namespace;
-use crate::protocol::Registry;
 use crate::types::{BOOLEAN, BYTE, DOUBLE, FLOAT, INT, LONG, STRING, STRING_ARRAY, TRUSTED_OPTIONAL_TAG, VAR_INT, VAR_INT_ARRAY_PRIMITIVE};
-use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
+use crate::{Context, Error, ErrorKind, Wrapper};
 
 const UNKNOWN: ErrorKind = ErrorKind::Malformed("the type of an argument");
 
@@ -44,14 +43,6 @@ pub(crate) const COMMANDS_26_4: Commands = Commands {
     },
     quotable_string: quotable_string_26_4,
 };
-
-pub(crate) fn register_1_19_4(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, context| handle(rules, wrapper, context, &COMMANDS_1_19_4));
-}
-
-pub(crate) fn register_26_4(registry: &mut Registry, rules: Rules, packet: PacketType) {
-    registry.register(packet, move |wrapper, context| handle(rules, wrapper, context, &COMMANDS_26_4));
-}
 
 /// Whether the ids of the arguments stay what they are, `Mappings.isIntIdIdentity`
 pub(crate) fn has_same_arguments(rules: Rules) -> bool {

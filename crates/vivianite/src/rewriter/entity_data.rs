@@ -189,6 +189,8 @@ pub(crate) fn replacement(rules: Rules, of: EntityType) -> Option<&'static Repla
 /// Where the name of an entity is, and whether it can be seen
 const NAME: i32 = 2;
 const IS_NAME_VISIBLE: i32 = 3;
+/// The same type in all versions
+const BYTE: i32 = 0;
 
 impl Replacement {
     /// `defaultData().createData(..)`, for one that has them
@@ -212,7 +214,9 @@ impl Replacement {
             Some(_) => return,
         }
         all.retain(|it| it.index != IS_NAME_VISIBLE);
-        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, of: None, value: Data::Bytes(Kind::Boolean, vec![1]) });
+        // `getDisplayVisibilityDataValue`: 1.8 has a byte for it
+        let of = if visible == BYTE { Kind::Fixed(1) } else { Kind::Boolean };
+        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, of: None, value: Data::Bytes(of, vec![1]) });
     }
 }
 

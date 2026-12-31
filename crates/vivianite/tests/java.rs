@@ -4,6 +4,7 @@
 #[path = "java/connections.rs"]
 mod connections;
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -218,8 +219,15 @@ fn components() {
 /// What the oracle has as every random number
 const RANDOM: i64 = 0x0123_4567_89AB_CDEF;
 
-/// When the oracle believes to be, in milliseconds
-const TIME: i64 = 1_700_000_000_123;
+thread_local! {
+    /// How many ticks of the game the session has had
+    static TICKS: Cell<i64> = const { Cell::new(0) };
+}
+
+/// When the oracle believes to be, in milliseconds. It only goes on with the ticks.
+fn time() -> i64 {
+    1_700_000_000_123 + TICKS.get() * 50
+}
 
 fn authenticates(request: &KeyRequest) -> bool {
     match request {
@@ -246,7 +254,8 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
                 };
                 Route::with_settings(version(&line[1]), version(&line[2]), settings).unwrap()
             };
-            session = Some(connect(Arc::new(route), Box::new(|| RANDOM), || TIME));
+            TICKS.set(0);
+            session = Some(connect(Arc::new(route), Box::new(|| RANDOM), time));
             continue;
         }
         if line[0] == "chain" {
@@ -256,7 +265,7 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
                 assert_eq!(route.problems().collect::<Vec<_>>(), []);
                 Arc::new(route)
             });
-            let connection = session.insert(connect(Arc::clone(route), Box::new(|| RANDOM), || TIME));
+            let connection = session.insert(connect(Arc::clone(route), Box::new(|| RANDOM), time));
             connection.play_at_once().unwrap();
             continue;
         }
@@ -271,9 +280,12 @@ fn play(file: &str, connect: fn(Arc<Route>, Random, Clock) -> Connection) -> (us
         let result = match line[0].as_str() {
             ">to-client" => connection.clientbound(&mut packet, &mut output),
             ">to-server" => connection.serverbound(&mut packet, &mut output),
-            ">tick" => {
-                (0..u16::from_be_bytes([packet[0], packet[1]])).try_for_each(|_| connection.tick(&mut output)).map(|()| Verdict::Cancel)
-            }
+            ">tick" => (0..u16::from_be_bytes([packet[0], packet[1]]))
+                .try_for_each(|_| {
+                    TICKS.set(TICKS.get() + 1);
+                    connection.tick(&mut output)
+                })
+                .map(|()| Verdict::Cancel),
             _ => panic!("{place}"),
         };
         let mut expected = Vec::new();

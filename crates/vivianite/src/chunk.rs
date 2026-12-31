@@ -191,6 +191,15 @@ impl Palette {
         Self { ids: distinct.ids, indexes }
     }
 
+    /// The same with one that is the first of the palette, also if it is nowhere
+    pub(crate) fn beginning_with(first: i32, all: impl Iterator<Item = i32>) -> Self {
+        let mut palette = Self::of(std::iter::once(first).chain(all));
+        if let Indexes::Unpacked(all) = &mut palette.indexes {
+            all.remove(0);
+        }
+        palette
+    }
+
     /// Of an index into `ids` for each place, with as few bits as possible
     pub(crate) fn packed(ids: Vec<i32>, indexes: impl Iterator<Item = u8>) -> Result<Self, Error> {
         let bits = ceil_log2(i32::try_from(ids.len()).unwrap_or(i32::MAX));

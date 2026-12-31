@@ -374,12 +374,20 @@ impl EntityTypes {
             if of == parent {
                 return true;
             }
-            match u16_at(self.parents, of.0.into()).filter(|&it| it != NONE) {
-                Some(next) => of = EntityType(next),
+            match self.parent(of) {
+                Some(next) => of = next,
                 None => return false,
             }
         }
         false
+    }
+
+    fn parent(&self, of: EntityType) -> Option<EntityType> {
+        u16_at(self.parents, of.0.into()).filter(|&it| it != NONE).map(EntityType)
+    }
+
+    fn name(&self, of: EntityType) -> Option<&str> {
+        self.names.get(of.0.into())
     }
 }
 
@@ -469,6 +477,52 @@ impl LegacyItems {
             all.binary_search_by_key(&key, |it| it.key).ok().and_then(|it| all.get(it))
         };
         with(data).or_else(|| with(-1))
+    }
+}
+
+/// What one thing of the data of an entity was in 1.8, and what it is in 1.9
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_8to1_9/data/EntityDataIndex1_9.java
+#[derive(Debug, PartialEq, Eq)]
+pub struct DataIndex {
+    /// As it is called in Java
+    pub name: &'static str,
+    /// The entity or family that has it
+    pub of: &'static str,
+    /// -1 if there was none
+    pub old: i32,
+    pub old_kind: Option<i32>,
+    pub new: i32,
+    pub new_kind: Option<i32>,
+}
+
+#[derive(Debug)]
+pub struct DataIndexes(pub &'static [DataIndex]);
+
+impl DataIndexes {
+    /// `searchIndex`, of the entity or else of its families
+    fn search(&self, types: &EntityTypes, of: EntityType, is: impl Fn(&DataIndex) -> bool) -> Option<&'static DataIndex> {
+        let mut family = Some(of);
+        // A family has far fewer generations
+        for _ in 0..16 {
+            let name = types.name(family?)?;
+            // The last one of two that are the same is what a map has
+            if let Some(found) = self.0.iter().rfind(|it| it.of == name && is(it)) {
+                return Some(found);
+            }
+            family = types.parent(family?);
+        }
+        None
+    }
+
+    /// What has this index in 1.8
+    pub fn of_old(&self, types: &EntityTypes, of: EntityType, index: i32) -> Option<&'static DataIndex> {
+        self.search(types, of, |it| it.old == index)
+    }
+
+    /// `EntityDataIndex1_8.searchIndex`: what has this index in 1.9
+    // Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/protocol/v1_9to1_8/data/EntityDataIndex1_8.java
+    pub fn of_new(&self, types: &EntityTypes, of: EntityType, index: i32) -> Option<&'static DataIndex> {
+        self.search(types, of, |it| it.new == index)
     }
 }
 

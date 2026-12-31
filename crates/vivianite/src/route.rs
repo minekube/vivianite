@@ -1,7 +1,7 @@
 use crate::data::EntityType;
 use crate::path::{STEPS, Step};
 use crate::protocol::{MappedTo, PacketSets, Protocol, Registry};
-use crate::protocols::{base, in_progress};
+use crate::protocols::base;
 use crate::rewriter::Rules;
 use crate::{Direction, Error, ErrorKind, ProtocolVersion, State, find_path};
 use std::sync::OnceLock;
@@ -13,8 +13,8 @@ pub(crate) struct Built {
 }
 
 impl Built {
-    pub(crate) fn new(protocol: &dyn Protocol, versions: Option<(ProtocolVersion, ProtocolVersion)>) -> Self {
-        Self { name: protocol.name(), registry: Registry::build(protocol, versions) }
+    pub(crate) fn new(protocol: &dyn Protocol) -> Self {
+        Self { name: protocol.name(), registry: Registry::build(protocol) }
     }
 
     fn of(step: &Step) -> Result<&'static Self, Error> {
@@ -22,7 +22,7 @@ impl Built {
         let not_ported = ErrorKind::NotPorted(step.name);
         let place = STEPS.iter().position(|it| it.name == step.name).and_then(|it| BUILT.get(it));
         let (Some(place), Some(protocol)) = (place, step.protocol()) else { return Err(not_ported.into()) };
-        Ok(place.get_or_init(|| Self::new(protocol, Some((step.client(), step.server)))))
+        Ok(place.get_or_init(|| Self::new(protocol)))
     }
 }
 
@@ -87,7 +87,7 @@ impl Route {
         Self::of(client, server, settings, Built::of)
     }
 
-    /// Also takes steps that aren't finished, to test them within a chain. What Java registers for each step, as the oracle writes it
+    /// Also takes steps that nobody has ported, to test the others within a chain. What Java registers for each step, as the oracle writes it
     /// down, says which numbers change and what is missing. That is an error only when a packet needs it. Never freed.
     #[doc(hidden)]
     pub fn outline(client: ProtocolVersion, server: ProtocolVersion, handlers: &str) -> Result<Self, Error> {
@@ -95,8 +95,7 @@ impl Route {
             if step.protocol().is_some() {
                 return Built::of(step);
             }
-            let protocol = in_progress(step.name).unwrap_or(&Unported);
-            let mut registry = Registry::build(protocol, Some((step.client(), step.server)));
+            let mut registry = Registry::build(&Unported);
             registry.outline(step.name, handlers);
             Ok(Box::leak(Box::new(Built { name: step.name, registry })))
         })

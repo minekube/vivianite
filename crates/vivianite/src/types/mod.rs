@@ -64,6 +64,10 @@ impl<T> Named<T> {
     pub const fn new(name: &'static str, inner: T) -> Self {
         Self { name, inner }
     }
+
+    pub(crate) const fn inner_mut(&mut self) -> &mut T {
+        &mut self.inner
+    }
 }
 
 impl<T> Deref for Named<T> {

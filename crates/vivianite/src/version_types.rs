@@ -56,6 +56,12 @@ impl VersionTypes {
         Self::of(version, [item, of_particles], &NO_COMPONENTS, &[], particles, entity_data, chunk)
     }
 
+    /// Data of entities had another form then
+    pub(crate) const fn before_1_9(mut self) -> Self {
+        self.entity_data.inner_mut().is_in_one_byte = true;
+        self
+    }
+
     pub(crate) const fn new(
         version: &'static Self,
         template: ItemFormat,
@@ -95,7 +101,10 @@ impl VersionTypes {
             optional_cost: Named::new("optional price", OptionalItemType(ItemFormat::OptionalCost, components)),
             particle: Named::new("particle", particle),
             particles: Named::new("particles", Array(particle)),
-            entity_data: Named::new("data of an entity", EntityDataType { item, particle, kinds: entity_data, version }),
+            entity_data: Named::new(
+                "data of an entity",
+                EntityDataType { item, particle, kinds: entity_data, version, is_in_one_byte: false },
+            ),
             chunk,
         }
     }

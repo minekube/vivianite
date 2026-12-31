@@ -19,10 +19,10 @@ static PACKETS: PacketSets = PacketSets {
 
 /// `ProtocolManagerImpl.getBaseProtocols` with the initial one in front of them
 pub(crate) fn protocols(server: ProtocolVersion) -> Vec<&'static Built> {
-    static INITIAL: LazyLock<Built> = LazyLock::new(|| Built::new(&InitialBaseProtocol, None));
-    static SERVERBOUND: LazyLock<Built> = LazyLock::new(|| Built::new(&ServerboundBaseProtocol1_7, None));
-    static CLIENTBOUND_1_7: LazyLock<Built> = LazyLock::new(|| Built::new(&ClientboundBaseProtocol1_7, None));
-    static CLIENTBOUND_1_16: LazyLock<Built> = LazyLock::new(|| Built::new(&ClientboundBaseProtocol1_16, None));
+    static INITIAL: LazyLock<Built> = LazyLock::new(|| Built::new(&InitialBaseProtocol));
+    static SERVERBOUND: LazyLock<Built> = LazyLock::new(|| Built::new(&ServerboundBaseProtocol1_7));
+    static CLIENTBOUND_1_7: LazyLock<Built> = LazyLock::new(|| Built::new(&ClientboundBaseProtocol1_7));
+    static CLIENTBOUND_1_16: LazyLock<Built> = LazyLock::new(|| Built::new(&ClientboundBaseProtocol1_16));
     let clientbound = if server < ProtocolVersion::V1_16 { &CLIENTBOUND_1_7 } else { &CLIENTBOUND_1_16 };
     vec![&INITIAL, &SERVERBOUND, clientbound]
 }

@@ -179,7 +179,7 @@ pub(crate) fn register_login(registry: &mut Registry, rules: Rules, packet: Pack
             wrapper.passthrough(LONG)?;
         }
         context.world().insta_build = *wrapper.passthrough(VAR_INT)? == CREATIVE;
-        enter(context, kinds, id)
+        track(context, kinds, id)
     });
 }
 
@@ -316,8 +316,18 @@ fn clear_entities(context: &mut Context<'_>, rules: Rules, kinds: Kinds) -> Resu
     }
 }
 
-/// `trackPlayer`: the player has another id now, and all that was known of it stays
+/// `trackPlayer`: the player has another id now, and nothing is known of it but the type
 pub(crate) fn track_player(context: &mut Context<'_>, rules: Rules, id: i32) -> Result<(), Error> {
+    track(context, Kinds::of(rules), id)
+}
+
+fn track(context: &mut Context<'_>, kinds: Kinds, id: i32) -> Result<(), Error> {
+    enter(context, kinds, id)?;
+    kinds.player.map_or(Ok(()), |player| context.add_entity(id, player))
+}
+
+/// `EntityTracker.setClientEntityId`: the player has another id now, and all that was known of it stays
+pub(crate) fn set_client_entity(context: &mut Context<'_>, rules: Rules, id: i32) -> Result<(), Error> {
     enter(context, Kinds::of(rules), id)
 }
 

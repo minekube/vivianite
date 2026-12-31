@@ -201,6 +201,36 @@ pub(crate) fn at_mut<T>(list: &mut [T], place: i32) -> Result<&mut T, Error> {
     list.get_mut(index(place)?).ok_or_else(|| ErrorKind::Malformed("an index beyond the end").into())
 }
 
+/// An array of one or two values, which needs no memory of its own
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Few<T> {
+    One([T; 1]),
+    Two([T; 2]),
+}
+
+impl<T> From<[T; 1]> for Few<T> {
+    fn from(all: [T; 1]) -> Self {
+        Self::One(all)
+    }
+}
+
+impl<T> From<[T; 2]> for Few<T> {
+    fn from(all: [T; 2]) -> Self {
+        Self::Two(all)
+    }
+}
+
+impl<T> std::ops::Deref for Few<T> {
+    type Target = [T];
+
+    fn deref(&self) -> &[T] {
+        match self {
+            Self::One(all) => all,
+            Self::Two(all) => all,
+        }
+    }
+}
+
 /// No array of a packet is longer
 const LONGEST: usize = 1 << 21;
 
@@ -1784,6 +1814,12 @@ impl Hash for i8 {
     }
 }
 
+impl Hash for i16 {
+    fn hash(&self) -> u32 {
+        i32::from(*self).cast_unsigned()
+    }
+}
+
 impl Hash for i32 {
     fn hash(&self) -> u32 {
         self.cast_unsigned()
@@ -1887,6 +1923,11 @@ impl<K: Hash, V> Map<K, V> {
         self.all.clear();
     }
 
+    /// `values().removeIf`, for what is the same in every order
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&mut V) -> bool) {
+        self.all.retain(|_, it| keep(&mut it.1));
+    }
+
     /// For what is the same in every order
     pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut V> {
         self.all.values_mut().map(|it| &mut it.1)
@@ -1909,6 +1950,38 @@ impl<K: Hash, V> Map<K, V> {
         };
         all.sort_unstable_by_key(|it| (it.0, it.1));
         Ok(all.into_iter().map(|it| (it.2, it.3)))
+    }
+}
+
+/// `ConcurrentLinkedQueue`, with a limit
+#[derive(Debug, Clone)]
+pub(crate) struct Queue<T>(std::collections::VecDeque<T>);
+
+impl<T> Default for Queue<T> {
+    fn default() -> Self {
+        Self(std::collections::VecDeque::new())
+    }
+}
+
+impl<T> Queue<T> {
+    pub(crate) fn add(&mut self, value: T) -> Result<(), Error> {
+        if self.0.len() >= MAX_REMEMBERED {
+            return Err(TOO_MUCH.into());
+        }
+        self.0.push_back(value);
+        Ok(())
+    }
+
+    pub(crate) fn poll(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+
+    pub(crate) fn peek(&self) -> Option<&T> {
+        self.0.front()
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 

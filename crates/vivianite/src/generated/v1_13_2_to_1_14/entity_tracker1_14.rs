@@ -18,9 +18,9 @@ pub(crate) struct EntityTracker1_14 {
 impl Default for EntityTracker1_14 {
     fn default() -> Self {
         Self {
-            insentient_data: java::Map::without_order(),
-            sleeping_and_riptide_data: java::Map::without_order(),
-            player_entity_flags: java::Map::without_order(),
+            insentient_data: java::Map::in_line(),
+            sleeping_and_riptide_data: java::Map::in_line(),
+            player_entity_flags: java::Map::in_line(),
             dying_entities: java::Set::in_line(),
             latest_trade_window_id: Default::default(),
             force_send_center_chunk: true,

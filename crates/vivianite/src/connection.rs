@@ -249,7 +249,21 @@ impl Connection {
         }
         let result = now.into_iter().try_for_each(|it| (it.tick)(&mut Context { connection: self, step: it.step }));
         output.append(&mut self.output);
-        result
+        result?;
+        self.send_all_later(output)
+    }
+
+    /// They can have others behind them
+    fn send_all_later(&mut self, output: &mut Vec<Output>) -> Result<(), Error> {
+        while !self.later.is_empty() {
+            for (step, wrapper, skips) in std::mem::take(&mut self.later) {
+                let mut context = Context { connection: self, step };
+                let direction = wrapper.packet_type().map_or(Direction::Clientbound, |it| it.direction);
+                context.send_kept(direction, wrapper, skips)?;
+                output.append(&mut self.output);
+            }
+        }
+        Ok(())
     }
 
     fn translate(&mut self, direction: Direction, packet: &mut Vec<u8>, output: &mut Vec<Output>) -> Result<Verdict, Error> {
@@ -276,15 +290,7 @@ impl Connection {
             let packet = std::mem::take(packet);
             output.push(if direction == Direction::Clientbound { Output::ToClient(packet) } else { Output::ToServer(packet) });
         }
-        // They can have others behind them
-        while !self.later.is_empty() {
-            for (step, wrapper, skips) in std::mem::take(&mut self.later) {
-                let mut context = Context { connection: self, step };
-                let direction = wrapper.packet_type().map_or(Direction::Clientbound, |it| it.direction);
-                context.send_kept(direction, wrapper, skips)?;
-                output.append(&mut self.output);
-            }
-        }
+        self.send_all_later(output)?;
         // Nothing came of them on the way
         if passes
             && output.len() == before + 1
@@ -490,7 +496,7 @@ impl Context<'_> {
 
     /// From now on this step does something in the ticks of the game, in the next one and then in the first of so many
     pub(crate) fn start_ticks(&mut self, tick: Tick, period: i32) {
-        if !self.connection.ticks.iter().any(|it| it.step == self.step) {
+        if !self.connection.ticks.iter().any(|it| it.step == self.step && std::ptr::fn_addr_eq(it.tick, tick)) {
             self.connection.ticks.push(Task { step: self.step, tick, period, count: 0 });
         }
     }

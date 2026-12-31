@@ -1,6 +1,6 @@
 use crate::data::EntityTypes;
 use crate::rewriter::Rules;
-use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, ProtocolVersion, State, Wrapper};
+use crate::{Context, Direction, Error, ErrorKind, PacketSet, PacketType, State, Wrapper};
 use std::sync::Arc;
 
 /// What a step does with a packet
@@ -114,8 +114,6 @@ impl Mappings {
 // Partly from: ViaVersion/common/src/main/java/com/viaversion/viaversion/api/protocol/AbstractProtocol.java
 pub(crate) struct Registry {
     packets: &'static PacketSets,
-    /// Of the client and the server, base protocols have none
-    pub(crate) versions: Option<(ProtocolVersion, ProtocolVersion)>,
     pub(crate) rules: Option<Rules>,
     pub(crate) entity_types: Option<&'static EntityTypes>,
     /// `Protocol.init`: what a step does once for each connection, before its first packet
@@ -128,10 +126,9 @@ pub(crate) struct Registry {
 
 impl Registry {
     /// `AbstractProtocol.initialize`
-    pub(crate) fn build(protocol: &dyn Protocol, versions: Option<(ProtocolVersion, ProtocolVersion)>) -> Self {
+    pub(crate) fn build(protocol: &dyn Protocol) -> Self {
         let mut registry = Self {
             packets: protocol.packets(),
-            versions,
             rules: protocol.rewriters(),
             entity_types: protocol.entity_types(),
             start: None,
