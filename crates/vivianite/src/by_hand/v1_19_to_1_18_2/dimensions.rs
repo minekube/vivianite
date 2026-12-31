@@ -54,7 +54,7 @@ pub(crate) fn login(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
         biome.compound_mut("element").ok_or(NULL)?.put("category", Tag::String("none".into()));
     }
     rewriter::entity::track_biomes(context, &mut registry)?;
-    let chat_types = tag_util::remove_registry_entries(&mut registry, "chat_type")?;
+    let chat_types = tag_util::remove_registry_entries(&mut registry, "chat_type")?.ok_or(NULL)?;
     let kept = context.storage::<ChatTypes>()?;
     kept.clear();
     for chat_type in java::compounds(&chat_types) {

@@ -165,22 +165,31 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19, "FROG"),
+                by: entity_type!(ENTITY_TYPES_1_19, "RABBIT"),
                 name: Some(rewriter::entity_data::Name::Json("Frog")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19, "TADPOLE"),
+                by: entity_type!(ENTITY_TYPES_1_19, "PUFFERFISH"),
                 name: Some(rewriter::entity_data::Name::Json("Tadpole")),
                 spawn: None,
             },
-            rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_19, "CHEST_BOAT"), name: None, spawn: None },
+            rewriter::entity_data::Replacement {
+                of: entity_type!(ENTITY_TYPES_1_19, "CHEST_BOAT"),
+                by: entity_type!(ENTITY_TYPES_1_19, "BOAT"),
+                name: None,
+                spawn: None,
+            },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19, "WARDEN"),
+                by: entity_type!(ENTITY_TYPES_1_19, "IRON_GOLEM"),
                 name: Some(rewriter::entity_data::Name::Json("Warden")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19, "ALLAY"),
+                by: entity_type!(ENTITY_TYPES_1_19, "VEX"),
                 name: Some(rewriter::entity_data::Name::Json("Allay")),
                 spawn: None,
             },

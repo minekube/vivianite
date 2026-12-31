@@ -195,7 +195,7 @@ impl Rewriters for Own {
 
     fn own_item_to_client(&self) -> Option<rewriter::item::ItemToClient> {
         Some(|context, item, _| {
-            crate::generated::v1_15_2_to_1_16::item_packet_rewriter1_16::handle_item_to_client(item)?;
+            crate::generated::v1_15_2_to_1_16::item_packet_rewriter1_16::handle_item_to_client(context, item)?;
             Ok(())
         })
     }

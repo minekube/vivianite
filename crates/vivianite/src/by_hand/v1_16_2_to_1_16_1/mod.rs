@@ -6,7 +6,7 @@ use crate::generated::v1_16_2_to_1_16_1::RULES;
 use crate::java::{Hash, Map, NULL, Tags};
 use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Compound, Tag, TagKind};
-use crate::types::{BLOCK_CHANGE_ARRAY, BOOLEAN, BlockChange, BlockChange1_8, INT, LONG, VAR_LONG_BLOCK_CHANGE_ARRAY};
+use crate::types::{BLOCK_CHANGE_ARRAY, BOOLEAN, BlockChange, INT, LONG, VAR_LONG_BLOCK_CHANGE_ARRAY};
 use crate::{Context, Error, ErrorKind, Wrapper};
 
 /// The old number of each biome that a server has, for clients before 1.16. There can't be more than a login has room for.
@@ -78,8 +78,8 @@ pub(crate) fn change_blocks(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> R
     let section = (position << 44 >> 44) as i32;
     let change = |it: BlockChange| {
         // One that is above the world gets into the place of x and z, as in Java
-        let y = section.wrapping_shl(4).wrapping_add(i32::from(it.position & 0xF)) as i16;
-        BlockChange1_8 { position: (it.position & 0xFF0) << 4 | y.cast_unsigned(), block: RULES.new_block_state(it.block) }
+        let y = section.wrapping_shl(4).wrapping_add(i32::from(it.y)) as i16;
+        BlockChange { y, block: RULES.new_block_state(it.block), ..it }
     };
     let changes = wrapper.read(VAR_LONG_BLOCK_CHANGE_ARRAY)?;
     if section < 0 && !changes.is_empty() {

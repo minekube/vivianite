@@ -137,9 +137,7 @@ fn item_of(context: &mut Context<'_>, hashed: &HashedItem) -> Result<Item, Error
             if kept.is_hidden {
                 hidden.push(*id);
             }
-            let mut input = Input::new(&kept.bytes, Input::CLIENTBOUND_DEPTH);
-            input.is_copy = true;
-            item.components.put(Item::read_entry(&mut input, components, false)?);
+            item.components.put(Item::read_entry(&mut Input::new(&kept.bytes, Input::CLIENTBOUND_DEPTH), components, false)?);
         }
     }
     for &id in hashed.removed() {

@@ -16,7 +16,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.register_same(packets::clientbound_status::STATUS_RESPONSE, crate::by_hand::v1_16_to_1_15_2::status);
     registry.replace(packets::clientbound_play_1_16::CHAT, |wrapper, context| {
         {
-            rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+            rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         };
         wrapper.passthrough(BYTE)?;
         wrapper.read(UUID)?;
@@ -26,7 +26,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(VAR_INT)?;
         {
-            rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+            rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         };
         {
             let mut window_type = *wrapper.get(VAR_INT, 1)?;

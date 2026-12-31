@@ -105,7 +105,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                     let ping = wrapper.read(VAR_INT)?;
                     let mut display_name = wrapper.read(OPTIONAL_COMPONENT)?;
                     if let Some(display_name) = &mut display_name {
-                        rewriter::text::process_text(RULES, Some(&mut *display_name))?;
+                        rewriter::text::process_text(RULES, context, Some(&mut *display_name))?;
                     }
                     wrapper.read(OPTIONAL_PROFILE_KEY)?;
                     wrapper.write(BOOLEAN, false);
@@ -118,7 +118,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 } else if action == 3 {
                     let mut display_name = wrapper.passthrough(OPTIONAL_COMPONENT)?.as_mut();
                     if let Some(display_name) = display_name.as_deref_mut() {
-                        rewriter::text::process_text(RULES, Some(&mut *display_name))?;
+                        rewriter::text::process_text(RULES, context, Some(&mut *display_name))?;
                     }
                 }
             }

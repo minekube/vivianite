@@ -49,7 +49,7 @@ pub(crate) fn register_player_combat_of_json_nbt_component_rewriter(registry: &m
         if (*wrapper.passthrough(VAR_INT)?) == 2 {
             wrapper.passthrough(VAR_INT)?;
             wrapper.passthrough(INT)?;
-            rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+            rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         }
         Ok(())
     });
@@ -60,7 +60,7 @@ pub(crate) fn register_title_of_json_nbt_component_rewriter(registry: &mut Regis
     registry.register(packet_type, |wrapper, context| {
         let action = *wrapper.passthrough(VAR_INT)?;
         if action >= 0 && action <= 2 {
-            rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+            rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         }
         Ok(())
     });

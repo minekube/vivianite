@@ -45,11 +45,11 @@ pub(crate) fn attribute(identifier: &str) -> Result<String, Error> {
 }
 
 // Instead of: Protocol1_16To1_15_2.registerPackets/0 STATUS_RESPONSE #58effdcb
-pub(crate) fn status(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
+pub(crate) fn status(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut status = Json::parse_all(wrapper.passthrough(STRING)?)?.ok_or(NULL)?;
     let Json::Object(object) = &mut status else { return Err(WRONG_JSON.into()) };
     let Some(description) = object.get_mut("description") else { return Ok(()) };
-    text::process_json(RULES, Some(description))?;
+    text::process_json(RULES, context, Some(description))?;
     wrapper.set(STRING, 0, status.to_text().to_utf8().into_owned())
 }
 

@@ -30,10 +30,8 @@ pub(crate) fn change_blocks(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>
     let position = (i64::from(x) & BITS) << 42 | (i64::from(z) & BITS) << 20;
     let mut sections = [const { Vec::new() }; 16];
     for change in wrapper.read(BLOCK_CHANGE_ARRAY)? {
-        // Both have x and z in front of y
-        let old = change.position;
-        let new = BlockChange { position: old >> 4 & 0xFF0 | old & 0xF, block: RULES.new_block_state(change.block) };
-        if let Some(section) = sections.get_mut(usize::from(old >> 4 & 0xF)) {
+        let new = BlockChange { y: change.y & 0xF, block: RULES.new_block_state(change.block), ..change };
+        if let Some(section) = sections.get_mut(usize::from(change.y.cast_unsigned() >> 4)) {
             section.push(new);
         }
     }

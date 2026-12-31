@@ -1,7 +1,7 @@
 use crate::generated::v1_20_3_to_1_20_5::RULES;
 use crate::generated::v1_20_3_to_1_20_5::block_item_packet_rewriter1_20_5 as rewriter;
 use crate::generated::v1_20_3_to_1_20_5::structured_data_converter::{self, StructuredDataConverter};
-use crate::item::components::CUSTOM_DATA;
+use crate::item::components::{CUSTOM_DATA, RARITY};
 use crate::item::rewrite::{Rewriting, Role};
 use crate::item::{Component, Data, Entries, Item};
 use crate::java::{NULL, Tags};
@@ -71,6 +71,10 @@ pub(crate) fn write_to_tag(
 ) -> Result<(), Error> {
     let kinds: Vec<_> = components.iter().filter(|it| !matches!(it.data, Data::Removed)).map(|it| it.kind).collect();
     for kind in kinds {
+        // The only one that doesn't look at a value it doesn't save
+        if !converter.backup_inconvertible_data && std::ptr::eq(kind, &RARITY) {
+            continue;
+        }
         structured_data_converter::convert(converter, context, kind, components, tag)?;
     }
     Ok(())

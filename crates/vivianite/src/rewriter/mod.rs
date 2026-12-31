@@ -2,7 +2,9 @@
 
 pub(crate) mod attribute;
 pub(crate) mod block;
+pub(crate) mod block_storage;
 pub(crate) mod chat;
+pub(crate) mod colors;
 pub(crate) mod command;
 pub(crate) mod enchantments;
 pub(crate) mod entity;
@@ -190,6 +192,16 @@ pub(crate) trait Rewriters: Send + Sync {
         None
     }
 
+    /// `MappingData.getNewBlockStateId`
+    fn new_state(&self, id: i32) -> i32 {
+        self.data().block_states.as_ref().and_then(|it| it.ids.get(id)).unwrap_or(0)
+    }
+
+    /// Whether nothing stands for an id that the client doesn't know, a `checkValidity` of its own
+    fn keeps_missing_ids(&self) -> bool {
+        false
+    }
+
     /// `mappedTranslationKey`: the text of a key that the client doesn't know
     fn mapped_translation(&self, key: &str) -> Result<Option<String>, Error> {
         Ok(self.translations().and_then(|it| it.get(key)).map(String::from))
@@ -287,7 +299,7 @@ pub(crate) trait Rewriters: Send + Sync {
     }
 
     /// What a step does with what a text shows, after what all do with it, `handleHoverEvent`
-    fn own_json_hover_event(&self, _: &mut Object) -> Result<(), Error> {
+    fn own_json_hover_event(&self, _: &mut Context<'_>, _: &mut Object) -> Result<(), Error> {
         Ok(())
     }
 
@@ -411,7 +423,7 @@ impl dyn Rewriters {
     }
 
     pub(crate) fn new_block_state(&self, id: i32) -> i32 {
-        self.data().block_states.as_ref().and_then(|it| it.ids.get(id)).unwrap_or(0)
+        self.new_state(id)
     }
 
     pub(crate) fn new_block(&'static self, id: i32) -> Option<i32> {

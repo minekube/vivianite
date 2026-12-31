@@ -56,6 +56,7 @@ pub(crate) mod fireworks;
 pub(crate) mod food_properties1_20_5;
 pub(crate) mod game_mode;
 pub(crate) mod game_profile;
+pub(crate) mod id_and_data;
 pub(crate) mod instrument1_20_5;
 pub(crate) mod instrument1_21_2;
 pub(crate) mod item_model;

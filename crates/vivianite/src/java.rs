@@ -448,6 +448,15 @@ pub(crate) fn lower_case(text: &str) -> String {
     text.to_lowercase()
 }
 
+/// `Character.toUpperCase`: what would be several letters stays as it is
+pub(crate) fn upper_unit(unit: u16) -> u16 {
+    let mut upper = char::from_u32(unit.into()).into_iter().flat_map(char::to_uppercase);
+    match (upper.next().map(|it| u16::try_from(u32::from(it))), upper.next()) {
+        (Some(Ok(upper)), None) => upper,
+        _ => unit,
+    }
+}
+
 pub(crate) fn upper_case(text: &str) -> String {
     text.to_uppercase()
 }
@@ -463,6 +472,11 @@ pub(crate) fn equals_ignore_case(a: &str, b: Option<&str>) -> bool {
     a.chars().map(same).eq(b.chars().map(same))
 }
 
+/// `Short.valueOf`
+pub(crate) fn parse_short(text: Option<&str>) -> Result<i16, Error> {
+    i16::try_from(parse_int(text)?).map_err(|_| ErrorKind::Malformed("text that is no number").into())
+}
+
 /// `Integer.parseInt`, for which nothing is a text that is no number too
 pub(crate) fn parse_int(text: Option<&str>) -> Result<i32, Error> {
     let wrong = || Error::from(ErrorKind::Malformed("text that is no number"));
@@ -472,6 +486,12 @@ pub(crate) fn parse_int(text: Option<&str>) -> Result<i32, Error> {
     }
     let digits = text.chars().map(|it| if it.is_ascii() { Some(it) } else { digit(it).and_then(|it| char::from_digit(it, 10)) });
     digits.collect::<Option<String>>().and_then(|it| it.parse().ok()).ok_or_else(wrong)
+}
+
+/// `Ints.tryParse` of Guava, which wants the digits of ASCII and no plus
+pub(crate) fn try_parse(text: &str) -> Option<i32> {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if digits.bytes().all(|it| it.is_ascii_digit()) { text.parse().ok() } else { None }
 }
 
 /// The zeros of all scripts in the first plane, which are those that Java takes for one
@@ -579,6 +599,11 @@ pub(crate) fn find<K: Ord + Copy, V: Copy>(all: &[(K, V)], wanted: K) -> Option<
 }
 
 /// `BiMap.inverse().get`
+/// `BiMap.inverse().get` with a number
+pub(crate) fn key_of(all: &[(&'static str, i32)], wanted: i32) -> Option<&'static str> {
+    all.iter().find(|it| it.1 == wanted).map(|it| it.0)
+}
+
 pub(crate) fn find_key(all: &[(&'static str, &'static str)], wanted: &str) -> Option<&'static str> {
     all.iter().find(|it| it.1 == wanted).map(|it| it.0)
 }
@@ -930,6 +955,11 @@ pub(crate) fn new_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
 /// `MappingDataBase.getOldItemId`, which only ViaVersion asks: a stone if there is none
 pub(crate) fn old_item_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
     Ok(mapped(mappings)?.back.as_ref().and_then(|it| it.get(id)).unwrap_or(1))
+}
+
+/// `inverse().getNewId`, -1 if there is none
+pub(crate) fn back_id(mappings: Mappings, id: i32) -> Result<i32, Error> {
+    Ok(mapped(mappings)?.back.as_ref().and_then(|it| it.get(id)).unwrap_or(-1))
 }
 
 /// `getNewIdOrDefault`
@@ -1408,6 +1438,11 @@ pub(crate) fn is_nothing(data: &Data) -> bool {
     }
 }
 
+/// `EntityData.value == null` before 1.20.5, where no item is `null` as well
+pub(crate) fn is_null(data: &Data) -> bool {
+    matches!(data, Data::Item(item) if item.is_hole()) || is_nothing(data)
+}
+
 /// `EntityData.value` for a `CompoundTag`
 pub(crate) fn data_compound(data: &Data) -> Result<Option<Compound>, Error> {
     use crate::types::Type;
@@ -1491,7 +1526,7 @@ pub(crate) fn data_tag(data: &Data) -> Result<Option<Tag>, Error> {
 /// `EntityData.value` for a `JsonElement`
 pub(crate) fn data_json(data: &Data) -> Result<Option<crate::json::Json>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Json(it) => Ok(it.clone()),
         _ => Err(ErrorKind::Malformed("a value of another type").into()),
     }
@@ -1499,7 +1534,7 @@ pub(crate) fn data_json(data: &Data) -> Result<Option<crate::json::Json>, Error>
 
 pub(crate) fn data_json_mut(data: &mut Data) -> Result<Option<&mut crate::json::Json>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Json(it) => Ok(it.as_mut()),
         _ => Err(ErrorKind::Malformed("a value of another type").into()),
     }
@@ -1576,13 +1611,13 @@ fn new_name_of_any(mappings: Mappings, name: &str) -> Result<Option<String>, Err
 
 /// `EntityData` that a step makes itself
 pub(crate) fn entity_data<T: DataValue>(index: i32, kind: i32, value: T) -> EntityData {
-    EntityData { index, kind, is_new: true, value: value.into_data() }
+    EntityData { index, kind, of: None, value: value.into_data() }
 }
 
 /// The type of a data that is not the one that is handled, to compare it with one of the version after. Java has other objects for the types
 /// of the version before, so none of them is the same.
 pub(crate) fn new_kind(data: &EntityData) -> i32 {
-    if data.is_new { data.kind } else { -1 }
+    if data.of.is_none() { data.kind } else { -1 }
 }
 
 /// `Collection.removeIf` of the values of a tag
@@ -1715,6 +1750,13 @@ pub(crate) fn fast_order<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<usize>
         }
     }
     table.into_iter().rev().flatten().map(|it| it.1).collect()
+}
+
+/// Of a `UUID`
+impl Hash for u128 {
+    fn hash(&self) -> u32 {
+        [96, 64, 32, 0].into_iter().fold(0, |all, it| all ^ (*self >> it) as u32)
+    }
 }
 
 impl Hash for i8 {

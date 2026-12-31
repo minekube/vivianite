@@ -16,7 +16,7 @@ const NEW_TRIM_PATTERNS: [&str; 5] = [
 
 /// The client fails without trim patterns, which a 1.20 server doesn't have to send, and doesn't know the items of the new ones
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_20to1_19_4/data/BackwardsMappingData1_20.java
-// Instead of: EntityPacketRewriter1_20.registerPackets/0 LOGIN #414e9baa
+// Instead of: EntityPacketRewriter1_20.registerPackets/0 LOGIN #b3e2cc5b
 pub(crate) fn login(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     wrapper.passthrough(LONG)?;
     for _ in 0..3 {

@@ -559,8 +559,8 @@ pub(crate) fn stored_enchantments_to_tag(value: &crate::generated::api::enchantm
     return Ok(enchantments_to_tag(value)?);
 }
 
-pub(crate) fn stored_enchantments_from_tag(tag: &Tag) -> Result<crate::generated::api::enchantments::Enchantments, Error> {
-    return Ok(enchantments_from_tag(tag)?.ok_or(NULL)?);
+pub(crate) fn stored_enchantments_from_tag(tag: &Tag) -> Result<Option<crate::generated::api::enchantments::Enchantments>, Error> {
+    return Ok(enchantments_from_tag(tag)?);
 }
 
 pub(crate) fn dyed_color_to_tag(value: crate::generated::api::dyed_color::DyedColor) -> Result<Compound, Error> {
@@ -1835,7 +1835,10 @@ pub(crate) fn from_tag(context: &mut Context<'_>, kind: &'static Component, entr
             Ok(())
         }
         "unbreakable" => {
-            let value = unbreakable_from_tag(tag)?.ok_or(NULL)?;
+            let Some(value) = unbreakable_from_tag(tag)? else {
+                entries.put_null(&UNBREAKABLE1_20_5);
+                return Ok(());
+            };
             entries.put_value(&UNBREAKABLE1_20_5, crate::generated::api::unbreakable::TYPE, &value)?;
             Ok(())
         }
@@ -1855,12 +1858,18 @@ pub(crate) fn from_tag(context: &mut Context<'_>, kind: &'static Component, entr
             Ok(())
         }
         "rarity" => {
-            let value = rarity_from_tag(tag)?.ok_or(NULL)?;
+            let Some(value) = rarity_from_tag(tag)? else {
+                entries.put_null(&RARITY);
+                return Ok(());
+            };
             entries.put_value(&RARITY, VAR_INT, &value)?;
             Ok(())
         }
         "enchantments" => {
-            let value = enchantments_from_tag(tag)?.ok_or(NULL)?;
+            let Some(value) = enchantments_from_tag(tag)? else {
+                entries.put_null(&ENCHANTMENTS1_20_5);
+                return Ok(());
+            };
             entries.put_value(&ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5, &value)?;
             Ok(())
         }
@@ -1926,7 +1935,10 @@ pub(crate) fn from_tag(context: &mut Context<'_>, kind: &'static Component, entr
             Ok(())
         }
         "stored_enchantments" => {
-            let value = stored_enchantments_from_tag(tag)?;
+            let Some(value) = stored_enchantments_from_tag(tag)? else {
+                entries.put_null(&STORED_ENCHANTMENTS1_20_5);
+                return Ok(());
+            };
             entries.put_value(&STORED_ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5, &value)?;
             Ok(())
         }
@@ -1972,7 +1984,10 @@ pub(crate) fn from_tag(context: &mut Context<'_>, kind: &'static Component, entr
             Ok(())
         }
         "writable_book_content" => {
-            let value = writable_book_content_from_tag(tag)?.ok_or(NULL)?;
+            let Some(value) = writable_book_content_from_tag(tag)? else {
+                entries.put_null(&WRITABLE_BOOK_CONTENT);
+                return Ok(());
+            };
             entries.put_value(&WRITABLE_BOOK_CONTENT, crate::generated::api::writable_book::TYPE, &value)?;
             Ok(())
         }

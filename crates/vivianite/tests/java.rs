@@ -1,6 +1,9 @@
 //! The answers of the real ViaVersion, ViaBackwards and ViaRewind, see tools/java-oracle
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+#[path = "java/connections.rs"]
+mod connections;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;

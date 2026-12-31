@@ -334,16 +334,16 @@ pub(crate) fn passthrough_optional(rules: Rules, wrapper: &mut Wrapper<'_>, cont
 }
 
 /// `processText` of whoever changes the texts of a step, if anybody does
-pub(crate) fn process_text(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
-    if rules.has_texts() { process_json(rules, json) } else { Ok(()) }
+pub(crate) fn process_text(rules: Rules, context: &mut Context<'_>, json: Option<&mut Json>) -> Result<(), Error> {
+    if rules.has_texts() { process_json(rules, context, json) } else { Ok(()) }
 }
 
 /// `processText`. JSON can't be nested deeper than it was read.
-pub(crate) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), Error> {
+pub(crate) fn process_json(rules: Rules, context: &mut Context<'_>, json: Option<&mut Json>) -> Result<(), Error> {
     match json {
-        Some(Json::Array(all)) => all.iter_mut().try_for_each(|it| process_json(rules, Some(it))),
+        Some(Json::Array(all)) => all.iter_mut().try_for_each(|it| process_json(rules, context, Some(it))),
         Some(Json::Object(object)) => {
-            process_json_object(rules, object)?;
+            process_json_object(rules, context, object)?;
             rules.own_json(object)
         }
         _ => Ok(()),
@@ -351,12 +351,12 @@ pub(crate) fn process_json(rules: Rules, json: Option<&mut Json>) -> Result<(), 
 }
 
 /// `processText` of a string. One that isn't JSON is the text itself.
-pub(crate) fn process_json_text(rules: Rules, text: &str) -> Result<Json, Error> {
+pub(crate) fn process_json_text(rules: Rules, context: &mut Context<'_>, text: &str) -> Result<Json, Error> {
     let mut json = match Json::parse(text) {
         Err(error) if crate::java::is_caught(&error, true) => return Ok(Json::Text(text.into())),
         result => result?,
     };
-    match process_json(rules, Some(&mut json)) {
+    match process_json(rules, context, Some(&mut json)) {
         Err(error) if *error.kind() == WRONG_SYNTAX => Ok(Json::Text(text.into())),
         result => result.map(|()| json),
     }
@@ -370,21 +370,21 @@ pub(crate) fn handle_translate_json(rules: Rules, object: &mut Object, key: &str
     Ok(())
 }
 
-fn process_json_object(rules: Rules, object: &mut Object) -> Result<(), Error> {
-    let all = |json: Option<&mut Json>| if let Some(Json::Array(_)) = json { process_json(rules, json) } else { Ok(()) };
+fn process_json_object(rules: Rules, context: &mut Context<'_>, object: &mut Object) -> Result<(), Error> {
+    let mut all = |json: Option<&mut Json>| if let Some(Json::Array(_)) = json { process_json(rules, context, json) } else { Ok(()) };
     if let Some(key) = object.get("translate").and_then(Json::as_text).map(Cow::into_owned) {
         rules.handle_translate_json(rules, object, &key)?;
         all(object.get_mut("with"))?;
     }
     all(object.get_mut("extra"))?;
     match object.get_mut(hover_event_key(rules)) {
-        Some(Json::Object(event)) if rules.old_texts().is_some() => handle_old_json_hover_event(rules, event),
-        Some(Json::Object(event)) => handle_json_hover_event(rules, event),
+        Some(Json::Object(event)) if rules.old_texts().is_some() => handle_old_json_hover_event(rules, context, event),
+        Some(Json::Object(event)) => handle_json_hover_event(rules, context, event),
         _ => Ok(()),
     }
 }
 
-fn handle_old_json_hover_event(rules: Rules, event: &mut Object) -> Result<(), Error> {
+fn handle_old_json_hover_event(rules: Rules, context: &mut Context<'_>, event: &mut Object) -> Result<(), Error> {
     let action = match event.get("action") {
         Some(Json::Text(action)) => action.to_utf8().into_owned(),
         Some(Json::Bool(_) | Json::Number(_)) => return Ok(()),
@@ -393,24 +393,24 @@ fn handle_old_json_hover_event(rules: Rules, event: &mut Object) -> Result<(), E
     match action.as_str() {
         "show_text" => {
             let key = if event.get("value").is_some() { "value" } else { "contents" };
-            process_json(rules, event.get_mut(key))?;
+            process_json(rules, context, event.get_mut(key))?;
         }
         "show_entity" => {
             if let Some(Json::Object(contents)) = event.get_mut("contents") {
-                process_json(rules, contents.get_mut("name"))?;
+                process_json(rules, context, contents.get_mut("name"))?;
             }
         }
         _ => {}
     }
-    rules.own_json_hover_event(event)
+    rules.own_json_hover_event(context, event)
 }
 
-fn handle_json_hover_event(rules: Rules, event: &mut Object) -> Result<(), Error> {
+fn handle_json_hover_event(rules: Rules, context: &mut Context<'_>, event: &mut Object) -> Result<(), Error> {
     let Some(action) = event.get_mut("action").and_then(|it| it.as_text().map(|it| it.into_owned())) else { return Ok(()) };
     match action.as_str() {
-        "show_text" => process_json(rules, event.get_mut("value"))?,
+        "show_text" => process_json(rules, context, event.get_mut("value"))?,
         "show_entity" => {
-            process_json(rules, event.get_mut("name"))?;
+            process_json(rules, context, event.get_mut("name"))?;
             // `mappedEntityIdentifier`
             if changes(&rules.data().entities) {
                 rename_json(event, &rules.data().entities);
@@ -440,8 +440,8 @@ fn rename_json(event: &mut Object, registry: &Option<Mapped>) {
 }
 
 /// In a login texts are JSON in every version
-pub(crate) fn passthrough_json(rules: Rules, wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
-    process_json(rules, Some(wrapper.passthrough(COMPONENT)?))
+pub(crate) fn passthrough_json(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    process_json(rules, context, Some(wrapper.passthrough(COMPONENT)?))
 }
 
 /// What Java can't cast

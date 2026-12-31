@@ -165,31 +165,37 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19_4, "TEXT_DISPLAY"),
+                by: entity_type!(ENTITY_TYPES_1_19_4, "ARMOR_STAND"),
                 name: None,
                 spawn: Some(replacement_1),
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19_4, "ITEM_DISPLAY"),
+                by: entity_type!(ENTITY_TYPES_1_19_4, "ARMOR_STAND"),
                 name: None,
                 spawn: Some(replacement_2),
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19_4, "BLOCK_DISPLAY"),
+                by: entity_type!(ENTITY_TYPES_1_19_4, "ARMOR_STAND"),
                 name: None,
                 spawn: Some(replacement_3),
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19_4, "INTERACTION"),
+                by: entity_type!(ENTITY_TYPES_1_19_4, "ARMOR_STAND"),
                 name: None,
                 spawn: Some(replacement_4),
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19_4, "PAINTING"),
+                by: entity_type!(ENTITY_TYPES_1_19_4, "PAINTING"),
                 name: None,
                 spawn: Some(replacement_5),
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_19_4, "SNIFFER"),
+                by: entity_type!(ENTITY_TYPES_1_19_4, "RAVAGER"),
                 name: Some(rewriter::entity_data::Name::Json("Sniffer")),
                 spawn: None,
             },

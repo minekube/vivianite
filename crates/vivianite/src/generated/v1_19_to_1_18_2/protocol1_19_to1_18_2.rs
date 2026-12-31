@@ -112,7 +112,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                     wrapper.cancel();
                     break 'handler1;
                 };
-                rewriter::text::process_text(RULES, Some(&mut decoration_result.content))?;
+                rewriter::text::process_text(RULES, context, Some(&mut decoration_result.content))?;
                 wrapper.write(COMPONENT, decoration_result.content.clone());
                 wrapper.write(BYTE, (if decoration_result.overlay { 2 } else { 1 }));
                 wrapper.write(UUID, sender);
@@ -126,7 +126,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.register_to(packets::clientbound_play_1_19::SYSTEM_CHAT, packets::clientbound_play_1_18::CHAT, |wrapper, context| {
         {
             let content = wrapper.passthrough(COMPONENT)?;
-            rewriter::text::process_text(RULES, Some(&mut *content))?;
+            rewriter::text::process_text(RULES, context, Some(&mut *content))?;
             let type_id = wrapper.read(VAR_INT)?;
             wrapper.write(BYTE, (if type_id == 2 { 2 } else { 0 }));
         };

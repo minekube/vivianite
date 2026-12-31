@@ -76,6 +76,13 @@ pub struct Wrapper<'a> {
 }
 
 impl Wrapper<'static> {
+    /// A packet whose content is known already
+    pub(crate) fn with_contents(packet_type: PacketType, contents: &'static [u8]) -> Self {
+        let mut wrapper = Self::from_input(0, Input::new(contents, Input::CLIENTBOUND_DEPTH));
+        wrapper.set_packet_type(packet_type);
+        wrapper
+    }
+
     /// Leaves a cancelled one in its place
     pub(crate) fn take(&mut self) -> Self {
         let mut cancelled = Self::from_input(self.id, Input::new(&[], Input::CLIENTBOUND_DEPTH));

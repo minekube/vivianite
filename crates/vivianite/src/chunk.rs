@@ -244,6 +244,71 @@ impl Palette {
         self.ids.iter_mut().for_each(|id| *id = new(*id));
     }
 
+    /// The same with ids that can be refused
+    pub(crate) fn try_set_ids(&mut self, new: impl Fn(i32) -> Result<i32, Error>) -> Result<(), Error> {
+        self.ids.iter_mut().try_for_each(|id| {
+            *id = new(*id)?;
+            Ok(())
+        })
+    }
+
+    /// `setIdAt`. Of ids that are there several times Java takes the last one.
+    pub(crate) fn set(&mut self, entries: usize, place: usize, id: i32) -> Result<(), Error> {
+        self.id(place)?;
+        let index = self.ids.iter().rposition(|it| *it == id).unwrap_or_else(|| {
+            self.ids.push(id);
+            self.ids.len() - 1
+        });
+        if index == self.index(place) {
+            return Ok(());
+        }
+        if !matches!(self.indexes, Indexes::Unpacked(_)) {
+            self.indexes = Indexes::Unpacked(self.unpacked(entries));
+        }
+        if let Indexes::Unpacked(all) = &mut self.indexes
+            && let Some(it) = all.get_mut(place)
+        {
+            *it = index as u16;
+        }
+        Ok(())
+    }
+
+    /// `setIdAt` for each place whose id becomes another one. Of ids that are there several times Java takes the last one.
+    pub(crate) fn change_each(&mut self, entries: usize, mut new: impl FnMut(usize, i32) -> Result<i32, Error>) -> Result<(), Error> {
+        let mut places: Option<HashMap<i32, usize>> = None;
+        for place in 0..entries {
+            let old = self.id(place)?;
+            let id = new(place, old)?;
+            if id == old {
+                continue;
+            }
+            let next = self.ids.len();
+            // As in [Distinct], searching a short palette is faster
+            let known = if next < Distinct::MANY {
+                self.ids.iter().rposition(|it| *it == id)
+            } else {
+                let places = places.get_or_insert_with(|| self.ids.iter().enumerate().map(|(index, id)| (*id, index)).collect());
+                places.get(&id).copied()
+            };
+            let index = known.unwrap_or_else(|| {
+                self.ids.push(id);
+                if let Some(places) = &mut places {
+                    places.insert(id, next);
+                }
+                next
+            });
+            if !matches!(self.indexes, Indexes::Unpacked(_)) {
+                self.indexes = Indexes::Unpacked(self.unpacked(entries));
+            }
+            if let Indexes::Unpacked(all) = &mut self.indexes
+                && let Some(it) = all.get_mut(place)
+            {
+                *it = index as u16;
+            }
+        }
+        Ok(())
+    }
+
     /// Gives each id another one, and makes one of those that are the same then
     pub(crate) fn replace_ids(&mut self, entries: usize, new: impl Fn(i32) -> i32) -> Result<(), Error> {
         let mut distinct = Distinct::default();
@@ -297,6 +362,8 @@ struct PaletteType {
     can_be_single: bool,
     /// Until 1.15.2 an index can begin in a number of 8 bytes and end in the next one
     spans: bool,
+    /// Until 1.12.2 there is a number of ids also where nothing uses them
+    always_has_ids: bool,
 }
 
 impl PaletteType {
@@ -312,6 +379,11 @@ impl PaletteType {
             if self.global_bits == 0 {
                 self.cells(input, 0)?;
                 return Ok(Palette::empty());
+            }
+            if self.always_has_ids {
+                for _ in 0..VarInt::get(input)? {
+                    VarInt::get(input)?;
+                }
             }
             let Some(packed) = self.cells(input, self.count(self.global_bits)?)? else { return Ok(Palette::empty()) };
             return Ok(Palette::of(self.unpack(packed, self.global_bits).map(|it| it as i32)));
@@ -384,6 +456,9 @@ impl PaletteType {
         let entries = self.kind.entries;
         if palette.ids.len() > 1 << self.kind.max_bits {
             output.push(self.global_bits as u8);
+            if self.always_has_ids {
+                VarInt::put(output, 0);
+            }
             self.write_length(output, self.count(self.global_bits)?)?;
             let ids = palette.unpacked(entries).into_iter().map(|it| palette.ids.get(usize::from(it)).map(|it| i64::from(*it) as u64));
             let ids = ids.collect::<Option<Vec<_>>>().ok_or(NO_SUCH_INDEX)?;
@@ -458,8 +533,14 @@ pub(crate) struct ChunkType {
 
 impl ChunkType {
     fn palettes(&self) -> (PaletteType, PaletteType) {
-        let blocks =
-            PaletteType { kind: BLOCKS, global_bits: self.block_bits, has_lengths: self.format.is_old, can_be_single: true, spans: false };
+        let blocks = PaletteType {
+            kind: BLOCKS,
+            global_bits: self.block_bits,
+            has_lengths: self.format.is_old,
+            can_be_single: true,
+            spans: false,
+            always_has_ids: false,
+        };
         (blocks, PaletteType { kind: self.format.biomes, global_bits: self.biome_bits, ..blocks })
     }
 
@@ -562,6 +643,7 @@ impl ChunkBiomesType {
                 has_lengths: format.is_old,
                 can_be_single: true,
                 spans: false,
+                always_has_ids: false,
             },
             sections,
         }
@@ -588,7 +670,8 @@ impl Type for ChunkBiomesType {
 mod tests {
     use super::*;
 
-    const KIND: PaletteType = PaletteType { kind: BIOMES, global_bits: 5, has_lengths: false, can_be_single: true, spans: false };
+    const KIND: PaletteType =
+        PaletteType { kind: BIOMES, global_bits: 5, has_lengths: false, can_be_single: true, spans: false, always_has_ids: false };
 
     fn again(palette: &Palette) -> (Vec<u8>, Vec<i32>) {
         let mut bytes = Vec::new();

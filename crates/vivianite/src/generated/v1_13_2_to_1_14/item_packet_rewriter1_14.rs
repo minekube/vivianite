@@ -12,7 +12,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let window_id = wrapper.read(UNSIGNED_BYTE)?;
         let type_ = wrapper.read(STRING)?;
         let mut title = wrapper.read(COMPONENT)?;
-        rewriter::text::process_json(crate::by_hand::v1_13_2_to_1_14::texts::titles(), Some(&mut title))?;
+        rewriter::text::process_json(crate::by_hand::v1_13_2_to_1_14::texts::titles(), context, Some(&mut title))?;
         let slots = wrapper.read(UNSIGNED_BYTE)?;
         if &*type_ == "EntityHorse" {
             wrapper.set_packet_type(packets::clientbound_play_1_14::HORSE_SCREEN_OPEN);

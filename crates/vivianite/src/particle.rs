@@ -54,6 +54,10 @@ impl Argument {
         if let Argument::Float(it) = self { Ok(*it) } else { Err(NO_ARGUMENT.into()) }
     }
 
+    pub(crate) fn float_mut(&mut self) -> Result<&mut f32, Error> {
+        if let Argument::Float(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
+    }
+
     pub(crate) fn text(&self) -> Result<&str, Error> {
         if let Argument::Text(it) = self { Ok(it) } else { Err(NO_ARGUMENT.into()) }
     }

@@ -22,7 +22,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.replace(packets::clientbound_play_1_19_4::PLAYER_COMBAT_KILL, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
         wrapper.write(INT, -1);
-        rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+        rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         Ok(())
     });
     Ok(())

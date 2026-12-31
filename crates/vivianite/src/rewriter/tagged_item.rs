@@ -39,13 +39,13 @@ impl ReadTexts {
     }
 }
 
-pub(crate) fn to_client(rules: Rules, _: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     if item.is_hole() {
         return Ok(());
     }
     if rules.backs_up_items() {
         if rules.has_texts() {
-            texts_to_client(rules, item)?;
+            texts_to_client(rules, context, item)?;
         }
         if to_mapped(rules, item)? {
             return Ok(());
@@ -93,7 +93,7 @@ fn move_id(rules: Rules, item: &mut Item, to_client: bool) {
     }
 }
 
-fn texts_to_client(rules: Rules, item: &mut Item) -> Result<(), Error> {
+fn texts_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     let Some(Tag::Compound(display)) = item.tag.as_mut().and_then(|it| it.get_mut("display")) else { return Ok(()) };
     if item.read_texts.is_none() {
         item.read_texts = Some(Box::new(ReadTexts::of(display)?));
@@ -101,7 +101,7 @@ fn texts_to_client(rules: Rules, item: &mut Item) -> Result<(), Error> {
     let Some(texts) = &item.read_texts else { return Ok(()) };
     if let Some(name) = &texts.name {
         let mut new = name.clone();
-        text::process_text(rules, Some(&mut new))?;
+        text::process_text(rules, context, Some(&mut new))?;
         if new != *name {
             let Some(Tag::String(raw)) = display.get("Name") else { return Err(NULL.into()) };
             let raw = Tag::String(raw.clone());
@@ -112,7 +112,7 @@ fn texts_to_client(rules: Rules, item: &mut Item) -> Result<(), Error> {
     let mut is_changed = false;
     for (index, line) in texts.lore.iter().flatten().enumerate() {
         let mut new = line.clone();
-        text::process_text(rules, Some(&mut new))?;
+        text::process_text(rules, context, Some(&mut new))?;
         if new == *line {
             continue;
         }
@@ -139,7 +139,7 @@ pub(crate) fn save(rules: Rules, tag: &mut Compound, name: &str, original: Tag) 
 fn to_mapped(rules: Rules, item: &mut Item) -> Result<bool, Error> {
     let data = rules.data();
     let Some(model) = data.custom_models.as_ref().and_then(|it| it.get(item.id)) else { return Ok(false) };
-    let name = data.items.as_ref().and_then(|it| it.name(item.id)).ok_or(NULL)?;
+    let name = data.item_name(item.id).ok_or(NULL)?;
     let tag = item.tag.get_or_insert_default();
     tag.put(backup_name(rules, "id"), Tag::Int(item.id));
     item.id = Rewriting { rules, to_client: true }.id(Role::Item, item.id).unwrap_or(-1);

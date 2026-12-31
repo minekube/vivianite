@@ -189,13 +189,13 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 wrapper.passthrough(PROFILE_PROPERTY_ARRAY)?;
                 wrapper.passthrough(VAR_INT)?;
                 wrapper.passthrough(VAR_INT)?;
-                rewriter::text::process_text(RULES, wrapper.passthrough(OPTIONAL_COMPONENT)?.as_mut().as_deref_mut())?;
+                rewriter::text::process_text(RULES, context, wrapper.passthrough(OPTIONAL_COMPONENT)?.as_mut().as_deref_mut())?;
             } else if action == 1 {
                 wrapper.passthrough(VAR_INT)?;
             } else if action == 2 {
                 wrapper.passthrough(VAR_INT)?;
             } else if action == 3 {
-                rewriter::text::process_text(RULES, wrapper.passthrough(OPTIONAL_COMPONENT)?.as_mut().as_deref_mut())?;
+                rewriter::text::process_text(RULES, context, wrapper.passthrough(OPTIONAL_COMPONENT)?.as_mut().as_deref_mut())?;
             }
         }
         Ok(())

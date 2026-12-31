@@ -177,10 +177,16 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_9, "COPPER_GOLEM"),
+                by: entity_type!(ENTITY_TYPES_1_21_9, "FROG"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.copper_golem", "Copper Golem")),
                 spawn: None,
             },
-            rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_21_9, "MANNEQUIN"), name: None, spawn: None },
+            rewriter::entity_data::Replacement {
+                of: entity_type!(ENTITY_TYPES_1_21_9, "MANNEQUIN"),
+                by: entity_type!(ENTITY_TYPES_1_21_9, "PLAYER"),
+                name: None,
+                spawn: None,
+            },
         ]
     }
 
@@ -338,6 +344,7 @@ fn filter_5(event: &mut Event<'_, '_>) -> Result<(), Error> {
         entity_tag.put("id", Tag::String("parrot".into()));
         entity_tag.put("Variant", Tag::Int(value));
     }
+    event.keeps_type = false;
     event.data.kind = 16;
     java::set_nothing(&mut event.data);
     java::set_compound(&mut event.data, Some(entity_tag))?;
@@ -351,6 +358,7 @@ fn filter_6(event: &mut Event<'_, '_>) -> Result<(), Error> {
         entity_tag.put("id", Tag::String("parrot".into()));
         entity_tag.put("Variant", Tag::Int(value));
     }
+    event.keeps_type = false;
     event.data.kind = 16;
     java::set_nothing(&mut event.data);
     java::set_compound(&mut event.data, Some(entity_tag))?;

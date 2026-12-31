@@ -288,15 +288,19 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let variant = java::data_number(&event.data.value)?;
+    let value = java::holder_of(variant.ok_or(NULL)?)?;
+    event.keeps_type = false;
     event.data.kind = 26;
-    java::put_data(&mut event.data, java::holder_of(variant.ok_or(NULL)?)?);
+    java::put_data(&mut event.data, value);
     Ok(())
 }
 
 fn filter_3(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let variant = java::data_number(&event.data.value)?;
+    let value = java::holder_of(variant.ok_or(NULL)?)?;
+    event.keeps_type = false;
     event.data.kind = 23;
-    java::put_data(&mut event.data, java::holder_of(variant.ok_or(NULL)?)?);
+    java::put_data(&mut event.data, value);
     Ok(())
 }
 

@@ -178,21 +178,25 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "NAUTILUS"),
+                by: entity_type!(ENTITY_TYPES_1_21_11, "SQUID"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.nautilus", "Nautilus")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "ZOMBIE_NAUTILUS"),
+                by: entity_type!(ENTITY_TYPES_1_21_11, "GLOW_SQUID"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.zombie_nautilus", "Zombie Nautilus")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "CAMEL_HUSK"),
+                by: entity_type!(ENTITY_TYPES_1_21_11, "CAMEL"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.camel_husk", "Camel Husk")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_11, "PARCHED"),
+                by: entity_type!(ENTITY_TYPES_1_21_11, "SKELETON"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.parched", "Parched")),
                 spawn: None,
             },
@@ -334,8 +338,10 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let arm = java::data_number(&event.data.value)?;
+    let value = arm.ok_or(NULL)? as i8;
+    event.keeps_type = false;
     event.data.kind = 0;
-    java::put_data(&mut event.data, arm.ok_or(NULL)? as i8);
+    java::put_data(&mut event.data, value);
     Ok(())
 }
 

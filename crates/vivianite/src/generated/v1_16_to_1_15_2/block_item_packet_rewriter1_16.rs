@@ -218,7 +218,7 @@ pub(crate) fn handle_item_to_client(context: &mut Context<'_>, item: &mut Item) 
         let mut pages_tag = tag.list_of_mut("pages", TagKind::String);
         if let Some(pages_tag) = pages_tag.as_deref_mut() {
             for page in java::strings_mut(&mut *pages_tag) {
-                let json_element = rewriter::text::process_json_text(RULES, &*page.to_utf8().into_owned())?;
+                let json_element = rewriter::text::process_json_text(RULES, context, &*page.to_utf8().into_owned())?;
                 *(&mut *page) = (&*json_element.to_text().to_utf8().into_owned()).into();
             }
         }
@@ -321,8 +321,8 @@ pub(crate) fn register_advancements_of_item_rewriter(registry: &mut Registry, pa
             if *wrapper.passthrough(BOOLEAN)? {
                 let (title, description) = wrapper.passthrough_both(COMPONENT, COMPONENT)?;
 
-                rewriter::text::process_text(RULES, Some(&mut *title))?;
-                rewriter::text::process_text(RULES, Some(&mut *description))?;
+                rewriter::text::process_text(RULES, context, Some(&mut *title))?;
+                rewriter::text::process_text(RULES, context, Some(&mut *description))?;
                 rewriter::item_packets::item(RULES, wrapper, context, false)?;
                 wrapper.passthrough(VAR_INT)?;
                 let flags = *wrapper.passthrough(INT)?;

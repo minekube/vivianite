@@ -142,8 +142,8 @@ impl Rewriters for Own {
         false
     }
 
-    fn own_json_hover_event(&self, event: &mut crate::json::Object) -> Result<(), Error> {
-        crate::by_hand::v1_13_2_to_1_14::texts::hover_event(event)
+    fn own_json_hover_event(&self, context: &mut Context<'_>, event: &mut crate::json::Object) -> Result<(), Error> {
+        crate::by_hand::v1_13_2_to_1_14::texts::hover_event(context, event)
     }
 
     fn own_item_to_client(&self) -> Option<rewriter::item::ItemToClient> {

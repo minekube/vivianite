@@ -16,7 +16,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
 
     registry.replace(packets::clientbound_play_1_19_4::SERVER_DATA, |wrapper, context| {
         let mut element = wrapper.read(COMPONENT)?;
-        rewriter::text::process_text(RULES, Some(&mut element))?;
+        rewriter::text::process_text(RULES, context, Some(&mut element))?;
         wrapper.write(OPTIONAL_COMPONENT, Some(element));
         let icon_bytes = wrapper.read(OPTIONAL_BYTE_ARRAY_PRIMITIVE)?;
         let icon_base64 = (if let Some(icon_bytes) = &icon_bytes {

@@ -84,7 +84,7 @@ fn all_blocks(section: &Section) -> Result<Vec<BlockChange>, Error> {
     let block = |it: usize| {
         let (x, y, z) = (it >> 8, it >> 4 & 15, it & 15);
         let block = RULES.new_block_state(section.blocks.id(y << 8 | z << 4 | x)?);
-        Ok(BlockChange { position: (x << 8 | z << 4 | y) as u16, block })
+        Ok(BlockChange { x: x as u8, y: y as i16, z: z as u8, block })
     };
     (0..BLOCKS_PER_SECTION).map(block).collect()
 }

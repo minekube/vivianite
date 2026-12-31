@@ -170,21 +170,25 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_16, "HOGLIN"),
+                by: entity_type!(ENTITY_TYPES_1_16, "COW"),
                 name: Some(rewriter::entity_data::Name::Json("Hoglin")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_16, "ZOGLIN"),
+                by: entity_type!(ENTITY_TYPES_1_16, "COW"),
                 name: Some(rewriter::entity_data::Name::Json("Zoglin")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_16, "PIGLIN"),
+                by: entity_type!(ENTITY_TYPES_1_16, "ZOMBIFIED_PIGLIN"),
                 name: Some(rewriter::entity_data::Name::Json("Piglin")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_16, "STRIDER"),
+                by: entity_type!(ENTITY_TYPES_1_16, "MAGMA_CUBE"),
                 name: Some(rewriter::entity_data::Name::Json("Strider")),
                 spawn: None,
             },
@@ -310,7 +314,7 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
     } else if type_ == 5 {
         let mut text = java::data_json_mut(&mut event.data.value)?;
         if let Some(text) = text.as_deref_mut() {
-            rewriter::text::process_text(RULES, Some(&mut *text))?;
+            rewriter::text::process_text(RULES, event.context, Some(&mut *text))?;
         }
     }
     Ok(())
@@ -343,8 +347,9 @@ fn filter_6(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
 fn filter_7(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let baby = java::data::<bool>(&event.data.value)?;
+    let value = (if baby { 1 } else { 3 });
     event.data.kind = 1;
-    java::put_data(&mut event.data, (if baby { 1 } else { 3 }));
+    java::put_data(&mut event.data, value);
     Ok(())
 }
 

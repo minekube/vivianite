@@ -295,15 +295,18 @@ fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
 fn filter_3(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let value = java::data_compound(&event.data.value)?;
     let Some(value) = &value else {
+        event.keeps_type = false;
         event.data.kind = 19;
         java::set_optional_number(&mut event.data, None);
         return Ok(());
     };
     let variant = value.int_or("Variant", -1);
     if variant != (-1) {
+        event.keeps_type = false;
         event.data.kind = 19;
         java::set_optional_number(&mut event.data, Some(variant));
     } else {
+        event.keeps_type = false;
         event.data.kind = 19;
         java::set_optional_number(&mut event.data, None);
     }
@@ -313,15 +316,18 @@ fn filter_3(event: &mut Event<'_, '_>) -> Result<(), Error> {
 fn filter_4(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let value = java::data_compound(&event.data.value)?;
     let Some(value) = &value else {
+        event.keeps_type = false;
         event.data.kind = 19;
         java::set_optional_number(&mut event.data, None);
         return Ok(());
     };
     let variant = value.int_or("Variant", -1);
     if variant != (-1) {
+        event.keeps_type = false;
         event.data.kind = 19;
         java::set_optional_number(&mut event.data, Some(variant));
     } else {
+        event.keeps_type = false;
         event.data.kind = 19;
         java::set_optional_number(&mut event.data, None);
     }

@@ -107,7 +107,7 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     knows the shapes in which that can't be seen, all others are written by hand (`update_show_item_hover`).
 54. **`null` is an error of its own kind** (`java::NULL`). A `catch` of an `IllegalArgumentException` doesn't get it, one of an `Exception` does. A method that is
     one `try` as a whole, or only gives a value to something that takes `null`, takes it too (`optionalParameter`).
-55. **A copied `HashMap` has another order** than the one it is a copy of, as its table is as small as possible, since Java 19. Components that come back from hashes are such copies.
+55. **A copied `HashMap` has another order in Java** than the one it is a copy of, as its table is as small as possible, since Java 19. Decision 87 says why that isn't copied.
 56. **There is no log.** `log-text-component-conversion-errors` and the like are off. Errors go to the caller, and what Java only logs is silent.
 57. **Items in clicks of clients from 1.20.5 to 1.21.4 are thrown away unread unless the caller wants them** (`Settings::reads_1_20_5_click_items`), as in Via, where the
     setting is the other way round.
@@ -231,3 +231,22 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     doesn't ask it, as in Java.
 114. **A particle of falling dust from a server before 1.13.2 has four numbers, not a block.** `Types1_13` reads it like that, and the rewriter of particles then fails at it, so the
     entry of the entity is lost. We do the same, since what is behind it would shift. One from a newer server has its block.
+115. **Blocks that connect are kept with as few bits as their section needs** (`by_hand/v1_12_2_to_1_13/connections/storage.rs`). Java has 8 KiB for each section, here it is 2 KiB with up to 16
+    different states, 4 KiB with up to 256, and 8 KiB at most. At most 131,072 sections and 128 MiB for each connection, Java has no limit. Two mistakes of Java are kept, as one can see them: a section
+    counts a block that replaces another one again, in 16 bits, and goes when that count is 0, so after 65,536 of them blocks can be lost that are still there. And the section
+    at the blocks -16 to -1 of all three axes can't be found right after another one has gone.
+116. **Which age a fire has when it connects is decided by the order of a hash map** in Java, as all ages stand for the same way of connecting there. `tools/data/connections.ts` goes through
+    the states in that order. Vines that hang on nothing stay, as `vine-climb-fix` is off as it is delivered, so `VineConnectionHandler` has no port.
+117. **Blocks whose look was in their block entity are kept per place, in a table with a limit** (`rewriter/block_storage.rs`, used by both steps between 1.12.2 and 1.13): Java has a map without
+    one for each connection. Each part of a step's own storage is one field of its generated `ProtocolStorables`, never a second storage beside it.
+118. **Entity data are written with the types of the version that they are of.** Data of an entity that nobody knows pass a step as they are, and its numbers of types mean something else before 1.13.
+    Each value therefore says of which version its type is, as `EntityDataType` does in Java.
+119. **Whether something is null is asked for where Java asks.** The generator knows for each method whether its result can be null (`optionalResult`, `mayBeNothing`), folds the question away
+    only where it can't be, and refuses a variable that becomes null later if it can't be an `Option`. Data of an entity can be null for every type, also an item before 1.20.5 (`java::is_null`).
+120. **What a palette has several times stays there, and a block that is set takes the last of them**, also where the block was that one before. One can see it in the bytes.
+121. **JSON that is deeper than 255 is wrong JSON, not a limit of ours**, as for Gson, so whoever catches wrong JSON in Java gets it here as well.
+122. **The particle of a cloud never reaches the handler that ViaBackwards has for it in 1.13 to 1.12.2**, as an earlier one drops all particles. `cloud` is ported and can't run. The same goes for its
+    advancements, which are replaced by a `cancel`.
+123. **A component can be there with `null` as its value** (`Data::Null`), as a text without what belongs in it leaves it. It only is an error where somebody needs the value, so one after it with the same
+    name can still replace it.
+124. **A handler that gives data of an entity another type also says of which version it is** (`Event::keeps_type`), as Java compares the types themselves and not their numbers.

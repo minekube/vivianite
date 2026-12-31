@@ -11,8 +11,8 @@ pub(crate) fn get_registry_entries_2(tag: &mut Compound, key: &str, default_valu
     return Ok(registry_.list_of("value", TagKind::Compound).map(|it| it.clone()));
 }
 
-pub(crate) fn remove_registry_entries(tag: &mut Compound, key: &str) -> Result<List, Error> {
-    return Ok(remove_registry_entries_2(&mut *tag, key, None)?.ok_or(NULL)?);
+pub(crate) fn remove_registry_entries(tag: &mut Compound, key: &str) -> Result<Option<List>, Error> {
+    return Ok(remove_registry_entries_2(&mut *tag, key, None)?);
 }
 
 pub(crate) fn remove_registry_entries_2(tag: &mut Compound, key: &str, default_value: Option<&List>) -> Result<Option<List>, Error> {

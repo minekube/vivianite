@@ -92,14 +92,14 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.cancel();
             return Ok(());
         };
-        rewriter::text::process_text(RULES, Some(&mut *decorated_message))?;
+        rewriter::text::process_text(RULES, context, Some(&mut *decorated_message))?;
         wrapper.write(COMPONENT, decorated_message.clone());
         wrapper.write(VAR_INT, 1);
         Ok(())
     });
     registry.replace(packets::clientbound_play_1_19_1::SYSTEM_CHAT, |wrapper, context| {
         let content = wrapper.passthrough(COMPONENT)?;
-        rewriter::text::process_text(RULES, Some(&mut *content))?;
+        rewriter::text::process_text(RULES, context, Some(&mut *content))?;
         let overlay = wrapper.read(BOOLEAN)?;
         wrapper.write(VAR_INT, (if overlay { 2 } else { 1 }));
         Ok(())

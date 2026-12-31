@@ -62,6 +62,9 @@ impl Rewriting {
             return Some(registry.ids.get(id).unwrap_or(0));
         }
         let new = if self.to_client { registry.ids.get(id) } else { registry.back.as_ref().and_then(|it| it.get(id)) };
+        if self.rules.keeps_missing_ids() {
+            return new;
+        }
         // ViaBackwards and ViaRewind have other ids for what is missing
         new.or(match (role, self.to_client, self.rules.is_backwards()) {
             (Role::Item, true, false) | (Role::Item, false, true) | (Role::Block, true, false) => Some(0),

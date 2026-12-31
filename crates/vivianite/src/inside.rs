@@ -108,3 +108,30 @@ impl ComponentTester {
         if component.is_hashable { data.digest(component, &hashing).map(Some) } else { Ok(None) }
     }
 }
+
+pub use crate::by_hand::v1_12_2_to_1_13::connections::{BlockConnectionStorage, NeighbourUpdate, connects, is_welcome};
+
+/// What 1.12.2 to 1.13 does with the blocks of a chunk after they have the ids of 1.13. The packet of 1.13 before and after it, and those that follow.
+pub fn connect_chunk(
+    storage: &mut BlockConnectionStorage,
+    server: ProtocolVersion,
+    packet: &[u8],
+) -> Result<(Vec<u8>, Vec<NeighbourUpdate>), Error> {
+    let kind: &crate::chunk::old::OldChunkType = crate::chunk::old::chunk_1_13(crate::state::Environment::Normal);
+    let mut chunk = crate::types::Type::read(kind, &mut Input::new(packet, Input::CLIENTBOUND_DEPTH))?;
+    for (y, section) in (0..).zip(&chunk.sections) {
+        let Some(section) = section else { continue };
+        if chunk.biomes.is_none() {
+            storage.unload_section(chunk.x, y, chunk.z);
+        }
+        storage.store_section(chunk.x, y, chunk.z, &section.blocks)?;
+    }
+    storage.connect_blocks(server, &mut chunk)?;
+    let mut updates = Vec::new();
+    for (y, _) in (0..).zip(&chunk.sections).filter(|it| it.1.is_some()) {
+        updates.extend(storage.update_neighbours(server, chunk.x, chunk.z, y)?);
+    }
+    let mut output = Vec::new();
+    crate::types::Type::write(kind, &mut output, &chunk)?;
+    Ok((output, updates))
+}

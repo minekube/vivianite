@@ -11,6 +11,7 @@ use crate::types::{
     OPTIONAL_POSITION1_8, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG, Text, Type, VarInt, VarLong,
 };
 use crate::value::boxed;
+use crate::version_types::VersionTypes;
 use crate::{Error, ErrorKind, Input};
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entitydata/EntityData.java
@@ -18,8 +19,9 @@ use crate::{Error, ErrorKind, Input};
 pub(crate) struct EntityData {
     pub(crate) index: i32,
     pub(crate) kind: i32,
-    /// Whether a step has given it the types of the version after
-    pub(crate) is_new: bool,
+    /// The version whose types it has, or nothing if a step has given it those of the version after. Nobody rewrites the data of an entity
+    /// that isn't known.
+    pub(crate) of: Option<&'static VersionTypes>,
     pub(crate) value: Data,
 }
 
@@ -156,6 +158,8 @@ pub(crate) struct EntityDataType {
     pub(crate) item: ItemType,
     pub(crate) particle: ParticleType,
     pub(crate) kinds: &'static [Kind],
+    /// Where it stands itself
+    pub(crate) version: &'static VersionTypes,
 }
 
 const END: u8 = 255;
@@ -205,7 +209,8 @@ impl EntityDataType {
             }
             Kind::Painting | Kind::Painting1_21 => {
                 let id = VarInt::get(input)?;
-                if id < 0 {
+                // One less than it, which the smallest number has too
+                if id.wrapping_sub(1) < -1 {
                     return Err(ErrorKind::Malformed("an id").into());
                 }
                 VarInt::put(&mut bytes, id);
@@ -253,76 +258,83 @@ impl Type for EntityDataType {
             let kind = VarInt::get(input)?;
             let known = usize::try_from(kind).ok().and_then(|it| self.kinds.get(it));
             let value = self.value(*known.ok_or(ErrorKind::Malformed("the type of a value"))?, input)?;
-            all.push(EntityData { index: index.into(), kind, is_new: false, value });
+            all.push(EntityData { index: index.into(), kind, of: Some(self.version), value });
         }
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &Vec<EntityData>) -> Result<(), Error> {
         for data in value {
-            output.push(data.index as u8);
-            VarInt::put(output, data.kind);
-            let kind = usize::try_from(data.kind).ok().and_then(|it| self.kinds.get(it));
-            match &data.value {
-                // One of its own has the texts, or none
-                Data::Bytes(Kind::Painting1_21, bytes) if matches!(kind, Some(Kind::Painting)) => {
-                    output.extend_from_slice(bytes);
-                    if bytes.first() == Some(&0) {
-                        output.extend_from_slice(&[0, 0]);
-                    }
-                }
-                Data::Bytes(Kind::Painting, bytes) if matches!(kind, Some(Kind::Painting1_21)) => {
-                    if let Data::Bytes(_, bytes) = self.value(Kind::Painting1_21, &mut Input::new(bytes, 0))? {
-                        output.extend_from_slice(&bytes);
-                    }
-                }
-                Data::Bytes(_, bytes) if matches!(kind, Some(Kind::Position1_8)) => {
-                    BLOCK_POSITION1_8.write(output, &BLOCK_POSITION1_14.read(&mut Input::new(bytes, 0))?)?;
-                }
-                Data::Bytes(_, bytes) if matches!(kind, Some(Kind::OptionalPosition1_8)) => {
-                    OPTIONAL_POSITION1_8.write(output, &OPTIONAL_POSITION_1_14.read(&mut Input::new(bytes, 0))?)?;
-                }
-                // An empty name between the kind and what is inside
-                Data::Bytes(_, bytes) if matches!(kind, Some(Kind::NamedCompound)) && bytes.len() > 1 => {
-                    let (kind, inside) = bytes.split_at(1);
-                    output.extend_from_slice(kind);
-                    output.extend_from_slice(&[0, 0]);
-                    output.extend_from_slice(inside);
-                }
-                // Not all types can be nothing
-                Data::Bytes(Kind::Optional(0), _) if !kind.is_some_and(|it| it.can_be_nothing()) => return Err(crate::java::NULL.into()),
-                // A number that was given another type. Only this one can be nothing, and what isn't is one more.
-                Data::Bytes(Kind::VarInt, bytes) if matches!(kind, Some(Kind::OptionalVarInt)) => {
-                    VarInt::put(output, VarInt::get(&mut Input::new(bytes, 0))?.wrapping_add(1));
-                }
-                Data::BlockState(id) | Data::OptionalBlockState(id) if matches!(kind, Some(Kind::OptionalVarInt)) => {
-                    VarInt::put(output, id.wrapping_add(1));
-                }
-                Data::OptionalVarInt(id) if !matches!(kind, Some(Kind::OptionalVarInt)) => {
-                    if *id == 0 {
-                        return Err(ErrorKind::Malformed("a number that isn't there").into());
-                    }
-                    VarInt::put(output, id.wrapping_sub(1));
-                }
-                Data::Bytes(_, bytes) => output.extend_from_slice(bytes),
-                Data::Item(item) => self.item.write(output, item)?,
-                Data::OptionalVarInt(id) | Data::BlockState(id) | Data::OptionalBlockState(id) => VarInt::put(output, *id),
-                Data::Particle(particle) => self.particle.write(output, particle)?,
-                Data::Particles(particles) => {
-                    VarInt::put_length(output, particles.len())?;
-                    particles.iter().try_for_each(|it| self.particle.write(output, it))?;
-                }
-                Data::Text(text) => match kind {
-                    Some(Kind::OptionalText) => TRUSTED_OPTIONAL_TAG.write(output, text)?,
-                    _ => TRUSTED_TAG.write(output, text)?,
-                },
-                Data::Json(text) => match (kind, text) {
-                    (Some(Kind::OptionalJson), text) => OPTIONAL_COMPONENT.write(output, text)?,
-                    (_, Some(text)) => COMPONENT.write(output, text)?,
-                    (_, None) => return Err(ErrorKind::Malformed("a text that isn't there").into()),
-                },
-            }
+            data.of.map_or(self, |it| &it.entity_data).write_one(output, data)?;
         }
         output.push(END);
+        Ok(())
+    }
+}
+
+impl EntityDataType {
+    fn write_one(&self, output: &mut Vec<u8>, data: &EntityData) -> Result<(), Error> {
+        output.push(data.index as u8);
+        VarInt::put(output, data.kind);
+        let kind = usize::try_from(data.kind).ok().and_then(|it| self.kinds.get(it));
+        match &data.value {
+            // One of its own has the texts, or none
+            Data::Bytes(Kind::Painting1_21, bytes) if matches!(kind, Some(Kind::Painting)) => {
+                output.extend_from_slice(bytes);
+                if bytes.first() == Some(&0) {
+                    output.extend_from_slice(&[0, 0]);
+                }
+            }
+            Data::Bytes(Kind::Painting, bytes) if matches!(kind, Some(Kind::Painting1_21)) => {
+                if let Data::Bytes(_, bytes) = self.value(Kind::Painting1_21, &mut Input::new(bytes, 0))? {
+                    output.extend_from_slice(&bytes);
+                }
+            }
+            Data::Bytes(_, bytes) if matches!(kind, Some(Kind::Position1_8)) => {
+                BLOCK_POSITION1_8.write(output, &BLOCK_POSITION1_14.read(&mut Input::new(bytes, 0))?)?;
+            }
+            Data::Bytes(_, bytes) if matches!(kind, Some(Kind::OptionalPosition1_8)) => {
+                OPTIONAL_POSITION1_8.write(output, &OPTIONAL_POSITION_1_14.read(&mut Input::new(bytes, 0))?)?;
+            }
+            // An empty name between the kind and what is inside
+            Data::Bytes(_, bytes) if matches!(kind, Some(Kind::NamedCompound)) && bytes.len() > 1 => {
+                let (kind, inside) = bytes.split_at(1);
+                output.extend_from_slice(kind);
+                output.extend_from_slice(&[0, 0]);
+                output.extend_from_slice(inside);
+            }
+            // Not all types can be nothing
+            Data::Bytes(Kind::Optional(0), _) if !kind.is_some_and(|it| it.can_be_nothing()) => return Err(crate::java::NULL.into()),
+            // A number that was given another type. Only this one can be nothing, and what isn't is one more.
+            Data::Bytes(Kind::VarInt, bytes) if matches!(kind, Some(Kind::OptionalVarInt)) => {
+                VarInt::put(output, VarInt::get(&mut Input::new(bytes, 0))?.wrapping_add(1));
+            }
+            Data::BlockState(id) | Data::OptionalBlockState(id) if matches!(kind, Some(Kind::OptionalVarInt)) => {
+                VarInt::put(output, id.wrapping_add(1));
+            }
+            Data::OptionalVarInt(id) if !matches!(kind, Some(Kind::OptionalVarInt)) => {
+                if *id == 0 {
+                    return Err(ErrorKind::Malformed("a number that isn't there").into());
+                }
+                VarInt::put(output, id.wrapping_sub(1));
+            }
+            Data::Bytes(_, bytes) => output.extend_from_slice(bytes),
+            Data::Item(item) => self.item.write(output, item)?,
+            Data::OptionalVarInt(id) | Data::BlockState(id) | Data::OptionalBlockState(id) => VarInt::put(output, *id),
+            Data::Particle(particle) => self.particle.write(output, particle)?,
+            Data::Particles(particles) => {
+                VarInt::put_length(output, particles.len())?;
+                particles.iter().try_for_each(|it| self.particle.write(output, it))?;
+            }
+            Data::Text(text) => match kind {
+                Some(Kind::OptionalText) => TRUSTED_OPTIONAL_TAG.write(output, text)?,
+                _ => TRUSTED_TAG.write(output, text)?,
+            },
+            Data::Json(text) => match (kind, text) {
+                (Some(Kind::OptionalJson), text) => OPTIONAL_COMPONENT.write(output, text)?,
+                (_, Some(text)) => COMPONENT.write(output, text)?,
+                (_, None) => return Err(ErrorKind::Malformed("a text that isn't there").into()),
+            },
+        }
         Ok(())
     }
 }

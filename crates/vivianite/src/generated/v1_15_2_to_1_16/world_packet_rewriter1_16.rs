@@ -24,13 +24,13 @@ pub(crate) fn register(registry: &mut Registry, protocol: Rules) -> Result<(), E
         wrapper.passthrough(BLOCK_POSITION1_14)?;
         wrapper.passthrough(UNSIGNED_BYTE)?;
         let mut tag = wrapper.passthrough(NAMED_COMPOUND_TAG)?.as_mut();
-        handle_block_entity(protocol, tag.as_deref_mut().ok_or(NULL)?)?;
+        handle_block_entity(context, protocol, tag.as_deref_mut().ok_or(NULL)?)?;
         Ok(())
     });
     Ok(())
 }
 
-pub(crate) fn handle_block_entity(protocol: Rules, compound_tag: &mut Compound) -> Result<(), Error> {
+pub(crate) fn handle_block_entity(context: &mut Context<'_>, protocol: Rules, compound_tag: &mut Compound) -> Result<(), Error> {
     let id_tag = compound_tag.text_tag("id");
     let Some(id_tag) = id_tag else {
         return Ok(());
@@ -61,7 +61,7 @@ pub(crate) fn handle_block_entity(protocol: Rules, compound_tag: &mut Compound) 
             while i <= 4 {
                 let mut line = compound_tag.text_tag_mut(&*format!("Text{}", i));
                 if let Some(line) = line.as_deref_mut() {
-                    let text = rewriter::text::process_json_text(RULES, &*line.to_utf8().into_owned())?;
+                    let text = rewriter::text::process_json_text(RULES, context, &*line.to_utf8().into_owned())?;
                     compound_tag.put(&*format!("Text{}", i), Tag::String(text.to_text().to_utf8().into_owned().into()));
                 }
                 i = i.wrapping_add(1);

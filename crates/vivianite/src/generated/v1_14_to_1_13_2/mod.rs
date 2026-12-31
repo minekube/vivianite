@@ -153,34 +153,45 @@ impl Rewriters for Own {
 
     fn entity_replacements(&self) -> &'static [rewriter::entity_data::Replacement] {
         &[
-            rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_14, "CAT"), name: None, spawn: None },
+            rewriter::entity_data::Replacement {
+                of: entity_type!(ENTITY_TYPES_1_14, "CAT"),
+                by: entity_type!(ENTITY_TYPES_1_14, "OCELOT"),
+                name: None,
+                spawn: None,
+            },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_14, "TRADER_LLAMA"),
+                by: entity_type!(ENTITY_TYPES_1_14, "LLAMA"),
                 name: Some(rewriter::entity_data::Name::Json("Trader Llama")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_14, "FOX"),
+                by: entity_type!(ENTITY_TYPES_1_14, "WOLF"),
                 name: Some(rewriter::entity_data::Name::Json("Fox")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_14, "PANDA"),
+                by: entity_type!(ENTITY_TYPES_1_14, "POLAR_BEAR"),
                 name: Some(rewriter::entity_data::Name::Json("Panda")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_14, "PILLAGER"),
+                by: entity_type!(ENTITY_TYPES_1_14, "VILLAGER"),
                 name: Some(rewriter::entity_data::Name::Json("Pillager")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_14, "WANDERING_TRADER"),
+                by: entity_type!(ENTITY_TYPES_1_14, "VILLAGER"),
                 name: Some(rewriter::entity_data::Name::Json("Wandering Trader")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_14, "RAVAGER"),
+                by: entity_type!(ENTITY_TYPES_1_14, "COW"),
                 name: Some(rewriter::entity_data::Name::Json("Ravager")),
                 spawn: None,
             },
@@ -457,11 +468,9 @@ fn filter_21(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
 fn filter_22(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let villager_data = java::data::<crate::generated::api::villager_data::VillagerData>(&event.data.value)?;
+    let value = crate::generated::v1_14_to_1_13_2::entity_packet_rewriter1_14::villager_data_to_profession(villager_data)?;
     event.data.kind = 1;
-    java::put_data(
-        &mut event.data,
-        crate::generated::v1_14_to_1_13_2::entity_packet_rewriter1_14::villager_data_to_profession(villager_data)?,
-    );
+    java::put_data(&mut event.data, value);
     if event.data.index == 16 {
         event.data.index = 15;
     }
@@ -470,11 +479,9 @@ fn filter_22(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
 fn filter_23(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let villager_data = java::data::<crate::generated::api::villager_data::VillagerData>(&event.data.value)?;
+    let value = crate::generated::v1_14_to_1_13_2::entity_packet_rewriter1_14::villager_data_to_profession(villager_data)?;
     event.data.kind = 1;
-    java::put_data(
-        &mut event.data,
-        crate::generated::v1_14_to_1_13_2::entity_packet_rewriter1_14::villager_data_to_profession(villager_data)?,
-    );
+    java::put_data(&mut event.data, value);
     if event.data.index == 16 {
         event.data.index = 15;
     }

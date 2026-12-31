@@ -1,7 +1,6 @@
 //! Items that are shown in a text, and the titles of menus
 
 use super::items::lines_to_json;
-use crate::Error;
 use crate::java;
 use crate::json::{Json, Object};
 use crate::nbt::Tag;
@@ -9,9 +8,10 @@ use crate::rewriter::text::OldTexts;
 use crate::rewriter::{Rewriters, Rules};
 use crate::text::SerializerVersion;
 use crate::text::convert::read_old_item;
+use crate::{Context, Error};
 
 // Instead of: ComponentRewriter1_14.handleHoverEvent/2 #9e2bdfb6
-pub(crate) fn hover_event(event: &mut Object) -> Result<(), Error> {
+pub(crate) fn hover_event(_: &mut Context<'_>, event: &mut Object) -> Result<(), Error> {
     if event.get("action").and_then(Json::as_text).as_deref() != Some("show_item") {
         return Ok(());
     }

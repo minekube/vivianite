@@ -63,7 +63,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let action = *wrapper.passthrough(BYTE)?;
         if ((action as i32) == 0 || (action as i32) == 2) {
             {
-                let value = map_text_component_if_null(wrapper.read(COMPONENT)?)?;
+                let value = map_text_component_if_null(context, wrapper.read(COMPONENT)?)?;
                 wrapper.write(COMPONENT, value)
             };
         }
@@ -74,7 +74,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let action = *wrapper.passthrough(BYTE)?;
         if ((action as i32) == 0 || (action as i32) == 2) {
             {
-                let value = map_text_component_if_null(wrapper.read(COMPONENT)?)?;
+                let value = map_text_component_if_null(context, wrapper.read(COMPONENT)?)?;
                 wrapper.write(COMPONENT, value)
             };
             wrapper.passthrough(BYTE)?;
@@ -82,11 +82,11 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.passthrough(STRING)?;
             wrapper.passthrough(VAR_INT)?;
             {
-                let value = map_text_component_if_null(wrapper.read(COMPONENT)?)?;
+                let value = map_text_component_if_null(context, wrapper.read(COMPONENT)?)?;
                 wrapper.write(COMPONENT, value)
             };
             {
-                let value = map_text_component_if_null(wrapper.read(COMPONENT)?)?;
+                let value = map_text_component_if_null(context, wrapper.read(COMPONENT)?)?;
                 wrapper.write(COMPONENT, value)
             };
         }
@@ -231,7 +231,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
 
 pub(crate) fn single_null_text_component_mapper_packet(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     {
-        let value = map_text_component_if_null(wrapper.read(COMPONENT)?)?;
+        let value = map_text_component_if_null(context, wrapper.read(COMPONENT)?)?;
         wrapper.write(COMPONENT, value)
     };
     Ok(())
@@ -241,9 +241,9 @@ pub(crate) fn random_long(context: &mut Context<'_>) -> Result<i64, Error> {
     return Ok(context.random_i64());
 }
 
-pub(crate) fn map_text_component_if_null(mut component: Json) -> Result<Json, Error> {
+pub(crate) fn map_text_component_if_null(context: &mut Context<'_>, mut component: Json) -> Result<Json, Error> {
     if crate::by_hand::v1_18_2_to_1_19::is_json_not_null(Some(&component))? {
-        rewriter::text::process_json(RULES, Some(&mut component))?;
+        rewriter::text::process_json(RULES, context, Some(&mut component))?;
         return Ok(component);
     } else {
         return Ok(text::convert::empty_json());

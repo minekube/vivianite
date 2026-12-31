@@ -89,7 +89,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn handle_item_to_client(item: &mut Item) -> Result<(), Error> {
+pub(crate) fn handle_item_to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     if item.is_hole() {
         return Ok(());
     }
@@ -111,9 +111,11 @@ pub(crate) fn handle_item_to_client(item: &mut Item) -> Result<(), Error> {
         let mut pages = tag.list_of_mut("pages", TagKind::String);
         if let Some(pages) = pages.as_deref_mut() {
             for page_tag in java::strings_mut(&mut *pages) {
-                *(&mut *page_tag) =
-                    (&*rewriter::text::process_json_text(RULES, &*page_tag.to_utf8().into_owned())?.to_text().to_utf8().into_owned())
-                        .into();
+                *(&mut *page_tag) = (&*rewriter::text::process_json_text(RULES, context, &*page_tag.to_utf8().into_owned())?
+                    .to_text()
+                    .to_utf8()
+                    .into_owned())
+                    .into();
             }
         }
     }
@@ -315,8 +317,8 @@ pub(crate) fn register_advancements_of_item_rewriter(registry: &mut Registry, pa
             if *wrapper.passthrough(BOOLEAN)? {
                 let (title, description) = wrapper.passthrough_both(COMPONENT, COMPONENT)?;
 
-                rewriter::text::process_text(RULES, Some(&mut *title))?;
-                rewriter::text::process_text(RULES, Some(&mut *description))?;
+                rewriter::text::process_text(RULES, context, Some(&mut *title))?;
+                rewriter::text::process_text(RULES, context, Some(&mut *description))?;
                 rewriter::item_packets::item(RULES, wrapper, context, false)?;
                 wrapper.passthrough(VAR_INT)?;
                 let flags = *wrapper.passthrough(INT)?;

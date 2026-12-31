@@ -3,6 +3,7 @@
 
 import { join, relative } from "path";
 import { Console, Data, Effect } from "effect";
+import { connections } from "./connections.ts";
 import { idList, identity, inverse, loadMappings, type Ids } from "./mappings.ts";
 import { Compound, parseNbt, type Tag } from "./nbt.ts";
 
@@ -16,6 +17,7 @@ const TARGET = join(ROOT, "crates/vivianite/src/data");
 const assets = (project: string) => join(ROOT, `upstream/${project}/common/src/main/resources/assets/${project.toLowerCase()}/data`);
 const VERSION = assets("ViaVersion");
 const BACKWARDS = assets("ViaBackwards");
+const OLD_ITEMS = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_13to1_12_2/data");
 const BIOMES = join(ROOT, "upstream/ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_16_2to1_16_1/data");
 const REWIND = assets("ViaRewind");
 const ENTITY_TYPES = join(ROOT, "upstream/ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/entities");
@@ -52,10 +54,12 @@ const TAGS = { item: "items", block: "blocks", entity_type: "entities", fluid: "
 const REGISTRY_FILES = ["block-sound-set-registry-26.4", "block-transformer-registry-26.3", "chat-registry-1.19", "chat-registry-1.19.1", "chat-types-1.19", "damage-types-1.19.4", "damage-types-1.20.3", "dimension-registry-1.16.2", "dispense-behavior-registry-26.4", "enchantments-1.21", "jukebox-songs-1.21", "sound-variant-registries-26.1", "timeline-registry-1.21.11"];
 const BACKWARDS_REGISTRY_FILES = ["chat-types-1.19.1", "trim_pattern-1.19.4"];
 
-/** What `loadExtras` of ViaBackwards changes with the settings that it brings along: from an id to another one, and the new id */
+/** What `loadExtras` changes with the settings that Via brings along: from an id to another one, and the new id */
 const CHANGED_IDS: Record<string, Record<string, [from: number, to: number, id: number][]>> = {
   // A shrieker is crying obsidian, sculk-shriekers-to-crying-obsidian
   "1.19to1.18": { blockstates: [[18900, 18907, 16082]], items: [[329, 329, 1065]] },
+  // Infested blocks are the ones that they look like, fix-infested-block-breaking
+  "1.12to1.13": { blocks: [[1552, 1552, 1], [1553, 1553, 14], [1554, 1554, 3983], [1555, 1555, 3984], [1556, 1556, 3985], [1557, 1557, 3986]] },
 };
 /** How often its sources do that, with one that isn't used: scaffolding-to-water is off */
 const PLACES_OF_CHANGED_IDS = 3;
@@ -78,9 +82,64 @@ const varInts = (bytes: Int8Array | Uint8Array) => {
   }
   return all;
 };
+/** `IdRanges.decode`: how far each range is from the end of the one before it, and its length without its last id */
+const idsOf = (bytes: Int8Array | Uint8Array) => {
+  const numbers = varInts(bytes);
+  const ids: number[] = [];
+  for (let index = 0, next = 0; index < numbers.length; index += 2) {
+    const start = next + numbers[index]!;
+    next = start + numbers[index + 1]! + 1;
+    for (let id = start; id < next; id++) ids.push(id);
+  }
+  return ids;
+};
 const u32 = (values: Iterable<number>) => new Uint8Array(Uint32Array.from(values).buffer);
 const constant = (name: string) => name.toUpperCase().replaceAll(/[^A-Z0-9]+/g, "_");
 const byBytes = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+const varInt = (value: number): number[] => (value < 128 ? [value] : [(value & 127) | 128, ...varInt(value >>> 7)]);
+
+/** The names of a `HashMap` in the order in which it gives them. `isCopy`: it was made of all of them at once. */
+const inJavaOrder = (names: readonly string[], isCopy = false): string[] => {
+  let size = 16;
+  while (isCopy ? size < Math.floor(names.length / 0.75 + 1) : names.length > size * 0.75) size *= 2;
+  const place = (name: string) => {
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) hash = (Math.imul(hash, 31) + name.charCodeAt(i)) | 0;
+    return (hash ^ (hash >>> 16)) & (size - 1);
+  };
+  return names.toSorted((a, b) => place(a) - place(b));
+};
+
+/** The contents of a packet, for those that are always the same */
+class Packet {
+  readonly bytes: number[] = [];
+
+  varInt(value: number) {
+    this.bytes.push(...varInt(value));
+  }
+
+  text(value: string) {
+    const bytes = Buffer.from(value);
+    this.bytes.push(...varInt(bytes.length), ...bytes);
+  }
+
+  float(value: number) {
+    const bytes = Buffer.alloc(4);
+    bytes.writeFloatBE(value);
+    this.bytes.push(...bytes);
+  }
+
+  /** An item of 1.13 without a tag */
+  item(id: number, amount = 1) {
+    this.bytes.push(id >> 8, id & 255, amount, 0);
+  }
+
+  items(ids: readonly number[]) {
+    this.varInt(ids.length);
+    for (const id of ids) this.item(id);
+  }
+}
 
 /** The bytes of all tables. The same table is only there once. */
 class Pool {
@@ -243,6 +302,7 @@ const generate = Effect.gen(function* () {
     });
   }
 
+  const itemNames = new Map([...new TextDecoder().decode(yield* read(OLD_ITEMS, "BackwardsItemMappings.java")).matchAll(/^ +add\("(\w+)", (\d+)\);$/gm)].map((it) => [Number(it[2]), it[1]!]));
   const steps: string[] = [];
   /** The mappings of items of ViaVersion's steps, ViaBackwards takes them for the way back */
   const forward = new Map<string, Ids>();
@@ -266,7 +326,7 @@ const generate = Effect.gen(function* () {
             // Java wraps it, and then it no longer calls itself an identity
             if (back) ids ??= { ...identity(back.mappedSize, back.to.length), isIdentity: false };
           }
-          for (const [first, last, id] of folder === BACKWARDS ? (CHANGED_IDS[`${from}to${to}`]?.[registry] ?? []) : []) {
+          for (const [first, last, id] of CHANGED_IDS[`${from}to${to}`]?.[registry] ?? []) {
             if (!ids) throw new Error(`there are no ids of ${registry} to change`);
             const own = identity(ids.to.length, ids.mappedSize);
             ids = { ...ids, to: (ids.isIdentity ? own : ids).to.map((it, old) => (old >= first && old <= last ? id : it)), isIdentity: false };
@@ -326,9 +386,14 @@ const generate = Effect.gen(function* () {
         const models = data.get("custom_model_data");
         if (models instanceof Compound) {
           const rows = [...models].map(([id, it]) => [Number(id), it as number] as const).sort((a, b) => a[0] - b[0]);
+          // 1.13 has no list of the names of all its items
+          const names = rows.map((it) => itemNames.get(it[0]));
+          const isOwn = folder === BACKWARDS && from === "1.13" && to === "1.12";
+          if (isOwn && names.includes(undefined)) throw new Error("an item of 1.13 without a name");
           fields.push(`    custom_models: Some(CustomModels {
         ids: IdSet(${pool.add(u16(rows.map((it) => it[0])))}),
         models: ${pool.add(u32(rows.map((it) => it[1])))},
+        names: ${isOwn ? `Some(${pool.texts(names as string[])})` : "None"},
     }),`);
         }
         const names = data.get("enchantmentnames");
@@ -378,20 +443,118 @@ const generate = Effect.gen(function* () {
   }
   define("LANGUAGE_1_12", "Language", `Language(${pool.texts([...language].sort(([a], [b]) => byBytes(a, b)).flat(2))})`);
 
+  // `BackwardsMappingData1_13.getTranslateMappings`: of two texts that became the same one Java finds the last one of its map. Texts of the same name aren't there.
+  const renamed = [...language].filter(([, [, to]]) => to !== "").map(([name, [, to]]) => [name, to === "=" ? name : to] as const);
+  const before = new Map(inJavaOrder(renamed.map((it) => it[0])).map((name) => [new Map(renamed).get(name)!, name]));
+  define("LANGUAGE_1_13_TO_1_12", "TextMap", `TextMap(${pool.texts([...before].filter(([name, old]) => name !== old).sort(([a], [b]) => byBytes(a, b)).flat())})`);
+
+  const json = <A>(name: string) => Effect.flatMap(read(VERSION, name), (bytes) => attempt(name, () => JSON.parse(new TextDecoder().decode(bytes)) as A));
+
+  // `RecipeData`: what `Protocol1_12_2To1_13.writeDeclareRecipes` writes. Its numbers are in order already, as JavaScript wants to have them.
+  type Slot = number | number[] | null;
+  type Recipe = { group?: string; result: number; count?: number; ingredients: Slot[]; grid: Slot[][]; ingredient: Slot; experience: number };
+  const recipes = yield* json<Record<"shapeless" | "shaped" | "smelting", Record<string, Recipe>> & { special: Record<string, string> }>("itemrecipes1_12_2to1_13.json");
+  const slot = (it: Slot): number[] => (it === null ? [] : Array.isArray(it) ? it : [it]);
+  const declared = new Packet();
+  declared.varInt(Object.values(recipes).flatMap((it) => Object.keys(it)).length);
+  const start = (name: string, type: string) => {
+    declared.text(name);
+    declared.text(type);
+  };
+  for (const [id, it] of Object.entries(recipes.shapeless)) {
+    start(`viaversion:legacy/${id}`, "crafting_shapeless");
+    declared.text(it.group ?? "");
+    declared.varInt(it.ingredients.length);
+    for (const one of it.ingredients) declared.items(slot(one));
+    declared.item(it.result, it.count);
+  }
+  for (const [id, it] of Object.entries(recipes.shaped)) {
+    start(`viaversion:legacy/${id}`, "crafting_shaped");
+    declared.varInt(it.grid[0]!.length);
+    declared.varInt(it.grid.length);
+    declared.text(it.group ?? "");
+    for (const one of it.grid.flat()) declared.items(slot(one));
+    declared.item(it.result, it.count);
+  }
+  for (const [name, it] of Object.entries(recipes.smelting)) {
+    start(name, "smelting");
+    declared.text(it.group ?? "");
+    declared.items(slot(it.ingredient));
+    declared.item(it.result, it.count);
+    declared.float(it.experience);
+    declared.varInt(200);
+  }
+  for (const [name, type] of Object.entries(recipes.special)) start(name, `crafting_special_${type}`);
+  define("RECIPES_1_13", "&[u8]", pool.add(Uint8Array.from(declared.bytes)));
+
+  // The tags that `Protocol1_12_2To1_13.SEND_DECLARE_COMMANDS_AND_TAGS` writes
+  const flattening = yield* readNbt(VERSION, "mappings-1.12to1.13.nbt");
+  define("TAGS_1_13", "&[u8]", yield* attempt("the tags of 1.13", () => {
+    const packet = new Packet();
+    for (const of of ["block_tags", "item_tags", "fluid_tags"]) {
+      const all = new Map([...(flattening.get(of) as Compound)].map(([name, ids]) => [name.includes(":") ? name : `minecraft:${name}`, ids as Int32Array]));
+      packet.varInt(all.size);
+      for (const name of inJavaOrder([...all.keys()])) {
+        packet.text(name);
+        packet.varInt(all.get(name)!.length);
+        for (const id of all.get(name)!) packet.varInt(id);
+      }
+    }
+    return pool.add(Uint8Array.from(packet.bytes));
+  }));
+  const enchantments = [...(flattening.get("legacy_enchantments") as Compound)].map(([id, name]) => [Number(id), name as string] as const).sort((a, b) => a[0] - b[0]);
+  define("ENCHANTMENTS_1_12", "NamesById", `NamesById { ids: IdSet(${pool.add(u16(enchantments.map((it) => it[0])))}), names: ${pool.texts(enchantments.map((it) => it[1]))} }`);
+
+  // `BlockIdData`: the names of the blocks of 1.12 by their ids, what became of them, and what they were
+  const numbers = Object.entries(yield* json<Record<string, string>>("blockNumberToString1.12.json")).map(([id, name]) => [Number(id), name] as const);
+  define("BLOCK_NAMES_1_12", "NamesById", `NamesById { ids: IdSet(${pool.add(u16(numbers.map((it) => it[0])))}), names: ${pool.texts(numbers.map((it) => it[1]))} }`);
+  const blocks = yield* json<Record<string, string[]>>("blockIds1.12to1.13.json");
+  const were = new Map<string, string[]>();
+  for (const old of inJavaOrder(Object.keys(blocks), true)) for (const name of blocks[old]!) were.set(name, [...(were.get(name) ?? []), old]);
+  for (const [name, all] of [["BLOCKS_1_12_TO_1_13", Object.entries(blocks)], ["BLOCKS_1_13_TO_1_12", [...were]]] as const) {
+    if (all.some(([, them]) => them.length === 0 || them.some((it) => it.includes(" ")))) throw new Error("a block has no name");
+    define(name, "TextMap", `TextMap(${pool.texts(all.toSorted(([a], [b]) => byBytes(a, b)).flatMap(([a, b]) => [a, b.join(" ")]))})`);
+  }
+
+  // Without the setting for more of them
+  define("CHANNELS_1_12_TO_1_13", "TextMap", `TextMap(${pool.texts(Object.entries(yield* json<Record<string, string>>("channelmappings-1.13.json")).sort(([a], [b]) => byBytes(a, b)).flat())})`);
+
+  // `BlockStates1_13.forEach`, of which `BackwardsMappingData1_13` keeps the pistons. They have no namespace, so nothing is added to them.
+  const states = yield* readNbt(VERSION, "blockstates-1.13.nbt");
+  define("PISTONS_1_13", "IdsByName", yield* attempt("the states of 1.13", () => {
+    const properties = (states.get("properties") as Compound[]).map((it) => (it.get("values") as string[]).map((value) => `${it.get("name")}=${value}`));
+    const pistons: [name: string, id: number][] = [];
+    let id = 0;
+    for (const block of states.get("blockstates") as Compound[]) {
+      const own = [...((block.get("properties") as Int32Array | undefined) ?? [])].map((it) => properties[it]!);
+      const all = own.reduce<string[]>((made, values) => (made.length === 0 ? values : made.flatMap((it) => values.map((value) => `${it},${value}`))), []);
+      for (const it of all.length === 0 ? [""] : all.map((one) => `[${one}]`)) {
+        const name = `${block.get("name")}${it}`;
+        if (name.includes("piston")) pistons.push([name, id]);
+        id++;
+      }
+    }
+    if (id !== 8582) throw new Error(`${id} states`);
+    pistons.sort(([a], [b]) => byBytes(a, b));
+    return `IdsByName { names: ${pool.texts(pistons.map((it) => it[0]))}, ids: ${pool.add(u16(pistons.map((it) => it[1])))} }`;
+  }));
+
   const ranges = [["FLUIDS_26_1", "fluids-26.1", "fluids"], ["MOTION_BLOCKING_1_14", "heightmap-1.14", "motionBlocking"], ["NON_FULL_BLOCKS_1_14", "heightmap-1.14", "nonFullBlocks"]] as const;
   for (const [name, file, key] of ranges) {
-    // `IdRanges.decode`: how far each range is from the end of the one before it, and its length without its last id
     const all = parseNbt(yield* read(VERSION, `${file}.nbt`)).get(key);
     if (!(all instanceof Int8Array) && !(all instanceof Uint8Array)) throw new Error(`${file} has no ranges of ${key}`);
-    const numbers = varInts(all);
-    const states: number[] = [];
-    for (let index = 0, next = 0; index < numbers.length; index += 2) {
-      const start = next + numbers[index]!;
-      next = start + numbers[index + 1]! + 1;
-      for (let id = start; id < next; id++) states.push(id);
-    }
-    define(name, "IdSet", `IdSet(${pool.add(u16(states))})`);
+    define(name, "IdSet", `IdSet(${pool.add(u16(idsOf(all)))})`);
   }
+
+  // Which blocks of 1.13 connect to which others
+  const [blockStates, blockConnections] = [yield* readNbt(VERSION, "blockstates-1.13.nbt"), yield* readNbt(VERSION, "blockConnections.nbt")];
+  const connected = yield* attempt("blockConnections.nbt", () => connections(blockStates, blockConnections, idsOf));
+  define("CONNECTIONS_1_13", "Connections", `Connections {
+    states: ${pool.add(connected.states)},
+    blocks: &[${connected.blocks.map(([kind, ways]) => `(BlockKind::${kind}, ${ways})`).join(", ")}],
+    attached: &[${connected.attached.map((it) => `Attached { faces: [${it.faces.join(", ")}], is_stair: ${it.isStair} }`).join(", ")}],
+    ways: ${pool.add(u16(connected.ways.map(none)))},
+}`);
 
   for (const file of REGISTRY_FILES) define(constant(file), "&[u8]", pool.add(yield* read(VERSION, `${file}.nbt`)));
   for (const file of BACKWARDS_REGISTRY_FILES) define(constant(file), "&[u8]", pool.add(yield* read(BACKWARDS, `${file}.nbt`)));
@@ -401,6 +564,7 @@ const generate = Effect.gen(function* () {
 //! SHA-256 of the sources: ${hash.digest("hex")}
 #![cfg_attr(rustfmt, rustfmt_skip)]
 
+use super::connections::{Attached, BlockKind, Connections};
 use super::{CustomModels, EMPTY, EntityTypes, IdMap, IdSet, IdsByName, Kind, Language, Mapped, Names, NamesById, ObjectTypes, StepData, TagTable, Tags, TextMap, Texts};
 
 static BYTES: &[u8; ${bytes.length}] = include_bytes!("tables.bin");

@@ -188,7 +188,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                         Some(it) => it,
                         None => text::convert::plain_to_json(&*plain_content),
                     });
-                    rewriter::text::process_text(RULES, Some(&mut content))?;
+                    rewriter::text::process_text(RULES, context, Some(&mut content))?;
                     let filter_mask_type = wrapper.read(VAR_INT)?;
                     if filter_mask_type == 2 {
                         wrapper.read(LONG_ARRAY_PRIMITIVE)?;
@@ -220,7 +220,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         packets::clientbound_play_1_19_1::SYSTEM_CHAT,
         |wrapper, context| {
             let mut content = wrapper.read(COMPONENT)?;
-            rewriter::text::process_text(RULES, Some(&mut content))?;
+            rewriter::text::process_text(RULES, context, Some(&mut content))?;
             let chat_type_id = wrapper.read(VAR_INT)?;
             let sender_name = wrapper.read(COMPONENT)?;
             let target_name = wrapper.read(OPTIONAL_COMPONENT)?;

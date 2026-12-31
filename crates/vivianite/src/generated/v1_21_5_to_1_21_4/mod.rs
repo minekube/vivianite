@@ -355,6 +355,7 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
 fn filter_2(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let type_ = java::data_number(&event.data.value)?;
     let variant = java::holder_of(type_.ok_or(NULL)?)?;
+    event.keeps_type = false;
     event.data.kind = 23;
     java::put_data(&mut event.data, variant);
     Ok(())
@@ -430,6 +431,7 @@ fn filter_7(event: &mut Event<'_, '_>) -> Result<(), Error> {
         return Ok(());
     }
     let mapped_block_state = java::valid_new_id((&tables::V1_21_5_TO_1_21_4).block_states.as_ref(), state.ok_or(NULL)?)?;
+    event.keeps_type = true;
     event.data.kind = 1;
     java::put_data(&mut event.data, mapped_block_state);
     event.extra.push(java::entity_data(13, 8, true));
@@ -439,6 +441,7 @@ fn filter_7(event: &mut Event<'_, '_>) -> Result<(), Error> {
 fn filter_8(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let type_id = java::data_number(&event.data.value)?;
     let type_name = (if type_id.ok_or(NULL)? == 0 { "red" } else { "brown" });
+    event.keeps_type = true;
     event.data.kind = 4;
     java::put_data(&mut event.data, String::from(type_name));
     Ok(())

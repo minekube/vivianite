@@ -24,7 +24,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(COMPONENT)?;
         wrapper.passthrough(BYTE)?;
         {
-            rewriter::text::process_text(RULES, Some(wrapper.get_mut(COMPONENT, 0)?))?;
+            rewriter::text::process_text(RULES, context, Some(wrapper.get_mut(COMPONENT, 0)?))?;
             wrapper.write(UUID, zero_uuid());
         };
         Ok(())

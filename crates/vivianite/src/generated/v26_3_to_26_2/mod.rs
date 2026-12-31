@@ -140,7 +140,12 @@ impl Rewriters for Own {
     }
 
     fn entity_replacements(&self) -> &'static [rewriter::entity_data::Replacement] {
-        &[rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_26_3, "CUSHION"), name: None, spawn: None }]
+        &[rewriter::entity_data::Replacement {
+            of: entity_type!(ENTITY_TYPES_26_3, "CUSHION"),
+            by: entity_type!(ENTITY_TYPES_26_3, "FALLING_BLOCK"),
+            name: None,
+            spawn: None,
+        }]
     }
 
     fn version_types(&self) -> Option<(&'static VersionTypes, &'static VersionTypes)> {

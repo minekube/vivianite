@@ -169,16 +169,28 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_20_5, "ARMADILLO"),
+                by: entity_type!(ENTITY_TYPES_1_20_5, "COW"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.armadillo", "Armadillo")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_20_5, "BOGGED"),
+                by: entity_type!(ENTITY_TYPES_1_20_5, "STRAY"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.bogged", "Bogged")),
                 spawn: None,
             },
-            rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_20_5, "BREEZE_WIND_CHARGE"), name: None, spawn: None },
-            rewriter::entity_data::Replacement { of: entity_type!(ENTITY_TYPES_1_20_5, "OMINOUS_ITEM_SPAWNER"), name: None, spawn: None },
+            rewriter::entity_data::Replacement {
+                of: entity_type!(ENTITY_TYPES_1_20_5, "BREEZE_WIND_CHARGE"),
+                by: entity_type!(ENTITY_TYPES_1_20_5, "WIND_CHARGE"),
+                name: None,
+                spawn: None,
+            },
+            rewriter::entity_data::Replacement {
+                of: entity_type!(ENTITY_TYPES_1_20_5, "OMINOUS_ITEM_SPAWNER"),
+                by: entity_type!(ENTITY_TYPES_1_20_5, "TEXT_DISPLAY"),
+                name: None,
+                spawn: None,
+            },
         ]
     }
 

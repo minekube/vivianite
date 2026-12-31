@@ -79,7 +79,7 @@ pub(crate) fn register_player_combat_kill_of_json_nbt_component_rewriter(
     registry.register(packet_type, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(INT)?;
-        rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+        rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         Ok(())
     });
     Ok(())

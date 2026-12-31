@@ -88,7 +88,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             crate::by_hand::v1_19_to_1_19_1::chat::clear(context)?;
             let mut registry_ = wrapper.passthrough(NAMED_COMPOUND_TAG)?.as_mut();
             let chat_types = crate::generated::api::tag_util::remove_registry_entries(registry_.as_deref_mut().ok_or(NULL)?, "chat_type")?;
-            for chat_type in java::compounds(&chat_types) {
+            for chat_type in java::compounds(chat_types.as_ref().ok_or(NULL)?) {
                 let id_tag = chat_type.number_tag("id");
                 crate::by_hand::v1_19_to_1_19_1::chat::add_chat_type(context, java::tag_to_int(id_tag.ok_or(NULL)?), chat_type)?;
             }

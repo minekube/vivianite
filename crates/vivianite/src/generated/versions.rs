@@ -28,6 +28,7 @@ use std::sync::LazyLock;
 
 static READERS_1_20_3: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_20_3, PARTICLES_1_20_3));
 pub(crate) static TYPES_1_20_3: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_20_3,
     ItemFormat::Tagged,
     ItemFormat::Tagged,
     &READERS_1_20_3,
@@ -66,6 +67,7 @@ pub(crate) static TYPES_1_20_3: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_20_2: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_20_2, PARTICLES_1_19));
 pub(crate) static TYPES_1_20_2: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_20_2,
     ItemFormat::Tagged,
     ItemFormat::NamedTagged,
     &READERS_1_20_2,
@@ -104,6 +106,7 @@ pub(crate) static TYPES_1_20_2: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_20: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_20, PARTICLES_1_19));
 pub(crate) static TYPES_1_20: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_20,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_20,
@@ -142,6 +145,7 @@ pub(crate) static TYPES_1_20: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_19_4: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_19_4, PARTICLES_1_19));
 pub(crate) static TYPES_1_19_4: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_19_4,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_19_4,
@@ -180,6 +184,7 @@ pub(crate) static TYPES_1_19_4: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_19_3: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_19_3, PARTICLES_1_19));
 pub(crate) static TYPES_1_19_3: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_19_3,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_19_3,
@@ -214,6 +219,7 @@ pub(crate) static TYPES_1_19_3: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_19: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_19, PARTICLES_1_19));
 pub(crate) static TYPES_1_19: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_19,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_19,
@@ -247,6 +253,7 @@ pub(crate) static TYPES_1_19: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_18: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_18, PARTICLES_1_18));
 pub(crate) static TYPES_1_18: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_18,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_18,
@@ -276,6 +283,7 @@ pub(crate) static TYPES_1_18: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_17: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_17, PARTICLES_1_17));
 pub(crate) static TYPES_1_17: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_17,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_17,
@@ -305,6 +313,7 @@ pub(crate) static TYPES_1_17: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_16: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_16, PARTICLES_1_13_2));
 pub(crate) static TYPES_1_16: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_16,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_16,
@@ -334,6 +343,7 @@ pub(crate) static TYPES_1_16: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_14: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_14, PARTICLES_1_13_2));
 pub(crate) static TYPES_1_14: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_14,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_14,
@@ -363,6 +373,7 @@ pub(crate) static TYPES_1_14: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_13_2: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_13_2, PARTICLES_1_13_2));
 pub(crate) static TYPES_1_13_2: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_13_2,
     ItemFormat::NamedTagged,
     ItemFormat::NamedTagged,
     &READERS_1_13_2,
@@ -389,6 +400,7 @@ pub(crate) static TYPES_1_13_2: VersionTypes = VersionTypes::tagged(
 
 static READERS_1_13: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_13, PARTICLES_1_13));
 pub(crate) static TYPES_1_13: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_13,
     ItemFormat::Numbered,
     ItemFormat::Numbered,
     &READERS_1_13,
@@ -409,6 +421,31 @@ pub(crate) static TYPES_1_13: VersionTypes = VersionTypes::tagged(
         Kind::OptionalBlockState,
         Kind::NamedCompound,
         Kind::Particle,
+    ],
+    NO_CHUNK,
+);
+
+static READERS_1_12: LazyReaders = LazyLock::new(Vec::new);
+pub(crate) static TYPES_1_12: VersionTypes = VersionTypes::tagged(
+    &TYPES_1_12,
+    ItemFormat::WithData,
+    ItemFormat::WithData,
+    &READERS_1_12,
+    &[
+        Kind::Fixed(1),
+        Kind::VarInt,
+        Kind::Fixed(4),
+        Kind::String,
+        Kind::Json,
+        Kind::Item,
+        Kind::Boolean,
+        Kind::Fixed(12),
+        Kind::Position1_8,
+        Kind::OptionalPosition1_8,
+        Kind::VarInt,
+        Kind::Optional(16),
+        Kind::OptionalBlockState,
+        Kind::NamedCompound,
     ],
     NO_CHUNK,
 );
@@ -478,6 +515,7 @@ pub(crate) static COMPONENTS_1_20_5: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_20_5: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_20_5, PARTICLES_1_20_5));
 pub(crate) static TYPES_1_20_5: VersionTypes = VersionTypes::new(
+    &TYPES_1_20_5,
     ItemFormat::Full,
     &COMPONENTS_1_20_5,
     &[&CONTAINER1_20_5, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5],
@@ -584,6 +622,7 @@ pub(crate) static COMPONENTS_1_21: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_21: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_21, PARTICLES_1_20_5));
 pub(crate) static TYPES_1_21: VersionTypes = VersionTypes::new(
+    &TYPES_1_21,
     ItemFormat::Full,
     &COMPONENTS_1_21,
     &[&CONTAINER1_20_5, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5],
@@ -700,6 +739,7 @@ pub(crate) static COMPONENTS_1_21_2: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_21_2: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_21_2, PARTICLES_1_21_2));
 pub(crate) static TYPES_1_21_2: VersionTypes = VersionTypes::new(
+    &TYPES_1_21_2,
     ItemFormat::Full,
     &COMPONENTS_1_21_2,
     &[&CONTAINER1_21_2, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5, &USE_REMAINDER1_21_2],
@@ -816,6 +856,7 @@ pub(crate) static COMPONENTS_1_21_4: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_21_4: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_21_4, PARTICLES_1_21_4));
 pub(crate) static TYPES_1_21_4: VersionTypes = VersionTypes::new(
+    &TYPES_1_21_4,
     ItemFormat::Full,
     &COMPONENTS_1_21_4,
     &[&CONTAINER1_21_2, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5, &USE_REMAINDER1_21_2],
@@ -961,6 +1002,7 @@ pub(crate) static COMPONENTS_1_21_5: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_21_5: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_21_5, PARTICLES_1_21_5));
 pub(crate) static TYPES_1_21_5: VersionTypes = VersionTypes::new(
+    &TYPES_1_21_5,
     ItemFormat::Full,
     &COMPONENTS_1_21_5,
     &[&CONTAINER1_21_2, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5, &USE_REMAINDER1_21_2, &CAN_PLACE_ON1_21_5, &CAN_BREAK1_21_5],
@@ -1110,6 +1152,7 @@ pub(crate) static COMPONENTS_1_21_6: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_21_6: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_21_6, PARTICLES_1_21_5));
 pub(crate) static TYPES_1_21_6: VersionTypes = VersionTypes::new(
+    &TYPES_1_21_6,
     ItemFormat::Full,
     &COMPONENTS_1_21_6,
     &[&CONTAINER1_21_2, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5, &USE_REMAINDER1_21_2, &CAN_PLACE_ON1_21_5, &CAN_BREAK1_21_5],
@@ -1259,6 +1302,7 @@ pub(crate) static COMPONENTS_1_21_9: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_21_9: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_21_9, PARTICLES_1_21_9));
 pub(crate) static TYPES_1_21_9: VersionTypes = VersionTypes::new(
+    &TYPES_1_21_9,
     ItemFormat::Full,
     &COMPONENTS_1_21_9,
     &[&CONTAINER1_21_2, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5, &USE_REMAINDER1_21_2, &CAN_PLACE_ON1_21_5, &CAN_BREAK1_21_5],
@@ -1418,6 +1462,7 @@ pub(crate) static COMPONENTS_1_21_11: LazyComponents = LazyLock::new(|| {
 });
 static READERS_1_21_11: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_1_21_11, PARTICLES_1_21_9));
 pub(crate) static TYPES_1_21_11: VersionTypes = VersionTypes::new(
+    &TYPES_1_21_11,
     ItemFormat::Full,
     &COMPONENTS_1_21_11,
     &[&CONTAINER1_21_2, &CHARGED_PROJECTILES1_20_5, &BUNDLE_CONTENTS1_20_5, &USE_REMAINDER1_21_2, &CAN_PLACE_ON1_21_11, &CAN_BREAK1_21_11],
@@ -1585,6 +1630,7 @@ pub(crate) static COMPONENTS_26_1: LazyComponents = LazyLock::new(|| {
 });
 static READERS_26_1: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_26_1, PARTICLES_1_21_9));
 pub(crate) static TYPES_26_1: VersionTypes = VersionTypes::new(
+    &TYPES_26_1,
     ItemFormat::Template,
     &COMPONENTS_26_1,
     &[&CONTAINER26_1, &CHARGED_PROJECTILES26_1, &BUNDLE_CONTENTS26_1, &USE_REMAINDER26_1, &CAN_PLACE_ON1_21_11, &CAN_BREAK1_21_11],
@@ -1757,6 +1803,7 @@ pub(crate) static COMPONENTS_26_2: LazyComponents = LazyLock::new(|| {
 });
 static READERS_26_2: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_26_2, PARTICLES_26_2));
 pub(crate) static TYPES_26_2: VersionTypes = VersionTypes::new(
+    &TYPES_26_2,
     ItemFormat::Template,
     &COMPONENTS_26_2,
     &[
@@ -1948,6 +1995,7 @@ pub(crate) static COMPONENTS_26_3: LazyComponents = LazyLock::new(|| {
 });
 static READERS_26_3: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_26_3, PARTICLES_26_2));
 pub(crate) static TYPES_26_3: VersionTypes = VersionTypes::new(
+    &TYPES_26_3,
     ItemFormat::Template,
     &COMPONENTS_26_3,
     &[
@@ -2142,6 +2190,7 @@ pub(crate) static COMPONENTS_26_4: LazyComponents = LazyLock::new(|| {
 });
 static READERS_26_4: LazyReaders = LazyLock::new(|| readers(&tables::PARTICLES_26_4, PARTICLES_26_4));
 pub(crate) static TYPES_26_4: VersionTypes = VersionTypes::new(
+    &TYPES_26_4,
     ItemFormat::Template,
     &COMPONENTS_26_4,
     &[

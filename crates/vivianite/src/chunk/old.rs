@@ -31,6 +31,25 @@ pub struct OldChunk {
     pub(crate) block_entities: Vec<Option<Compound>>,
 }
 
+impl OldChunk {
+    /// `ChunkUtil.createEmptyChunk`
+    fn empty(x: i32, z: i32) -> Self {
+        let section = Section { filled: 0, fluids: 0, blocks: Palette::single(0), biomes: Palette::empty() };
+        let light = SectionLight { block: Box::new([0; BLOCKS_PER_SECTION / 2]), sky: None };
+        Self {
+            x,
+            z,
+            ignores_old_light: false,
+            mask: vec![0xFFFF],
+            height_tag: None,
+            biomes: Some(vec![0; COLUMNS]),
+            sections: vec![Some(section); SECTIONS],
+            light: vec![Some(light); SECTIONS],
+            block_entities: Vec::new(),
+        }
+    }
+}
+
 /// How much light each block of a section has, two of them in each byte
 pub(crate) type LightOfBlocks = [u8; BLOCKS_PER_SECTION / 2];
 
@@ -59,6 +78,8 @@ pub(crate) fn set_light(light: &mut LightOfBlocks, place: usize, value: u8) {
 /// The first version that writes chunks so
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Since {
+    // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_9_3.java
+    V1_9_3,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_13.java
     V1_13,
     // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkType1_14.java
@@ -95,12 +116,22 @@ macro_rules! chunks {
     };
 }
 
-/// `ChunkType1_13.forEnvironment`
-pub(crate) fn chunk_1_13(environment: Environment) -> &'static Named<OldChunkType> {
-    const DARK: OldChunkType = OldChunkType { since: Since::V1_13, sections: SECTIONS, has_sky: false };
-    static WITHOUT_SKY: Named<OldChunkType> = Named::new("chunk", DARK);
-    static WITH_SKY: Named<OldChunkType> = Named::new("chunk", OldChunkType { has_sky: true, ..DARK });
-    if environment == Environment::Normal { &WITH_SKY } else { &WITHOUT_SKY }
+macro_rules! chunks_with_light {
+    ($($name:ident: $since:ident;)*) => {
+        $(
+        /// `forEnvironment`
+        pub(crate) fn $name(environment: Environment) -> &'static Named<OldChunkType> {
+            const DARK: OldChunkType = OldChunkType { since: Since::$since, sections: SECTIONS, has_sky: false };
+            static WITHOUT_SKY: Named<OldChunkType> = Named::new("chunk", DARK);
+            static WITH_SKY: Named<OldChunkType> = Named::new("chunk", OldChunkType { has_sky: true, ..DARK });
+            if environment == Environment::Normal { &WITH_SKY } else { &WITHOUT_SKY }
+        })*
+    };
+}
+
+chunks_with_light! {
+    chunk_1_9_3: V1_9_3;
+    chunk_1_13: V1_13;
 }
 
 chunks! {
@@ -119,9 +150,12 @@ const TAG: CompoundTag = CompoundTag { is_trusted: false, has_name: true };
 
 /// Only blocks
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_16.java
-const SECTION_1_16: PaletteType = PaletteType { kind: BLOCKS, global_bits: 15, has_lengths: true, can_be_single: false, spans: false };
+const SECTION_1_16: PaletteType =
+    PaletteType { kind: BLOCKS, global_bits: 15, has_lengths: true, can_be_single: false, spans: false, always_has_ids: false };
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_13.java
 const SECTION_1_13: PaletteType = PaletteType { global_bits: 14, spans: true, ..SECTION_1_16 };
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/chunk/ChunkSectionType1_9.java
+const SECTION_1_9: PaletteType = PaletteType { global_bits: 13, always_has_ids: true, ..SECTION_1_13 };
 
 pub(crate) const COLUMNS: usize = 256;
 
@@ -199,7 +233,11 @@ const NO_LIGHT: ErrorKind = ErrorKind::Malformed("a section without light");
 
 impl OldChunkType {
     fn blocks(&self) -> PaletteType {
-        if self.since < Since::V1_16 { SECTION_1_13 } else { SECTION_1_16 }
+        match self.since {
+            Since::V1_9_3 => SECTION_1_9,
+            Since::V1_13 | Since::V1_14 | Since::V1_15 => SECTION_1_13,
+            _ => SECTION_1_16,
+        }
     }
 
     fn has_light(&self) -> bool {
@@ -222,13 +260,13 @@ impl Type for OldChunkType {
         let mask = trimmed(if self.since < Since::V1_17 { vec![VarInt::get(input)?.into()] } else { LongArray.read(input)? });
         let height_tag = if self.since < Since::V1_14 { None } else { TAG.read(input)? };
         let biomes = match self.since {
-            Since::V1_13 | Since::V1_14 => None,
+            Since::V1_9_3 | Since::V1_13 | Since::V1_14 => None,
             _ if !is_whole => None,
             Since::V1_15 | Since::V1_16 => Some(ints(input, SECTIONS * QUARTS_PER_SECTION)?),
             Since::V1_16_2 | Since::V1_17 => Some(VarIntArray.read(input)?),
         };
         let length = VarInt::get_length(input)?;
-        let (sections, light, flat) = input.part(length, |input| {
+        let whole = |input: &mut Input<'_>| {
             let mut light = Vec::new();
             let mut section = |input: &mut Input<'_>, place: usize| {
                 let filled = if self.has_light() { 0 } else { input.i16()? };
@@ -246,13 +284,19 @@ impl Type for OldChunkType {
             let sections = (0..self.sections).map(read).collect::<Result<_, Error>>()?;
             let flat = if !is_whole || !self.has_flat_biomes() {
                 None
+            } else if self.since < Since::V1_13 {
+                Some(input.take(COLUMNS)?.iter().map(|it| (*it).into()).collect())
             } else if self.since < Since::V1_14 && input.remaining() < COLUMNS * 4 {
                 Some(vec![0; COLUMNS])
             } else {
                 Some(ints(input, COLUMNS)?)
             };
             Ok((sections, light, flat))
-        })?;
+        };
+        // What is wrong in it gives an empty chunk until 1.12.2
+        let read = input.part(length, |input| if self.since < Since::V1_13 { Ok(whole(input).ok()) } else { whole(input).map(Some) })?;
+        // What comes behind it is left where it is then
+        let Some((sections, light, flat)) = read else { return Ok(OldChunk::empty(x, z)) };
         let block_entities = Array(TAG).read(input)?;
         Ok(OldChunk { x, z, ignores_old_light, mask, height_tag, biomes: biomes.or(flat), sections, light, block_entities })
     }
@@ -291,6 +335,10 @@ impl Type for OldChunkType {
                 }
             }
             if let Some(biomes) = chunk.biomes.as_ref().filter(|_| self.has_flat_biomes()) {
+                if self.since < Since::V1_13 {
+                    output.extend(biomes.iter().map(|it| *it as u8));
+                    return Ok(());
+                }
                 let mask = if self.since < Since::V1_14 { -1 } else { 0xFF };
                 biomes.iter().for_each(|it| output.extend_from_slice(&(it & mask).to_be_bytes()));
             }

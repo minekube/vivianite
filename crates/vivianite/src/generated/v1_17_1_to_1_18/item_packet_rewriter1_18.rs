@@ -114,8 +114,8 @@ pub(crate) fn register_advancements_of_item_rewriter(registry: &mut Registry, pa
             if *wrapper.passthrough(BOOLEAN)? {
                 let (title, description) = wrapper.passthrough_both(COMPONENT, COMPONENT)?;
 
-                rewriter::text::process_text(RULES, Some(&mut *title))?;
-                rewriter::text::process_text(RULES, Some(&mut *description))?;
+                rewriter::text::process_text(RULES, context, Some(&mut *title))?;
+                rewriter::text::process_text(RULES, context, Some(&mut *description))?;
                 rewriter::item_packets::item(RULES, wrapper, context, false)?;
                 wrapper.passthrough(VAR_INT)?;
                 let flags = *wrapper.passthrough(INT)?;

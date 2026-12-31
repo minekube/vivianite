@@ -14,7 +14,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     )?;
     registry.replace(packets::clientbound_play_1_16_2::CHAT, |wrapper, context| {
         let message = wrapper.passthrough_place(COMPONENT)?;
-        rewriter::text::process_text(RULES, Some(&mut *wrapper.at(COMPONENT, message)?))?;
+        rewriter::text::process_text(RULES, context, Some(&mut *wrapper.at(COMPONENT, message)?))?;
         let position = *wrapper.passthrough(BYTE)?;
         if (position as i32) == 2 {
             let message = wrapper.at(COMPONENT, message)?.clone();

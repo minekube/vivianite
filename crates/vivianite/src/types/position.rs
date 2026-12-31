@@ -11,10 +11,10 @@ pub struct Vector {
     pub z: f64,
 }
 
-boxed!(Option<BlockPosition>, Vector, BlockChange, Vec<BlockChange>, BlockChange1_8, Vec<BlockChange1_8>);
+boxed!(Option<BlockPosition>, Vector, BlockChange, Vec<BlockChange>);
 
 /// One of the sides of a block
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockFace.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockFace.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockFace {
     NORTH,
@@ -23,6 +23,34 @@ pub enum BlockFace {
     WEST,
     TOP,
     BOTTOM,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Axis {
+    X,
+    Y,
+    Z,
+}
+
+impl BlockFace {
+    pub fn opposite(self) -> Self {
+        match self {
+            Self::NORTH => Self::SOUTH,
+            Self::SOUTH => Self::NORTH,
+            Self::EAST => Self::WEST,
+            Self::WEST => Self::EAST,
+            Self::TOP => Self::BOTTOM,
+            Self::BOTTOM => Self::TOP,
+        }
+    }
+
+    pub fn axis(self) -> Axis {
+        match self {
+            Self::NORTH | Self::SOUTH => Axis::Z,
+            Self::EAST | Self::WEST => Axis::X,
+            Self::TOP | Self::BOTTOM => Axis::Y,
+        }
+    }
 }
 
 impl BlockPosition {
@@ -208,12 +236,14 @@ impl Type for GlobalPosition {
     }
 }
 
-/// A block of a chunk that has another state now, until 1.16.1
+/// A block of a section, until 1.16.1 of a chunk, that has another state now
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockChangeRecord1_8.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockChangeRecord1_16_2.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BlockChange1_8 {
-    /// Four bits each for x and z, and eight for y
-    pub position: u16,
+pub struct BlockChange {
+    pub x: u8,
+    pub y: i16,
+    pub z: u8,
     pub block: i32,
 }
 
@@ -222,26 +252,20 @@ pub struct BlockChange1_8 {
 pub struct OldBlockChange;
 
 impl Type for OldBlockChange {
-    type Value = BlockChange1_8;
+    type Value = BlockChange;
 
-    fn read(&self, input: &mut Input<'_>) -> Result<BlockChange1_8, Error> {
-        Ok(BlockChange1_8 { position: input.i16()?.cast_unsigned(), block: VarInt::get(input)? })
+    fn read(&self, input: &mut Input<'_>) -> Result<BlockChange, Error> {
+        let position = input.i16()?.cast_unsigned();
+        let (x, y, z) = ((position >> 12) as u8, (position & 0xFF).cast_signed(), (position >> 8 & 0xF) as u8);
+        Ok(BlockChange { x, y, z, block: VarInt::get(input)? })
     }
 
-    fn write(&self, output: &mut Vec<u8>, value: &BlockChange1_8) -> Result<(), Error> {
-        output.extend_from_slice(&value.position.to_be_bytes());
+    fn write(&self, output: &mut Vec<u8>, value: &BlockChange) -> Result<(), Error> {
+        let position = u16::from(value.x) << 12 | u16::from(value.z) << 8 | value.y.cast_unsigned();
+        output.extend_from_slice(&position.to_be_bytes());
         VarInt::put(output, value.block);
         Ok(())
     }
-}
-
-/// A block of a section that has another state now
-// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/BlockChangeRecord1_16_2.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BlockChange {
-    /// Four bits each for x, z and y
-    pub position: u16,
-    pub block: i32,
 }
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/block/VarLongBlockChangeRecordType.java
@@ -253,10 +277,12 @@ impl Type for VarLongBlockChange {
 
     fn read(&self, input: &mut Input<'_>) -> Result<BlockChange, Error> {
         let packed = VarLong.read(input)?;
-        Ok(BlockChange { position: (packed & 0xFFF) as u16, block: (packed as u64 >> 12) as i32 })
+        let (x, y, z) = ((packed >> 8 & 0xF) as u8, (packed & 0xF) as i16, (packed >> 4 & 0xF) as u8);
+        Ok(BlockChange { x, y, z, block: (packed as u64 >> 12) as i32 })
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &BlockChange) -> Result<(), Error> {
-        VarLong.write(output, &(i64::from(value.block) << 12 | i64::from(value.position)))
+        let position = i64::from(value.x) << 8 | i64::from(value.z) << 4 | i64::from(value.y);
+        VarLong.write(output, &(i64::from(value.block) << 12 | position))
     }
 }

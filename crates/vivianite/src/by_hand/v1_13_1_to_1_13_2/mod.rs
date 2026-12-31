@@ -14,6 +14,7 @@ pub(crate) fn data_types(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Resu
 /// Both ways it is the same, only the item is written in the way of the other version. The types have the same numbers.
 pub(crate) fn write_particles(wrapper: &mut Wrapper<'_>, types: &'static VersionTypes, format: ItemFormat) -> Result<(), Error> {
     for data in wrapper.get_mut(&types.entity_data, 0)? {
+        data.of = None;
         if let Data::Particle(it) = &mut data.value
             && it.id == 27
         {

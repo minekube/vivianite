@@ -172,11 +172,13 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_2, "CREAKING"),
+                by: entity_type!(ENTITY_TYPES_1_21_2, "WARDEN"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.creaking", "Creaking")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_21_2, "CREAKING_TRANSIENT"),
+                by: entity_type!(ENTITY_TYPES_1_21_2, "WARDEN"),
                 name: Some(rewriter::entity_data::Name::Tag("vb.entity.creaking_transient", "Creaking Transient")),
                 spawn: None,
             },

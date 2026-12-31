@@ -22,6 +22,7 @@ pub(crate) fn absolute_to_relative_ticks(event: &mut Event<'_, '_>) -> Result<()
         .game_time;
     let anger_end_time = java::data::<i64>(&event.data.value)?;
     let anger_end_in = java::clamp(anger_end_time.wrapping_sub(current_game_time), -2147483648, 2147483647) as i32;
+    event.keeps_type = false;
     event.data.kind = 1;
     java::put_data(&mut event.data, java::max(anger_end_in, 0));
     Ok(())

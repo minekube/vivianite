@@ -35,21 +35,29 @@ pub(crate) struct VersionTypes {
     pub(crate) chunk: ChunkFormat,
 }
 
+impl std::fmt::Debug for VersionTypes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("VersionTypes")
+    }
+}
+
 static NO_COMPONENTS: LazyComponents = LazyLock::new(Components::default);
 
 impl VersionTypes {
     /// A version whose items have a tag, up to 1.20.3. Those of particles can have the format of an older one.
     pub(crate) const fn tagged(
+        version: &'static Self,
         item: ItemFormat,
         of_particles: ItemFormat,
         particles: &'static LazyReaders,
         entity_data: &'static [crate::entity_data::Kind],
         chunk: ChunkFormat,
     ) -> Self {
-        Self::of(item, of_particles, &NO_COMPONENTS, &[], particles, entity_data, chunk)
+        Self::of(version, [item, of_particles], &NO_COMPONENTS, &[], particles, entity_data, chunk)
     }
 
     pub(crate) const fn new(
+        version: &'static Self,
         template: ItemFormat,
         components: &'static LazyComponents,
         keys: &'static [&'static Component],
@@ -57,12 +65,13 @@ impl VersionTypes {
         entity_data: &'static [crate::entity_data::Kind],
         chunk: ChunkFormat,
     ) -> Self {
-        Self::of(ItemFormat::Full, template, components, keys, particles, entity_data, chunk)
+        Self::of(version, [ItemFormat::Full, template], components, keys, particles, entity_data, chunk)
     }
 
+    /// With the formats of an item and of one in a particle
     const fn of(
-        item: ItemFormat,
-        template: ItemFormat,
+        version: &'static Self,
+        [item, template]: [ItemFormat; 2],
         components: &'static LazyComponents,
         keys: &'static [&'static Component],
         particles: &'static LazyReaders,
@@ -86,7 +95,7 @@ impl VersionTypes {
             optional_cost: Named::new("optional price", OptionalItemType(ItemFormat::OptionalCost, components)),
             particle: Named::new("particle", particle),
             particles: Named::new("particles", Array(particle)),
-            entity_data: Named::new("data of an entity", EntityDataType { item, particle, kinds: entity_data }),
+            entity_data: Named::new("data of an entity", EntityDataType { item, particle, kinds: entity_data, version }),
             chunk,
         }
     }
@@ -96,6 +105,8 @@ impl VersionTypes {
 pub(crate) static ITEM1_13_2: Named<ItemType> = Named::new("ITEM1_13_2", ItemType(ItemFormat::NamedTagged, &NO_COMPONENTS));
 
 pub(crate) static ITEM1_13: Named<ItemType> = Named::new("ITEM1_13", ItemType(ItemFormat::Numbered, &NO_COMPONENTS));
+
+pub(crate) static OPTIONAL_ITEM1_8: Named<OptionalItemType> = Named::new("ITEM1_8", OptionalItemType(ItemFormat::WithData, &NO_COMPONENTS));
 
 /// One of both
 pub(crate) fn old_item(format: ItemFormat) -> &'static Named<ItemType> {
@@ -115,6 +126,9 @@ pub(crate) static ITEM1_13_2_SHORT_ARRAY: Named<ShortItems> =
     Named::new("ITEM1_13_2_SHORT_ARRAY", ShortItems(ItemType(ItemFormat::NamedTagged, &NO_COMPONENTS)));
 pub(crate) static ITEM1_13_SHORT_ARRAY: Named<ShortItems> =
     Named::new("ITEM1_13_SHORT_ARRAY", ShortItems(ItemType(ItemFormat::Numbered, &NO_COMPONENTS)));
+
+pub(crate) static ITEM1_8_SHORT_ARRAY: Named<ShortItems> =
+    Named::new("ITEM1_8_SHORT_ARRAY", ShortItems(ItemType(ItemFormat::WithData, &NO_COMPONENTS)));
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemShortArrayType.java
 pub(crate) struct ShortItems(ItemType);

@@ -1,5 +1,6 @@
 //! The mappings between versions, as tables that are read where they are
 
+pub mod connections;
 pub mod tables;
 
 /// What stands for no id in a table
@@ -244,6 +245,16 @@ impl Language {
     pub fn text(&self, key: &str) -> Option<&'static str> {
         self.0.get(self.index(key)? + 1)
     }
+
+    /// What it is called since 1.13, or the text itself if the client doesn't have it anymore
+    pub fn new_name<'a>(&self, key: &'a str) -> Option<&'a str> {
+        let index = self.index(key)?;
+        match self.0.get(index + 2)? {
+            "=" => Some(key),
+            "" => self.0.get(index + 1),
+            new => Some(new),
+        }
+    }
 }
 
 /// The ids of a few names
@@ -431,17 +442,24 @@ impl ObjectTypes {
     }
 }
 
+// Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_13to1_12_2/data/BackwardsItemMappings.java
 /// Which model of a resource pack stands for an item that the client doesn't have
 #[derive(Debug)]
 pub struct CustomModels {
     pub ids: IdSet,
     /// `u32`
     pub models: &'static [u8],
+    /// `BackwardsItemMappings`: what they are called, where the version has no list of all its items
+    pub names: Option<Texts>,
 }
 
 impl CustomModels {
     pub fn get(&self, id: i32) -> Option<i32> {
         u32_at(self.models, self.ids.position(id)?).map(|it| it as i32)
+    }
+
+    fn name(&self, id: i32) -> Option<&'static str> {
+        self.names.as_ref()?.get(self.ids.position(id)?)
     }
 }
 
@@ -455,6 +473,13 @@ pub struct NamesById {
 impl NamesById {
     pub fn get(&self, id: i32) -> Option<&'static str> {
         self.names.get(self.ids.position(id)?)
+    }
+}
+
+impl StepData {
+    /// What an item is called that the client of the step doesn't have
+    pub(crate) fn item_name(&self, id: i32) -> Option<&'static str> {
+        self.custom_models.as_ref().and_then(|it| it.name(id)).or_else(|| self.items.as_ref()?.name(id))
     }
 }
 

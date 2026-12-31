@@ -89,7 +89,7 @@ pub(crate) fn merge_packet(
 pub(crate) fn rewrite_title_packet(registry: &mut Registry, new_packet_type: PacketType, type_: i32) -> Result<(), Error> {
     registry.register_to(new_packet_type, packets::clientbound_play_1_16_2::SET_TITLES, move |wrapper, context| {
         wrapper.write(VAR_INT, type_);
-        rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+        rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         Ok(())
     });
     Ok(())

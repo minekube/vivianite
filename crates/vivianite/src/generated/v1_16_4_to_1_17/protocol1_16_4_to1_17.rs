@@ -59,7 +59,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             }
         }
         if type_ < 3 {
-            rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+            rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
         }
         wrapper.set_packet_type(packet_type);
         Ok(())

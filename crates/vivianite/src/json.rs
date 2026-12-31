@@ -341,7 +341,8 @@ impl<'a> Parser<'a> {
     /// The value that begins with this byte, in so many arrays and objects
     fn value(&mut self, first: u8, depth: usize) -> Result<Json, Error> {
         if matches!(first, b'[' | b'{') && depth >= MAX_DEPTH {
-            return Err(ErrorKind::Limit("the depth of JSON").into());
+            // As in Gson, for which it is JSON like any other that is wrong
+            return Err(ErrorKind::Malformed("the depth of JSON").into());
         }
         if first == b'\'' {
             self.check_lenient()?;

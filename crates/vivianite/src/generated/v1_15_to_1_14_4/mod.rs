@@ -167,6 +167,7 @@ impl Rewriters for Own {
     fn entity_replacements(&self) -> &'static [rewriter::entity_data::Replacement] {
         &[rewriter::entity_data::Replacement {
             of: entity_type!(ENTITY_TYPES_1_15, "BEE"),
+            by: entity_type!(ENTITY_TYPES_1_15, "PUFFERFISH"),
             name: Some(rewriter::entity_data::Name::Json("Bee")),
             spawn: Some(replacement_1),
         }]

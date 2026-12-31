@@ -70,6 +70,8 @@ pub(crate) enum ItemFormat {
     NamedTagged,
     /// The same before 1.13.2, when there was no boolean: the id is two bytes, and a negative one stands for no item
     Numbered,
+    /// [`ItemFormat::Numbered`] with two more bytes before the tag: until 1.12.2 the variant of a block or the damage
+    WithData,
 }
 
 /// The components of a version by their ids
@@ -106,6 +108,8 @@ pub(crate) struct Item {
     pub(crate) components: Entries,
     /// Until 1.20.3 everything else about it
     pub(crate) tag: Option<Compound>,
+    /// The variant of a block or the damage, until 1.12.2
+    pub(crate) data: i16,
     pub(crate) read_texts: Option<Box<crate::rewriter::tagged_item::ReadTexts>>,
 }
 
@@ -137,6 +141,8 @@ pub(crate) struct Valued<V> {
 pub(crate) enum Data {
     /// The item doesn't have what it would have without it
     Removed,
+    /// There with a value that is `null`, as a text without what belongs in it can leave it. Whoever needs the value fails.
+    Null,
     /// As Java writes it
     Bytes(Vec<u8>),
     /// The same as a tag, since somebody has asked for it
@@ -198,15 +204,20 @@ impl Entries {
         self.put(Entry { kind, id: self.1.id(kind).unwrap_or(-1), data: Data::Removed });
     }
 
+    /// `StructuredDataContainer.set` with `null`
+    pub(crate) fn put_null(&mut self, kind: &'static Component) {
+        self.set(kind, Data::Null, self.1);
+    }
+
     /// The value, if it isn't removed
     pub(crate) fn get(&self, kind: &'static Component) -> Option<&Data> {
         let data = self.0.iter().find(|it| std::ptr::eq(it.kind, kind)).map(|it| &it.data);
-        data.filter(|it| !matches!(it, Data::Removed))
+        data.filter(|it| !matches!(it, Data::Removed | Data::Null))
     }
 
     pub(crate) fn get_mut(&mut self, kind: &'static Component) -> Option<&mut Data> {
         let data = self.0.iter_mut().find(|it| std::ptr::eq(it.kind, kind)).map(|it| &mut it.data);
-        data.filter(|it| !matches!(it, Data::Removed))
+        data.filter(|it| !matches!(it, Data::Removed | Data::Null))
     }
 
     /// The bytes of a component that nobody has asked for as something else
@@ -490,6 +501,7 @@ impl Item {
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_20_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_13_2.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_13.java
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/type/types/item/ItemType1_8.java
 impl ItemFormat {
     fn is_optional(self) -> bool {
         matches!(self, ItemFormat::OptionalFull | ItemFormat::OptionalTemplate | ItemFormat::OptionalCost)
@@ -499,11 +511,18 @@ impl ItemFormat {
         matches!(self, ItemFormat::Full | ItemFormat::OptionalFull | ItemFormat::LengthPrefixed)
     }
 
+    /// Its id is two bytes
+    fn is_numbered(self) -> bool {
+        matches!(self, ItemFormat::Numbered | ItemFormat::WithData)
+    }
+
     /// How its tag is written, if it has one
     pub(crate) fn tag(self) -> Option<CompoundTag> {
         match self {
             ItemFormat::Tagged => Some(CompoundTag { is_trusted: false, has_name: false }),
-            ItemFormat::NamedTagged | ItemFormat::Numbered => Some(CompoundTag { is_trusted: false, has_name: true }),
+            ItemFormat::NamedTagged | ItemFormat::Numbered | ItemFormat::WithData => {
+                Some(CompoundTag { is_trusted: false, has_name: true })
+            }
             _ => None,
         }
     }
@@ -511,14 +530,15 @@ impl ItemFormat {
     /// `None` only for the optional ones
     pub(crate) fn read(self, input: &mut Input<'_>, components: &Components) -> Result<Option<Item>, Error> {
         if let Some(tag) = self.tag() {
-            let id = if self == ItemFormat::Numbered {
+            let id = if self.is_numbered() {
                 Some(i32::from(input.i16()?)).filter(|it| *it >= 0)
             } else {
                 (input.i8()? != 0).then(|| VarInt::get(input)).transpose()?
             };
             let Some(id) = id else { return Ok(Some(Item::hole())) };
             let amount = input.i8()?.into();
-            return Ok(Some(Item { id, amount, tag: tag.read(input)?, ..Item::default() }));
+            let data = if self == ItemFormat::WithData { input.i16()? } else { 0 };
+            return Ok(Some(Item { id, amount, data, tag: tag.read(input)?, ..Item::default() }));
         }
         if self.is_optional() && input.i8()? == 0 {
             return Ok(None);
@@ -549,22 +569,25 @@ impl ItemFormat {
             entries.put(Entry { kind: components.get(id)?, id, data: Data::Removed });
         }
         let is_template = matches!(self, ItemFormat::Template | ItemFormat::OptionalTemplate);
-        Ok(Some(Item { id, amount, is_template, components: entries, tag: None, read_texts: None }))
+        Ok(Some(Item { id, amount, is_template, components: entries, ..Item::default() }))
     }
 
     pub(crate) fn write(self, output: &mut Vec<u8>, item: Option<&Item>, components: &Components) -> Result<(), Error> {
         if let Some(tag) = self.tag() {
             let item = item.filter(|it| !it.is_hole());
-            if self == ItemFormat::Numbered {
+            if self.is_numbered() {
                 output.extend_from_slice(&item.map_or(-1, |it| it.id as i16).to_be_bytes());
             } else {
                 output.push(item.is_some().into());
             }
             if let Some(item) = item {
-                if self != ItemFormat::Numbered {
+                if !self.is_numbered() {
                     VarInt::put(output, item.id);
                 }
                 output.push(item.amount as u8);
+                if self == ItemFormat::WithData {
+                    output.extend_from_slice(&item.data.to_be_bytes());
+                }
                 tag.write(output, &item.tag)?;
             }
             return Ok(());

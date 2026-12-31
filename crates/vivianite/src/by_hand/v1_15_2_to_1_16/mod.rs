@@ -11,14 +11,14 @@ use crate::types::{SERVERBOUND_CUSTOM_PAYLOAD_DATA, STRING};
 use crate::{Context, Error, Wrapper};
 
 // Instead of: WorldPacketRewriter1_16.register/1 LEVEL_CHUNK #bcf7c12f
-pub(crate) fn chunk(_: &mut Context<'_>, chunk: &mut OldChunk) -> Result<(), Error> {
+pub(crate) fn chunk(context: &mut Context<'_>, chunk: &mut OldChunk) -> Result<(), Error> {
     chunk.ignores_old_light = chunk.biomes.is_some();
     for (_, map) in chunk.height_tag.as_mut().ok_or(NULL)?.iter_mut() {
         let Tag::LongArray(cells) = map else { return Err(WRONG_JSON.into()) };
         *cells = with_padding(cells).ok_or(NULL)?;
     }
     for it in &mut chunk.block_entities {
-        handle_block_entity(RULES, it.as_mut().ok_or(NULL)?)?;
+        handle_block_entity(context, RULES, it.as_mut().ok_or(NULL)?)?;
     }
     Ok(())
 }

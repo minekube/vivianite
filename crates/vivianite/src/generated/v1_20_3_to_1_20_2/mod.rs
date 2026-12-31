@@ -153,11 +153,13 @@ impl Rewriters for Own {
         &[
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_20_3, "BREEZE"),
+                by: entity_type!(ENTITY_TYPES_1_20_3, "BLAZE"),
                 name: Some(rewriter::entity_data::Name::Json("Breeze")),
                 spawn: None,
             },
             rewriter::entity_data::Replacement {
                 of: entity_type!(ENTITY_TYPES_1_20_3, "WIND_CHARGE"),
+                by: entity_type!(ENTITY_TYPES_1_20_3, "SHULKER_BULLET"),
                 name: Some(rewriter::entity_data::Name::Json("Wind Charge")),
                 spawn: None,
             },

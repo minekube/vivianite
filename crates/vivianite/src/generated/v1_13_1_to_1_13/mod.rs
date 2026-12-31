@@ -186,7 +186,7 @@ fn filter_1(event: &mut Event<'_, '_>) -> Result<(), Error> {
         rewriter::particle::rewrite(RULES, event.context, java::data_particle_mut(&mut event.data.value)?)?;
     } else if (event.data.kind == 5 || event.data.kind == 4) {
         let mut element = java::data_json_mut(&mut event.data.value)?;
-        rewriter::text::process_text(RULES, element.as_deref_mut())?;
+        rewriter::text::process_text(RULES, event.context, element.as_deref_mut())?;
     }
     Ok(())
 }

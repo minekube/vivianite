@@ -39,7 +39,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         {
             'handler1: {
                 let title = wrapper.passthrough(COMPONENT)?;
-                rewriter::text::process_text(RULES, Some(&mut *title))?;
+                rewriter::text::process_text(RULES, context, Some(&mut *title))?;
                 if matches!(&*title, Json::Object(_))
                     && (rewriter::text::as_object(&*title)?.len() as i32) == 1
                     && rewriter::text::as_object(&*title)?.get("translate").is_some()
@@ -76,7 +76,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         {
             let action = *wrapper.get(VAR_INT, 0)?;
             if (action == 0 || action == 3) {
-                rewriter::text::process_text(RULES, Some(wrapper.passthrough(COMPONENT)?))?;
+                rewriter::text::process_text(RULES, context, Some(wrapper.passthrough(COMPONENT)?))?;
                 if action == 0 {
                     wrapper.passthrough(FLOAT)?;
                     wrapper.passthrough(VAR_INT)?;

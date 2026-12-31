@@ -244,10 +244,6 @@ pub(crate) enum Rewrite {
     Compound(ChangeCompound),
 }
 
-fn sorted(entries: Vec<(String, String)>, input: &Input<'_>) -> Vec<(String, String)> {
-    if input.is_copy { hash_map::in_order_of_copy(entries) } else { hash_map::in_order(entries) }
-}
-
 /// What is known when values are copied
 pub(crate) struct Copying<'a, 'b> {
     pub(crate) components: &'a Components,
@@ -328,7 +324,7 @@ impl Shape {
                 }
             }
             Shape::TextMap => {
-                let entries = sorted(read_text_map(input)?, input);
+                let entries = hash_map::in_order(read_text_map(input)?);
                 VarInt::put_length(output, entries.len())?;
                 for (key, value) in entries {
                     Text::MAX.write(output, &key)?;
@@ -341,7 +337,7 @@ impl Shape {
                 for _ in 0..length {
                     entries.push((VarInt::get(input)?.to_string(), Text::MAX.read(input)?));
                 }
-                let entries = sorted(entries, input);
+                let entries = hash_map::in_order(entries);
                 VarInt::put_length(output, entries.len())?;
                 for (key, value) in entries {
                     VarInt::put(output, key.parse().map_err(|_| ErrorKind::Malformed("a number"))?);
@@ -359,6 +355,10 @@ impl Shape {
             }
             Shape::Holder { of, .. } => {
                 let id = VarInt::get(input)?;
+                // One less than it, which the smallest number has too
+                if id.wrapping_sub(1) < -1 {
+                    return Err(ErrorKind::Malformed("an id").into());
+                }
                 VarInt::put(output, id);
                 if id == 0 {
                     of.copy(input, output, copying)?;

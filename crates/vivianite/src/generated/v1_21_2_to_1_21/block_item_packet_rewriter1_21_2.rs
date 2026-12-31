@@ -35,9 +35,9 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             if !equal_to_v1_21 {
                 continue;
             }
-            let x = ((i32::from(record.position) >> 8 & 15) as i32).wrapping_add(chunk_x << 4);
-            let y = ((i32::from(record.position) & 15) as i32).wrapping_add(chunk_y << 4);
-            let z = ((i32::from(record.position) >> 4 & 15) as i32).wrapping_add(chunk_z << 4);
+            let x = (i32::from(record.x) as i32).wrapping_add(chunk_x << 4);
+            let y = ((i32::from(record.y) & 15) as i32).wrapping_add(chunk_y << 4);
+            let z = (i32::from(record.z) as i32).wrapping_add(chunk_z << 4);
             let pos = BlockPosition { x: x, y: y, z: z };
             if sign_block_state(record.block)? {
                 crate::generated::v1_21_2_to_1_21::sign_storage::add_sign(context, pos)?;

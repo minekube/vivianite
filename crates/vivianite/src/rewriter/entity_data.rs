@@ -44,7 +44,7 @@ fn pass(
 }
 
 /// Stands where data were that a handler has in its hands, or that are left out
-const NOTHING: EntityData = EntityData { index: -1, kind: 0, is_new: false, value: Data::BlockState(0) };
+const NOTHING: EntityData = EntityData { index: -1, kind: 0, of: None, value: Data::BlockState(0) };
 
 /// `handleEntityData`
 pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: &mut Vec<EntityData>) -> Result<(), Error> {
@@ -53,6 +53,10 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
     let mut extra = Vec::new();
     let types = rules.entity_types();
     let mut kept = 0;
+    let before = rules.version_types().map(|it| it.0);
+    for data in all.iter_mut().filter(|it| it.of.is_none()) {
+        data.of = before;
+    }
     for place in 0..all.len() {
         // Those that are left can be seen by a handler, also in the places where they are now
         let Some(mut data) = all.get_mut(place).map(|it| std::mem::replace(it, NOTHING)) else { break };
@@ -71,7 +75,9 @@ pub(crate) fn handle(rules: Rules, context: &mut Context<'_>, entity: i32, all: 
         };
         let keeps_type = event.keeps_type;
         if let Some(it) = all.get_mut(kept).filter(|_| is_kept) {
-            data.is_new = !keeps_type;
+            if !keeps_type {
+                data.of = None;
+            }
             *it = data;
             kept += 1;
         }
@@ -127,6 +133,7 @@ pub(crate) fn scale_baby(rules: Rules, event: &mut Event<'_, '_>, packet: Packet
 // Partly from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/entities/storage/EntityReplacement.java
 pub(crate) struct Replacement {
     pub(crate) of: EntityType,
+    pub(crate) by: EntityType,
     pub(crate) name: Option<Name>,
     pub(crate) spawn: Option<Spawn>,
 }
@@ -189,7 +196,7 @@ impl Replacement {
 
     /// `replacementId`, as the client knows it
     pub(crate) fn id(&self, rules: Rules) -> i32 {
-        rules.new_entity(rules.entity_types().id(self.of))
+        rules.new_entity(rules.entity_types().id(self.by))
     }
 
     /// The client shows the name of what the entity really is, if it has none itself
@@ -198,12 +205,12 @@ impl Replacement {
         let Some(name) = self.name.filter(|_| is_first) else { return };
         let (kind, visible) = rules.entity_name_types();
         match all.iter_mut().find(|it| it.index == NAME) {
-            None => all.push(EntityData { index: NAME, kind, is_new: true, value: name.data() }),
+            None => all.push(EntityData { index: NAME, kind, of: None, value: name.data() }),
             Some(it) if is_empty_name(&it.value) => it.value = name.data(),
             Some(_) => return,
         }
         all.retain(|it| it.index != IS_NAME_VISIBLE);
-        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, is_new: true, value: Data::Bytes(Kind::Boolean, vec![1]) });
+        all.push(EntityData { index: IS_NAME_VISIBLE, kind: visible, of: None, value: Data::Bytes(Kind::Boolean, vec![1]) });
     }
 }
 
@@ -239,7 +246,7 @@ pub(crate) fn set_kind(rules: Rules, data: &mut EntityData, new: i32) -> Result<
 
 /// A new one with the value of another one and one of the types after the step
 pub(crate) fn like(rules: Rules, index: i32, kind: i32, other: &EntityData) -> Result<EntityData, Error> {
-    let mut data = EntityData { index, kind, is_new: true, value: other.value.clone() };
+    let mut data = EntityData { index, kind, of: None, value: other.value.clone() };
     set_kind(rules, &mut data, kind)?;
     Ok(data)
 }
@@ -285,7 +292,7 @@ pub(crate) fn change(rules: Rules, event: &mut Event<'_, '_>, types: &Changing) 
             particles.iter_mut().try_for_each(|it| rules.rewrite_particle(rules, context, it))
         }
         Data::Text(text) if kind == types.text || kind == types.optional_text => text::process(rules, context, text.as_mut()),
-        Data::Json(text) if kind == types.text || kind == types.optional_text => text::process_text(rules, text.as_mut()),
+        Data::Json(text) if kind == types.text || kind == types.optional_text => text::process_text(rules, context, text.as_mut()),
         // Nothing, which had a type that this version doesn't have
         _ if kind == types.particle || kind == types.particles => Err(java::NULL.into()),
         _ => Ok(()),
