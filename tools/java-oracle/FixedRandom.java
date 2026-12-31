@@ -67,9 +67,16 @@ public final class FixedRandom {
         return bytes;
     }
 
-    /** The time at which every packet is written, the same as in the tests */
+    /** How many ticks of the game the session has had */
+    static int ticks;
+
+    /** The time at which every packet is written, the same as in the tests. It only goes on with the ticks. */
+    public static long currentTimeMillis() {
+        return 1_700_000_000_123L + ticks * 50L;
+    }
+
     public static java.time.Instant now() {
-        return java.time.Instant.ofEpochMilli(1_700_000_000_123L);
+        return java.time.Instant.ofEpochMilli(currentTimeMillis());
     }
 
     public static UUID randomUUID() {

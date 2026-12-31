@@ -26,6 +26,7 @@ final class Patches {
     private static final String[][] CLASSES = {
         {"objects/Reference2ObjectOpenHashMap", "objects/Reference2ObjectLinkedOpenHashMap"},
         {"ints/Int2IntOpenHashMap", "ints/Int2IntLinkedOpenHashMap"},
+        {"ints/Int2ObjectOpenHashMap", "ints/Int2ObjectLinkedOpenHashMap"},
         {"ints/IntOpenHashSet", "ints/IntLinkedOpenHashSet"},
     };
 
@@ -48,14 +49,23 @@ final class Patches {
                 code.with(element);
             }
         });
+        final var timed = ClassTransform.transformingMethodBodies((code, element) -> {
+            if (element instanceof final InvokeInstruction call && call.name().equalsString("currentTimeMillis")) {
+                code.invokestatic(ClassDesc.of("FixedRandom"), "currentTimeMillis", call.typeSymbol());
+            } else {
+                code.with(element);
+            }
+        });
         for (final var entry : jar.stream().filter(it -> it.getName().matches("com/viaversion/via(version|backwards|rewind)/(?!libs/).*\\.class")).toList()) {
             final byte[] bytes = jar.getInputStream(entry).readAllBytes();
             // The names of classes and methods stand in it as they are
             final String text = new String(bytes, StandardCharsets.ISO_8859_1);
-            if (!text.contains("java/util/concurrent/ThreadLocalRandom") && !text.contains("randomUUID") && !text.contains("encryptNonce")) continue;
+            // Only in the steps around 1.8 a packet depends on it
+            final boolean hasTime = text.contains("currentTimeMillis") && entry.getName().matches("com/viaversion/(viarewind|viaversion/protocols/v1_8to1_9)/.*");
+            if (!hasTime && !text.contains("java/util/concurrent/ThreadLocalRandom") && !text.contains("randomUUID") && !text.contains("encryptNonce")) continue;
             final Path file = classes.resolve(entry.getName());
             Files.createDirectories(file.getParent());
-            Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(bytes), transform));
+            Files.write(file, ClassFile.of().transformClass(ClassFile.of().parse(bytes), hasTime ? transform.andThen(timed) : transform));
         }
     }
 

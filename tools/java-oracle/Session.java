@@ -2,6 +2,9 @@ import com.viaversion.viabackwards.protocol.v1_21_2to1_21.storage.PlayerStorage;
 import com.viaversion.viabackwards.protocol.v1_21_2to1_21.task.PlayerPacketsTickTask;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ChestDialogStorage;
 import com.viaversion.viabackwards.protocol.v26_4to26_3.Protocol26_4To26_3;
+import com.viaversion.viarewind.protocol.v1_9to1_8.data.WitherBossBar;
+import com.viaversion.viarewind.protocol.v1_9to1_8.task.CooldownIndicatorTask;
+import com.viaversion.viarewind.protocol.v1_9to1_8.task.LevitationUpdateTask;
 import com.viaversion.viaversion.protocols.v26_3to26_4.crypto.SessionKeys26_4;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.KeyExchangeProvider;
 import com.viaversion.viaversion.protocols.v26_3to26_4.provider.LegacyKeyExchangeProvider;
@@ -53,6 +56,8 @@ final class Session extends UserConnectionImpl {
         this.channel = channel;
         new ProtocolPipelineImpl(this);
         resetContainers();
+        resetBossBars();
+        FixedRandom.ticks = 0;
     }
 
     /** When all entities go, they go in the order of their ids, decision 39. Via has the order of a hash map there. */
@@ -192,11 +197,15 @@ final class Session extends UserConnectionImpl {
     private List<Object[]> ticks(final int count) {
         try {
             for (int i = 0; i < count; i++) {
+                FixedRandom.ticks++;
                 final PlayerStorage player = get(PlayerStorage.class);
                 if (player != null) new PlayerPacketsTickTask().run(this, player);
                 final ChestDialogStorage storage = get(ChestDialogStorage.class);
                 if (storage == null || storage.phase() != ChestDialogStorage.Phase.WAITING_FOR_RESPONSE) waiting = 0;
                 else if (waiting++ % DIALOG_PERIOD == 0) storage.tick(this);
+                new LevitationUpdateTask().run();
+                new CooldownIndicatorTask().run();
+                channel.runPendingTasks();
             }
             events.add(new Object[]{"=cancel"});
         } catch (final Throwable e) {
@@ -212,6 +221,17 @@ final class Session extends UserConnectionImpl {
             final var field = ChestDialogStorage.class.getDeclaredField("FAKE_ID_COUNTER");
             field.setAccessible(true);
             ((java.util.concurrent.atomic.AtomicInteger) field.get(null)).set(Byte.MAX_VALUE / 2 + 1);
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** All sessions also have one for the withers of 1.8 */
+    private static void resetBossBars() {
+        try {
+            final var field = WitherBossBar.class.getDeclaredField("highestId");
+            field.setAccessible(true);
+            field.setInt(null, Integer.MAX_VALUE - 10000);
         } catch (final ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
