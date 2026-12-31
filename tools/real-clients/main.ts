@@ -152,8 +152,8 @@ const KEYS = ["key_key.attack:37", "key_key.use:36"];
 const MODS = "https://github.com/headlesshq/hmc-specifics/releases/download/3.0.1";
 /** Of HMC-Specifics, which presses the keys of the client */
 const MODS_SHA256: Readonly<Record<string, string>> = {
-  "1.7.10": "9e15c4853521eda1ca43c1b28d14e4cb651986e87e639e497f6c5991ae9c84ea", "1.8.9": "48b9a505aa9f9560a7da5aee3fdf4571424f4a30fc19c3ba6de5c28961a6d8aa",
-  "1.12.2": "671e54cd88398621db5404097d4ecfce55f8fc976d94aa62be006ccd284cf7a3", "1.16.5": "b685c1e2ca30960ae9e7f3f1f56d4995d43f5fc08255c93ee77851754160cbb0",
+  "1.7.10": "c9557932502a45e4c08adc291dc5dce2a7f41f6a74bd5c656b285911820dc09e", "1.8.9": "942e0ddc4117841746bcbf4fbc1a5e7d8804d1b0b985b2d9614621f52eea3192",
+  "1.12.2": "9ede9eb5afa1f6bee5d8df0a385dd0559342f9db447917904773a5fd0fcc9931", "1.16.5": "b685c1e2ca30960ae9e7f3f1f56d4995d43f5fc08255c93ee77851754160cbb0",
   "1.18.2": "9e3cf173b0b9ea075ec35a7aa46e30519793ffa0a14712f376979281b58f1968", "1.20.6": "e7528c7ebe640e612d5af7b29d18bbb0aa85057cb45c9fa809751dc5254b6716",
   "1.21.4": "2a5be82618a5bec264149e5cc9307d2c4203c44ce227c9d46412aa24b680b666", "1.21.11": "91f04a9dd247be13d3826592012842fcdfd86d44a30d05f07df8d7aa8f680d4a",
   "26.3": "fad3ab9e6e4e539082acb3204f7815d17b5639632e819b2ed76ec50891d35e25",
@@ -166,10 +166,11 @@ const download = (url: string, sha256: string, path: string) => files(async () =
   await Bun.write(path, bytes);
 });
 
-/** One that plays has Fabric and a mod for its keys, and takes commands. The others are the game as it is. */
+/** One that plays has Fabric, or Forge before 1.13, and a mod for its keys, and takes commands. The others are the game as it is. */
 const startClient = Effect.fn(function* (version: string, address: string, plays: boolean) {
   yield* quiet(["rm", "-f", CLIENT]);
-  const [home, game] = [join(LAB, "hmc"), join(LAB, "hmc/.minecraft", plays ? `fabric-${version}` : version)];
+  const loader = isBefore(version, "1.13") ? "forge" : "fabric";
+  const [home, game] = [join(LAB, "hmc"), join(LAB, "hmc/.minecraft", plays ? `${loader}-${version}` : version)];
   yield* files(() => mkdir(game, { recursive: true }));
   yield* files(() => writeFile(join(game, "options.txt"), [...OPTIONS, ...(plays ? ["guiScale:1", ...KEYS] : [])].join("\n") + "\n"));
   const jar = yield* launcher;
@@ -179,9 +180,9 @@ const startClient = Effect.fn(function* (version: string, address: string, plays
   if (plays) {
     if (mod === undefined) return yield* new LabError({ message: `No keys for ${version}, only for ${Object.keys(MODS_SHA256).join(", ")}` });
     yield* files(() => mkdir(join(game, "mods"), { recursive: true }));
-    yield* download(`${MODS}/hmc-specifics-${version}-3.0.1-fabric-release.jar`, mod, join(game, "mods/hmc-specifics.jar"));
+    yield* download(`${MODS}/hmc-specifics-${version}-3.0.1-${loader === "forge" ? "lexforge" : loader}-release.jar`, mod, join(game, "mods/hmc-specifics.jar"));
   }
-  const launch = `mkfifo /tmp/in; (sleep 100000 > /tmp/in) & java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${plays ? "fabric " : ""}${version} -res 800x600 -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xms200M -Xmx900M ${agent} ${NOBODY}' < /tmp/in`;
+  const launch = `mkfifo /tmp/in; (sleep 100000 > /tmp/in) & java -Xmx200M -Duser.home=/home/lab -jar headlessmc.jar launch ${plays ? `${loader} ` : ""}${version} -res 800x600 -lwjgl --offline --no-backup --server ${address}:25565 --jvm '-Xms200M -Xmx900M ${agent} ${NOBODY}' < /tmp/in`;
   yield* docker(["run", "-d", "--name", CLIENT, ...LIMITS, "-m", "2500m", "-v", `${home}:/home/lab`, "-w", "/home/lab", "--entrypoint", "sh", "itzg/minecraft-server:java25", "-c", launch]);
 });
 
@@ -204,7 +205,7 @@ const REFUSED = /^(Unknown|Incorrect|Expected|Invalid|Usage|Can't find|No such|M
 const isOnline = say(["list"]).pipe(Effect.map((it) => it.some((line) => line.includes(PLAYER))));
 
 /** What a client says that has no account, no sound and no screen */
-const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties|Vulkan|Debug labels|Failed to show window|Signaling|status=401|wrapInCompletionException|end_of_frame|missing Services public key/;
+const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties|Vulkan|FML|nolookups|module-info|\[Client thread\/WARN\]: (=====|MOD HAS|Offendor|Use FML)|refmap|read a class file|headlessmc-lwjgl|LoaderException|IllegalArgumentException(: null)?$|Offender|minVersion|splash.properties|paulscode|Forge Version|Debug labels|Failed to show window|Signaling|status=401|wrapInCompletionException|end_of_frame|missing Services public key/;
 const SAYS = /\/(WARN|ERROR|FATAL)\]|Exception|disconnect|Disconnect/;
 
 const program = Effect.gen(function* () {
@@ -220,15 +221,20 @@ const program = Effect.gen(function* () {
   yield* files(() => mkdir(join(LAB, "logs"), { recursive: true }));
   const keepLog = docker(["logs", CLIENT]).pipe(Effect.flatMap((it) => files(() => writeFile(logs, it))), Effect.ignore);
 
+  // Before 1.11 a player is called Player, and all others are to be killed
+  const named = (it: string) => (isBefore(server, "1.11") ? it.replace("!player", "!Player") : it), prepare = PREPARE.map(named);
   yield* startServer(server);
   const reports = yield* reportsOf(server);
   if (!isDirect) yield* (isJava ? startJava(server) : isGate ? startGate : startProgram("auto", options.includes("--record") ? join(LAB, "records", `${client}-on-${server}`) : undefined));
-  yield* order(server, PREPARE);
+  yield* order(server, prepare);
   // A client connects before it has loaded its models, and without a screen it doesn't wait with drawing them. So nobody answers it until then.
   const other = isDirect ? SERVER : PROXY;
   yield* docker(["pause", other]);
   yield* startClient(client, other, plays);
-  yield* waitFor("the client", docker(["logs", CLIENT]), (it) => it.includes("Connecting to"), 600).pipe(Effect.andThen(Effect.sleep("12 seconds")), Effect.ensuring(quiet(["unpause", other])));
+  // One that has ended doesn't come anymore
+  const log = docker(["inspect", "-f", "{{.State.Running}}", CLIENT]).pipe(Effect.flatMap((it) => docker(["logs", CLIENT]).pipe(Effect.map((log) => (it.includes("true") ? log : `${log}\nENDED`)))));
+  yield* waitFor("the client", log, (it) => it.includes("Connecting to") || it.endsWith("\nENDED"), 600).pipe(Effect.andThen(Effect.sleep("12 seconds")), Effect.ensuring(quiet(["unpause", other])));
+  if ((yield* log).endsWith("\nENDED")) return yield* new LabError({ message: `The client has ended:\n${(yield* log).slice(-1500)}` });
   let seen = 0;
   /** What is new in the log of the client, and is worth to be read */
   const complaints = docker(["logs", CLIENT]).pipe(Effect.map((log) => {
@@ -248,11 +254,11 @@ const program = Effect.gen(function* () {
   }
   yield* Console.log(`${client} on ${server} ${way}: joined`);
   yield* report(yield* complaints);
-  yield* order(server, PREPARE);
+  yield* order(server, prepare);
 
   let isWell = true;
   const minor = (version: string) => { const [one = 0, two = 0] = version.split(".").map(Number); return one > 1 ? one : two; };
-  for (const { name, before, does, asks, expects } of plays ? steps(minor(client), minor(server)).filter((it) => it.name.includes(only)) : []) {
+  for (const { name, before, does, asks, expects, never } of plays ? steps(minor(client), minor(server)).filter((it) => it.name.includes(only)) : []) {
     yield* order(server, before);
     yield* Effect.sleep("700 millis");
     const log = docker(["logs", SERVER]).pipe(Effect.map((it) => it.split("\n")));
@@ -261,17 +267,17 @@ const program = Effect.gen(function* () {
     }
     yield* Effect.sleep("300 millis");
     const answers = asks.length === 0 ? yield* log : yield* order(server, asks), lines = yield* complaints, isThere = yield* isOnline;
-    const isDone = isThere && answers.some((it) => expects.test(it));
+    const isDone = isThere && answers.some((it) => expects.test(it)) && !answers.some((it) => never?.test(it));
     isWell &&= isDone && lines.length === 0;
     yield* Console.log(`  ${isDone ? "yes" : "NO "} ${name}${isThere ? "" : ". The client IS GONE"}`);
     yield* report(isDone ? lines : [...(asks.length === 0 ? [] : answers.filter((it) => it !== "")), ...lines]);
     if (!isThere) break;
   }
   for (const { name, batches } of plays ? [] : groups(reports).filter((it) => it.name.includes(only))) {
-    yield* order(server, PREPARE);
+    yield* order(server, prepare);
     let [said, refused] = [0, 0];
     for (const commands of batches) {
-      const answers = yield* order(server, commands);
+      const answers = yield* order(server, commands.map(named));
       said += commands.length;
       refused += answers.filter((it) => REFUSED.test(it)).length;
       yield* Effect.sleep(Duration.millis(150));
