@@ -41,9 +41,7 @@ export type Results = typeof Results.Type
 const SYSTEMS = [
   { id: "vivianite", short: "Vivianite" },
   { id: "viaproxy-tuned", short: "ViaProxy, tuned" },
-  { id: "viaproxy", short: "ViaProxy" },
-  { id: "vialite-tuned", short: "vialite, tuned" },
-  { id: "vialite", short: "vialite" }
+  { id: "viaproxy", short: "ViaProxy" }
 ] as const
 type System = { readonly id: string; readonly short: string }
 
@@ -58,6 +56,9 @@ const ROUNDS = 3
 const nameOf = (pair: string) => pair.replace("-on-", " on ")
 const scenesOf = (results: Results, system: string, pair: string) => results.runs.filter((run) => run.kind === "scene" && run.system === system && run.pair === pair)
 const has = (results: Results, pair: string) => ({ id }: System) => scenesOf(results, id, pair).length > 0
+
+/** A file can have more, if somebody asked for it */
+export const shownSystems = ({ systems }: Results) => systems.filter(({ id }) => [...SYSTEMS, ...BUILDS].some((it) => it.id === id))
 
 export const mostPlayers = ({ scene }: Results) => scene.steps.at(-1)!.players
 
@@ -95,7 +96,7 @@ const rowsOf = (results: Results, pair: string, systems: ReadonlyArray<System>) 
       // The median of the good runs would hide that one wasn't
       if (value && value.runs < (results.status === "trial" ? 1 : ROUNDS)) return { system, instead: players !== undefined && metric !== "smallest_limit" && lostAt(results, id, pair, players) ? "lost players" : "too few runs" }
       if (value) return { system, value, instead: "" }
-      if (metric === "smallest_limit") return { system, instead: id === "vialite" || id === "viaproxy" ? "see tuned" : `not with ${whole.format(results.scene.memory_mb)} MB` }
+      if (metric === "smallest_limit") return { system, instead: id === "viaproxy" ? "see tuned" : `not with ${whole.format(results.scene.memory_mb)} MB` }
       return { system, instead: players !== undefined && lostAt(results, id, pair, players) ? "lost players" : "not measured" }
     })
   })

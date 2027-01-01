@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compares Vivianite, vialite and ViaProxy with one command, on Linux or a Mac with Docker. README.md says what it measures.
+# Compares Vivianite with Via on Java with one command, on Linux or a Mac with Docker. README.md says what it measures.
 #   benchmarks/compare.sh --quick     a trial of a few minutes, once the images are built
 #   benchmarks/compare.sh             everything, see README.md for how long. The same command goes on after an interruption
 #   benchmarks/compare.sh --help

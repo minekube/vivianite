@@ -6,7 +6,7 @@
 import { Console, Data, Effect, Schema } from "effect"
 import { mkdir, readdir } from "node:fs/promises"
 import { basename, join, relative, resolve } from "node:path"
-import { buildsTable, MAIN, mostPlayers, numbers, otherPairs, overview, remarks, Results, smallest, smallestLimits, table } from "./charts.ts"
+import { buildsTable, MAIN, mostPlayers, numbers, otherPairs, overview, remarks, Results, shownSystems, smallest, smallestLimits, table } from "./charts.ts"
 import { THEMES } from "./svg.ts"
 
 class ReadmeError extends Data.TaggedError("ReadmeError")<{ message: string }> {}
@@ -50,7 +50,7 @@ const readmeText = ({ results }: Latest) => {
     themed("docs/images", "smallest", `The smallest container for ${found?.players ?? mostPlayers(results)} players, see the table below`),
     overview(results),
     `Less is better. Clients of ${client} play on a server of ${server}: what a real client and a real server said was recorded, and is played again for each player. Each proxy has ${processors} processors and, except in the first two rows, ${memory_mb.toLocaleString("en-US")} MB. Via on Java is [ViaProxy](https://github.com/ViaVersion/ViaProxy) 3.5.1 on Java 25, which has the original ViaVersion, ViaBackwards and ViaRewind inside. It runs with a tuned heap, and its size is without the Java that it needs. Java fills the heap that it gets, so the smallest container says more than the memory does. Measured on ${results.date} on ${results.machine.name}, and a real server with real players will differ.`,
-    `**[All results](benchmarks/RESULTS.md)** also have ViaProxy without any tuning, vialite and other versions. **Measure it yourself** with \`benchmarks/compare.sh --quick\`, or without \`--quick\` for the whole of it. [How it works](benchmarks/README.md)`
+    `**[All results](benchmarks/RESULTS.md)** also have ViaProxy without any tuning, and other versions. **Measure it yourself** with \`benchmarks/compare.sh --quick\`, or without \`--quick\` for the whole of it. [How it works](benchmarks/README.md)`
   ].join("\n\n")
 }
 
@@ -74,11 +74,11 @@ const resultsText = (latest: Latest | undefined) => {
     session(MAIN),
     themed("../docs/images", "numbers", `Vivianite and Via on Java in numbers with ${most} players, see the table below`),
     table(results, MAIN),
-    "Both forms of ViaProxy and of vialite are the original Via on Java. vialite is there for everybody who switches from it.",
+    "Both forms of ViaProxy are the original Via on Java. The tuned one is in the README and in the picture.",
     ...otherPairs(results).flatMap((pair) => [`## ${nameOf(pair)}`, session(pair), table(results, pair)]),
     ...(builds ? ["## The two programs for Linux", "Gate downloads the static one, which runs everywhere. It is the one in all tables above.", builds] : []),
     "## What was started",
-    results.systems.map(({ command, id, version }) => `- \`${id}\`, ${version}: \`${command.join(" ")}\``).join("\n")
+    shownSystems(results).map(({ command, id, version }) => `- \`${id}\`, ${version}: \`${command.join(" ")}\``).join("\n")
   ].join("\n\n") + "\n"
 }
 

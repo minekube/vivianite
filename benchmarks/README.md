@@ -1,7 +1,7 @@
-# Benchmarks: Vivianite, vialite and ViaProxy
+# Benchmarks: Vivianite and Via on Java
 
 [ViaProxy](https://github.com/ViaVersion/ViaProxy) is the program by RK_01 and the ViaVersion team that lets clients and servers of different versions play together,
-[vialite](https://github.com/minekube/vialite) is ViaProxy compiled with GraalVM, and Vivianite does the same work in Rust. Here they get the same packets in the same container,
+with the original ViaVersion, ViaBackwards and ViaRewind inside. Vivianite does the same work in Rust. Here they get the same packets in the same container,
 and everything is measured from outside. One command does all of it, on Linux or a Mac:
 
 ```bash
@@ -19,12 +19,10 @@ this checkout, and downloads the others as they were released, with a checksum. 
 |---|---|
 | `vivianite` | The static program for Linux, which Gate downloads, in an empty image |
 | `vivianite-glibc` | The other program for Linux, in the image of distroless. Only in the table about the two |
-| `vialite` | 0.3.15 as it is released, without any option. A native image takes up to 80 % of the memory of its container for the heap |
-| `vialite-tuned` | The same with half of the memory for the heap (`-Xmx1024m`). With 512 MB it only collects garbage when 100 players are there |
 | `viaproxy` | ViaProxy 3.5.1 on Eclipse Temurin 25, with its own settings and those of the JVM |
 | `viaproxy-tuned` | The same with half of the memory for the heap in place of a quarter, SerialGC, compact object headers, and without compression towards the client |
 
-vialite 0.3.15 contains ViaProxy 3.5.1, and Vivianite is a port of the Via projects inside of it, so all of them know the same versions and translate alike.
+Vivianite is a port of the Via projects inside of ViaProxy 3.5.1, so both know the same versions and translate alike.
 `systems` in the results has all commands.
 
 The [README](../README.md) compares `vivianite` with `viaproxy-tuned`, the original in Java, as that is the harder one of its two forms. [RESULTS.md](RESULTS.md) has all of them.
@@ -38,7 +36,7 @@ The [README](../README.md) compares `vivianite` with `viaproxy-tuned`, the origi
 - **Nobody judges what the proxies make of it here**, that is what the [comparison with Java](../docs/how-it-works.md) is for. But each client counts the packets that it gets until it stands in the world and in a whole round of the recording.
   If one system delivers over 1 % less or more in a round than the others, or 3 % in the join, the results stay a trial.
 - **The main pair is a client of 1.21.4 on a server of 26.3.** The others are 1.8.9 on 26.4.1, across everything there is, and 26.3 on 1.8.8, a current client on an old server.
-- **1.21.4 on 26.4.1 would be the nearer choice**, but there clients of 1.20.2 to 26.3 don't get into the world with ViaProxy 3.5.1, and so not with vialite 0.3.15 either, if the server compresses, as it does by default: the packet with which the client ends its login
+- **1.21.4 on 26.4.1 would be the nearer choice**, but there clients of 1.20.2 to 26.3 don't get into the world with ViaProxy 3.5.1, if the server compresses, as it does by default: the packet with which the client ends its login
   passes one step twice, and then also counts as the end of the configuration. We have seen that with the real game. So there would be nothing to compare.
 
 The recordings aren't in the repository, as they contain parts of the game. `VIVIANITE_LAB=vivbench bun record.ts 1.21.4 26.3` makes one in a few minutes, after
@@ -103,7 +101,7 @@ all systems delivered the same packets. `missing` says what isn't there. Another
 - All players play the same recording, so a processor finds more of their data in its cache than with real ones.
 - It is a minute of walking. A fight, a large build or a modern lobby with thousands of entities is more.
 - The clients don't react. If a proxy is late, they still send what the real one has sent at that time.
-- Everything runs on one machine, without a network with its delay and losses. vialite, and ViaProxy with its own settings, also compress what goes to the client, as somebody far away would need it. Vivianite never does, as Gate stands between them.
+- Everything runs on one machine, without a network with its delay and losses. ViaProxy with its own settings also compresses what goes to the client, as somebody far away would need it. Vivianite never does, as Gate stands between them.
 - A JVM gets faster for minutes, and ours has run for one. [docs/performance.md](../docs/performance.md) says how much that changes.
 - The players are ours, and so is one of the systems. They share no code for packets: the players only know frames and the numbers of the keep-alive packets, and take nothing but the names of the versions from the library.
 - ViaProxy can do more than is used here: accounts, Bedrock, and versions that Vivianite doesn't know. A part of its memory and of its size is for that.

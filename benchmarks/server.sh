@@ -78,7 +78,7 @@ SCRIPT
   chmod +x start.sh
   cat > /etc/systemd/system/vivbench.service <<UNIT
 [Unit]
-Description=Compares Vivianite, vialite and ViaProxy
+Description=Compares Vivianite with Via on Java
 After=docker.service
 Requires=docker.service
 StartLimitIntervalSec=0

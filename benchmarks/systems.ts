@@ -14,6 +14,8 @@ export interface Variant {
   readonly limits?: (limit: number) => ReadonlyArray<ReadonlyArray<string>>
   /** Where somebody has to look who wants to know why there are two of it */
   readonly only?: "main"
+  /** Only measured, and its image only made, if `--systems` names it */
+  readonly isExtra?: true
 }
 
 const config = (_: string, flags: ReadonlyArray<string>) => [...flags, "--config", "/config.json"]
@@ -31,9 +33,9 @@ const COMPACT = "-XX:+UseCompactObjectHeaders"
 export const VARIANTS: ReadonlyArray<Variant> = [
   { id: "vivianite", name: "Vivianite", version: "this commit, static with musl", image: "vivianite-musl", program: "/vivianite", command: config, flags: [], limits: () => [[]] },
   { id: "vivianite-glibc", name: "Vivianite with glibc", version: "this commit, with glibc", image: "vivianite-glibc", program: "/vivianite", command: config, flags: [], only: "main" },
-  { id: "vialite", name: "vialite", version: "0.3.15 (ViaProxy 3.5.1, GraalVM)", image: "vialite", program: "/vialite", command: config, flags: [], only: "main" },
+  { id: "vialite", name: "vialite", version: "0.3.15 (ViaProxy 3.5.1, GraalVM)", image: "vialite", program: "/vialite", command: config, flags: [], isExtra: true },
   {
-    id: "vialite-tuned", name: "vialite, tuned", version: "0.3.15 (ViaProxy 3.5.1, GraalVM)", image: "vialite", program: "/vialite", command: config,
+    id: "vialite-tuned", name: "vialite, tuned", version: "0.3.15 (ViaProxy 3.5.1, GraalVM)", image: "vialite", program: "/vialite", command: config, isExtra: true,
     flags: ["-Xmx1024m"], limits: (limit) => SHARES.map((share) => [`-Xmx${Math.floor(limit * share / 100)}m`])
   },
   { id: "viaproxy", name: "ViaProxy on a JVM", version: "3.5.1, Java 25", image: "viaproxy", program: "/viaproxy.jar", command: viaproxy([]), flags: [], only: "main" },

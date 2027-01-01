@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Measures Vivianite, vialite and ViaProxy. README.md says how, `bun run.ts --help` with which options.
+// Compares Vivianite with ViaProxy, which has the original Via in Java. README.md says how, `bun run.ts --help` with which options.
 import { Console, Effect, Schedule, Semaphore } from "effect"
 import { existsSync, mkdirSync } from "node:fs"
 import { cp, readdir, writeFile } from "node:fs/promises"
@@ -17,7 +17,7 @@ import { type Variant, VARIANTS } from "./systems.ts"
 
 const USAGE = `bun run.ts [build] [images] [scene] [start] [limits]     without a name all of them
 
-  --systems <a,b>    ${VARIANTS.map((it) => it.id).join(", ")}
+  --systems <a,b>    ${VARIANTS.filter((it) => !it.isExtra).map((it) => it.id).join(", ")}, and only by name ${VARIANTS.filter((it) => it.isExtra).map((it) => it.id).join(", ")}
   --pairs <a,b>      the folders in sessions/, which record.ts writes (default: all of them)
   --rounds <n>       ${ROUNDS}, every one has another order
   --quick            one round of ${MAIN}, and everything is shorter. Only to see that all of it works
@@ -69,6 +69,8 @@ const THRASHING = 250
 const ENOUGH = 0.97
 
 const heapOf = (flags: ReadonlyArray<string>) => Number(flags.join(" ").match(/-Xmx(\d+)m/)?.[1] ?? 0)
+const ids = options.systems?.split(",")
+const variants = VARIANTS.filter(({ id, isExtra }) => ids ? ids.includes(id) : !isExtra).map((it) => options.flags ? { ...it, flags: options.flags.split(",") } : it)
 const quietly = <A, E>(effect: Effect.Effect<A, E>) => effect.pipe(Effect.ignore)
 
 /** The programs of this checkout, as they are released: in containers, for the processor of this computer */
@@ -97,7 +99,7 @@ const VIALITE = {
 
 const makeImages = Effect.gen(function*() {
   const context = join(built, "context")
-  yield* Effect.forEach([["tools", "glibc", "vivianite-load"], ["vivianite-musl", "musl", "vivianite"], ["vivianite-glibc", "glibc", "vivianite"], ["vialite"], ["viaproxy"]], ([image, from, program]) => Effect.gen(function*() {
+  yield* Effect.forEach([["tools", "glibc", "vivianite-load"], ["vivianite-musl", "musl", "vivianite"], ["vivianite-glibc", "glibc", "vivianite"], ["vialite"], ["viaproxy"]].filter(([image]) => image === "tools" || variants.some((it) => it.image === image)), ([image, from, program]) => Effect.gen(function*() {
     const own = join(context, image!)
     mkdirSync(own, { recursive: true })
     if (from) yield* file(() => cp(join(built, from, "release", program!), join(own, program!), { preserveTimestamps: true }))
@@ -225,8 +227,6 @@ const main = Effect.gen(function*() {
   yield* makeImages
   if (positionals.length > 0 && !["scene", "start", "limits"].some(does)) return
   const pairs = options.pairs?.split(",") ?? (options.quick ? [MAIN] : (yield* file(() => readdir(sessions))).sort((a, b) => Number(b === MAIN) - Number(a === MAIN)))
-  const ids = options.systems?.split(",")
-  const variants = VARIANTS.filter(({ id }) => !ids || ids.includes(id)).map((it) => options.flags ? { ...it, flags: options.flags.split(",") } : it)
   const info = JSON.parse(yield* docker("info", "--format", "json"))
   const date = new Date().toLocaleDateString("sv")
   const out = resolve(options.out ?? join(folder, `${date}-${machineName(info.Architecture)}${options.quick ? "-quick" : ""}.json`))
@@ -337,7 +337,7 @@ const main = Effect.gen(function*() {
   })
 
   // The most important first, so that a run that is cut off still has what is in the headline: all of the two that are compared there, then
-  // ViaProxy as it is, then the rest, and the other pairs in the same way. Every round has another order.
+  // ViaProxy as it is, then what was added, and the other pairs in the same way. Every round has another order.
   interface Job { readonly variant: Variant; readonly run: (lane: Lane) => Effect.Effect<void, DockerError | ResultsError>; readonly again?: boolean }
   const jobs: Array<Job> = []
   const turned = <A>(all: ReadonlyArray<A>, round: number) => {
