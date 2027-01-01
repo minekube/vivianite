@@ -39,16 +39,26 @@ fn read(path: &str) -> Result<Config, String> {
 }
 
 fn run(config: Config) -> Result<(), String> {
+    raise_file_limit();
     let threads = std::thread::available_parallelism().map_or(1, usize::from).min(4);
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build();
     runtime.map_err(|it| it.to_string())?.block_on(async {
         for listener in vivianite_proxy::listen(config).await? {
             let address = listener.address().map_err(|it| it.to_string())?;
+            // Gate waits for this line, and takes the address from it
             eprintln!("INFO backend {:?}: {address}", listener.name());
             tokio::spawn(listener.run());
         }
         asked_to_stop().await.map_err(|it| it.to_string())
     })
+}
+
+/// Each player needs two open files, and many systems start programs with a limit of 1024 although they allow more
+fn raise_file_limit() {
+    #[cfg(unix)]
+    if let Err(reason) = rlimit::increase_nofile_limit(u64::MAX) {
+        eprintln!("WARN can't raise the limit of open files: {reason}");
+    }
 }
 
 /// As the first process of a container, a program only ends by a signal that it listens to

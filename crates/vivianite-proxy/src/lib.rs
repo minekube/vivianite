@@ -129,6 +129,7 @@ async fn connect(server: &Server, handshake: &Handshake) -> Result<(ProtocolVers
         return Err(format!("your version is not supported: {}", client.number()));
     };
     if version != client && !has_route(client, version) {
+        // Gate looks for these words, to say which engine can do it
         return Err(format!("there is no way from {client} to the server, which has {version}"));
     }
     Ok((version, server.dial().await?))
