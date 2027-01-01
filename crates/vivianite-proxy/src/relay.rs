@@ -2,6 +2,7 @@
 
 use crate::frame::{Broken, next, pack, unpack};
 use crate::record::Record;
+use crate::telemetry::{EndReason, Meter};
 use bytes::BytesMut;
 use std::time::Duration;
 use tokio::net::TcpStream;
@@ -41,14 +42,14 @@ impl Side {
         self.stream
     }
 
-    /// `false` at the end
-    pub async fn fill(&mut self) -> std::io::Result<bool> {
+    /// How much has come, nothing at the end
+    pub async fn fill(&mut self) -> std::io::Result<usize> {
         fill(&self.stream, &mut self.read).await
     }
 }
 
 /// While it waits it has no memory if nothing of a packet is there
-async fn fill(stream: &TcpStream, read: &mut BytesMut) -> std::io::Result<bool> {
+async fn fill(stream: &TcpStream, read: &mut BytesMut) -> std::io::Result<usize> {
     if read.is_empty() {
         *read = BytesMut::new();
     }
@@ -56,14 +57,14 @@ async fn fill(stream: &TcpStream, read: &mut BytesMut) -> std::io::Result<bool> 
         stream.readable().await?;
         read.reserve(READ);
         match stream.try_read_buf(read) {
-            Ok(count) => return Ok(count > 0),
+            Ok(count) => return Ok(count),
             Err(it) if it.kind() == std::io::ErrorKind::WouldBlock => {}
             Err(it) => return Err(it),
         }
     }
 }
 
-async fn drain(stream: &TcpStream, write: &mut BytesMut) -> std::io::Result<()> {
+async fn drain(stream: &TcpStream, write: &mut BytesMut) -> std::io::Result<usize> {
     loop {
         stream.writable().await?;
         match stream.try_write(write) {
@@ -72,7 +73,7 @@ async fn drain(stream: &TcpStream, write: &mut BytesMut) -> std::io::Result<()> 
                 if write.is_empty() {
                     *write = BytesMut::new();
                 }
-                return Ok(());
+                return Ok(count);
             }
             Err(it) if it.kind() == std::io::ErrorKind::WouldBlock => {}
             Err(it) => return Err(it),
@@ -83,17 +84,36 @@ async fn drain(stream: &TcpStream, write: &mut BytesMut) -> std::io::Result<()> 
 /// Why a connection ended that hasn't just been closed
 #[derive(Debug)]
 pub enum End {
-    Broken(&'static str, Broken),
-    Translation(vivianite::Error),
-    Refused(String),
+    Broken(Who, Broken),
+    /// Of a packet that goes in this direction
+    Translation(Direction, vivianite::Error),
+    Refused(EndReason, String),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Who {
+    Client,
+    Server,
+}
+
+impl End {
+    pub fn reason(&self) -> EndReason {
+        match self {
+            Self::Broken(Who::Client, _) => EndReason::ClientError,
+            Self::Broken(Who::Server, _) => EndReason::ServerError,
+            Self::Translation(..) => EndReason::TranslationFailed,
+            Self::Refused(reason, _) => *reason,
+        }
+    }
 }
 
 impl std::fmt::Display for End {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Broken(who, it) => write!(f, "{who} has sent {it}"),
-            Self::Translation(it) => write!(f, "a packet can't be translated: {it}"),
-            Self::Refused(it) => f.write_str(it),
+            Self::Broken(Who::Client, it) => write!(f, "the client has sent {it}"),
+            Self::Broken(Who::Server, it) => write!(f, "the server has sent {it}"),
+            Self::Translation(_, it) => write!(f, "a packet can't be translated: {it}"),
+            Self::Refused(_, it) => f.write_str(it),
         }
     }
 }
@@ -112,10 +132,11 @@ pub struct Relay {
     packet: Vec<u8>,
     output: Vec<Output>,
     record: Option<Record>,
+    meter: Meter,
 }
 
 impl Relay {
-    pub fn new(connection: Connection, client: Side, server: Side, record: Option<Record>) -> Self {
+    pub fn new(connection: Connection, client: Side, server: Side, record: Option<Record>, meter: Meter) -> Self {
         Self {
             connection,
             client,
@@ -127,6 +148,7 @@ impl Relay {
             packet: Vec::new(),
             output: Vec::new(),
             record,
+            meter,
         }
     }
 
@@ -136,11 +158,15 @@ impl Relay {
             Ok(()) => self.relay().await,
             result => result,
         };
-        if let Err(end) = &result
-            && let Some(packet) = self.connection.disconnect(&format!("Vivianite: {end}"))
-        {
-            // It can't be too large
-            let _ = pack(&packet, None, &mut self.client.write);
+        if let Err(end) = &result {
+            if let End::Translation(direction, it) = end {
+                self.meter.fails(*direction, it);
+            }
+            self.meter.ends_because(end.reason());
+            if let Some(packet) = self.connection.disconnect(&format!("Vivianite: {end}")) {
+                // It can't be too large
+                let _ = self.send_client(&packet);
+            }
         }
         self.say_farewell().await;
         result
@@ -151,29 +177,37 @@ impl Relay {
         ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
             while self.server.write.len() < FULL
-                && let Some(frame) = next(&mut self.client.read).map_err(|it| End::Broken("the client", it))?
+                && let Some(frame) = next(&mut self.client.read).map_err(|it| End::Broken(Who::Client, it))?
             {
                 self.client_sent(frame.to_vec())?;
             }
             while self.client.write.len() < FULL
-                && let Some(frame) = next(&mut self.server.read).map_err(|it| End::Broken("the server", it))?
+                && let Some(frame) = next(&mut self.server.read).map_err(|it| End::Broken(Who::Server, it))?
             {
                 self.server_sent(&frame)?;
             }
             let (client, server) = (&mut self.client, &mut self.server);
-            let is_open = tokio::select! {
-                it = fill(&client.stream, &mut client.read), if server.write.len() < FULL => it,
-                it = fill(&server.stream, &mut server.read), if client.write.len() < FULL => it,
-                it = drain(&client.stream, &mut client.write), if !client.write.is_empty() => it.map(|()| true),
-                it = drain(&server.stream, &mut server.write), if !server.write.is_empty() => it.map(|()| true),
+            let (who, is_open) = tokio::select! {
+                it = fill(&client.stream, &mut client.read), if server.write.len() < FULL =>
+                    (Who::Client, it.inspect(|it| self.meter.read(Direction::Serverbound, *it)).is_ok_and(|it| it > 0)),
+                it = fill(&server.stream, &mut server.read), if client.write.len() < FULL =>
+                    (Who::Server, it.inspect(|it| self.meter.read(Direction::Clientbound, *it)).is_ok_and(|it| it > 0)),
+                it = drain(&client.stream, &mut client.write), if !client.write.is_empty() =>
+                    (Who::Client, it.inspect(|it| self.meter.written(Direction::Clientbound, *it)).is_ok()),
+                it = drain(&server.stream, &mut server.write), if !server.write.is_empty() =>
+                    (Who::Server, it.inspect(|it| self.meter.written(Direction::Serverbound, *it)).is_ok()),
                 _ = ticks.tick(), if self.connection.has_ticks() => {
                     self.record("tick", &[0, 1]);
-                    self.connection.tick(&mut self.output).map_err(End::Translation)?;
+                    self.connection.tick(&mut self.output).map_err(|it| End::Translation(Direction::Clientbound, it))?;
                     self.send_output()?;
-                    Ok(true)
+                    continue;
                 }
             };
-            if !is_open.unwrap_or(false) {
+            if !is_open {
+                self.meter.ends_because(match who {
+                    Who::Client => EndReason::ClientLeft,
+                    Who::Server => EndReason::ServerClosed,
+                });
                 return Ok(());
             }
         }
@@ -185,8 +219,10 @@ impl Relay {
         loop {
             let (client, server) = (&mut self.client, &mut self.server);
             let result = tokio::select! {
-                it = drain(&client.stream, &mut client.write), if !client.write.is_empty() => it,
-                it = drain(&server.stream, &mut server.write), if !server.write.is_empty() => it,
+                it = drain(&client.stream, &mut client.write), if !client.write.is_empty() =>
+                    it.map(|it| self.meter.written(Direction::Clientbound, it)),
+                it = drain(&server.stream, &mut server.write), if !server.write.is_empty() =>
+                    it.map(|it| self.meter.written(Direction::Serverbound, it)),
                 () = sleep_until(until), if !client.write.is_empty() || !server.write.is_empty() => return,
                 else => return,
             };
@@ -205,7 +241,11 @@ impl Relay {
             && self.connection.state(Direction::Serverbound) == State::Login
             && packet.first() == Some(&login::ACKNOWLEDGED);
         self.record("to-server", &packet);
-        let verdict = self.connection.serverbound(&mut packet, &mut self.output).map_err(End::Translation)?;
+        self.meter.client_packet();
+        let started = self.meter.start();
+        let verdict = self.connection.serverbound(&mut packet, &mut self.output);
+        self.meter.stop(Direction::Serverbound, started);
+        let verdict = verdict.map_err(|it| End::Translation(Direction::Serverbound, it))?;
         self.send_output()?;
         if verdict == Verdict::Pass {
             self.send_server(&packet)?;
@@ -219,14 +259,19 @@ impl Relay {
 
     fn server_sent(&mut self, frame: &[u8]) -> Result<(), End> {
         let mut packet = std::mem::take(&mut self.packet);
-        unpack(frame, self.is_compressed, &mut packet).map_err(|it| End::Broken("the server", it))?;
+        unpack(frame, self.is_compressed, &mut packet).map_err(|it| End::Broken(Who::Server, it))?;
+        self.meter.server_packet(&packet, &self.connection);
         if self.connection.state(Direction::Clientbound) != State::Login || !self.is_about_connection(&mut packet)? {
             self.record("to-client", &packet);
-            let verdict = self.connection.clientbound(&mut packet, &mut self.output).map_err(End::Translation)?;
+            let started = self.meter.start();
+            let verdict = self.connection.clientbound(&mut packet, &mut self.output);
+            self.meter.stop(Direction::Clientbound, started);
+            let verdict = verdict.map_err(|it| End::Translation(Direction::Clientbound, it))?;
             self.send_output()?;
             if verdict == Verdict::Pass {
                 self.send_client(&packet)?;
             }
+            self.meter.plays();
         }
         if packet.capacity() <= READ {
             self.packet = packet;
@@ -247,12 +292,13 @@ impl Relay {
     // Partly from: ViaProxy/src/main/java/net/raphimc/viaproxy/proxy/packethandler/CompressionPacketHandler.java
     // Partly from: ViaProxy/src/main/java/net/raphimc/viaproxy/proxy/packethandler/LoginPacketHandler.java
     fn is_about_connection(&mut self, packet: &mut [u8]) -> Result<bool, End> {
-        const CUT: End = End::Broken("the server", Broken("a packet that is cut"));
+        const CUT: End = End::Broken(Who::Server, Broken("a packet that is cut"));
         let Some((&id, body)) = packet.split_first() else { return Err(CUT) };
         let route = self.connection.route();
         let since_26_4 = [route.client(), route.server()].map(|it| it >= ProtocolVersion::V26_4);
         match (id, since_26_4) {
             (login::KEY, _) => Err(End::Refused(
+                EndReason::ServerOnlineMode,
                 "the server wants to check the account of the player itself. Gate has already done that: switch online mode off there, \
                  and forward players to it"
                     .into(),
@@ -291,7 +337,7 @@ impl Relay {
 
     fn set_threshold(&mut self, body: &[u8]) -> Result<(), End> {
         let wrong = Broken("a threshold for compression that isn't one");
-        let threshold = crate::frame::var_int(body, 5).ok().flatten().ok_or(End::Broken("the server", wrong))?.0;
+        let threshold = crate::frame::var_int(body, 5).ok().flatten().ok_or(End::Broken(Who::Server, wrong))?.0;
         self.pending = usize::try_from(threshold).ok();
         Ok(())
     }
@@ -299,7 +345,7 @@ impl Relay {
     /// Of the two options only compression can be there, as encryption begins with a key
     fn check(&self, options: i8) -> Result<(), End> {
         if options & Options::ENCRYPTION != 0 || options & Options::COMPRESSION != 0 && self.pending.is_none() {
-            return Err(End::Broken("the server", Broken("options for the connection that don't belong there")));
+            return Err(End::Broken(Who::Server, Broken("options for the connection that don't belong there")));
         }
         Ok(())
     }
@@ -323,10 +369,13 @@ impl Relay {
                     self.threshold = usize::try_from(options.compression_threshold).ok();
                 }
                 Output::WriteToServer(_) => {}
-                Output::ExchangeKeys(_) => return Err(End::Refused("the server wants to encrypt the connection".into())),
-                Output::Disconnect(reason) => return Err(End::Refused(reason)),
+                Output::ExchangeKeys(_) => {
+                    return Err(End::Refused(EndReason::ServerOnlineMode, "the server wants to encrypt the connection".into()));
+                }
+                Output::Disconnect(reason) => return Err(End::Refused(EndReason::TranslationRefused, reason)),
                 Output::Transfer { host, port } => {
-                    return Err(End::Refused(format!("the server sends you on to {host}:{port}. Your version can't go there by itself")));
+                    let reason = format!("the server sends you on to {host}:{port}. Your version can't go there by itself");
+                    return Err(End::Refused(EndReason::Transferred, reason));
                 }
             }
         }
@@ -334,10 +383,12 @@ impl Relay {
     }
 
     fn send_client(&mut self, packet: &[u8]) -> Result<(), End> {
-        pack(packet, None, &mut self.client.write).map_err(|it| End::Broken("the server", it))
+        self.meter.to_client(packet);
+        pack(packet, None, &mut self.client.write).map_err(|it| End::Broken(Who::Server, it))
     }
 
     fn send_server(&mut self, packet: &[u8]) -> Result<(), End> {
-        pack(packet, self.threshold, &mut self.server.write).map_err(|it| End::Broken("the client", it))
+        self.meter.to_server(packet);
+        pack(packet, self.threshold, &mut self.server.write).map_err(|it| End::Broken(Who::Client, it))
     }
 }
