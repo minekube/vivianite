@@ -22,6 +22,7 @@ const USAGE = `bun run.ts [build] [scene] [start] [limits]     without a name al
   --rounds <n>       ${ROUNDS}, every one has another order
   --quick            one round of ${MAIN}, and everything is shorter. Only to see that all of it works
   --flags <a,b>      instead of the usual ones of the systems, to look for better ones
+  --jobs <n>         2, how many processors the builds use
   --machine <text>   what the machine is, if its processor doesn't say enough
   --out <file>       results/<date>-<machine>.json. If it is there, only what is missing is measured`
 
@@ -30,7 +31,7 @@ const { positionals, values: options } = parseArgs({
   allowPositionals: true,
   options: {
     help: { type: "boolean" }, quick: { type: "boolean", default: false }, systems: { type: "string" }, pairs: { type: "string" }, rounds: { type: "string" },
-    flags: { type: "string" }, machine: { type: "string" }, out: { type: "string" }
+    flags: { type: "string" }, jobs: { type: "string", default: "2" }, machine: { type: "string" }, out: { type: "string" }
   }
 })
 if (options.help) {
@@ -63,8 +64,8 @@ const build = Effect.gen(function*() {
     const target = join(built, name)
     mkdirSync(target, { recursive: true })
     yield* Console.log(`builds ${name}`)
-    yield* docker("run", "--rm", "--name", "vivbench-build", "--cpus", "2", "-v", `${root}:/src:ro`, "-v", `${target}:/out`, "-v", "vivbench-cargo:/usr/local/cargo/registry",
-      "-e", "CARGO_TARGET_DIR=/out", "-e", "CARGO_INCREMENTAL=0", "-w", "/src", image, "sh", "-c", `${before} && nice -n 19 cargo build -q --release --locked -j2 ${packages}`)
+    yield* docker("run", "--rm", "--name", "vivbench-build", "--cpus", options.jobs, "-v", `${root}:/src:ro`, "-v", `${target}:/out`, "-v", "vivbench-cargo:/usr/local/cargo/registry",
+      "-e", "CARGO_TARGET_DIR=/out", "-e", "CARGO_INCREMENTAL=0", "-w", "/src", image, "sh", "-c", `${before} && nice -n 19 cargo build -q --release --locked -j${options.jobs} ${packages}`)
   }
 })
 
