@@ -1,0 +1,23 @@
+# A collector with a dashboard for Vivianite, to look at on this machine: docker compose -f docs/telemetry/compose.yaml up
+# Then start Vivianite with OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 and open http://127.0.0.1:3000.
+# Nobody has to log in, so it only listens on this machine. It forgets everything with `docker compose down`.
+name: vivianite-telemetry
+services:
+  collector:
+    # Collector, Prometheus, Loki, Tempo and Grafana in one. For trying things out, not for production.
+    image: grafana/otel-lgtm:0.44.0
+    cpus: 2
+    mem_limit: 2g
+    ports:
+      - 127.0.0.1:3000:3000
+      - 127.0.0.1:4318:4318
+    environment:
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /otel-lgtm/vivianite/dashboard.json
+      # Grafana would tell its makers about itself
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./dashboard.json:/otel-lgtm/vivianite/dashboard.json:ro
+      - ./dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/vivianite.yaml:ro
