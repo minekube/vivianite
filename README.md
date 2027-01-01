@@ -129,15 +129,16 @@ the transpiler that made two thirds of the code out of the Java, and the oracle 
 
 There is also a **library** in it, [`crates/vivianite`](crates/vivianite): packets of one connection go in and come out. It has no sockets, threads or clock of its own.
 
-## ViaVersion, vialite or Vivianite?
+## ViaVersion in Java, or Vivianite?
 
-| | [ViaVersion](https://github.com/ViaVersion/ViaVersion) | [vialite](https://github.com/minekube/vialite) | Vivianite |
-| --- | --- | --- | --- |
-| **Take it if** | you run Paper, Velocity, Fabric or anything else with Java | your servers are older than 1.8 | you run Gate, or want the translation in a program of its own |
-| What it is | The original in Java | ViaProxy compiled to one program, by us | ViaVersion ported to Rust, by us |
-| Needs Java | Yes, that of your server | No | No |
-| Runs as | A plugin or mod, or [ViaProxy](https://github.com/ViaVersion/ViaProxy) | A program or library on Linux, a program on Windows | A program on Linux, macOS and Windows, or a library in Rust |
-| New versions of Minecraft | First | Compiled again | [Ported](docs/how-it-works.md#staying-up-to-date), mostly by the transpiler |
+| | [ViaVersion](https://github.com/ViaVersion/ViaVersion) | Vivianite |
+| --- | --- | --- |
+| **Take it if** | you run one server with Paper or Fabric, or plugins that use its API | you run Gate, or want the translation in a program of its own |
+| What it is | The original, in Java | The same translation, [byte by byte](#real-clients-not-only-tests), ported to Rust |
+| Needs Java | Yes | No |
+| Runs as | A plugin or mod, or a program with [ViaProxy](https://github.com/ViaVersion/ViaProxy) | A program on Linux, macOS and Windows, or a library in Rust |
+| Servers | From the first versions on, with ViaProxy | 1.8 to 26.4.1 |
+| New versions of Minecraft | First | [Ported](docs/how-it-works.md#staying-up-to-date), mostly by the transpiler |
 
 ## Join in
 
