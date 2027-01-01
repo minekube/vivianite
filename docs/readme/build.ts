@@ -44,11 +44,11 @@ const nameOf = (pair: string) => pair.replace("-on-", " on ")
 const readmeText = ({ results }: Latest) => {
   const found = smallestLimits(results), { memory_mb, processors } = results.scene, [client, server] = MAIN.split("-on-")
   const others = found && [["vialite", found.vialite], ["ViaProxy", found.viaproxy]].flatMap(([name, cell]) =>
-    typeof cell === "object" && cell.value ? [`${name} needs ${cell.value.median.toLocaleString("en-US")} MB for them`] : [])
+    typeof cell === "object" && cell.value ? [`${name} ${cell.value.median.toLocaleString("en-US")} MB`] : [])
   return [
     `## ${found ? `${found.players} players in ${found.own}` : "In numbers"}`,
     ...(results.status === "trial" ? [SAMPLE] : []),
-    ...(found ? [`A container with ${found.own} of memory is enough for ${found.players} players in our benchmark. ${others!.join(", and ")}${others!.length ? ", with the best heap we found." : ""}`.trim()] : []),
+    ...(found ? [`A container with ${found.own} of memory is enough for ${found.players} players in our benchmark. ${others!.length ? `With the best heap we found, ${others!.join(" and ").replace(" ", " needs ")}.` : ""}`.trim()] : []),
     themed("docs/images", "smallest", `The smallest container for ${found?.players ?? mostPlayers(results)} players, see the table below`),
     overview(results),
     `Less is better. Clients of ${client} play on a server of ${server}: what a real client and a real server said was recorded, and is played again for each player. Each proxy has ${processors} processors and, except in the first two rows, ${memory_mb.toLocaleString("en-US")} MB. vialite and ViaProxy run with a tuned heap here. The size of ViaProxy is without the Java that it needs. Measured on ${results.date} on ${results.machine.name}, and a real server with real players will differ.`,

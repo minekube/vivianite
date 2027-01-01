@@ -94,7 +94,7 @@ const rowsOf = (results: Results, pair: string, systems: ReadonlyArray<System>) 
       const { id } = system
       const value = results.summary.find((it) => it.metric === metric && it.system === id && it.pair === pair && it.players === players)
       // The median of the good runs would hide that one wasn't
-      if (players !== undefined && metric !== "smallest_limit" && value && value.runs < ROUNDS) return { system, instead: lostAt(results, id, pair, players) ? "lost players" : "too few runs" }
+      if (players !== undefined && metric !== "smallest_limit" && value && value.runs < (results.status === "trial" ? 1 : ROUNDS)) return { system, instead: lostAt(results, id, pair, players) ? "lost players" : "too few runs" }
       if (value) return { system, value, instead: "" }
       if (metric === "smallest_limit") return { system, instead: id === "vialite" || id === "viaproxy" ? "see tuned" : `not with ${whole.format(results.scene.memory_mb)} MB` }
       return { system, instead: players !== undefined && lostAt(results, id, pair, players) ? "lost players" : "not measured" }
@@ -229,7 +229,7 @@ export const remarks = (results: Results) =>
     const runs = scenesOf(results, id, pair), bad = runs.filter((run) => run.problem)
     const steps = pair === MAIN ? results.scene.steps : results.scene.other_steps
     return [
-      ...(bad.length ? [`${short} lost players in ${bad.length} of ${runs.length} runs of ${nameOf(pair)}: ${bad[0]!.problem}.`] : []),
+      ...(bad.length ? [`${short} lost players in ${bad.length} of ${runs.length} runs of ${nameOf(pair)}: ${bad[0]!.problem!.replace(/: \[.*$/, "")}.`] : []),
       ...steps.flatMap(({ players }) => {
         const most = Math.max(0, ...runs.flatMap((run) => run.steps?.filter((it) => it.players === players).map((it) => it.held_back) ?? []))
         return most > 0.05 ? [`With ${players} players of ${nameOf(pair)}, ${short} had to wait for a processor in up to ${Math.round(most * 100)} % of the time, so its round trips are partly waiting.`] : []

@@ -61,7 +61,8 @@ const lanes = Array.from({ length: LANES }, (_, index): Lane => {
   return { index, ...(isPinned ? { pinned: { proxy: group(2 * index), players: group(2 * index + 1) } } : {}) }
 })
 const [IDLE, REST] = [6, 8]
-const LIMITS = [6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512, 640, 768, 1024, 1536, MEMORY]
+// Docker allows 6 MiB at least
+const LIMITS = [8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256, 320, 384, 512, 640, 768, 1024, 1536, MEMORY]
 /** Pages of 4 kB in a second. With more of them the proxy reads its own program from the disk all the time. */
 const THRASHING = 250
 /** Less than this of what it should has gone through, as the proxy didn't take it */
@@ -99,8 +100,8 @@ const makeImages = Effect.gen(function*() {
   yield* Effect.forEach([["tools", "glibc", "vivianite-load"], ["vivianite-musl", "musl", "vivianite"], ["vivianite-glibc", "glibc", "vivianite"], ["vialite"], ["viaproxy"]], ([image, from, program]) => Effect.gen(function*() {
     const own = join(context, image!)
     mkdirSync(own, { recursive: true })
-    if (from) yield* file(() => cp(join(built, from, "release", program!), join(own, program!)))
-    yield* docker("build", "-q", "-t", `vivbench-${image}`, "--build-arg", `ARCH=${architecture}`, "--build-arg", `SHA256=${VIALITE}`, "-f", join(images, `${image}.Dockerfile`), own)
+    if (from) yield* file(() => cp(join(built, from, "release", program!), join(own, program!), { preserveTimestamps: true }))
+    yield* docker("build", "-q", "--provenance", "false", "-t", `vivbench-${image}`, "--build-arg", `ARCH=${architecture}`, "--build-arg", `SHA256=${VIALITE}`, "-f", join(images, `${image}.Dockerfile`), own)
   }), { concurrency: 5, discard: true })
 })
 
@@ -144,10 +145,12 @@ const play = (it: Play, lane: Lane) =>
     const watch = yield* container(`${lane.index}-watch`, ["--cgroupns", "host", "-v", "/sys/fs/cgroup:/cg:ro", "--pid", `container:${proxy}`, "--network", `container:${proxy}`, "--cap-add", "SYS_PTRACE", "-v", `${images}/watch.sh:/watch.sh:ro`, "--entrypoint", "bash"],
       "vivbench-tools", ["/watch.sh", (yield* inspect(proxy)).Id, (yield* inspect(players)).Id])
     yield* quietly(docker("start", watch))
+    // Who only collects garbage would keep everybody waiting for many minutes. Usually a join takes less than half a second.
+    const patience = it.idle + it.rest + it.steps.reduce((sum, step) => sum + step.warm_up + step.seconds, 0) + it.steps.at(-1)!.players * 0.4 + 30
     const late = yield* Effect.raceAllFirst([
       docker("wait", players).pipe(Effect.as(false)),
       docker("wait", proxy).pipe(Effect.andThen(Effect.sleep("3 seconds")), Effect.as(false)),
-      Effect.sleep("10 minutes").pipe(Effect.as(true))
+      Effect.sleep(`${patience} seconds`).pipe(Effect.as(true))
     ])
     const { State: state } = yield* inspect(proxy), { State: played } = yield* inspect(players)
     const log = yield* docker("logs", players), said = events(log)
@@ -160,6 +163,9 @@ const play = (it: Play, lane: Lane) =>
       : log.split("\n").findLast((line) => line !== "" && !line.startsWith("{") && !line.startsWith("note:"))?.slice(0, 300) ?? "unknown"
     return { load: rounded(load), started: Date.parse(state.StartedAt), said, samples: samples(yield* docker("logs", watch)), problem, proxyLog }
   }))
+
+/** The steps of Via load with several threads, and sometimes one is missing then until the next start. So who throws a player out gets a second chance, whichever system it is. */
+const wasThrownOut = ({ problem }: { readonly problem?: string | undefined }) => /was closed|reset by peer/.test(problem ?? "")
 
 type Played = Effect.Success<ReturnType<typeof play>>
 
@@ -202,8 +208,10 @@ const describe = Effect.fn("describe")(function*(variant: Variant) {
     return rounded(Number(bytes) / 1e6)
   })
   const found = yield* inspect(image)
+  // Its id changes when Docker builds the same again
+  const imageHash = new Bun.CryptoHasher("sha256").update(JSON.stringify(found.RootFS.Layers)).digest("hex")
   return {
-    id: variant.id, name: variant.name, version: variant.version, command: [...found.Config.Entrypoint, ...variant.command("<version>", variant.flags, "<server>")], image: found.Id,
+    id: variant.id, name: variant.name, version: variant.version, command: [...found.Config.Entrypoint, ...variant.command("<version>", variant.flags, "<server>")], image: imageHash,
     image_mb: yield* size("/image", []), program_mb: yield* size(`/image${variant.program}`, ["L"])
   } as System
 })
@@ -274,8 +282,14 @@ const main = Effect.gen(function*() {
   const scene = (variant: Variant, pair: string, round: number) => Effect.fn("scene")(function*(lane: Lane) {
     if (ofKind("scene", variant.id, pair, round)) return
     const it: Play = { variant, pair, flags: variant.flags, memory: MEMORY, steps: pair === MAIN ? STEPS : OTHER_STEPS, idle: IDLE, rest: REST }
-    const result = yield* play(it, lane), run = toScene(it, round, result)
+    let result = yield* play(it, lane), run = toScene(it, round, result)
     yield* keep(run)
+    if (wasThrownOut(run)) {
+      yield* say(`scene ${round} ${pair} ${variant.id}, once more:${explain(result)}`, lane)
+      result = yield* play(it, lane)
+      run = toScene(it, round, result)
+      yield* keep(run)
+    }
     const lines = run.steps.map((step) => `\n    ${step.players}: ${step.container_mb} MB (rss ${step.rss_mb}), ${step.cpu_ms_per_player_second} ms cpu, trip ${step.trip_median_ms} / ${step.trip_p99_ms} / ${step.trip_max_ms} ms, join ${step.join_median_ms} ms, sent ${step.sent}, received ${step.received}, held back ${step.held_back} / ${step.players_held_back}`)
     yield* say(`scene ${round} ${pair} ${variant.id}: idle ${run.idle_mb} MB, left ${run.left_mb} MB, load ${run.load}, packets ${run.join_packets} + ${run.round_packets}${lines.join("")}${explain(result)}`, lane)
   })
@@ -290,7 +304,8 @@ const main = Effect.gen(function*() {
       const known = runs.find((run) => run.kind === "limit" && run.system === variant.id && run.players === players && run.limit_mb === limit && `${run.flags}` === `${flags}` && run.round === round)
       if (known?.kind === "limit") return known.enough
       const it: Play = { variant, pair: MAIN, flags, memory: limit, steps: [{ players, ...LIMIT_STEP }], idle: 0, rest: 0 }
-      const result = yield* play(it, lane), [step] = steps(result.samples, result.said)
+      const first = yield* play(it, lane), result = wasThrownOut(first) ? yield* play(it, lane) : first
+      const [step] = steps(result.samples, result.said)
       const end = timeOf(result.said, "step"), again = end ? refaults(result.samples, end - LIMIT_STEP.seconds * 1000, end) : 0
       // The same loop is at another place in a shorter run, so somewhat less can be sent then
       const enough = !result.problem && step !== undefined && step.trip_median_ms <= 2 * trip + 20 && again <= THRASHING && step.sent >= ENOUGH * 0.8 * packets

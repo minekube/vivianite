@@ -164,7 +164,8 @@ async fn join(play: &Arc<Play>, player: usize, proxy: &str) -> Duration {
             task.players[player].joined.notify_one();
         }
     });
-    timeout(PATIENCE, play.players[player].joined.notified()).await.expect("a player doesn't get into the world");
+    let joined = timeout(PATIENCE, play.players[player].joined.notified()).await;
+    assert!(joined.is_ok(), "a player doesn't get into the world within {} seconds", PATIENCE.as_secs());
     assert!(play.gone.lock().unwrap().is_empty(), "a player doesn't get into the world: {:?}", play.gone.lock().unwrap());
     start.elapsed()
 }

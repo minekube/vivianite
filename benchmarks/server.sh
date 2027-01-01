@@ -20,7 +20,7 @@ pack)
   trap 'rm -rf "$folder"' EXIT
   mkdir -p "$folder/vivbench/benchmarks/results" "$folder/vivbench/target/bench"/{glibc,musl}/release
   cp -R ./*.ts package.json bun.lock tsconfig.json server.sh images sessions "$folder/vivbench/benchmarks/"
-  [ ! -f expected.json ] || cp expected.json "$folder/vivbench/benchmarks/"
+  [ ! -f results/tries/expected.json ] || cp results/tries/expected.json "$folder/vivbench/benchmarks/"
   cp "$built/amd64/built.json" "$folder/vivbench/target/bench/"
   cp "$built"/amd64/glibc/release/vivianite{,-load} "$folder/vivbench/target/bench/glibc/release/"
   cp "$built/amd64/musl/release/vivianite" "$folder/vivbench/target/bench/musl/release/"

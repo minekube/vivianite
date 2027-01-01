@@ -51,6 +51,8 @@ The recordings aren't in the repository, as they contain parts of the game. `VIV
 
 All of that is repeated three times with another order of the systems. The starts and the smallest containers are runs of their own.
 
+**Who throws a player out gets a second chance**, whichever system it is. The reason is a race in ViaVersion: in a few of a hundred starts, one of its steps isn't loaded, and older clients can't join until the next start. `runs` has both, and RESULTS.md names it.
+
 ## What the numbers mean
 
 MB are 1,000,000 bytes everywhere, also in the limits.
@@ -80,7 +82,7 @@ benchmarks/server.sh run root@<address> "Hetzner CCX43, 16 dedicated vCPUs (AMD 
 ```
 
 Two proxies are measured at the same time there (`lanes` in the results), each on 4 processors of its own, with 4 others for its players. They never have the same image, as they would share its files in memory. The most important numbers come first, so what is
-there when somebody ends it can be used. `expected.json` beside it, if it is there, is an earlier file: the search for the smallest containers begins with its numbers.
+there when somebody ends it can be used. If `results/tries/expected.json` is there, an earlier file, the search for the smallest containers begins with its numbers.
 
 ## The format of the results
 
