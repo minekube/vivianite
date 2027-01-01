@@ -160,7 +160,7 @@ Thanks as well to RK_01 for [ViaProxy](https://github.com/ViaVersion/ViaProxy), 
   <a href="https://github.com/minekube/geyserite"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-geyserite-dark.svg"><img src="docs/images/see-geyserite-light.svg" alt="Geyserite: Bedrock players on Java servers" width="400"></picture></a>
   <a href="https://connect.minekube.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-connect-dark.svg"><img src="docs/images/see-connect-light.svg" alt="Connect: put any Minecraft server online" width="400"></picture></a>
   <a href="https://github.com/minekube/minekube"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-minekube-dark.svg"><img src="docs/images/see-minekube-light.svg" alt="Minekube: the open way to build game platforms" width="400"></picture></a>
-  <a href="https://github.com/minekube/craftless"><img src="docs/images/see-craftless.webp" alt="Craftless: real Minecraft clients, played by agents and tests" width="400"></a>
+  <a href="https://github.com/minekube/minekube/tree/main/packages/platform/client"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-client-dark.svg"><img src="docs/images/see-client-light.svg" alt="Client: the Minecraft client, open to your code, coming with Minekube" width="400"></picture></a>
 </p>
 
 And everything else on [github.com/minekube](https://github.com/minekube).
