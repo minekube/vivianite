@@ -1,0 +1,38 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "description": "Only what is built and shipped. Everything in upstream/ and tools/ belongs to the version of ViaVersion that is ported, and moves with it by hand",
+  "enabledManagers": ["cargo", "dockerfile", "github-actions", "rust-toolchain"],
+  "git-submodules": { "enabled": false },
+  "ignorePaths": ["upstream/**", "tools/**", "benchmarks/**"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "7 days",
+  "updateNotScheduled": false,
+  "prConcurrentLimit": 3,
+  "labels": ["dependencies"],
+  "rebaseWhen": "conflicted",
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "One pull request a week for the crates",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Rust crates"
+    },
+    {
+      "description": "zlib decides the bytes that old clients get, which are compared with Java",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["flate2", "miniz_oxide"],
+      "groupName": "zlib",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The Rust version, everywhere at once",
+      "matchPackageNames": ["rust", "rust-lang/rust"],
+      "groupName": "Rust",
+      "dependencyDashboardApproval": true
+    },
+    { "matchManagers": ["github-actions"], "groupName": "GitHub Actions" }
+  ]
+}

@@ -1,0 +1,52 @@
+name: Release Please
+
+# Keeps a pull request open with the next version and its changelog. Merging it is the release: this workflow then
+# makes the tag and a draft of the GitHub release, and release.yml fills and publishes it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    # One after the other. Not for the whole workflow, or a push would wait for the builds of a release
+    concurrency: release-please
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      actions: write
+    outputs:
+      tag: ${{ steps.release.outputs.release_created == 'true' && steps.release.outputs.tag_name || '' }}
+
+    steps:
+      - name: Update the pull request, or release what was merged
+        id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: .release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      # GitHub starts nothing for what GITHUB_TOKEN pushes, except when it is asked to. So no other token is needed
+      - name: Start CI for the pull request
+        if: steps.release.outputs.pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.release.outputs.pr || '{}').headBranchName }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+  release:
+    name: Release
+    needs: release-please
+    if: needs.release-please.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}

@@ -1,0 +1,9 @@
+# Only what the build reads
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!NOTICE
+!crates
+!rust-toolchain.toml
+!tools/licenses.sh

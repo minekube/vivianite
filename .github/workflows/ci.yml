@@ -1,11 +1,13 @@
 name: CI
 
-# Only pull requests: main gets nothing that didn't pass here, and the minutes are shared by the whole organisation
 on:
+  push:
+    branches: [main]
   pull_request:
-    paths: ["crates/**", "Cargo.*", "clippy.toml", "rust-toolchain.toml", "tools/port-analyzer/**", ".github/workflows/ci.yml"]
+  merge_group:
   workflow_dispatch:
 
+# A newer push makes the older run pointless
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -13,16 +15,75 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  check:
-    # One job, as each one is rounded up to a minute and has to compile again
-    name: Tests, clippy, format
-    if: ${{ !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
+  # Also compares what the running Java of ViaVersion answered, which is stored in the repository
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: test
+
+      - name: Run the tests
+        run: cargo test --workspace --locked
+
+  lint:
+    name: Format, lints and packages
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install --no-self-update
-      - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: lint
+
+      - name: Check the format
+        run: cargo fmt --check
+
+      - name: Look for mistakes
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-deny@0.22.3
+          fallback: none
+
+      - name: Check the packages and their licenses
+        run: cargo deny --locked check bans licenses sources
+
+      - name: Write the licenses of a release
+        run: tools/licenses.sh > /dev/null
+
+  # The same program on the other systems: its tests run there, and what only Linux has would not compile
+  systems:
+    name: Tests on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-latest, macos-15]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: ${{ matrix.runner }}
+
+      - name: Run the tests of the program
+        run: cargo test --package vivianite-proxy --locked
