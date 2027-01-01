@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" role="img" color="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, &#34;Segoe UI&#34;, &#34;Noto Sans&#34;, Helvetica, Arial, sans-serif">
+<title>Craftless: The real game, played by programs</title>
+<defs><radialGradient id="glow" cx=".5" cy=".4" r=".62"><stop stop-color="#3c3553"/><stop offset="1" stop-color="#16191f"/></radialGradient></defs>
+<rect x="0.5" y="0.5" width="479" height="269" fill="url(#glow)" rx="16" stroke="#3d444d"/>
+<rect x="118" y="24" width="244" height="152" fill="#0d1117" rx="10" stroke="#3d444d"/>
+<rect x="118" y="24" width="244" height="24" fill="#21262d" rx="10"/>
+<circle cx="134" cy="36" r="4" fill="#f0655b"/>
+<circle cx="149" cy="36" r="4" fill="#f3bd4f"/>
+<circle cx="164" cy="36" r="4" fill="#5fc35a"/>
+<rect x="134" y="66" width="64" height="6" fill="#35d6b4" rx="3"/>
+<rect x="134" y="82" width="96" height="6" fill="#8b949e" rx="3"/>
+<rect x="134" y="98" width="44" height="6" fill="#35d6b4" rx="3"/>
+<rect x="134" y="114" width="78" height="6" fill="#8b949e" rx="3"/>
+<rect x="134" y="130" width="58" height="6" fill="#35d6b4" rx="3"/>
+<rect x="134" y="146" width="88" height="6" fill="#8b949e" rx="3"/>
+<path fill="#67c1e4" stroke="#67c1e4" stroke-width=".6" d="M229.9 99.0L242.5 106.3L229.9 113.6L217.3 106.3Z"/><path fill="#3cb0dc" stroke="#3cb0dc" stroke-width=".6" d="M217.3 106.3L229.9 113.6L229.9 128.2L217.3 120.9Z"/><path fill="#2b7f9e" stroke="#2b7f9e" stroke-width=".6" d="M242.5 106.3L229.9 113.6L229.9 128.2L242.5 120.9Z"/>
+<path fill="#67c1e4" stroke="#67c1e4" stroke-width=".6" d="M350.1 99.0L362.7 106.3L350.1 113.6L337.5 106.3Z"/><path fill="#3cb0dc" stroke="#3cb0dc" stroke-width=".6" d="M337.5 106.3L350.1 113.6L350.1 128.2L337.5 120.9Z"/><path fill="#2b7f9e" stroke="#2b7f9e" stroke-width=".6" d="M362.7 106.3L350.1 113.6L350.1 128.2L362.7 120.9Z"/>
+<path fill="#73d0f2" stroke="#73d0f2" stroke-width=".6" d="M290.0 52.0L338.5 80.0L290.0 108.0L241.5 80.0Z"/><path fill="#4cc3ee" stroke="#4cc3ee" stroke-width=".6" d="M241.5 80.0L290.0 108.0L290.0 164.0L241.5 136.0Z"/><path fill="#378cab" stroke="#378cab" stroke-width=".6" d="M338.5 80.0L290.0 108.0L290.0 164.0L338.5 136.0Z"/>
+<g transform="matrix(.866 .5 0 1 241.5 80)"><circle cx="13" cy="27" r="5.5" fill="#12303d"/><circle cx="11.4" cy="25" r="2" fill="#ffffff"/><circle cx="35" cy="27" r="5.5" fill="#12303d"/><circle cx="33.4" cy="25" r="2" fill="#ffffff"/><path d="M20 35q4 4 8 0" fill="none" stroke="#12303d" stroke-width="2.2" stroke-linecap="round"/><path d="M5 35h5M39 35h5" stroke="#f08cb4" stroke-width="3.5" stroke-linecap="round"/></g>
+<text x="24" y="226" font-size="25" font-weight="700" fill="#ffffff" text-anchor="start">Craftless</text>
+<text x="24" y="251" font-size="17" font-weight="400" fill="#c3cad3" text-anchor="start">The real game, played by programs</text>
+<path d="M440 219h14m-6 -6l6 6l-6 6" fill="none" stroke="#c3cad3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

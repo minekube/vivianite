@@ -153,6 +153,17 @@ down to the last byte, and they give it to everyone. We only translated their wo
 Thanks as well to RK_01 for [ViaProxy](https://github.com/ViaVersion/ViaProxy), which showed how all of it works as a program of its own, to Lenni0451 for
 [MCStructs](https://github.com/Lenni0451/MCStructs), and to Steveice10 for the NBT library that became [ViaNBT](https://github.com/ViaVersion/ViaNBT).
 
+## See also
+
+<p align="center">
+  <a href="https://github.com/minekube/gate"><img src="docs/images/see-gate.svg" alt="Gate: the proxy for your network, Java and Bedrock" width="400"></a>
+  <a href="https://github.com/minekube/geyserite"><img src="docs/images/see-geyserite.svg" alt="Geyserite: Bedrock players on your Java server" width="400"></a>
+  <a href="https://connect.minekube.com"><img src="docs/images/see-connect.svg" alt="Connect: your server at home, online for everyone" width="400"></a>
+  <a href="https://github.com/minekube/minekube"><img src="docs/images/see-minekube.svg" alt="Minekube: the open way to build game platforms" width="400"></a>
+  <a href="https://github.com/minekube/craftless"><img src="docs/images/see-craftless.svg" alt="Craftless: the real game, played by programs" width="400"></a>
+  <a href="https://github.com/minekube"><img src="docs/images/see-more.svg" alt="All our projects on GitHub" width="400"></a>
+</p>
+
 ## License
 
 Vivianite is under the [GNU General Public License](LICENSE), version 3 or any later version, as the projects it is ported from. You may use it for everything, also for a server that
