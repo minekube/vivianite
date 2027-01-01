@@ -28,11 +28,6 @@ impl Queued {
         Ok(Self { body: Squeezed::new(&body), length: body.len(), direction, id: wrapper.id(), packet_type: wrapper.packet_type(), skips })
     }
 
-    /// How many bytes it needs
-    pub(crate) fn len(&self) -> usize {
-        self.body.len() + size_of::<Self>()
-    }
-
     /// For the client, as another kind of packet
     pub(crate) fn as_type(wrapper: &Wrapper<'_>, packet_type: PacketType) -> Result<Self, Error> {
         Ok(Self { id: packet_type.id.into(), packet_type: Some(packet_type), ..Self::new(wrapper, Direction::Clientbound, true)? })
@@ -60,7 +55,8 @@ pub(crate) struct Queue {
 
 impl Queue {
     pub(crate) fn add(&mut self, packet: Queued) -> Result<(), Error> {
-        self.bytes += packet.len();
+        // As they are when they leave. Packed, some bytes of a server could stand for gigabytes.
+        self.bytes += packet.length + size_of::<Queued>();
         if self.bytes > MAX_BYTES {
             return Err(ErrorKind::Limit("packets that wait").into());
         }
