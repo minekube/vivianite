@@ -106,12 +106,12 @@ Several servers and more settings go into a file, see the [configuration](https:
 
 The unchanged game joined real servers through Vivianite, and everything that came in was recorded. ViaVersion got the same recording, and both gave the same bytes.
 
-- **Shown everything:** the server shows a client each block, item, entity, particle and sound it knows. 18 versions from 1.7.10 to 26.4.1 on a server with 26.4.1, and
-  18 more pairs with servers from 1.8.8 to 1.21.4.
+- **Shown everything:** the server shows a client each block, item, entity, particle and sound it knows. 19 versions from 1.7.10 to 26.4.1 on a server with 26.4.1, and
+  20 more pairs with servers from 1.8.8 to 1.21.4.
 - **Played:** in 19 pairs, such as 1.7.10 on 26.4.1, the client walked, dug, built, used chests, crafted, fought, rode and died, and the server was asked whether that arrived.
 
 These clients ran in containers without a screen and without accounts of Mojang, so they say nothing about how it looks. They found what invented packets had not,
-[four mistakes of ours](docs/plan.md#real-clients-31-december-2026), and why clients before 26.4 [couldn't join](docs/decisions.md) a server with 26.4.1 that compresses, with the original as well.
+[four mistakes of ours](docs/plan.md#real-clients-1-january-2027), and why clients before 26.4 [couldn't join](docs/decisions.md) a server with 26.4.1 that compresses, with the original as well.
 
 ## How it works
 

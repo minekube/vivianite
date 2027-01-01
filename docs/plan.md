@@ -211,11 +211,11 @@ garbage collection is not in it). `tools/java-oracle/Chains.java` and the exampl
 - A new connection with 50 steps has 6.4 KB, and 34 KB with 200 entities. That is without items, registries and chunks. Not compared with Java yet.
 - This says nothing about chunks, items and text, which need more time and have only been compared for 26.3 and 26.4.
 
-### Real clients (31 December 2026)
+### Real clients (1 January 2027)
 
 Each session was recorded, and Java (ViaVersion 5.13.2) gives the same bytes for all of it. Nobody has looked at a picture: the clients draw nothing.
 
-- **The game as it is sold, shown everything the server knows** (`bun run join`), on 26.4.1: 1.7.10, 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.18.2, 1.19.4, 1.20.1, 1.20.4,
+- **The game as it is sold, shown everything the server knows** (`bun run join`), on 26.4.1: 1.7.10, 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1, 1.20.4,
   1.20.6, 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3, and 26.4.1, whose bytes go through unread. 26.4.1 on servers of 1.8.8, 1.12.2, 1.14.4, 1.16.5, 1.18.2,
   1.20.1, 1.20.6 and 1.21.4. On 1.21.4: 1.8.9, 1.20.6 and 1.21.11. On 1.20.6: 1.7.10. On 1.16.5: 1.8.9 and 1.21.4. On 1.12.2: 1.8.9, 1.16.5
   and 1.20.4. On 1.8.8: 1.7.10, 1.12.2 and 1.21.4. With Gate 0.87.0 in front: 1.21.4 on 26.4.1, without a recording.

@@ -50,7 +50,7 @@ of the Java it stands for, so that nobody misses it when that changes. What is g
 | --- | --- |
 | The oracle | For each of the 102 steps, and for long chains such as 1.7.2 on 26.4.1, the running Java and Vivianite get the same invented sessions and have to give the same bytes. The answers of Java are in the repository, so every test run compares them |
 | Coverage | The oracle counts whether each handler really ran, as a packet that is refused early proves nothing |
-| [Real clients](plan.md#real-clients-31-december-2026) | The unchanged game joins and plays on real servers. Everything is recorded, and Java has to make the same of it |
+| [Real clients](plan.md#real-clients-1-january-2027) | The unchanged game joins and plays on real servers. Everything is recorded, and Java has to make the same of it |
 | Broken on purpose | We break the code in a few places and look whether the comparison notices. If not, the comparison gets better first |
 | The port analyzer | Which Java file has its counterpart, and at which content |
 
