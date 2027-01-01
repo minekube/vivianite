@@ -99,7 +99,7 @@ It can also tell [OpenTelemetry](docs/telemetry.md) who plays with which version
 
 **What doesn't:**
 
-- **Servers older than 1.8.** [vialite](https://github.com/minekube/vialite) still does that, and Gate can start it instead.
+- **Servers older than 1.8.** Only the retired [vialite](https://github.com/minekube/vialite) can do that. It gets no more updates, but Gate can [still start it](https://connect.minekube.com/vivianite/from-vialite#servers-older-than-1-8).
 - **Plugins that use the Java API of ViaVersion** don't find it.
 - It is no plugin for Paper or Velocity. There, [ViaVersion](https://modrinth.com/plugin/viaversion) itself is the right choice.
 
@@ -152,6 +152,18 @@ down to the last byte, and they give it to everyone. We only translated their wo
 
 Thanks as well to RK_01 for [ViaProxy](https://github.com/ViaVersion/ViaProxy), which showed how all of it works as a program of its own, to Lenni0451 for
 [MCStructs](https://github.com/Lenni0451/MCStructs), and to Steveice10 for the NBT library that became [ViaNBT](https://github.com/ViaVersion/ViaNBT).
+
+## See also
+
+<p align="center">
+  <a href="https://github.com/minekube/gate"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-gate-dark.svg"><img src="docs/images/see-gate-light.svg" alt="Gate: the lightweight Minecraft proxy" width="400"></picture></a>
+  <a href="https://github.com/minekube/geyserite"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-geyserite-dark.svg"><img src="docs/images/see-geyserite-light.svg" alt="Geyserite: Bedrock players on Java servers" width="400"></picture></a>
+  <a href="https://connect.minekube.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-connect-dark.svg"><img src="docs/images/see-connect-light.svg" alt="Connect: put any Minecraft server online" width="400"></picture></a>
+  <a href="https://github.com/minekube/minekube"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-minekube-dark.svg"><img src="docs/images/see-minekube-light.svg" alt="Minekube: the open way to build game platforms" width="400"></picture></a>
+  <a href="https://github.com/minekube/minekube/tree/main/packages/platform/client"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-client-dark.svg"><img src="docs/images/see-client-light.svg" alt="Client: the Minecraft client, open to your code, coming with Minekube" width="400"></picture></a>
+</p>
+
+And everything else on [github.com/minekube](https://github.com/minekube).
 
 ## License
 
