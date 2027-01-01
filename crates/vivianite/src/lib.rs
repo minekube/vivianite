@@ -34,6 +34,7 @@ mod route;
 mod rsa;
 mod shared;
 mod sine;
+mod squeezed;
 mod state;
 mod text;
 pub mod types;
