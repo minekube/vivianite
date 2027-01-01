@@ -97,6 +97,11 @@ impl ComponentTester {
         Ok(output)
     }
 
+    /// Whether the component has items inside
+    pub fn has_items(&self, id: i32) -> Result<bool, Error> {
+        Ok(matches!(self.component(id)?.content, Content::Items(_)))
+    }
+
     /// `None` if Java can't hash it
     pub fn hash(&self, id: i32, bytes: &[u8], synced: &dyn SyncedNames) -> Result<Option<u32>, Error> {
         let component = self.component(id)?;

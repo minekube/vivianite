@@ -192,8 +192,9 @@ fn components() {
             let data = bytes(&line[6]);
             check("values", show(tester.again(id, &mut Input::new(&data, 512))), &line[7]);
             if line[7] != "error" && line[8] != "?" {
-                // Air with an amount has a hash of its own, but is written as nothing
-                let hash = tester.hash(id, &if line[7] == "00" { data } else { bytes(&line[7]) }, &sent);
+                // Air with an amount has a hash of its own, also in a list of items, but is written as nothing
+                let is_as_read = line[7] == "00" || tester.has_items(id).unwrap();
+                let hash = tester.hash(id, &if is_as_read { data } else { bytes(&line[7]) }, &sent);
                 check("hashes", hash.map_or("error".into(), |it| it.map_or("-".into(), |it| (it as i32).to_string())), &line[8]);
             }
         } else {
