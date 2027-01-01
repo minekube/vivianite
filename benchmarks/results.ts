@@ -111,6 +111,8 @@ export const Summary = Schema.Struct({
   flags: Optional(Schema.Array(Schema.String))
 })
 
+const Step = Schema.Struct({ players: Schema.Number, warm_up: Schema.Number, seconds: Schema.Number })
+
 export const Results = Schema.Struct({
   schema: Schema.Literal(1),
   status: Schema.Literals(["trial", "final"]),
@@ -123,8 +125,12 @@ export const Results = Schema.Struct({
   machine: Machine,
   scene: Schema.Struct({
     processors: Schema.Number, memory_mb: Schema.Number,
+    /** How many proxies were measured at the same time, and whether each had processors of its own */
+    lanes: Schema.Number, pinned: Schema.Boolean,
     /** Of 20 players and of 100: how long they play before anything counts, and how long it counts then, in seconds */
-    steps: Schema.Array(Schema.Struct({ players: Schema.Number, warm_up: Schema.Number, seconds: Schema.Number }))
+    steps: Schema.Array(Step),
+    /** The same for all pairs but the one in the headline */
+    other_steps: Schema.Array(Step)
   }),
   sessions: Schema.Array(Session),
   systems: Schema.Array(System),
@@ -169,7 +175,7 @@ export const smallestLimit = (runs: ReadonlyArray<Run>, system: string, players:
     .map((it) => it[0]!).sort((a, b) => a.limit_mb - b.limit_mb)[0]
 }
 
-/** The numbers that count, out of all runs. Who has lost a player in a run isn't in any number of it. */
+/** The numbers that count, out of all runs. Who has lost a player has numbers only for what was done before that. */
 export const summarize = (runs: ReadonlyArray<Run>): Array<Summary> => {
   const found = new Map<string, { summary: Omit<Summary, "median" | "min" | "max" | "runs">; values: Array<number> }>()
   const add = (metric: string, unit: string, { pair, system }: Run, value: number | undefined, players?: number) => {
@@ -180,12 +186,12 @@ export const summarize = (runs: ReadonlyArray<Run>): Array<Summary> => {
     found.set(key, entry)
   }
   for (const run of runs) {
-    if (run.problem) continue
+    if (run.problem && run.kind !== "scene") continue
     if (run.kind === "scene") {
       const most = run.steps.at(-1)?.players
       add("memory_idle", "MB", run, run.idle_mb)
       add("rss_idle", "MB", run, run.idle_rss_mb)
-      add("memory_left", "MB", run, run.left_mb, most)
+      if (!run.problem) add("memory_left", "MB", run, run.left_mb, most)
       for (const step of run.steps) {
         add("memory_playing", "MB", run, step.container_mb, step.players)
         add("rss_playing", "MB", run, step.rss_mb, step.players)
@@ -217,24 +223,25 @@ export const summarize = (runs: ReadonlyArray<Run>): Array<Summary> => {
 /** All do the same with the same packets, except for the few that Via sends by its own clock. Who differs by more has dropped some. */
 const SAME = 0.01
 
-/** Why these results are only a trial */
+/** What is missing. With anything of the pair in the headline they are only a trial, and another pair isn't shown then. */
 export const whyTrial = (results: Omit<Results, "status" | "missing" | "summary">, plan: ReadonlyArray<{ readonly kind: Run["kind"]; readonly system: string; readonly pair: string; readonly players?: number }>) => {
-  const reasons: Array<string> = []
-  if (!results.clean) reasons.push("the checkout had changes that are in no commit")
+  const reasons: Array<{ pair: string; why: string }> = []
+  const say = (pair: string, why: string) => reasons.push({ pair, why })
+  if (!results.clean) say(MAIN, "the checkout had changes that are in no commit")
   for (const { kind, pair, players, system } of plan) {
     const own = results.runs.filter((run) => run.kind === kind && run.system === system && run.pair === pair)
     if (kind === "limit") {
       // None is enough for who loses players with the whole memory. Then that is the result.
       const failsAnyway = results.runs.some((run) => run.kind === "scene" && run.system === system && run.pair === pair && run.problem)
-      if (!smallestLimit(results.runs, system, players!, ROUNDS) && !failsAnyway) reasons.push(`the smallest limit of ${system} with ${players} players has no ${ROUNDS} runs`)
-    } else if (own.length < ROUNDS) reasons.push(`${kind} of ${system}, ${pair}: ${own.length} of ${ROUNDS} runs`)
+      if (!smallestLimit(results.runs, system, players!, ROUNDS) && !failsAnyway) say(pair, `the smallest limit of ${system} with ${players} players has no ${ROUNDS} runs`)
+    } else if (own.length < ROUNDS) say(pair, `${kind} of ${system}, ${pair}: ${own.length} of ${ROUNDS} runs`)
   }
   for (const pair of new Set(plan.map((it) => it.pair))) {
     for (const name of ["join_packets", "round_packets"] as const) {
       const runs = results.runs.filter((run): run is SceneRun => run.kind === "scene" && run.pair === pair && run[name] !== undefined)
       const usual = median(runs.map((run) => run[name]!))
       for (const run of runs) {
-        if (Math.abs(run[name]! / usual - 1) > SAME) reasons.push(`${name} of ${run.system}, ${pair}, round ${run.round}: ${run[name]}, and ${usual} of the others`)
+        if (Math.abs(run[name]! / usual - 1) > SAME) say(pair, `${name} of ${run.system}, ${pair}, round ${run.round}: ${run[name]}, and ${usual} of the others`)
       }
     }
   }

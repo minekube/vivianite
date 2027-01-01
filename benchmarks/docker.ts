@@ -22,15 +22,21 @@ export const execute = (command: ReadonlyArray<string>) =>
     return Effect.sync(() => process.kill())
   })
 
+/** One proxy with its players at a time. Several lanes share the machine, and each has processors of its own. */
+export interface Lane {
+  readonly index: number
+  /** Of the proxy and of the players, for `--cpuset-cpus`. Without, the system decides. */
+  readonly pinned?: { readonly proxy: string; readonly players: string }
+}
+
 /** Containers have fixed addresses, as Java remembers for a while that a name was unknown */
-export const PROXY = "10.253.78.2"
-export const CLIENTS = "10.253.78.3"
-const SUBNET = "10.253.78.0/24"
+export const proxyOf = ({ index }: Lane) => `10.253.${78 + index}.2`
+export const playersOf = ({ index }: Lane) => `10.253.${78 + index}.3`
 
 /** Without a way to the internet. Nobody needs it here. */
-export const network = Effect.acquireRelease(
-  docker("network", "create", "--internal", "--subnet", SUBNET, "vivbench").pipe(Effect.as("vivbench")),
-  () => Effect.ignore(docker("network", "rm", "vivbench"))
+export const network = ({ index }: Lane) => Effect.acquireRelease(
+  docker("network", "create", "--internal", "--subnet", `10.253.${78 + index}.0/24`, `vivbench-run-${index}`).pipe(Effect.as(`vivbench-run-${index}`)),
+  (name) => Effect.ignore(docker("network", "rm", name))
 )
 
 export const container = (name: string, options: ReadonlyArray<string>, image: string, args: ReadonlyArray<string>) =>

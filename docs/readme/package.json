@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "bun build.ts",
+    "check": "bun build.ts --check && bun pictures.ts --check",
     "pictures": "bun pictures.ts",
     "typecheck": "tsc --noEmit"
   },
