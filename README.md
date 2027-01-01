@@ -156,13 +156,14 @@ Thanks as well to RK_01 for [ViaProxy](https://github.com/ViaVersion/ViaProxy), 
 ## See also
 
 <p align="center">
-  <a href="https://github.com/minekube/gate"><img src="docs/images/see-gate.svg" alt="Gate: the proxy for your network, Java and Bedrock" width="400"></a>
-  <a href="https://github.com/minekube/geyserite"><img src="docs/images/see-geyserite.svg" alt="Geyserite: Bedrock players on your Java server" width="400"></a>
-  <a href="https://connect.minekube.com"><img src="docs/images/see-connect.svg" alt="Connect: your server at home, online for everyone" width="400"></a>
-  <a href="https://github.com/minekube/minekube"><img src="docs/images/see-minekube.svg" alt="Minekube: the open way to build game platforms" width="400"></a>
-  <a href="https://github.com/minekube/craftless"><img src="docs/images/see-craftless.svg" alt="Craftless: the real game, played by programs" width="400"></a>
-  <a href="https://github.com/minekube"><img src="docs/images/see-more.svg" alt="All our projects on GitHub" width="400"></a>
+  <a href="https://github.com/minekube/gate"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-gate-dark.svg"><img src="docs/images/see-gate-light.svg" alt="Gate: the lightweight Minecraft proxy" width="400"></picture></a>
+  <a href="https://github.com/minekube/geyserite"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-geyserite-dark.svg"><img src="docs/images/see-geyserite-light.svg" alt="Geyserite: Bedrock players on Java servers" width="400"></picture></a>
+  <a href="https://connect.minekube.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-connect-dark.svg"><img src="docs/images/see-connect-light.svg" alt="Connect: put any Minecraft server online" width="400"></picture></a>
+  <a href="https://github.com/minekube/minekube"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/see-minekube-dark.svg"><img src="docs/images/see-minekube-light.svg" alt="Minekube: the open way to build game platforms" width="400"></picture></a>
+  <a href="https://github.com/minekube/craftless"><img src="docs/images/see-craftless.webp" alt="Craftless: real Minecraft clients, played by agents and tests" width="400"></a>
 </p>
+
+And everything else on [github.com/minekube](https://github.com/minekube).
 
 ## License
 
