@@ -24,7 +24,7 @@ pack)
   cp "$built/amd64/built.json" "$folder/vivbench/target/bench/"
   cp "$built"/amd64/glibc/release/vivianite{,-load} "$folder/vivbench/target/bench/glibc/release/"
   cp "$built/amd64/musl/release/vivianite" "$folder/vivbench/target/bench/musl/release/"
-  COPYFILE_DISABLE=1 tar -czf "$built/vivbench.tar.gz" -C "$folder" vivbench
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf "$built/vivbench.tar.gz" -C "$folder" vivbench
   ls -lh "$built/vivbench.tar.gz"
   ;;
 run)

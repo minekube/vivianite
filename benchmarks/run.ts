@@ -196,16 +196,18 @@ const toStart = (it: Play, round: number, result: Played): StartRun => {
 
 /** What each session is, from the tool that plays it */
 const describeSession = Effect.fn("describeSession")(function*(pair: string) {
-  const said = yield* docker("run", "--rm", "-v", `${sessions}:/sessions:ro`, "vivbench-tools", "/load", "look", "--session", `/sessions/${pair}`, "--json", "yes")
+  const said = yield* docker("run", "--rm", "--name", "vivbench-run-look", "-v", `${sessions}:/sessions:ro`, "vivbench-tools", "/load", "look", "--session", `/sessions/${pair}`, "--json", "yes")
   const hash = new Bun.CryptoHasher("sha256")
   for (const side of ["client.rec", "server.rec"]) hash.update(yield* file(() => Bun.file(join(sessions, pair, side)).arrayBuffer()))
-  return { pair, sha256: hash.digest("hex"), ...JSON.parse(said) } as Session
+  return { pair, sha256: hash.digest("hex"), ...JSON.parse(said.split("\n").find((it) => it.startsWith("{")) ?? said) } as Session
 })
 
 const describe = Effect.fn("describe")(function*(variant: Variant) {
   const image = `vivbench-${variant.image}`, size = Effect.fn(function*(path: string, options: ReadonlyArray<string>) {
-    const bytes = yield* docker("run", "--rm", "--mount", `type=image,source=${image},target=/image`, "vivbench-tools", "sh", "-c", `du -s${options.join("")}B1 ${path} | cut -f1`)
-    return rounded(Number(bytes) / 1e6)
+    const bytes = yield* docker("run", "--rm", "--name", "vivbench-run-look", "--mount", `type=image,source=${image},target=/image`, "vivbench-tools", "sh", "-c", `du -s${options.join("")}B1 ${path} | cut -f1`)
+    // Some versions of Docker also say that such a mount is an experiment
+    const found = bytes.match(/^\d+$/m)
+    return found ? rounded(Number(found[0]) / 1e6) : yield* new DockerError({ command: `the size of ${path} in ${image}`, output: bytes })
   })
   const found = yield* inspect(image)
   // Its id changes when Docker builds the same again

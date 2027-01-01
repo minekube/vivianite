@@ -1,5 +1,6 @@
 // The format of results/<date>-<machine>.json. README.md explains it for readers, this is what is checked.
 import { Data, Effect, Schema } from "effect"
+import { rename } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 
 const Optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
@@ -255,4 +256,10 @@ export const read = (file: string) =>
   )
 
 export const write = (file: string, results: Results) =>
-  Effect.tryPromise({ try: () => Bun.write(file, JSON.stringify(results, null, 1) + "\n"), catch: (cause) => new ResultsError({ message: `${file}: ${cause}` }) })
+  Schema.decodeUnknownEffect(Results)(JSON.parse(JSON.stringify(results))).pipe(
+    Effect.flatMap(() => Effect.tryPromise(async () => {
+      await Bun.write(`${file}.new`, JSON.stringify(results, null, 1) + "\n")
+      await rename(`${file}.new`, file)
+    })),
+    Effect.mapError((cause) => new ResultsError({ message: `${file}: ${cause}` }))
+  )
