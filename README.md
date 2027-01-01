@@ -99,7 +99,7 @@ It can also tell [OpenTelemetry](docs/telemetry.md) who plays with which version
 
 **What doesn't:**
 
-- **Servers older than 1.8.** [vialite](https://github.com/minekube/vialite) still does that, and Gate can start it instead.
+- **Servers older than 1.8.** Only the retired [vialite](https://github.com/minekube/vialite) can do that. It gets no more updates, but Gate can [still start it](https://connect.minekube.com/vivianite/from-vialite#servers-older-than-1-8).
 - **Plugins that use the Java API of ViaVersion** don't find it.
 - It is no plugin for Paper or Velocity. There, [ViaVersion](https://modrinth.com/plugin/viaversion) itself is the right choice.
 
