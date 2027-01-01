@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 86" width="640" height="86" role="img" color="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, &#34;Segoe UI&#34;, &#34;Noto Sans&#34;, Helvetica, Arial, sans-serif">
+<title>The smallest container for Vivianite and for Via on Java, less is better</title>
+<text x="0" y="20" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Smallest container for 100 players</text>
+<text x="0" y="49" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Vivianite</text>
+<path fill="#1fa99b" d="M144 34H150Q154 34 154 38V48Q154 52 150 52H144Z"/>
+<text x="162" y="49" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">16 MB</text>
+<text x="0" y="73" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Via on Java</text>
+<path fill="#1a6fd0" d="M144 58H540Q544 58 544 62V72Q544 76 540 76H144Z"/>
+<text x="552" y="73" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">640 MB</text>
+</svg>

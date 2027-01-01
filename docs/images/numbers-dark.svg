@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 368" width="640" height="368" role="img" color="#f0f6fc" font-family="-apple-system, BlinkMacSystemFont, &#34;Segoe UI&#34;, &#34;Noto Sans&#34;, Helvetica, Arial, sans-serif">
+<title>Vivianite and Via on Java in numbers, less is better everywhere</title>
+<text x="0" y="20" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Memory with 100 players</text>
+<text x="0" y="49" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Vivianite</text>
+<path fill="#1fa99b" d="M144 34H152.34811165845647Q156.34811165845647 34 156.34811165845647 38V48Q156.34811165845647 52 152.34811165845647 52H144Z"/>
+<text x="164.34811165845647" y="49" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">19 MB</text>
+<text x="0" y="73" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Via on Java</text>
+<path fill="#1a6fd0" d="M144 58H540Q544 58 544 62V72Q544 76 540 76H144Z"/>
+<text x="552" y="73" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">609 MB</text>
+<text x="0" y="114" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Processor time per player and second, 100 players</text>
+<text x="0" y="143" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Vivianite</text>
+<path fill="#1fa99b" d="M144 128H399.77382875605815Q403.77382875605815 128 403.77382875605815 132V142Q403.77382875605815 146 399.77382875605815 146H144Z"/>
+<text x="411.77382875605815" y="143" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">4 ms</text>
+<text x="0" y="167" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Via on Java</text>
+<path fill="#1a6fd0" d="M144 152H540Q544 152 544 156V166Q544 170 540 170H144Z"/>
+<text x="552" y="167" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">6.2 ms</text>
+<text x="0" y="208" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">Round trip through the proxy, 100 players</text>
+<text x="0" y="237" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Vivianite</text>
+<path fill="#1fa99b" d="M144 222H523.3333333333333Q527.3333333333333 222 527.3333333333333 226V236Q527.3333333333333 240 523.3333333333333 240H144Z"/>
+<text x="535.3333333333333" y="237" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">1.2 ms</text>
+<text x="0" y="261" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Via on Java</text>
+<path fill="#1a6fd0" d="M144 246H540Q544 246 544 250V260Q544 264 540 264H144Z"/>
+<text x="552" y="261" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">1.2 ms</text>
+<text x="0" y="302" font-size="19" font-weight="600" fill="currentColor" text-anchor="start">From the start until somebody plays</text>
+<text x="0" y="331" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Vivianite</text>
+<path fill="#1fa99b" d="M144 316H166.351194618418Q170.351194618418 316 170.351194618418 320V330Q170.351194618418 334 166.351194618418 334H144Z"/>
+<text x="178.351194618418" y="331" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">284 ms</text>
+<text x="0" y="355" font-size="17" font-weight="400" fill="#9198a1" text-anchor="start">Via on Java</text>
+<path fill="#1a6fd0" d="M144 340H540Q544 340 544 344V354Q544 358 540 358H144Z"/>
+<text x="552" y="355" font-size="17" font-weight="600" fill="currentColor" text-anchor="start">4.3 s</text>
+</svg>

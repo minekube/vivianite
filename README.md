@@ -44,6 +44,32 @@ and [ViaRewind](https://github.com/ViaVersion/ViaRewind), ported to Rust: the sa
 - **It expects the worst.** Every length, count and depth from the network has a limit, and code that could panic is refused when it is built.
 
 <!-- numbers:start - written by docs/readme/build.ts -->
+## 100 players in 16 MB
+
+A container with 16 MB of memory is enough for 100 players in our benchmark. Via on Java needs 640 MB, with the best heap we found.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/smallest-dark.svg">
+    <img src="docs/images/smallest-light.svg" alt="The smallest container for 100 players, see the table below" width="640">
+  </picture>
+</p>
+
+|  | Vivianite | Via on Java |
+| --- | ---: | ---: |
+| **Smallest container for 20 players** | **12&nbsp;MB** | **512&nbsp;MB** |
+| **Smallest container for 100 players** | **16&nbsp;MB** | **640&nbsp;MB** |
+| Memory before anybody plays | 5.6&nbsp;MB | 482&nbsp;MB |
+| Memory, 100 players | 19&nbsp;MB | 609&nbsp;MB |
+| Processor time per player and second, 100 players | 4&nbsp;ms | 6.2&nbsp;ms |
+| Round trip through the proxy, 100 players | 1.2&nbsp;ms | 1.2&nbsp;ms |
+| The slowest 1 % of them, 100 players | 2.8&nbsp;ms | 3.2&nbsp;ms |
+| From the start until somebody plays | 284&nbsp;ms | 4.3&nbsp;s |
+| Size of the program | 13&nbsp;MB | 53&nbsp;MB |
+
+Less is better. Clients of 1.21.4 play on a server of 26.3: what a real client and a real server said was recorded, and is played again for each player. Each proxy has 4 processors and, except in the first two rows, 2,048 MB. Via on Java is [ViaProxy](https://github.com/ViaVersion/ViaProxy) 3.5.1 on Java 25, which has the original ViaVersion, ViaBackwards and ViaRewind inside. It runs with a tuned heap, and its size is without the Java that it needs. Java fills the heap that it gets, so the smallest container says more than the memory does. Measured on 2027-01-01 on Hetzner CCX43, 16 dedicated vCPUs (AMD EPYC), a shared host, and a real server with real players will differ.
+
+**[All results](benchmarks/RESULTS.md)** also have ViaProxy without any tuning, and other versions. **Measure it yourself** with `benchmarks/compare.sh --quick`, or without `--quick` for the whole of it. [How it works](benchmarks/README.md)
 <!-- numbers:end -->
 
 ## Quick start
