@@ -7,18 +7,18 @@ export interface Theme {
   readonly line: string
   readonly text: string
   readonly muted: string
-  /** Vivianite, vialite, vialite tuned, ViaProxy as documented, ViaProxy tuned. Each pair was checked for color blindness on this surface. */
-  readonly series: readonly [string, string, string, string, string]
+  /** Vivianite, ViaProxy tuned, ViaProxy as documented. They were checked for color blindness on this surface. */
+  readonly series: readonly [string, string, string]
 }
 
 export const THEMES: ReadonlyArray<Theme> = [
   {
     name: "light", surface: "#ffffff", card: "#f6f8fa", line: "#d1d9e0", text: "#1f2328", muted: "#59636e",
-    series: ["#009e8c", "#005588", "#a01c3c", "#d9691e", "#6a4ce2"]
+    series: ["#009e8c", "#005588", "#a01c3c"]
   },
   {
     name: "dark", surface: "#0d1117", card: "#151b23", line: "#3d444d", text: "#f0f6fc", muted: "#9198a1",
-    series: ["#1fa99b", "#1a6fd0", "#b0325a", "#d9691e", "#9887ef"]
+    series: ["#1fa99b", "#1a6fd0", "#b0325a"]
   }
 ]
 

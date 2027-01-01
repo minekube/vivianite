@@ -23,21 +23,23 @@ const USAGE = `Usage: bun run join <version of the client> <version of the serve
   --only=<name>  Only groups whose name has this in it
   --keep         Leave server and client running`;
 
-const ROOT = join(import.meta.dir, "../..");
-const LAB = join(ROOT, "target/lab");
+export const ROOT = join(import.meta.dir, "../..");
+export const LAB = join(ROOT, "target/lab");
 const BUILT = join(ROOT, "target/linux");
-const PROGRAM = join(BUILT, "release/vivianite");
+export const PROGRAM = join(BUILT, "release/vivianite");
 const GATE = "ghcr.io/minekube/gate:v0.87.0";
 const LAUNCHER = "https://github.com/headlesshq/headlessmc/releases/download/3.0.0-RC9/headlessmc.jar";
 const LAUNCHER_SHA256 = "a343a7c51e48c566a5cd408bd0012ddf091ea105ecc31daff00af600d3a7218a";
-const NETWORK = "vivianite-lab";
-const [SERVER, PROXY, CLIENT] = ["vivianite-server", "vivianite-proxy", "vivianite-client"] as const;
+/** With another name, several of them can run beside each other */
+const NAME = process.env.VIVIANITE_LAB ?? "vivianite";
+export const NETWORK = `${NAME}-lab`;
+export const [SERVER, PROXY, CLIENT] = [`${NAME}-server`, `${NAME}-proxy`, `${NAME}-client`] as const;
 /** The name of an account without one */
 const PLAYER = "Offline";
 
-class LabError extends Data.TaggedError("LabError")<{ message: string }> {}
+export class LabError extends Data.TaggedError("LabError")<{ message: string }> {}
 
-const docker = (args: readonly string[], input = "") => Effect.tryPromise({
+export const docker = (args: readonly string[], input = "") => Effect.tryPromise({
   try: async () => {
     const process = Bun.spawn(["docker", ...args], { stdin: new Blob([input]), stdout: "pipe", stderr: "pipe" });
     const [output, errors, code] = await Promise.all([new Response(process.stdout).text(), new Response(process.stderr).text(), process.exited]);
@@ -46,10 +48,10 @@ const docker = (args: readonly string[], input = "") => Effect.tryPromise({
   },
   catch: (it) => new LabError({ message: String(it) }),
 });
-const quiet = (args: readonly string[]) => docker(args).pipe(Effect.ignore);
-const files = <T>(run: () => Promise<T>) => Effect.tryPromise({ try: run, catch: (it) => new LabError({ message: String(it) }) });
+export const quiet = (args: readonly string[]) => docker(args).pipe(Effect.ignore);
+export const files = <T>(run: () => Promise<T>) => Effect.tryPromise({ try: run, catch: (it) => new LabError({ message: String(it) }) });
 
-const isBefore = (version: string, other: string) => {
+export const isBefore = (version: string, other: string) => {
   const [one, two] = [version, other].map((it) => it.split(".").map(Number));
   const index = [0, 1, 2].find((it) => (one![it] ?? 0) !== (two![it] ?? 0));
   return index !== undefined && (one![index] ?? 0) < (two![index] ?? 0);
@@ -81,23 +83,24 @@ const graphics = Effect.gen(function* () {
 });
 
 const imageOf = (version: string) => `itzg/minecraft-server:${isBefore(version, "1.17") ? "java8" : "java25"}`;
-const LIMITS = ["--network", NETWORK, "--cpus", "2"];
+export const LIMITS = ["--network", NETWORK, "--cpus", "2"];
 
-const startServer = Effect.fn(function* (version: string) {
+/** `more`: other settings than those for showing things, in a world of their own with this name */
+export const startServer = Effect.fn(function* (version: string, more: Readonly<Record<string, string>> = {}, world = "") {
   yield* quiet(["network", "create", NETWORK]);
   yield* quiet(["rm", "-f", SERVER]);
-  const folder = join(LAB, `server-${version}`);
+  const folder = join(LAB, `server-${world}${version}`);
   yield* files(() => mkdir(folder, { recursive: true }));
   const settings = {
     EULA: "TRUE", TYPE: "VANILLA", VERSION: version, ONLINE_MODE: "FALSE", MEMORY: "900M", VIEW_DISTANCE: "5", SIMULATION_DISTANCE: "4", SPAWN_PROTECTION: "0", ENABLE_RCON: "true",
     RCON_PASSWORD: "lab", MODE: "creative", LEVEL_TYPE: isBefore(version, "1.13") ? "FLAT" : "minecraft:flat", ENABLE_COMMAND_BLOCK: "TRUE", ENFORCE_SECURE_PROFILE: "FALSE", OPS: PLAYER,
-    MAX_TICK_TIME: "-1", ENABLE_AUTOPAUSE: "FALSE", PAUSE_WHEN_EMPTY_SECONDS: "0", ALLOW_FLIGHT: "TRUE", BROADCAST_RCON_TO_OPS: "FALSE", CREATE_CONSOLE_IN_PIPE: "TRUE",
+    MAX_TICK_TIME: "-1", ENABLE_AUTOPAUSE: "FALSE", PAUSE_WHEN_EMPTY_SECONDS: "0", ALLOW_FLIGHT: "TRUE", BROADCAST_RCON_TO_OPS: "FALSE", CREATE_CONSOLE_IN_PIPE: "TRUE", ...more,
   };
   yield* docker(["run", "-d", "--name", SERVER, ...LIMITS, "-m", "1500m", ...Object.entries(settings).flatMap((it) => ["-e", it.join("=")]), "-v", `${folder}:/data`, imageOf(version)]);
   yield* waitFor("the server", docker(["logs", SERVER]), (log) => log.includes("RCON running"), 240);
 });
 
-const waitFor = <E>(what: string, look: Effect.Effect<string, E>, isThere: (text: string) => boolean, seconds: number) =>
+export const waitFor = <E>(what: string, look: Effect.Effect<string, E>, isThere: (text: string) => boolean, seconds: number) =>
   look.pipe(Effect.filterOrFail(isThere, () => new LabError({ message: `${what} isn't there after ${seconds} seconds` })), Effect.retry({ schedule: Schedule.spaced("1 second"), times: seconds }));
 
 /** What this version has, from the server itself. Before 1.13 it can't say it. */
@@ -143,7 +146,7 @@ const startJava = Effect.fn(function* (version: string) {
 });
 
 const OPTIONS = [
-  "onboardAccessibility:false", "skipMultiplayerWarning:true", "joinedFirstServer:true", "tutorialStep:none", "narrator:0", "renderDistance:5", "simulationDistance:5", "maxFps:10", "pauseOnLostFocus:false",
+  "onboardAccessibility:false", "skipMultiplayerWarning:true", "joinedFirstServer:true", "tutorialStep:none", "narrator:0", "simulationDistance:5", "maxFps:10", "pauseOnLostFocus:false",
 ];
 
 /** Without an account the services say that nobody may play with others, 1.16.5 listens to that. If they aren't there, all is allowed. */
@@ -169,12 +172,12 @@ const download = (url: string, sha256: string, path: string) => files(async () =
 });
 
 /** One that plays has Fabric, or Forge before 1.13, and a mod for its keys, and takes commands. The others are the game as it is. */
-const startClient = Effect.fn(function* (version: string, address: string, plays: boolean) {
+export const startClient = Effect.fn(function* (version: string, address: string, plays: boolean, distance = 5) {
   yield* quiet(["rm", "-f", CLIENT]);
   const loader = isBefore(version, "1.13") ? "forge" : "fabric";
   const [home, game] = [join(LAB, "hmc"), join(LAB, "hmc/.minecraft", plays ? `${loader}-${version}` : version)];
   yield* files(() => mkdir(game, { recursive: true }));
-  yield* files(() => writeFile(join(game, "options.txt"), [...OPTIONS, ...(plays ? ["guiScale:1", ...KEYS] : [])].join("\n") + "\n"));
+  yield* files(() => writeFile(join(game, "options.txt"), [...OPTIONS, `renderDistance:${distance}`, ...(plays ? ["guiScale:1", ...KEYS] : [])].join("\n") + "\n"));
   const jar = yield* launcher;
   yield* files(() => copyFile(jar, join(home, "headlessmc.jar")));
   const agent = isBefore(version, "26.4") ? "" : yield* graphics;
@@ -194,7 +197,7 @@ const say = (commands: readonly string[]) => docker(["exec", "-i", SERVER, "rcon
   Effect.retry({ while: (it) => it.message.includes("Failed to connect to RCON"), schedule: Schedule.spaced("1 second"), times: 20 }),
   Effect.map((it) => it.split("\n").map((it) => it.replace(/^> /, "").trim())));
 /** The remote console of servers before 1.13 runs commands beside the game, which ends the server sooner or later. Their own console doesn't. */
-const order = Effect.fn(function* (version: string, commands: readonly string[]) {
+export const order = Effect.fn(function* (version: string, commands: readonly string[]) {
   if (!isBefore(version, "1.13")) return yield* say(commands);
   const log = docker(["logs", SERVER]).pipe(Effect.map((it) => it.split("\n")));
   const seen = (yield* log).length;
@@ -204,7 +207,7 @@ const order = Effect.fn(function* (version: string, commands: readonly string[])
 });
 const REFUSED = /^(Unknown|Incorrect|Expected|Invalid|Usage|Can't find|No such|Malformed|The entity UUID|.*<--\[HERE\]|There is no such|'.*' is not|Command not found)/;
 
-const isOnline = say(["list"]).pipe(Effect.map((it) => it.some((line) => line.includes(PLAYER))));
+export const isOnline = say(["list"]).pipe(Effect.map((it) => it.some((line) => line.includes(PLAYER))));
 
 /** What a client says that has no account, no sound and no screen */
 const USUAL = /Status: 401|authlib|user properties|profile key pair|realms|Realms|telemetry|SoundSystem|OpenAL|Narrator|narrator|libflite|flite|Unifont|unifont|GL_|OpenGL|Shader|shader|framebuffer|Skipping|advancement|Missing sound|Unable to play|Couldn't (find|play)|Datafixer|datafixer|oshi|Using missing texture|twitch stream|setting icon|nobody\.invalid|SignatureValidator|yggdrasil|Yggdrasil|unsupported uniform|profile properties|Vulkan|FML|nolookups|module-info|\[Client thread\/WARN\]: (=====|MOD HAS|Offendor|Use FML)|refmap|read a class file|headlessmc-lwjgl|LoaderException|IllegalArgumentException(: null)?$|Offender|minVersion|splash.properties|java.lang.Char|QuitCommand|picocli|paulscode|Forge Version|Debug labels|Failed to show window|Signaling|status=401|wrapInCompletionException|end_of_frame|missing Services public key/;
@@ -316,4 +319,4 @@ const program = Effect.gen(function* () {
   if (!isWell) return yield* new LabError({ message: "The client was not content" });
 });
 
-Effect.runPromise(program.pipe(Effect.catch((it) => Console.error(it.message).pipe(Effect.andThen(Effect.sync(() => process.exit(1)))))));
+if (import.meta.main) Effect.runPromise(program.pipe(Effect.catch((it) => Console.error(it.message).pipe(Effect.andThen(Effect.sync(() => process.exit(1)))))));

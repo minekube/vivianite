@@ -79,7 +79,7 @@ pub(crate) fn set_queued_brand(context: &mut Context<'_>, brand: Option<&str>) -
 pub(crate) fn add_serverbound(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let packet = Queued::new(wrapper, Direction::Serverbound, false)?;
     let state = state(context)?;
-    let bytes = state.serverbound_bytes + packet.body.len();
+    let bytes = state.serverbound_bytes + packet.length;
     if state.serverbound_packets >= MAX_SERVERBOUND_PACKETS || bytes > MAX_SERVERBOUND_BYTES {
         context.disconnect("Sent too many packets during config phase");
         return Ok(());

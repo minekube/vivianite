@@ -1,6 +1,7 @@
 //! Packets that wait until one of the sides is ready for them
 
 use crate::nbt::Compound;
+use crate::squeezed::Squeezed;
 use crate::types::{COMPOUND_TAG, TRUSTED_COMPOUND_TAG, Type};
 use crate::{Context, Direction, Error, ErrorKind, Input, PacketType, Wrapper};
 
@@ -10,7 +11,9 @@ const MAX_BYTES: usize = 64 << 20;
 /// `ConfigurationState.QueuedPacket` and `ConfigurationPacketStorage.QueuedPacket`: a packet without its id
 #[derive(Debug, Clone)]
 pub(crate) struct Queued {
-    pub(crate) body: Vec<u8>,
+    body: Squeezed,
+    /// How long it is as a packet
+    pub(crate) length: usize,
     direction: Direction,
     id: i32,
     packet_type: Option<PacketType>,
@@ -22,8 +25,7 @@ impl Queued {
     pub(crate) fn new(wrapper: &Wrapper<'_>, direction: Direction, skips: bool) -> Result<Self, Error> {
         let mut body = Vec::new();
         wrapper.write_body(&mut body)?;
-        body.shrink_to_fit();
-        Ok(Self { body, direction, id: wrapper.id(), packet_type: wrapper.packet_type(), skips })
+        Ok(Self { body: Squeezed::new(&body), length: body.len(), direction, id: wrapper.id(), packet_type: wrapper.packet_type(), skips })
     }
 
     /// For the client, as another kind of packet
@@ -36,7 +38,8 @@ impl Queued {
             Direction::Clientbound => Input::CLIENTBOUND_DEPTH,
             Direction::Serverbound => Input::SERVERBOUND_DEPTH,
         };
-        let mut wrapper = Wrapper::from_input(self.id, Input::new(&self.body, depth));
+        let body = self.body.bytes()?;
+        let mut wrapper = Wrapper::from_input(self.id, Input::new(&body, depth));
         if let Some(it) = self.packet_type {
             wrapper.set_packet_type(it);
         }
@@ -52,7 +55,8 @@ pub(crate) struct Queue {
 
 impl Queue {
     pub(crate) fn add(&mut self, packet: Queued) -> Result<(), Error> {
-        self.bytes += packet.body.len() + size_of::<Queued>();
+        // As they are when they leave. Packed, some bytes of a server could stand for gigabytes.
+        self.bytes += packet.length + size_of::<Queued>();
         if self.bytes > MAX_BYTES {
             return Err(ErrorKind::Limit("packets that wait").into());
         }

@@ -23,7 +23,7 @@ const click = (screen: readonly [number, number], x: number, y: number, button =
 const NUMBERS: Readonly<Record<string, number>> = { "1": 2, "3": 4, q: 16, w: 17, e: 18, "left.control": 29, s: 31, f: 33, j: 36, k: 37, "left.shift": 42, space: 57 };
 const INVENTORY = [176, 166] as const, CHEST = [176, 168] as const, CREATIVE = [195, 136] as const;
 
-const numbered = (it: string | number) => (typeof it === "number" ? it : it === "key escape" ? "close" : it.replace(/^key (\S+)/, (_, name: string) => `key ${NUMBERS[name]} -id`));
+export const numbered = (it: string | number) => (typeof it === "number" ? it : it === "key escape" ? "close" : it.replace(/^key (\S+)/, (_, name: string) => `key ${NUMBERS[name]} -id`));
 
 export const steps = (client: number, server: number): readonly Step[] => {
   const isOld = server < 13;

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::generated::v1_17_1_to_1_18::protocol_storables1_18::ProtocolStorables1_18;
+use crate::squeezed::Squeezed;
 use crate::types::{BOOLEAN, BYTE_ARRAY_PRIMITIVE, LONG_ARRAY_PRIMITIVE, LongArray, Type, VAR_INT, VarInt};
 use crate::{Context, Error, ErrorKind, Input, Wrapper};
 
@@ -20,7 +21,7 @@ struct Lit {
 
 /// What the packet of 1.17 said about the light of a chunk, as bytes. Most parts of it have the same light everywhere, and those are one byte.
 #[derive(Debug, Clone)]
-pub(crate) struct Light(Box<[u8]>);
+pub(crate) struct Light(Squeezed);
 
 const MASKS: usize = 4;
 const VARIED: u8 = 0;
@@ -109,13 +110,14 @@ pub(crate) fn update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Re
             }
         }
     }
-    storage(context)?.store(x, z, Light(light.into()))
+    storage(context)?.store(x, z, Light(Squeezed::new(&light)))
 }
 
 impl Light {
     /// Writes it behind a chunk
     pub(crate) fn write(&self, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
-        let input = &mut Input::new(&self.0, Input::CLIENTBOUND_DEPTH);
+        let light = self.0.bytes()?;
+        let input = &mut Input::new(&light, Input::CLIENTBOUND_DEPTH);
         wrapper.write(BOOLEAN, input.u8()? != 0);
         for _ in 0..MASKS {
             wrapper.write(LONG_ARRAY_PRIMITIVE, LongArray.read(input)?);

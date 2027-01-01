@@ -7,6 +7,7 @@ use crate::chunk::old::{CHUNK_1_14, LightOfBlocks, SECTIONS, SectionLight, chunk
 use crate::data::tables::NON_FULL_BLOCKS_1_14;
 use crate::generated::v1_14_to_1_13_2::RULES;
 use crate::generated::v1_14_to_1_13_2::protocol_storables1_14::ProtocolStorables1_14;
+use crate::squeezed::Squeezed;
 use crate::state::Environment;
 use crate::types::{BYTE_ARRAY_PRIMITIVE, VAR_INT};
 use crate::{Context, Error, ErrorKind, Input, Wrapper};
@@ -26,7 +27,7 @@ const WRONG: u8 = 3;
 // Instead of: ChunkLightStorage #8fe4f913
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ChunkLightStorage {
-    chunks: BTreeMap<(i32, i32), Box<[u8]>>,
+    chunks: BTreeMap<(i32, i32), Squeezed>,
     bytes: usize,
 }
 
@@ -39,12 +40,13 @@ impl ChunkLightStorage {
     const MAX_CHUNKS: usize = 65536;
     const MAX_BYTES: usize = 128 << 20;
 
-    fn store(&mut self, x: i32, z: i32, light: Vec<u8>) -> Result<(), Error> {
+    fn store(&mut self, x: i32, z: i32, light: &[u8]) -> Result<(), Error> {
         if self.chunks.len() >= Self::MAX_CHUNKS && !self.chunks.contains_key(&key(x, z)) {
             return Err(ErrorKind::Limit("chunks").into());
         }
+        let light = Squeezed::new(light);
         let added = light.len();
-        let old = self.chunks.insert(key(x, z), light.into()).map_or(0, |it| it.len());
+        let old = self.chunks.insert(key(x, z), light).map_or(0, |it| it.len());
         self.bytes = (self.bytes + added).saturating_sub(old);
         if self.bytes > Self::MAX_BYTES { Err(ErrorKind::Limit("the light of chunks").into()) } else { Ok(()) }
     }
@@ -98,7 +100,7 @@ pub(crate) fn update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Re
             }
         }
     }
-    storage(context)?.store(x, z, light)?;
+    storage(context)?.store(x, z, &light)?;
     wrapper.cancel();
     Ok(())
 }
@@ -118,7 +120,8 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     let mut chunk = wrapper.read(CHUNK_1_14)?;
     let mut known = Vec::new();
     if let Some(all) = storage(context)?.chunks.get(&key(chunk.x, chunk.z)) {
-        let input = &mut Input::new(all, 0);
+        let all = all.bytes()?;
+        let input = &mut Input::new(&all, 0);
         for _ in 0..SECTIONS * 2 {
             known.push(take(input)?);
         }

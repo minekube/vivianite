@@ -19,6 +19,7 @@ of ViaBackwards, and ViaRewind has the ones between 1.9, 1.8 and 1.7. That is [1
 | [`crates/vivianite/src/by_hand`](../crates/vivianite/src/by_hand) | What the transpiler refuses, mostly where Java builds large models of its own |
 | [`crates/vivianite-nbt`](../crates/vivianite-nbt) | NBT, from ViaNBT |
 | [`crates/vivianite-proxy`](../crates/vivianite-proxy) | The program: sockets, compression, encryption of 26.4, the version of a server |
+| [`crates/vivianite-load`](../crates/vivianite-load) | Players for [the benchmarks](../benchmarks/README.md): records a real session, and plays it many times at once |
 | [`tools/transpiler`](../tools/transpiler) | Java in, Rust out |
 | [`tools/java-oracle`](../tools/java-oracle) | Asks the running ViaVersion what it makes of a packet |
 | [`tools/real-clients`](../tools/real-clients) | Lets the real game join a real server through the program |
