@@ -1,8 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use crate::chunk::{BLOCKS_PER_SECTION, Palette};
 use crate::data::connections::Block;
 use crate::data::tables::CONNECTIONS_1_13 as BLOCKS;
+use crate::squeezed::Squeezed;
 use crate::types::BlockPosition;
 use crate::{Error, ErrorKind};
 
@@ -18,6 +19,8 @@ pub struct BlockConnectionStorage {
     /// The section that was asked for last. As in Java it also says that the one with the key -1, at the blocks -16 to -1 of all three axes,
     /// isn't there as long as nobody has asked for another one since the last one was removed, even if it is.
     last: (i64, Option<usize>),
+    /// The keys of those whose cells can be read, the one that is used least last. Some of them can be gone.
+    open: VecDeque<i64>,
     /// A ring of the last places that the client has changed on its own
     modified: [Option<BlockPosition>; 5],
     next_modified: usize,
@@ -25,7 +28,15 @@ pub struct BlockConnectionStorage {
 
 impl Default for BlockConnectionStorage {
     fn default() -> Self {
-        Self { places: HashMap::new(), sections: Vec::new(), bytes: 0, last: NO_SECTION, modified: [None; 5], next_modified: 0 }
+        Self {
+            places: HashMap::new(),
+            sections: Vec::new(),
+            bytes: 0,
+            last: NO_SECTION,
+            open: VecDeque::new(),
+            modified: [None; 5],
+            next_modified: 0,
+        }
     }
 }
 
@@ -45,8 +56,32 @@ fn place_of(x: i32, y: i32, z: i32) -> usize {
 impl BlockConnectionStorage {
     /// A server that sends all that it can has 67,600 of them
     const MAX_SECTIONS: usize = 1 << 17;
-    /// A section has 2 KiB with up to 16 different states, and 8 KiB at most
+    /// A section has 2 KiB with up to 16 different states, and 8 KiB at most. Packed it is about a third.
     const MAX_BYTES: usize = 128 << 20;
+    /// A chunk and those around it are looked at together, from one section to the next
+    const MAX_OPEN: usize = 8;
+
+    /// Before a section is looked at. The one that nobody has looked at for the longest time is packed then.
+    fn open(&mut self, place: usize) {
+        let Some(section) = self.sections.get_mut(place) else { return };
+        let key = section.key;
+        if self.open.front() == Some(&key) {
+            return;
+        }
+        let before = section.bytes();
+        section.open();
+        self.bytes = (self.bytes + section.bytes()).saturating_sub(before);
+        self.open.retain(|it| *it != key);
+        self.open.push_front(key);
+        while self.open.len() > Self::MAX_OPEN {
+            let oldest = self.open.pop_back().and_then(|it| self.places.get(&it)).copied();
+            if let Some(oldest) = oldest.and_then(|it| self.sections.get_mut(it)) {
+                let before = oldest.bytes();
+                oldest.close();
+                self.bytes = (self.bytes + oldest.bytes()).saturating_sub(before);
+            }
+        }
+    }
 
     /// `getSection`
     fn find(&mut self, key: i64) -> Option<usize> {
@@ -75,6 +110,7 @@ impl BlockConnectionStorage {
             self.sections.len() - 1
         };
         self.last = (key, Some(place));
+        self.open(place);
         self.check_bytes()?;
         Ok(place)
     }
@@ -84,6 +120,7 @@ impl BlockConnectionStorage {
     }
 
     fn set(&mut self, section: usize, place: usize, state: u16) -> Result<(), Error> {
+        self.open(section);
         let Some(section) = self.sections.get_mut(section) else { return Ok(()) };
         let before = section.bytes();
         section.set(place, state);
@@ -128,8 +165,9 @@ impl BlockConnectionStorage {
     /// `ConnectionData.blockConnectionProvider.getBlockData`
     pub fn get(&mut self, position: BlockPosition) -> i32 {
         let BlockPosition { x, y, z } = position;
-        let section = self.find(key_of(x, y, z)).and_then(|it| self.sections.get(it));
-        section.map_or(0, |it| it.get(place_of(x, y, z)).into())
+        let Some(section) = self.find(key_of(x, y, z)) else { return 0 };
+        self.open(section);
+        self.sections.get(section).map_or(0, |it| it.get(place_of(x, y, z)).into())
     }
 
     /// `ConnectionData.updateBlockStorage`
@@ -212,6 +250,8 @@ struct Section {
     /// Empty if the cells are the states themselves
     states: Vec<u16>,
     cells: Box<[u16]>,
+    /// The same cells while they are as they were when somebody last packed them. Without cells this is all there is of them.
+    packed: Option<Squeezed>,
     /// How many of them each block has. With none all blocks are the first state.
     bits: u32,
     /// How many blocks aren't air
@@ -225,7 +265,7 @@ impl Section {
     const MAX_BITS: u32 = 16;
 
     fn new(key: i64) -> Self {
-        Self { key, states: vec![0], cells: Box::default(), bits: 0, filled: 0, counted: 0 }
+        Self { key, states: vec![0], cells: Box::default(), packed: None, bits: 0, filled: 0, counted: 0 }
     }
 
     /// One that has just been filled
@@ -256,7 +296,25 @@ impl Section {
     }
 
     fn bytes(&self) -> usize {
-        (self.states.capacity() + self.cells.len()) * size_of::<u16>()
+        (self.states.capacity() + self.cells.len()) * size_of::<u16>() + self.packed.as_ref().map_or(0, Squeezed::len)
+    }
+
+    fn open(&mut self) {
+        // What we have packed can always be unpacked
+        if self.cells.is_empty()
+            && let Some(Ok(bytes)) = self.packed.as_ref().map(Squeezed::bytes)
+        {
+            self.cells = bytes.as_chunks().0.iter().map(|it| u16::from_le_bytes(*it)).collect();
+        }
+    }
+
+    fn close(&mut self) {
+        if self.packed.is_none() && !self.cells.is_empty() {
+            let bytes = self.cells.iter().flat_map(|it| it.to_le_bytes()).collect::<Vec<_>>();
+            self.packed = Some(Squeezed::new(&bytes));
+        }
+        self.cells = Box::default();
+        self.states.shrink_to_fit();
     }
 
     /// Writes all cells anew
@@ -289,12 +347,13 @@ impl Section {
         if self.states.is_empty() { value } else { self.states.get(usize::from(value)).copied().unwrap_or(0) }
     }
 
-    /// `setBlockAt`
+    /// `setBlockAt`, of a section that is open
     fn set(&mut self, place: usize, state: u16) {
         let old = self.get(place);
         if old == state {
             return;
         }
+        self.packed = None;
         self.filled = (self.filled + u16::from(old == 0)).saturating_sub(u16::from(state == 0));
         self.counted = if state == 0 { self.counted.wrapping_sub(1) } else { self.counted.wrapping_add(1) };
         if self.filled == 0 {
@@ -358,4 +417,33 @@ const MOST_STATES: usize = 256;
 
 fn bits_for(states: usize) -> u32 {
     [0, 1, 2, 4, 8].into_iter().find(|bits| states <= 1 << bits).unwrap_or(Section::MAX_BITS)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    /// Against plain lists, as Java has them, with more sections than stay open
+    #[test]
+    fn states_stay_where_they_are() {
+        let states = (0..8600).filter(|it| BLOCKS.block(*it).is_some_and(Block::is_welcome)).collect::<Vec<_>>();
+        let mut random = 7_u32;
+        let mut next = |most: usize| {
+            random = random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (random >> 8) as usize % most
+        };
+        let (mut storage, mut expected) = (BlockConnectionStorage::default(), HashMap::new());
+        for step in 0..60_000 {
+            let position = BlockPosition { x: next(64) as i32, y: next(32) as i32, z: next(16) as i32 };
+            let state = if next(4) == 0 { 0 } else { states[next([1, 3, 17, 400][step / 15_000])] };
+            storage.update_block_storage(position, state).unwrap();
+            expected.insert((position.x, position.y, position.z), state);
+        }
+        for ((x, y, z), state) in expected {
+            assert_eq!(storage.get(BlockPosition { x, y, z }), state);
+        }
+        assert!(storage.sections.iter().filter(|it| !it.cells.is_empty()).count() <= BlockConnectionStorage::MAX_OPEN);
+        assert_eq!(storage.bytes, storage.sections.iter().map(Section::bytes).sum::<usize>());
+    }
 }
