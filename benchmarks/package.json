@@ -1,0 +1,18 @@
+{
+  "name": "vivianite-benchmarks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench": "bun run.ts",
+    "show": "bun show.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "effect": "4.2.2"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.4",
+    "typescript": "^5.9.0"
+  }
+}

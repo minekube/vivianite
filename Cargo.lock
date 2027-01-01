@@ -190,6 +190,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "vivianite-load"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "flate2",
+ "serde_json",
+ "tokio",
+ "vivianite",
+]
+
+[[package]]
 name = "vivianite-nbt"
 version = "0.1.0"
 
