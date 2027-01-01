@@ -232,6 +232,16 @@ impl Rewriters for Own {
         Ok(())
     }
 
+    fn tags(&self) -> &'static rewriter::tag::Changes {
+        static IT: rewriter::tag::Changes = rewriter::tag::Changes {
+            removed_registries: &[],
+            renamed: &[(rewriter::tag::RegistryType::Entity, "immune_to_freezing", "freeze_immune_entity_types")],
+            removed: &[],
+            added: [&[], &[]],
+        };
+        &IT
+    }
+
     fn removed_registries(&self) -> &'static [&'static str] {
         &["block_sound_set", "dispense_behavior"]
     }

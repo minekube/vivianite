@@ -1,7 +1,9 @@
 import com.viaversion.viabackwards.ViaBackwardsPlatformImpl;
+import com.viaversion.viabackwards.protocol.v26_4to26_3.Protocol26_4To26_3;
 import com.viaversion.viarewind.ViaRewindPlatformImpl;
 import com.viaversion.viaversion.ViaManagerImpl;
 import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.minecraft.RegistryType;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.commands.ViaCommandHandler;
 import com.viaversion.viaversion.platform.NoopInjector;
@@ -62,6 +64,7 @@ final class ViaHost {
             if (System.nanoTime() > limit) throw new IllegalStateException("Via didn't finish loading its data");
             Thread.sleep(20);
         }
+        fix(manager);
         if (failure.get() != null) throw new IllegalStateException(failure.get().getMessage(), failure.get().getThrown());
         // Its tasks for each tick would send packets whenever they want, so the sessions run them themselves
         Via.getManager().getScheduler().shutdown();
@@ -70,6 +73,12 @@ final class ViaHost {
         // Packets that fail are answers here, not news
         errors.setLevel(Level.OFF);
         return manager;
+    }
+
+    /** What ViaVersion has corrected after the version that is pinned, where players can't join without it: EARLY of the transpiler */
+    private static void fix(final ProtocolManager manager) {
+        // ViaBackwards d337f816 (#1399)
+        manager.getProtocol(Protocol26_4To26_3.class).getTagRewriter().renameTag(RegistryType.ENTITY, "immune_to_freezing", "freeze_immune_entity_types");
     }
 
     private static final class FailureHandler extends Handler {

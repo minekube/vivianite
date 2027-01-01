@@ -15,6 +15,15 @@ const COMPOUND = "com.viaversion.nbt.tag.CompoundTag";
 const NBT = "com.viaversion.nbt.tag.";
 const ENTRIES = `${VIA}api.minecraft.RegistryEntry[]`;
 
+/**
+ * What ViaVersion has corrected after the version that is pinned, where players can't join without it. `ViaHost.fix` tells the running
+ * Java the same. Gone with the next pin.
+ */
+const EARLY: Readonly<Record<string, readonly string[]>> = {
+  // ViaBackwards d337f816 (#1399): clients of 1.17 to 1.18.1 leave a server of 26.4 without this tag
+  Protocol26_4To26_3: ['renamed (rewriter::tag::RegistryType::Entity, "immune_to_freezing", "freeze_immune_entity_types")'],
+};
+
 const user: Value = { code: "context", type: USER, mode: "symbol", symbol: "user" };
 const changing = (code: string, type: string): Value => ({ code, type, mode: "mut" });
 
@@ -393,7 +402,7 @@ serverbound_to: &[${server}],
       const lines = [...byName].map(([key, it]) => `${string(key)} => ${refused(it) || `${it.name}(key, java::compound_tag_mut(tag)?)`},`);
       parts.push(`fn handle_registry_entry(&self, registry: &str, key: &str, tag: &mut Tag) -> Result<(), Error> {\nmatch registry {\n${lines.join("\n")}\n_ => Ok(()),\n}\n}`);
     }
-    const tags = of("tags").map((it) => it.key);
+    const tags = [...of("tags").map((it) => it.key), ...(EARLY[simple(step.protocol.name)] ?? [])];
     if (tags.length > 0) {
       const list = (name: string, all = tags) => `&[${all.filter((it) => it.startsWith(`${name} `)).map((it) => it.slice(name.length + 1)).join(", ")}]`;
       parts.push(`fn tags(&self) -> &'static rewriter::tag::Changes {
