@@ -52,7 +52,7 @@ const BEST: ReadonlyArray<System> = [SYSTEMS[0], { ...SYSTEMS[2], short: "vialit
 const BUILDS: ReadonlyArray<System> = [{ id: "vivianite", short: "Static, with musl" }, { id: "vivianite-glibc", short: "With glibc" }]
 
 /** As in benchmarks/results.ts */
-export const MAIN = "1.21.4-on-26.4.1"
+export const MAIN = "1.21.4-on-26.3"
 const ROUNDS = 3
 
 const nameOf = (pair: string) => pair.replace("-on-", " on ")

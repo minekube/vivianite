@@ -339,3 +339,5 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     - **Who has the version of the server is counted in bytes only**, in a metric of its own, so that decision 154 stays: these bytes go through unread. They count as joined when the server is reached.
     - **One of 16 packets is measured.** Asking for the time twice and adding it to numbers that all threads share takes about as long as translating a small packet.
     - **The reason for an end is a word from a list**, next to the text in the log. Whether the server has kicked somebody is seen by the number of the packet that `Connection::disconnect` would use itself.
+163. **What is kept for long and seldom read is packed with LZ4** (`lz4_flex`, MIT, without unsafe code; 1 January 2027): the light of chunks, packets that wait for the end of the configuration, and sections with blocks that
+    connect. Limits that Java has still count the bytes as they are there. [performance.md](performance.md) has the numbers, and what else was tried.

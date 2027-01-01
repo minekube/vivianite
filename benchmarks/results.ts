@@ -152,7 +152,7 @@ export type Results = typeof Results.Type
 /** So many runs a number needs before anybody may read it */
 export const ROUNDS = 3
 /** The one in the headline: limits are only searched for this one, and all systems play it */
-export const MAIN = "1.21.4-on-26.4.1"
+export const MAIN = "1.21.4-on-26.3"
 /** The players would be the reason, and not the proxy */
 const PLAYERS_BUSY = 0.05
 
@@ -220,8 +220,8 @@ export const summarize = (runs: ReadonlyArray<Run>): Array<Summary> => {
   return all
 }
 
-/** All do the same with the same packets, except for the few that Via sends by its own clock. Who differs by more has dropped some. */
-const SAME = 0.01
+/** All do the same with the same packets. Who differs by more has dropped some. Via sends a few by its own clock, and a join that takes longer gets more or fewer of these. */
+const SAME = { join_packets: 0.03, round_packets: 0.01 }
 
 /** What is missing. With anything of the pair in the headline they are only a trial, and another pair isn't shown then. */
 export const whyTrial = (results: Omit<Results, "status" | "missing" | "summary">, plan: ReadonlyArray<{ readonly kind: Run["kind"]; readonly system: string; readonly pair: string; readonly players?: number }>) => {
@@ -241,7 +241,7 @@ export const whyTrial = (results: Omit<Results, "status" | "missing" | "summary"
       const runs = results.runs.filter((run): run is SceneRun => run.kind === "scene" && run.pair === pair && run[name] !== undefined)
       const usual = median(runs.map((run) => run[name]!))
       for (const run of runs) {
-        if (Math.abs(run[name]! / usual - 1) > SAME) say(pair, `${name} of ${run.system}, ${pair}, round ${run.round}: ${run[name]}, and ${usual} of the others`)
+        if (Math.abs(run[name]! / usual - 1) > SAME[name]) say(pair, `${name} of ${run.system}, ${pair}, round ${run.round}: ${run[name]}, and ${usual} of the others`)
       }
     }
   }

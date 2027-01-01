@@ -20,6 +20,8 @@ pub struct Ids {
     pub to_server: PacketType,
     /// The same number on both ways in all versions since 1.20.5. `None` for those without a configuration.
     pub finish: Option<u8>,
+    /// The server asks which data the client has, and says nothing more before the answer
+    pub known_packs: [u8; 2],
     /// A number with 8 bytes, and not a shorter one
     pub is_long: bool,
 }
@@ -36,7 +38,13 @@ pub fn ids(version: Version) -> Ids {
     let has_configuration = version >= Version::V1_20_5;
     assert_eq!(p::clientbound_configuration_1_20_5::FINISH_CONFIGURATION.id, p::serverbound_configuration_1_20_5::FINISH_CONFIGURATION.id);
     let finish = has_configuration.then_some(p::serverbound_configuration_1_20_5::FINISH_CONFIGURATION.id);
-    Ids { to_client, to_server, finish, is_long: has_configuration }
+    let asks = if version >= Version::V26_3 {
+        p::clientbound_configuration_26_3::SELECT_KNOWN_PACKS
+    } else {
+        p::clientbound_configuration_1_20_5::SELECT_KNOWN_PACKS
+    };
+    let known_packs = [asks.id, p::serverbound_configuration_1_20_5::SELECT_KNOWN_PACKS.id];
+    Ids { to_client, to_server, finish, known_packs, is_long: has_configuration }
 }
 
 /// Bytes for a socket, due so long after the loop has begun (in microseconds)

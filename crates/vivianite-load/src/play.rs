@@ -235,8 +235,17 @@ impl Playing<'_> {
         if let Some(finish) = ids.finish {
             write(&mut to, &Client::packed(&client.login[hello..], self.player, threshold)).await?;
             let (last, first) = client.configuration.split_last().unwrap();
-            write(&mut to, &Client::packed(first, self.player, threshold)).await?;
-            while small(&read(&mut from, &mut buffer).await?, threshold.is_some()).and_then(|it| it.first()) != Some(&finish) {}
+            let answer = first.iter().position(|it| it.first() == Some(&ids.known_packs[1])).unwrap_or(first.len());
+            write(&mut to, &Client::packed(&first[..answer], self.player, threshold)).await?;
+            loop {
+                let frame = read(&mut from, &mut buffer).await?;
+                let id = small(&frame, threshold.is_some()).and_then(|it| it.first());
+                if id == Some(&ids.known_packs[0]) {
+                    write(&mut to, &Client::packed(&first[answer..], self.player, threshold)).await?;
+                } else if id == Some(&finish) {
+                    break;
+                }
+            }
             write(&mut to, &pack(last, threshold)).await?;
         }
 
@@ -324,7 +333,15 @@ async fn host(play: &Play, stream: TcpStream) -> Result<(), String> {
         // Only a number, with or without a 0 that says that it isn't compressed
         let is = |frame: &[u8], id: u8| frame == [id] || frame == [0, id];
         while !is(&read(&mut from, &mut buffer).await?, 3) {}
-        write(&mut to, &server.configuration.concat()).await?;
+        let asks = |it: &Bytes| {
+            next(&mut BytesMut::from(&it[..])).is_some_and(|it| small(&it, true).and_then(|it| it.first()) == Some(&ids.known_packs[0]))
+        };
+        let (first, rest) = server.configuration.split_at(server.configuration.iter().position(asks).map_or(0, |it| it + 1));
+        if !first.is_empty() {
+            write(&mut to, &first.concat()).await?;
+            while small(&read(&mut from, &mut buffer).await?, true).and_then(|it| it.first()) != Some(&ids.known_packs[1]) {}
+        }
+        write(&mut to, &rest.concat()).await?;
         while !is(&read(&mut from, &mut buffer).await?, finish) {}
     }
     for it in &server.join {

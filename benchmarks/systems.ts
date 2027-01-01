@@ -20,7 +20,8 @@ const config = (_: string, flags: ReadonlyArray<string>) => [...flags, "--config
 
 /** As Gate and everybody else has it behind a proxy of their own: nobody is asked for an account */
 const viaproxy = (more: ReadonlyArray<string>) => (server: string, flags: ReadonlyArray<string>, address: string) => [
-  ...flags, "-jar", "/viaproxy.jar", "cli", "--bind-address", "0.0.0.0:25565", "--target-address", address, "--target-version", server,
+  ...flags, "-jar", "/viaproxy.jar", "cli", "--bind-address", "0.0.0.0:25565", "--target-address", address, // Without the quotes, 26.3 would be a number for it
+  "--target-version", `"${server}"`,
   "--auth-method", "NONE", "--proxy-online-mode", "false", ...more
 ]
 
@@ -33,13 +34,13 @@ export const VARIANTS: ReadonlyArray<Variant> = [
   { id: "vialite", name: "vialite", version: "0.3.15 (ViaProxy 3.5.1, GraalVM)", image: "vialite", program: "/vialite", command: config, flags: [], only: "main" },
   {
     id: "vialite-tuned", name: "vialite, tuned", version: "0.3.15 (ViaProxy 3.5.1, GraalVM)", image: "vialite", program: "/vialite", command: config,
-    flags: ["-Xmx512m"], limits: (limit) => SHARES.map((share) => [`-Xmx${Math.floor(limit * share / 100)}m`])
+    flags: ["-Xmx1024m"], limits: (limit) => SHARES.map((share) => [`-Xmx${Math.floor(limit * share / 100)}m`])
   },
   { id: "viaproxy", name: "ViaProxy on a JVM", version: "3.5.1, Java 25", image: "viaproxy", program: "/viaproxy.jar", command: viaproxy([]), flags: [], only: "main" },
   {
     id: "viaproxy-tuned", name: "ViaProxy on a JVM, tuned", version: "3.5.1, Java 25", image: "viaproxy", program: "/viaproxy.jar",
     // The way to the proxy in front is on the same machine, so Vivianite doesn't compress there either
-    command: viaproxy(["--compression-threshold=-1"]), flags: ["-XX:+UseSerialGC", COMPACT, "-Xmx512m"],
+    command: viaproxy(["--compression-threshold=-1"]), flags: ["-XX:+UseSerialGC", COMPACT, "-Xmx1024m"],
     limits: (limit) => SHARES.map((share) => ["-XX:+UseSerialGC", COMPACT, `-Xmx${Math.floor(limit * share / 100)}m`])
   }
 ]

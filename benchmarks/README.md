@@ -20,9 +20,9 @@ this checkout, and downloads the others as they were released, with a checksum. 
 | `vivianite` | The static program for Linux, which Gate downloads, in an empty image |
 | `vivianite-glibc` | The other program for Linux, in the image of distroless. Only in the table about the two |
 | `vialite` | 0.3.15 as it is released, without any option. A native image takes up to 80 % of the memory of its container for the heap |
-| `vialite-tuned` | The same with a heap (`-Xmx`) that fits better |
+| `vialite-tuned` | The same with half of the memory for the heap (`-Xmx1024m`). With 512 MB it only collects garbage when 100 players are there |
 | `viaproxy` | ViaProxy 3.5.1 on Eclipse Temurin 25, with its own settings and those of the JVM |
-| `viaproxy-tuned` | The same with a smaller heap, SerialGC, compact object headers, and without compression towards the client |
+| `viaproxy-tuned` | The same with half of the memory for the heap in place of a quarter, SerialGC, compact object headers, and without compression towards the client |
 
 vialite 0.3.15 contains ViaProxy 3.5.1, and Vivianite is a port of the Via projects inside of it, so all of them know the same versions and translate alike.
 `systems` in the results has all commands.
@@ -34,10 +34,12 @@ vialite 0.3.15 contains ViaProxy 3.5.1, and Vivianite is a port of the Via proje
 - **That recording is played again for each player** by [`vivianite-load`](../crates/vivianite-load), on both sides of the proxy: it is the client and the server. The proxy gets the bytes that the real ones have sent, at the time
   at which they sent them. Only the names differ, and the keep-alive packets, which have the time in them.
 - **Nobody judges what the proxies make of it here**, that is what the [comparison with Java](../docs/how-it-works.md) is for. But each client counts the packets that it gets until it stands in the world and in a whole round of the recording.
-  If one system delivers over 1 % less or more than the others, the results stay a trial.
-- **The main pair is a client of 1.21.4 on a server of 26.4.1**, eleven steps between two versions. The others are 1.8.9 on 26.4.1, across everything there is, and 26.3 on 1.8.8, a current client on an old server.
+  If one system delivers over 1 % less or more in a round than the others, or 3 % in the join,, the results stay a trial.
+- **The main pair is a client of 1.21.4 on a server of 26.3.** The others are 1.8.9 on 26.4.1, across everything there is, and 26.3 on 1.8.8, a current client on an old server.
+- **1.21.4 on 26.4.1 would be the nearer choice**, but there clients of 1.20.2 to 26.3 don't get into the world with ViaProxy 3.5.1, and so not with vialite 0.3.15 either, if the server compresses, as it does by default: the packet with which the client ends its login
+  passes one step twice, and then also counts as the end of the configuration. We have seen that with the real game. So there would be nothing to compare.
 
-The recordings aren't in the repository, as they contain parts of the game. `VIVIANITE_LAB=vivbench bun record.ts 1.21.4 26.4.1` makes one in a few minutes, after
+The recordings aren't in the repository, as they contain parts of the game. `VIVIANITE_LAB=vivbench bun record.ts 1.21.4 26.3` makes one in a few minutes, after
 `bun run join build` in [tools/real-clients](../tools/real-clients). With that you accept the [EULA of Minecraft](https://aka.ms/MinecraftEULA). `sha256` in the results says which one was played.
 
 ## What happens
@@ -85,7 +87,7 @@ there when somebody ends it can be used. `expected.json` beside it, if it is the
 `results/<date>-<machine>.json`, checked and explained in [results.ts](results.ts). For a table or a chart, `summary` is enough:
 
 ```json
-{ "metric": "memory_playing", "unit": "MB", "system": "vivianite", "pair": "1.21.4-on-26.4.1", "players": 100, "median": 0, "min": 0, "max": 0, "runs": 3 }
+{ "metric": "memory_playing", "unit": "MB", "system": "vivianite", "pair": "1.21.4-on-26.3", "players": 100, "median": 0, "min": 0, "max": 0, "runs": 3 }
 ```
 
 `runs` has every single run, also those that failed, with the reason. **Only publish numbers of a file with `"status": "final"`**: everything of the main pair was measured at least three times, from a commit without local changes, and
