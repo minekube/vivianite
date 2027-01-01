@@ -45,7 +45,7 @@ There is nothing for this in the config file. It is the one of vialite, Gate wri
 
 ### With Gate
 
-If [Gate reports to a collector](https://gate.minekube.com/guide/otel/), the Vivianite that it starts reports there too, under the name of Gate with `-vivianite` at the end. Gate has to use
+If [Gate reports to a collector](https://connect.minekube.com/gate/otel), the Vivianite that it starts reports there too, under the name of Gate with `-vivianite` at the end. Gate has to use
 `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and an address with port 4318, as Vivianite doesn't speak gRPC, which is the default of Gate. With gRPC only Gate reports.
 
 ## Try it
