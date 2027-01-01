@@ -154,6 +154,8 @@ export type Results = typeof Results.Type
 export const ROUNDS = 3
 /** The one in the headline: limits are only searched for this one, and all systems play it */
 export const MAIN = "1.21.4-on-26.3"
+/** The two that are compared in the README: without them nothing is final, the others are only shown if they are complete */
+export const HEADLINE: ReadonlyArray<string> = ["vivianite", "viaproxy-tuned"]
 /** The players would be the reason, and not the proxy */
 const PLAYERS_BUSY = 0.05
 
@@ -173,7 +175,7 @@ export const smallestLimit = (runs: ReadonlyArray<Run>, system: string, players:
   const own = runs.filter((run): run is LimitRun => run.kind === "limit" && run.system === system && run.players === players)
   const groups = Map.groupBy(own, (run) => `${run.limit_mb} ${run.flags.join(" ")}`)
   return [...groups.values()].filter((it) => it.filter(({ enough }) => enough).length >= rounds && it.every(({ enough }) => enough))
-    .map((it) => it[0]!).sort((a, b) => a.limit_mb - b.limit_mb)[0]
+    .sort((a, b) => a[0]!.limit_mb - b[0]!.limit_mb || b.length - a.length)[0]?.[0]
 }
 
 /** The numbers that count, out of all runs. Who has lost a player has numbers only for what was done before that. */
@@ -224,18 +226,20 @@ export const summarize = (runs: ReadonlyArray<Run>): Array<Summary> => {
 /** All do the same with the same packets. Who differs by more has dropped some. Via sends a few by its own clock, and a join that takes longer gets more or fewer of these. */
 const SAME = { join_packets: 0.03, round_packets: 0.01 }
 
-/** What is missing. With anything of the pair in the headline they are only a trial, and another pair isn't shown then. */
+/** What is missing. They are only a trial if some of it `isNeeded` for the headline. What else has too few runs isn't shown. */
 export const whyTrial = (results: Omit<Results, "status" | "missing" | "summary">, plan: ReadonlyArray<{ readonly kind: Run["kind"]; readonly system: string; readonly pair: string; readonly players?: number }>) => {
-  const reasons: Array<{ pair: string; why: string }> = []
-  const say = (pair: string, why: string) => reasons.push({ pair, why })
+  const reasons: Array<{ isNeeded: boolean; why: string }> = []
+  const say = (pair: string, why: string, system = HEADLINE[0]!) => reasons.push({ isNeeded: pair === MAIN && HEADLINE.includes(system), why })
   if (!results.clean) say(MAIN, "the checkout had changes that are in no commit")
   for (const { kind, pair, players, system } of plan) {
     const own = results.runs.filter((run) => run.kind === kind && run.system === system && run.pair === pair)
     if (kind === "limit") {
       // None is enough for who loses players with the whole memory. Then that is the result.
       const failsAnyway = results.runs.some((run) => run.kind === "scene" && run.system === system && run.pair === pair && run.problem)
-      if (!smallestLimit(results.runs, system, players!, ROUNDS) && !failsAnyway) say(pair, `the smallest limit of ${system} with ${players} players has no ${ROUNDS} runs`)
-    } else if (own.length < ROUNDS) say(pair, `${kind} of ${system}, ${pair}: ${own.length} of ${ROUNDS} runs`)
+      // One that was enough once and wasn't repeated could be the smaller one
+      const [once, best] = [1, ROUNDS].map((rounds) => smallestLimit(results.runs, system, players!, rounds)?.limit_mb)
+      if (best === undefined ? !failsAnyway : once !== best) say(pair, `the smallest limit of ${system} with ${players} players has no ${ROUNDS} runs`, system)
+    } else if (own.length < ROUNDS) say(pair, `${kind} of ${system}, ${pair}: ${own.length} of ${ROUNDS} runs`, system)
   }
   for (const pair of new Set(plan.map((it) => it.pair))) {
     for (const name of ["join_packets", "round_packets"] as const) {

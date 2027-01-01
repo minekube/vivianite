@@ -10,7 +10,7 @@ import { parseArgs } from "node:util"
 import { container, docker, DockerError, execute, inspect, type Lane, machineName, network, playersOf, proxyOf } from "./docker.ts"
 import { events, memoryIn, refaults, samples, steps, type Event } from "./measure.ts"
 import {
-  folder, type LimitRun, MAIN, median, read, type Results, type ResultsError, ROUNDS, rounded, type Run, type SceneRun, type Session, smallestLimit, type StartRun, summarize, type System, whyTrial, write
+  folder, type LimitRun, HEADLINE, MAIN, median, read, type Results, type ResultsError, ROUNDS, rounded, type Run, type SceneRun, type Session, smallestLimit, type StartRun, summarize, type System, whyTrial, write
 } from "./results.ts"
 import { smallest } from "./search.ts"
 import { type Variant, VARIANTS } from "./systems.ts"
@@ -265,7 +265,7 @@ const main = Effect.gen(function*() {
     runs.push(run)
     yield* writing.withPermits(1)(Effect.suspend(() => {
       const results = { ...now, runs: [...runs] }, missing = whyTrial(results, plan)
-      const status = missing.some(({ pair }) => pair === MAIN) ? "trial" : "final"
+      const status = missing.some(({ isNeeded }) => isNeeded) ? "trial" : "final"
       return write(out, { ...results, status, missing: missing.map(({ why }) => why), summary: summarize(runs) } as Results)
     }))
   })
@@ -336,20 +336,29 @@ const main = Effect.gen(function*() {
     })
   })
 
-  // The most important first, so that a run that is cut off still has what is in the headline. Every round has another order.
+  // The most important first, so that a run that is cut off still has what is in the headline: all of the two that are compared there, then
+  // ViaProxy as it is, then the rest, and the other pairs in the same way. Every round has another order.
   interface Job { readonly variant: Variant; readonly run: (lane: Lane) => Effect.Effect<void, DockerError | ResultsError>; readonly again?: boolean }
   const jobs: Array<Job> = []
   const turned = <A>(all: ReadonlyArray<A>, round: number) => {
-    const it = [...all.slice(round - 1), ...all.slice(0, round - 1)]
+    const by = (round - 1) % Math.max(1, all.length), it = [...all.slice(by), ...all.slice(0, by)]
     return round % 2 ? it : it.reverse()
   }
-  const numbers = Array.from({ length: rounds }, (_, index) => index + 1), others = pairs.filter((it) => it !== MAIN)
-  const scenes = (pair: string, round: number) => does("scene") && pairs.includes(pair) ? turned(playing(pair), round).map((variant): Job => ({ variant, run: scene(variant, pair, round) })) : []
-  jobs.push(...scenes(MAIN, 1))
-  if (does("limits")) jobs.push(...COUNTS.toReversed().flatMap((players) => searched.map((variant): Job => ({ variant, run: limit(variant, players) }))))
-  for (const round of numbers.slice(1)) jobs.push(...scenes(MAIN, round))
-  if (does("start")) for (const round of numbers) jobs.push(...turned(variants, round).map((variant): Job => ({ variant, run: start(variant, round) })))
-  for (const pair of others) for (const round of numbers) jobs.push(...scenes(pair, round))
+  const numbers = Array.from({ length: rounds }, (_, index) => index + 1)
+  const isHeadline = ({ id }: Variant) => HEADLINE.includes(id), isDefault = ({ id }: Variant) => id === "viaproxy"
+  for (const isOther of [false, true]) {
+    for (const group of [variants.filter(isHeadline), variants.filter(isDefault), variants.filter((it) => !isHeadline(it) && !isDefault(it))]) {
+      const scenes = (pair: string, round: number) => does("scene") ? turned(group.filter((it) => playing(pair).includes(it)), round).map((variant): Job => ({ variant, run: scene(variant, pair, round) })) : []
+      if (isOther) {
+        for (const pair of pairs.filter((it) => it !== MAIN)) for (const round of numbers) jobs.push(...scenes(pair, round))
+        continue
+      }
+      if (pairs.includes(MAIN)) jobs.push(...scenes(MAIN, 1))
+      if (does("limits")) jobs.push(...COUNTS.toReversed().flatMap((players) => group.filter((it) => it.limits).map((variant): Job => ({ variant, run: limit(variant, players) }))))
+      if (pairs.includes(MAIN)) for (const round of numbers.slice(1)) jobs.push(...scenes(MAIN, round))
+      if (does("start")) for (const round of numbers) jobs.push(...turned(group, round).map((variant): Job => ({ variant, run: start(variant, round) })))
+    }
+  }
 
   // Two containers of the same image would share its files in the page cache, and each would seem to need less
   const busy = new Set<string>()
@@ -376,7 +385,7 @@ const main = Effect.gen(function*() {
   })
   yield* Effect.forEach(lanes, work, { concurrency: "unbounded", discard: true })
   const missing = whyTrial({ ...now, runs }, plan)
-  yield* Console.log(missing.length ? `missing:\n  ${missing.map(({ why }) => why).join("\n  ")}` : "final")
+  yield* Console.log(missing.length ? `${missing.some(({ isNeeded }) => isNeeded) ? "a trial" : "final"}, missing:\n  ${missing.map(({ why }) => why).join("\n  ")}` : "final")
   yield* Console.log(out)
   if (failed) return yield* new DockerError({ command: "run.ts", output: `${failed} runs failed twice, the same command tries them again` })
 })

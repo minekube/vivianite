@@ -40,15 +40,15 @@ export type Results = typeof Results.Type
 /** In a fixed order, so that each keeps its color */
 const SYSTEMS = [
   { id: "vivianite", short: "Vivianite" },
-  { id: "vialite", short: "vialite" },
-  { id: "vialite-tuned", short: "vialite, tuned" },
+  { id: "viaproxy-tuned", short: "ViaProxy, tuned" },
   { id: "viaproxy", short: "ViaProxy" },
-  { id: "viaproxy-tuned", short: "ViaProxy, tuned" }
+  { id: "vialite-tuned", short: "vialite, tuned" },
+  { id: "vialite", short: "vialite" }
 ] as const
 type System = { readonly id: string; readonly short: string }
 
-/** Each with its better heap, and named without that, where there is only room for three */
-const BEST: ReadonlyArray<System> = [SYSTEMS[0], { ...SYSTEMS[2], short: "vialite" }, { ...SYSTEMS[4], short: "ViaProxy" }]
+/** The README and the pictures compare with the original in Java, with the better of its two heaps */
+const BEST: ReadonlyArray<System> = [SYSTEMS[0], { ...SYSTEMS[1], short: "Via on Java" }]
 const BUILDS: ReadonlyArray<System> = [{ id: "vivianite", short: "Static, with musl" }, { id: "vivianite-glibc", short: "With glibc" }]
 
 /** As in benchmarks/results.ts */
@@ -61,11 +61,10 @@ const has = (results: Results, pair: string) => ({ id }: System) => scenesOf(res
 
 export const mostPlayers = ({ scene }: Results) => scene.steps.at(-1)!.players
 
-/** The other pairs of which every system has all runs. What a machine had no time for anymore isn't shown. */
+/** The other pairs of which the two of the README have all runs. What a machine had no time for anymore isn't shown. */
 export const otherPairs = (results: Results) =>
   [...new Set(results.runs.flatMap((run) => run.kind === "scene" && run.pair !== MAIN ? [run.pair] : []))].filter((pair) => {
-    const measured = SYSTEMS.filter(has(results, pair))
-    return measured.length >= 3 && measured.every(({ id }) => scenesOf(results, id, pair).length >= ROUNDS)
+    return BEST.every(({ id }) => scenesOf(results, id, pair).length >= ROUNDS)
   })
 
 const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 })
@@ -94,7 +93,7 @@ const rowsOf = (results: Results, pair: string, systems: ReadonlyArray<System>) 
       const { id } = system
       const value = results.summary.find((it) => it.metric === metric && it.system === id && it.pair === pair && it.players === players)
       // The median of the good runs would hide that one wasn't
-      if (players !== undefined && metric !== "smallest_limit" && value && value.runs < (results.status === "trial" ? 1 : ROUNDS)) return { system, instead: lostAt(results, id, pair, players) ? "lost players" : "too few runs" }
+      if (value && value.runs < (results.status === "trial" ? 1 : ROUNDS)) return { system, instead: players !== undefined && metric !== "smallest_limit" && lostAt(results, id, pair, players) ? "lost players" : "too few runs" }
       if (value) return { system, value, instead: "" }
       if (metric === "smallest_limit") return { system, instead: id === "vialite" || id === "viaproxy" ? "see tuned" : `not with ${whole.format(results.scene.memory_mb)} MB` }
       return { system, instead: players !== undefined && lostAt(results, id, pair, players) ? "lost players" : "not measured" }
@@ -173,8 +172,8 @@ export const overview = (results: Results) => {
 /** The numbers of the headline, with the most players for which Vivianite has one */
 export const smallestLimits = (results: Results) => {
   for (const { players } of results.scene.steps.toReversed()) {
-    const [own, vialite, viaproxy] = rowsOf(results, MAIN, BEST)("", "smallest_limit", players).cells
-    if (own?.value) return { players, own: show(own.value.median, "MB"), vialite, viaproxy }
+    const [own, java] = rowsOf(results, MAIN, BEST)("", "smallest_limit", players).cells
+    if (own?.value) return { players, own: show(own.value.median, "MB"), java: java?.value && show(java.value.median, "MB") }
   }
   return undefined
 }
@@ -188,17 +187,17 @@ const colorOf = (theme: Theme, { id }: System) => theme.series[SYSTEMS.findIndex
 /** Only the smallest container for the most players, as that says most in one look */
 export const smallest = (theme: Theme, results: Results) =>
   bars(theme, results, results.scene.steps.slice(-1).map(({ players }) => rowsOf(results, MAIN, BEST)(`Smallest container for ${players} players`, "smallest_limit", players)),
-    "The smallest container for each proxy, less is better")
+    "The smallest container for Vivianite and for Via on Java, less is better")
 
 /** Small bars, each group on its own scale, as they have different units */
 export const numbers = (theme: Theme, results: Results) => {
-  const most = mostPlayers(results), row = rowsOf(results, MAIN, SYSTEMS)
+  const most = mostPlayers(results), row = rowsOf(results, MAIN, BEST)
   return bars(theme, results, [
     row(`Memory with ${most} players`, "memory_playing", most),
     row(`Processor time per player and second, ${most} players`, "cpu_per_player_second", most),
     row(`Round trip through the proxy, ${most} players`, "round_trip_median", most),
     row("From the start until somebody plays", "first_player")
-  ], "The proxies in numbers, less is better everywhere")
+  ], "Vivianite and Via on Java in numbers, less is better everywhere")
 }
 
 const bars = (theme: Theme, results: Results, shown: ReadonlyArray<Row>, title: string) => {

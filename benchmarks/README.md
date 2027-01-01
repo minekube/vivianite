@@ -27,6 +27,8 @@ this checkout, and downloads the others as they were released, with a checksum. 
 vialite 0.3.15 contains ViaProxy 3.5.1, and Vivianite is a port of the Via projects inside of it, so all of them know the same versions and translate alike.
 `systems` in the results has all commands.
 
+The [README](../README.md) compares `vivianite` with `viaproxy-tuned`, the original in Java, as that is the harder one of its two forms. [RESULTS.md](RESULTS.md) has all of them.
+
 ## The players
 
 - **A real client was recorded on a real server** ([record.ts](record.ts)): the game as it is sold, without a screen, on the server of Mojang. It joins, walks back and forth between 40 mobs
@@ -34,7 +36,7 @@ vialite 0.3.15 contains ViaProxy 3.5.1, and Vivianite is a port of the Via proje
 - **That recording is played again for each player** by [`vivianite-load`](../crates/vivianite-load), on both sides of the proxy: it is the client and the server. The proxy gets the bytes that the real ones have sent, at the time
   at which they sent them. Only the names differ, and the keep-alive packets, which have the time in them.
 - **Nobody judges what the proxies make of it here**, that is what the [comparison with Java](../docs/how-it-works.md) is for. But each client counts the packets that it gets until it stands in the world and in a whole round of the recording.
-  If one system delivers over 1 % less or more in a round than the others, or 3 % in the join,, the results stay a trial.
+  If one system delivers over 1 % less or more in a round than the others, or 3 % in the join, the results stay a trial.
 - **The main pair is a client of 1.21.4 on a server of 26.3.** The others are 1.8.9 on 26.4.1, across everything there is, and 26.3 on 1.8.8, a current client on an old server.
 - **1.21.4 on 26.4.1 would be the nearer choice**, but there clients of 1.20.2 to 26.3 don't get into the world with ViaProxy 3.5.1, and so not with vialite 0.3.15 either, if the server compresses, as it does by default: the packet with which the client ends its login
   passes one step twice, and then also counts as the end of the configuration. We have seen that with the real game. So there would be nothing to compare.
@@ -49,7 +51,7 @@ The recordings aren't in the repository, as they contain parts of the game. `VIV
 3. 20 players join, one after the other, and play for 30 seconds, as a JVM compiles most of its code when the first players come. Only the 15 seconds after that count.
 4. With the main pair 80 more come and play for 15 seconds, and the next 15 count. Then all leave.
 
-All of that is repeated three times with another order of the systems. The starts and the smallest containers are runs of their own.
+All of that is repeated three times with another order of the systems. First come all runs of the two that the README compares, then `viaproxy`, and then the others. The starts and the smallest containers are runs of their own.
 
 **Who throws a player out gets a second chance**, whichever system it is. The reason is a race in ViaVersion: in a few of a hundred starts, one of its steps isn't loaded, and older clients can't join until the next start. `runs` has both, and RESULTS.md names it.
 
@@ -92,8 +94,8 @@ there when somebody ends it can be used. If `results/tries/expected.json` is the
 { "metric": "memory_playing", "unit": "MB", "system": "vivianite", "pair": "1.21.4-on-26.3", "players": 100, "median": 0, "min": 0, "max": 0, "runs": 3 }
 ```
 
-`runs` has every single run, also those that failed, with the reason. **Only publish numbers of a file with `"status": "final"`**: everything of the main pair was measured at least three times, from a commit without local changes, and
-all systems delivered the same packets. `missing` says what isn't there. Another pair is only shown if it is complete.
+`runs` has every single run, also those that failed, with the reason. **Only publish numbers of a file with `"status": "final"`**: everything of the main pair was measured at least three times for the two systems of the README, from a commit without local changes, and
+all systems delivered the same packets. `missing` says what isn't there. Another pair is only shown if it is complete for these two, and a number of another system only if it has three runs.
 `bun run build` in [docs/readme](../docs/readme) writes the tables and charts of [RESULTS.md](RESULTS.md) and of the README from the newest final file.
 
 ## What this doesn't tell

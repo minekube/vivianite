@@ -43,22 +43,20 @@ const nameOf = (pair: string) => pair.replace("-on-", " on ")
 /** The part of the README: one look at what matters */
 const readmeText = ({ results }: Latest) => {
   const found = smallestLimits(results), { memory_mb, processors } = results.scene, [client, server] = MAIN.split("-on-")
-  const others = found && [["vialite", found.vialite], ["ViaProxy", found.viaproxy]].flatMap(([name, cell]) =>
-    typeof cell === "object" && cell.value ? [`${name} ${cell.value.median.toLocaleString("en-US")} MB`] : [])
   return [
     `## ${found ? `${found.players} players in ${found.own}` : "In numbers"}`,
     ...(results.status === "trial" ? [SAMPLE] : []),
-    ...(found ? [`A container with ${found.own} of memory is enough for ${found.players} players in our benchmark. ${others!.length ? `With the best heap we found, ${others!.join(" and ").replace(" ", " needs ")}.` : ""}`.trim()] : []),
+    ...(found ? [`A container with ${found.own} of memory is enough for ${found.players} players in our benchmark. ${found.java ? `Via on Java needs ${found.java}, with the best heap we found.` : ""}`.trim()] : []),
     themed("docs/images", "smallest", `The smallest container for ${found?.players ?? mostPlayers(results)} players, see the table below`),
     overview(results),
-    `Less is better. Clients of ${client} play on a server of ${server}: what a real client and a real server said was recorded, and is played again for each player. Each proxy has ${processors} processors and, except in the first two rows, ${memory_mb.toLocaleString("en-US")} MB. vialite and ViaProxy run with a tuned heap here. The size of ViaProxy is without the Java that it needs. Measured on ${results.date} on ${results.machine.name}, and a real server with real players will differ.`,
-    `**[All results](benchmarks/RESULTS.md)** also have the default commands and other versions. **Measure it yourself** with \`benchmarks/compare.sh --quick\`, or without \`--quick\` for the whole of it. [How it works](benchmarks/README.md)`
+    `Less is better. Clients of ${client} play on a server of ${server}: what a real client and a real server said was recorded, and is played again for each player. Each proxy has ${processors} processors and, except in the first two rows, ${memory_mb.toLocaleString("en-US")} MB. Via on Java is [ViaProxy](https://github.com/ViaVersion/ViaProxy) 3.5.1 on Java 25, which has the original ViaVersion, ViaBackwards and ViaRewind inside. It runs with a tuned heap, and its size is without the Java that it needs. Java fills the heap that it gets, so the smallest container says more than the memory does. Measured on ${results.date} on ${results.machine.name}, and a real server with real players will differ.`,
+    `**[All results](benchmarks/RESULTS.md)** also have ViaProxy without any tuning, vialite and other versions. **Measure it yourself** with \`benchmarks/compare.sh --quick\`, or without \`--quick\` for the whole of it. [How it works](benchmarks/README.md)`
   ].join("\n\n")
 }
 
 /** benchmarks/RESULTS.md, with everything that was measured */
 const resultsText = (latest: Latest | undefined) => {
-  const head = ["<!-- Written by docs/readme/build.ts, don't change it by hand -->\n# Vivianite, vialite and ViaProxy in numbers"]
+  const head = ["<!-- Written by docs/readme/build.ts, don't change it by hand -->\n# Vivianite and Via on Java in numbers"]
   if (!latest) return [...head, "There are no final results yet. [README.md](README.md) says how to measure."].join("\n\n") + "\n"
   const { file, results } = latest, { machine, scene } = results, more = remarks(results), builds = buildsTable(results), most = mostPlayers(results)
   const session = (pair: string) => {
@@ -74,8 +72,9 @@ const resultsText = (latest: Latest | undefined) => {
     ...(more.length ? [more.join(" ")] : []),
     `## ${nameOf(MAIN)}`,
     session(MAIN),
-    themed("../docs/images", "numbers", `The proxies in numbers with ${most} players, see the table below`),
+    themed("../docs/images", "numbers", `Vivianite and Via on Java in numbers with ${most} players, see the table below`),
     table(results, MAIN),
+    "Both forms of ViaProxy and of vialite are the original Via on Java. vialite is there for everybody who switches from it.",
     ...otherPairs(results).flatMap((pair) => [`## ${nameOf(pair)}`, session(pair), table(results, pair)]),
     ...(builds ? ["## The two programs for Linux", "Gate downloads the static one, which runs everywhere. It is the one in all tables above.", builds] : []),
     "## What was started",
