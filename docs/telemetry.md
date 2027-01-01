@@ -45,11 +45,8 @@ There is nothing for this in the config file. It is the one of vialite, Gate wri
 
 ### With Gate
 
-Gate starts Vivianite with its own environment. If these variables are set for Gate, they are set for Vivianite, too. Three things to know:
-
-- `OTEL_SERVICE_NAME` of Gate would be the name of both. What Vivianite sends is still told apart by `telemetry.sdk.name`, which is `vivianite`, and by the names of its metrics.
-- Gate also speaks gRPC and does so by default, Vivianite doesn't. Set `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and an address with port 4318, which both understand.
-- `OTEL_METRICS_ENABLED` and `OTEL_TRACES_ENABLED` are only for Gate.
+If [Gate reports to a collector](https://gate.minekube.com/guide/otel/), the Vivianite that it starts reports there too, under the name of Gate with `-vivianite` at the end. Gate has to use
+`OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` and an address with port 4318, as Vivianite doesn't speak gRPC, which is the default of Gate. With gRPC only Gate reports.
 
 ## Try it
 
