@@ -3,6 +3,8 @@
 use crate::config::Backend;
 use crate::frame::{next, pack, unpack, var_int};
 use crate::handshake::{Handshake, STATUS};
+use crate::telemetry::EndReason;
+use crate::{Failure, failure};
 use bytes::BytesMut;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -27,19 +29,19 @@ impl Server {
         Self { backend, detected: Mutex::default() }
     }
 
-    pub async fn dial(&self) -> Result<TcpStream, String> {
+    pub async fn dial(&self) -> Result<TcpStream, Failure> {
         let Backend { host, port, .. } = &self.backend;
         let result = TcpStream::connect((&**host, *port)).await;
         let stream = result.map_err(|it| {
             self.detected().clear();
-            format!("can't connect to {host}:{port}: {it}")
+            Failure { reason: EndReason::ServerUnreachable, text: format!("can't connect to {host}:{port}: {it}") }
         })?;
-        stream.set_nodelay(true).map_err(|it| it.to_string())?;
+        stream.set_nodelay(true).map_err(failure(EndReason::ServerUnreachable))?;
         Ok(stream)
     }
 
     /// The version that the server should be talked to in, for a client of a version that is known
-    pub async fn version(&self, client: ProtocolVersion) -> Result<ProtocolVersion, String> {
+    pub async fn version(&self, client: ProtocolVersion) -> Result<ProtocolVersion, Failure> {
         if let Some(version) = self.backend.version {
             return Ok(version);
         }
@@ -48,7 +50,7 @@ impl Server {
         {
             return Ok(*version);
         }
-        let version = timeout(PING, self.ask(client)).await.map_err(|_| "it doesn't say its version".to_owned())??;
+        let version = timeout(PING, self.ask(client)).await.map_err(|_| unknown("it doesn't say its version"))??;
         self.detected().insert(client, (Instant::now(), version));
         Ok(version)
     }
@@ -58,28 +60,33 @@ impl Server {
     }
 
     // Partly from: ViaProxy/src/main/java/net/raphimc/viaproxy/util/StatusPingUtil.java
-    async fn ask(&self, client: ProtocolVersion) -> Result<ProtocolVersion, String> {
+    async fn ask(&self, client: ProtocolVersion) -> Result<ProtocolVersion, Failure> {
         let mut stream = self.dial().await?;
         let Backend { host, port, .. } = &self.backend;
         let handshake = Handshake { version: client, address: host.clone(), port: *port, intent: STATUS };
         let mut buffer = BytesMut::new();
         for packet in [&*handshake.write(), &[0]] {
-            pack(packet, None, &mut buffer).map_err(|it| it.to_string())?;
+            pack(packet, None, &mut buffer).map_err(unknown)?;
         }
-        stream.write_all(&buffer).await.map_err(|it| it.to_string())?;
+        stream.write_all(&buffer).await.map_err(unknown)?;
         buffer.clear();
         let frame = loop {
-            if let Some(frame) = next(&mut buffer).map_err(|it| it.to_string())? {
+            if let Some(frame) = next(&mut buffer).map_err(unknown)? {
                 break frame;
             }
-            if stream.read_buf(&mut buffer).await.map_err(|it| it.to_string())? == 0 {
-                return Err("it doesn't say its version".into());
+            if stream.read_buf(&mut buffer).await.map_err(unknown)? == 0 {
+                return Err(unknown("it doesn't say its version"));
             }
         };
         let mut packet = Vec::new();
-        unpack(&frame, false, &mut packet).map_err(|it| it.to_string())?;
-        version_in(&packet, client)
+        unpack(&frame, false, &mut packet).map_err(unknown)?;
+        version_in(&packet, client).map_err(unknown)
     }
+}
+
+/// Nobody knows which version the server has
+fn unknown(reason: impl std::fmt::Display) -> Failure {
+    Failure { reason: EndReason::ServerVersionUnknown, text: reason.to_string() }
 }
 
 /// The version in the answer to a ping

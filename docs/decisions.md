@@ -329,3 +329,13 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 161. **A correction of ViaVersion that lets players in is taken before its release.** Clients of 1.17 to 1.18.1 leave a server of 26.4 with ViaBackwards 5.13.2, as a tag of entities
     that they need has another name there. ViaBackwards renames it since d337f816 (#1399). `EARLY` in the transpiler and `fix` in `ViaHost.java` say the same one line, so the comparison stays
     one of equal bytes. Everything else waits for the next pin.
+162. **The program can tell an OpenTelemetry collector how it is doing** ([telemetry.md](telemetry.md), 1 January 2027). All of it is in `crates/vivianite-proxy/src/telemetry`: the library stays without sockets, threads and a clock, and what
+    it returns already is enough: the state of a connection, and the step, packet and kind of an error. The messages are written by us as in Geyserite, from which the form and much of the code is, as the official
+    crates need a thread for each signal and far more room. The tests read them with the official `opentelemetry-proto`.
+    - **Only variables, nothing in the config file.** That file is the one of vialite, Gate writes it and deletes it again, and `--server` has none. Headers with a token don't belong into it either. The one setting that OpenTelemetry has no variable
+      for is `VIVIANITE_TELEMETRY_PLAYERS`.
+    - **HTTPS is in the program, with rustls, ring and the authorities of Mozilla**, as those who offer storage for telemetry only have that. It makes the program 1.1 MB larger and nothing of it runs until it is used. Together with the rest of the telemetry, 0.4 MiB more of the program are in memory without it being on. `aws-lc-rs`, which rustls prefers since ring has nothing against
+      quantum computers, would be another 1.5 MB, for messages in which there is no secret of players. The HTTP around it is a `POST` with a connection of its own, about 200 lines and no crate.
+    - **Who has the version of the server is counted in bytes only**, in a metric of its own, so that decision 154 stays: these bytes go through unread. They count as joined when the server is reached.
+    - **One of 16 packets is measured.** Asking for the time twice and adding it to numbers that all threads share takes about as long as translating a small packet.
+    - **The reason for an end is a word from a list**, next to the text in the log. Whether the server has kicked somebody is seen by the number of the packet that `Connection::disconnect` would use itself.

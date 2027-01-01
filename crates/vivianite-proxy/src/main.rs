@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 use vivianite_proxy::arguments::{Arguments, USAGE, versions};
 use vivianite_proxy::config::Config;
+use vivianite_proxy::telemetry::Running;
 
 fn main() -> ExitCode {
     let config = match Arguments::parse(std::env::args().skip(1)) {
@@ -43,13 +44,21 @@ fn run(config: Config) -> Result<(), String> {
     let threads = std::thread::available_parallelism().map_or(1, usize::from).min(4);
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build();
     runtime.map_err(|it| it.to_string())?.block_on(async {
-        for listener in vivianite_proxy::listen(config).await? {
+        let telemetry = Running::start(|it| std::env::var(it).ok());
+        let mut tasks = Vec::new();
+        for listener in vivianite_proxy::listen(config, telemetry.as_ref().map(Running::telemetry)).await? {
             let address = listener.address().map_err(|it| it.to_string())?;
             // Gate waits for this line, and takes the address from it
             eprintln!("INFO backend {:?}: {address}", listener.name());
-            tokio::spawn(listener.run());
+            tasks.push(tokio::spawn(listener.run()));
         }
-        asked_to_stop().await.map_err(|it| it.to_string())
+        asked_to_stop().await.map_err(|it| it.to_string())?;
+        if let Some(telemetry) = telemetry {
+            // Nobody comes anymore, while it tells about those who have to go
+            tasks.iter().for_each(tokio::task::JoinHandle::abort);
+            telemetry.stop().await;
+        }
+        Ok(())
     })
 }
 
