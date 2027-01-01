@@ -3,9 +3,9 @@
 //! Each request has a connection of its own. Between two reports a collector would close it anyway, and so nothing has to be known
 //! about the last one.
 
+use crate::dial::dial;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::rustls::client::Resumption;
 use tokio_rustls::rustls::crypto::ring;
@@ -128,7 +128,7 @@ impl Client {
     /// The status and the beginning of the body. It takes as long as the collector wants.
     pub async fn post(&self, address: &Address, headers: &[Header], is_gzip: bool, body: &[u8]) -> Result<(u16, Vec<u8>), Problem> {
         let request = request(address, headers, is_gzip, body);
-        let stream = TcpStream::connect((&*address.host, address.port)).await.map_err(|_| Problem::Unreachable)?;
+        let stream = dial(&address.host, address.port).await.map_err(|_| Problem::Unreachable)?;
         if !address.is_encrypted {
             return exchange(stream, &request).await;
         }

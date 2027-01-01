@@ -4,6 +4,7 @@
 
 pub mod arguments;
 pub mod config;
+mod dial;
 mod frame;
 mod handshake;
 mod record;

@@ -1,6 +1,7 @@
 //! The way to a server, and which version it has
 
 use crate::config::Backend;
+use crate::dial::dial;
 use crate::frame::{next, pack, unpack, var_int};
 use crate::handshake::{Handshake, STATUS};
 use crate::telemetry::EndReason;
@@ -31,7 +32,7 @@ impl Server {
 
     pub async fn dial(&self) -> Result<TcpStream, Failure> {
         let Backend { host, port, .. } = &self.backend;
-        let result = TcpStream::connect((&**host, *port)).await;
+        let result = dial(host, *port).await;
         let stream = result.map_err(|it| {
             self.detected().clear();
             Failure { reason: EndReason::ServerUnreachable, text: format!("can't connect to {host}:{port}: {it}") }

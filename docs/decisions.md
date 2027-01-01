@@ -341,3 +341,5 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     - **The reason for an end is a word from a list**, next to the text in the log. Whether the server has kicked somebody is seen by the number of the packet that `Connection::disconnect` would use itself.
 163. **What is kept for long and seldom read is packed with LZ4** (`lz4_flex`, MIT, without unsafe code; 1 January 2027): the light of chunks, packets that wait for the end of the configuration, and sections with blocks that
     connect. Limits that Java has still count the bytes as they are there. [performance.md](performance.md) has the numbers, and what else was tried.
+164. **Addresses of IPv4 are tried before those of IPv6** (1 January 2027), for servers and collectors, as Java does. Without it, `localhost` took two seconds longer on Windows if the other side only listens at `127.0.0.1`: the first run on a
+    real Windows found it.
