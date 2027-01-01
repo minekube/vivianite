@@ -194,7 +194,7 @@ jobs:
               --label "org.opencontainers.image.version=${TAG:-none}" "${@:2}"
           }
           for arch in amd64 arm64; do
-            install -D "dist/vivianite-linux-$arch" "context/$arch/image/usr/local/bin/vivianite"
+            install -D "dist/vivianite-linux-$arch-musl" "context/$arch/image/usr/local/bin/vivianite"
             install -D -m 644 dist/vivianite-licenses.txt "context/$arch/image/usr/share/doc/vivianite/licenses.txt"
             build "$arch" --load --tag "vivianite:$arch"
           done

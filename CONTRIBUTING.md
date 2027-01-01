@@ -15,6 +15,7 @@ Something that would let others harm servers or players does not belong in an is
 
 ```bash
 git clone https://github.com/minekube/vivianite
+cd vivianite
 cargo test --workspace --locked                                   # also compares the stored answers of Java
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo fmt --check

@@ -1,6 +1,6 @@
 [package]
 name = "vivianite-proxy"
-description = "Stands between Gate and servers of other versions, in place of vialite"
+description = "Stands between a proxy and Minecraft servers of other versions, and translates with the library vivianite"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

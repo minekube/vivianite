@@ -160,6 +160,7 @@ export const overview = (results: Results) => {
     row(`Processor time per player and second, ${most} players`, "cpu_per_player_second", most),
     row(`Round trip through the proxy, ${most} players`, "round_trip_median", most),
     row(`The slowest 1 % of them, ${most} players`, "round_trip_p99", most),
+    row(`Until a player stands in the world, ${most} players`, "join_median", most),
     row("From the start until somebody plays", "first_player"),
     sizes(results, MAIN, BEST)
   ]

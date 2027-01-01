@@ -23,25 +23,25 @@ and [ViaRewind](https://github.com/ViaVersion/ViaRewind), ported to Rust: the sa
   <a href="https://gate.minekube.com/guide/multi-version"><img src="docs/images/get-gate.svg" alt="Turn it on in Gate, it is built in" width="142"></a>
   <a href="https://github.com/minekube/vivianite/pkgs/container/vivianite"><img src="docs/images/get-container.svg" alt="The container for amd64 and arm64" width="142"></a>
   <br>
-  <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64"><img src="docs/images/get-linux-amd64.svg" alt="Download the program for Linux on amd64" width="142"></a>
-  <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-arm64"><img src="docs/images/get-linux-arm64.svg" alt="Download the program for Linux on arm64" width="142"></a>
+  <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64-musl"><img src="docs/images/get-linux-amd64.svg" alt="Download the program for Linux on amd64" width="142"></a>
+  <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-arm64-musl"><img src="docs/images/get-linux-arm64.svg" alt="Download the program for Linux on arm64" width="142"></a>
   <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-windows-amd64.exe"><img src="docs/images/get-windows.svg" alt="Download the program for Windows" width="142"></a>
   <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-darwin-arm64"><img src="docs/images/get-macos.svg" alt="Download the program for macOS on Apple processors" width="142"></a>
 </p>
 
 <p align="center">
-  Alpine: <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64-musl">amd64</a>, <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-arm64-musl">arm64</a> · <a href="https://github.com/minekube/vivianite/releases/latest">All files of the latest release</a> · <a href="https://github.com/minekube/vivianite/releases/latest/download/SHA256SUMS">Checksums</a>
+  Linux with glibc: <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64">amd64</a>, <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-arm64">arm64</a> · <a href="https://github.com/minekube/vivianite/releases/latest">All files of the latest release</a> · <a href="https://github.com/minekube/vivianite/releases/latest/download/SHA256SUMS">Checksums</a>
 </p>
 
 ## Why Vivianite
 
-- **It is small.** Without players it needs less than 2 MiB, so one can stand in front of each server. There is no heap size to choose.
-- **It is one file.** Start it on Linux, macOS or Windows, or let [Gate](https://gate.minekube.com/guide/multi-version) do that, which has it built in.
+- **It is small.** Without players it needs about 6 MB, so one can stand in front of each server. There is no heap size to choose.
+- **It is one file.** Start it on Linux, macOS or Windows, or let [Gate](https://gate.minekube.com/guide/multi-version) do that, which has it built in from 0.89.0 on.
 - **It is still ViaVersion.** Every rule comes from the Java source of these projects, and most of the Rust is [generated from it](docs/how-it-works.md#rust-that-java-wrote).
   Nobody guessed what a packet should look like.
 - **It is proven against the original.** The running Java gets the same packets, and has to give the same bytes, for each of the 102 steps between two versions.
   [Real game clients](#real-clients-not-only-tests) played on real servers as well, and Java agrees with every byte of these sessions.
-- **It expects the worst.** Every length, count and depth from the network has a limit, and code that could panic is refused when it is built.
+- **It expects the worst.** Every length, count and depth from the network has a limit, and our checks refuse code that could panic, apart from a few places that are marked.
 
 <!-- numbers:start - written by docs/readme/build.ts -->
 ## 100 players in 16 MB
@@ -64,17 +64,18 @@ A container with 16 MB of memory is enough for 100 players in our benchmark. Via
 | Processor time per player and second, 100 players | 4&nbsp;ms | 6.2&nbsp;ms |
 | Round trip through the proxy, 100 players | 1.2&nbsp;ms | 1.2&nbsp;ms |
 | The slowest 1 % of them, 100 players | 2.8&nbsp;ms | 3.2&nbsp;ms |
+| Until a player stands in the world, 100 players | 127&nbsp;ms | 93&nbsp;ms |
 | From the start until somebody plays | 284&nbsp;ms | 4.3&nbsp;s |
 | Size of the program | 13&nbsp;MB | 53&nbsp;MB |
 
-Less is better. Clients of 1.21.4 play on a server of 26.3: what a real client and a real server said was recorded, and is played again for each player. Each proxy has 4 processors and, except in the first two rows, 2,048 MB. Via on Java is [ViaProxy](https://github.com/ViaVersion/ViaProxy) 3.5.1 on Java 25, which has the original ViaVersion, ViaBackwards and ViaRewind inside. It runs with a tuned heap, and its size is without the Java that it needs. Java fills the heap that it gets, so the smallest container says more than the memory does. Measured on 2027-01-01 on Hetzner CCX43, 16 dedicated vCPUs (AMD EPYC), a shared host, and a real server with real players will differ.
+Less is better. Clients of 1.21.4 play on a server of 26.3: what a real client and a real server said was recorded, and is played again for each player. Each proxy has 4 processors and, except in the first two rows, 2,048 MB. Via on Java is [ViaProxy](https://github.com/ViaVersion/ViaProxy) 3.5.1 on Java 25, which has the original ViaVersion, ViaBackwards and ViaRewind inside. It runs with a tuned heap, and its size is without the Java that it needs. Vivianite is the static program, which Gate downloads and which is in the container. Java fills the heap that it gets, so the smallest container says more than the memory does. Measured on 2027-01-01 on Hetzner CCX43, 16 dedicated vCPUs (AMD EPYC), a shared host, and a real server with real players will differ.
 
 **[All results](benchmarks/RESULTS.md)** also have ViaProxy without any tuning, and other versions. **Measure it yourself** with `benchmarks/compare.sh --quick`, or without `--quick` for the whole of it. [How it works](benchmarks/README.md)
 <!-- numbers:end -->
 
 ## Quick start
 
-**In [Gate](https://gate.minekube.com/guide/multi-version)** it is built in. Turn it on in the config, and Gate downloads Vivianite and starts it:
+**In [Gate](https://gate.minekube.com/guide/multi-version)** it is built in from 0.89.0 on. Turn it on in the config, and Gate downloads Vivianite and starts it:
 
 ```yaml
 config:
@@ -82,14 +83,13 @@ config:
     enabled: true
 ```
 
-**Behind another proxy**, such as Velocity: download the program for [Linux](https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64),
+**Behind another proxy**, such as Velocity: download the program for [Linux](https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64-musl),
 [Windows](https://github.com/minekube/vivianite/releases/latest/download/vivianite-windows-amd64.exe) or
 [macOS](https://github.com/minekube/vivianite/releases/latest/download/vivianite-darwin-arm64), and say where your server is:
 
 ```bash
-# Or vivianite-linux-arm64, vivianite-darwin-arm64. On Alpine, vivianite-linux-amd64-musl or -arm64-musl.
-# On Windows, vivianite-windows-amd64.exe
-curl -fLo vivianite https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64
+# For every Linux, also Alpine. Or vivianite-linux-arm64-musl, vivianite-darwin-arm64. On Windows, vivianite-windows-amd64.exe
+curl -fLo vivianite https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64-musl
 chmod +x vivianite
 ./vivianite --server 127.0.0.1:25565 --listen 127.0.0.1:25566
 ```
@@ -131,11 +131,12 @@ It can also tell [OpenTelemetry](docs/telemetry.md) who plays with which version
 
 ## Real clients, not only tests
 
-The unchanged game joined real servers through Vivianite, and everything that came in was recorded. ViaVersion got the same recording, and both gave the same bytes.
+The real game joined real servers through Vivianite, and everything that came in was recorded. ViaVersion got the same recording, and both gave the same bytes.
 
 - **Shown everything:** the server shows a client each block, item, entity, particle and sound it knows. 19 versions from 1.7.10 to 26.4.1 on a server with 26.4.1, and
   20 more pairs with servers from 1.8.8 to 1.21.4.
-- **Played:** in 19 pairs, such as 1.7.10 on 26.4.1, the client walked, dug, built, used chests, crafted, fought, rode and died, and the server was asked whether that arrived.
+- **Played:** in 20 pairs, such as 1.7.10 on 26.4.1, a mod pressed the keys: the client walked, dug, built, used chests, crafted, fought, rode and died, and the server was asked whether that arrived.
+- **With plugins:** 1.21.4 on Paper 26.4.1 with LuckPerms, EssentialsX, TAB, FastAsyncWorldEdit, Simple Voice Chat and Chunky. This one wasn't compared with Java.
 
 These clients ran in containers without a screen and without accounts of Mojang, so they say nothing about how it looks. They found what invented packets had not,
 [four mistakes of ours](docs/plan.md#real-clients-1-january-2027), and why clients before 26.4 [couldn't join](docs/decisions.md) a server with 26.4.1 that compresses, with the original as well.

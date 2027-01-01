@@ -171,6 +171,8 @@ never ran is visible. Time and `ThreadLocalRandom` are set to fixed values on bo
 
 ## Order
 
+All parts are done (1 January 2027). This is the order in which they were built, and why.
+
 | Part | What | Lines of Java | Proof |
 |---|---|--:|---|
 | 0 | Types, NBT, wrapper, data, connection, oracle | about 80,000 shared, of which the newest versions need a part | Tables and types equal to Java |
@@ -209,7 +211,7 @@ garbage collection is not in it). `tools/java-oracle/Chains.java` and the exampl
 
 - Allocations per packet in Rust: 0, a test guards it. ENTITY_POSITION_SYNC has 3, as it becomes two packets. Java makes 128 to 1,193 bytes of garbage.
 - A new connection with 50 steps has 6.4 KB, and 34 KB with 200 entities. That is without items, registries and chunks. Not compared with Java yet.
-- This says nothing about chunks, items and text, which need more time and have only been compared for 26.3 and 26.4.
+- This says nothing about chunks, items and text, which need more time.
 
 ### Real clients (1 January 2027)
 
@@ -223,7 +225,9 @@ Each session was recorded, and Java (ViaVersion 5.13.2) gives the same bytes for
   26.3. On 1.12.2: 1.8.9, 26.3. On 1.8.8: 1.7.10, 1.16.5, 1.21.4, 26.3.
 - They found what invented packets had not: joining a 26.4.1 server that compresses (decision 152), recipes for old clients (153), small armor stands for 1.7, and the order
   in a tick (160).
-- Not tested: accounts of Mojang (all servers were in offline mode), servers with plugins, many players at once, and clients of 26.4.1 that play, as there is no mod for their keys.
+- Not tested: accounts of Mojang (all servers were in offline mode), many real players at once, and clients of 26.4.1 that play, as there is no mod for their keys.
+- **With plugins:** 1.21.4 on Paper 26.4.1 with LuckPerms 5.5.106, EssentialsX, TAB, FastAsyncWorldEdit, Simple Voice Chat and Chunky. 18 of 19 things worked and it was never
+  kicked. The other one was `/me`, which EssentialsX takes over. Not compared with Java.
 
 ### Memory of the program (31 December 2026)
 
