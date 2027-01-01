@@ -1,0 +1,39 @@
+name: Advisories
+
+# New advisories appear without any change here, so this looks for them once a week. A new package can bring an old one
+on:
+  pull_request:
+    paths:
+      - Cargo.lock
+      - deny.toml
+      - .github/workflows/advisories.yml
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # cargo-deny asks Cargo what the packages are
+      - name: Install Rust
+        run: rustup toolchain install --no-self-update
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-deny@0.22.3
+          fallback: none
+
+      # Which ones don't concern us is in deny.toml
+      - name: Compare Cargo.lock with the RustSec database
+        run: cargo deny --locked check advisories

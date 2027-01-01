@@ -28,9 +28,9 @@ Vivianite is a Rust port of ViaVersion, ViaBackwards and ViaRewind. Read [docs/p
 
 ## Working here
 
-- Work on branches. Bringing them to `main` is the owner's decision. Nothing becomes public: no releases, packages, images or posts.
+- Work on branches, `main` only changes through pull requests. Releases, packages, images and posts are the decision of a maintainer.
 - GPL-3.0: keep the notices in [NOTICE](NOTICE). No code from here into Geyserite (MIT), see [docs/licence.md](docs/licence.md).
-- CI minutes are shared by the whole organisation. CI runs for pull requests only. Test here first.
+- Everything that is committed is public at once: no names, paths or addresses of private machines, no recordings of real players.
 - `bun`, never `npm` or `npx`. TypeScript with Effect for tools. Never the character U+2014, use "-".
 - Commits: `port: <step or area> - <what>`, or the usual `feat:`, `fix:`, `docs:`, `build:`.
 

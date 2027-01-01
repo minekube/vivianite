@@ -326,3 +326,6 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     it is sold joins without the option. Commands for servers before 1.13 go to their own console, as their remote one runs them beside the game and ends the server.
 160. **What several steps do in one tick comes in the order in which ViaVersion, ViaBackwards and ViaRewind start their tasks**, the oldest step first in each. Java
     has a timer for each, so it promises nothing, but the comparison needs one order.
+161. **A correction of ViaVersion that lets players in is taken before its release.** Clients of 1.17 to 1.18.1 leave a server of 26.4 with ViaBackwards 5.13.2, as a tag of entities
+    that they need has another name there. ViaBackwards renames it since d337f816 (#1399). `EARLY` in the transpiler and `fix` in `ViaHost.java` say the same one line, so the comparison stays
+    one of equal bytes. Everything else waits for the next pin.

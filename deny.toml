@@ -1,0 +1,42 @@
+# What packages from others have to fulfil. CI compares Cargo.lock with this, and .github/workflows/advisories.yml looks for
+# advisories, once a week and in pull requests that change packages.
+
+[graph]
+# The systems that a release has a program for
+targets = [
+    "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl",
+    "aarch64-apple-darwin", "x86_64-pc-windows-msvc",
+]
+all-features = true
+
+[advisories]
+yanked = "deny"
+unmaintained = "workspace"
+unsound = "all"
+unused-ignored-advisory = "deny"
+
+[licenses]
+# All of them fit into the GPL, version 3
+allow = ["Apache-2.0", "MIT", "Unicode-3.0", "Zlib"]
+unused-allowed-license = "deny"
+exceptions = [
+    { crate = "vivianite", allow = ["GPL-3.0-or-later"] },
+    { crate = "vivianite-nbt", allow = ["GPL-3.0-or-later", "MIT"] },
+    { crate = "vivianite-proxy", allow = ["GPL-3.0-or-later"] },
+]
+
+[bans]
+wildcards = "deny"
+allow-wildcard-paths = true
+multiple-versions = "deny"
+skip = [
+    { crate = "windows-link@0.2", reason = "windows-sys, which is for a newer one by itself" },
+]
+
+[bans.workspace-dependencies]
+duplicates = "deny"
+unused = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
