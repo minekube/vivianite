@@ -33,6 +33,12 @@ pub struct Deadlines {
     pub dial: Option<Duration>,
 }
 
+impl Default for Deadlines {
+    fn default() -> Self {
+        Self { handshake: Some(Duration::from_secs(10)), dial: Some(Duration::from_secs(25)) }
+    }
+}
+
 #[derive(Deserialize)]
 struct Written {
     #[serde(default)]
@@ -62,7 +68,8 @@ const DEFAULT_PORT: u16 = 25565;
 impl Config {
     pub fn parse(text: &str) -> Result<Self, String> {
         let written: Written = serde_json::from_str(text).map_err(|it| it.to_string())?;
-        let deadline = |given: Option<u64>, usual: u64| Some(Duration::from_millis(given.unwrap_or(usual))).filter(|it| !it.is_zero());
+        let usual = Deadlines::default();
+        let deadline = |given: Option<u64>, usual| given.map_or(usual, |it| Some(Duration::from_millis(it)).filter(|it| !it.is_zero()));
         let bind = given(written.bind).unwrap_or_else(|| "127.0.0.1:0".into());
         let backends = written.backends.unwrap_or_default().into_iter().map(|it| Backend::parse(it, &bind));
         let backends = backends.collect::<Result<Vec<_>, _>>()?;
@@ -70,9 +77,16 @@ impl Config {
         if let Some(twice) = backends.iter().find(|it| !names.insert(it.name.to_lowercase())) {
             return Err(format!("two backends have the name {:?}", twice.name));
         }
-        let deadlines =
-            Deadlines { handshake: deadline(written.handshake_deadline_ms, 10_000), dial: deadline(written.dial_deadline_ms, 25_000) };
+        let handshake = deadline(written.handshake_deadline_ms, usual.handshake);
+        let deadlines = Deadlines { handshake, dial: deadline(written.dial_deadline_ms, usual.dial) };
         Ok(Self { backends, record: given(written.record).map(PathBuf::from), deadlines })
+    }
+
+    /// For a single server, as the options of the program say it
+    pub(crate) fn of_one(address: String, bind: Option<String>, version: Option<String>) -> Result<Self, String> {
+        let bind = given(bind).unwrap_or_else(|| "127.0.0.1:25566".into());
+        let written = WrittenBackend { name: "server".into(), address, bind: None, version, detect: false, forwarding: None };
+        Ok(Self { backends: vec![Backend::parse(written, &bind)?], record: None, deadlines: Deadlines::default() })
     }
 }
 

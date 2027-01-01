@@ -2,6 +2,7 @@
 //!
 //! It is started like vialite and with the same file, so Gate can use it in place of that.
 
+pub mod arguments;
 pub mod config;
 mod frame;
 mod handshake;
