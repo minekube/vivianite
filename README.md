@@ -81,6 +81,7 @@ docker run -d --name vivianite -p 127.0.0.1:25566:25566 ghcr.io/minekube/viviani
 - It asks the server for its version. `--server-version 1.21.4` says it, if the server doesn't.
 
 Several servers and more settings go into a file, see the [configuration](https://connect.minekube.com/vivianite/configuration).
+It can also tell [OpenTelemetry](docs/telemetry.md) who plays with which version, why a login failed and how long translations take. That is off until you name a collector.
 **Coming from vialite?** Vivianite takes the same file and the same `--config`, see [how to switch](https://connect.minekube.com/vivianite/from-vialite).
 
 ## What works
