@@ -195,7 +195,7 @@ From part 1 on, each against the same work in Java (the jar of vialite on Linux 
 
 ### The long chain (part 3)
 
-Server 26.4.1, one ordinary packet, on the owner's Mac while many other programs ran, so the fastest of many batches counts (that favours Java, as its
+Server 26.4.1, one ordinary packet, on a Mac while many other programs ran, so the fastest of many batches counts (that favours Java, as its
 garbage collection is not in it). `tools/java-oracle/Chains.java` and the example `measure` get the same packets. Nanoseconds:
 
 | Packet | 5 steps, Java | 5 steps, Rust | 50 steps (1.8), Java | 50 steps, Rust | Rust without folding |
