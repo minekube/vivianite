@@ -215,7 +215,7 @@ garbage collection is not in it). `tools/java-oracle/Chains.java` and the exampl
 
 ### Real clients (1 January 2027)
 
-Each session was recorded, and Java (ViaVersion 5.13.2) gives the same bytes for all of it. Nobody has looked at a picture: the clients draw nothing.
+Each session was recorded, and Java (ViaVersion 5.13.2 unless it says otherwise) gives the same bytes for all of it. Nobody has looked at a picture: the clients draw nothing.
 
 - **The game as it is sold, shown everything the server knows** (`bun run join`), on 26.4.1: 1.7.10, 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1, 1.20.4,
   1.20.6, 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3, and 26.4.1, whose bytes go through unread. 26.4.1 on servers of 1.8.8, 1.12.2, 1.14.4, 1.16.5, 1.18.2,
@@ -225,6 +225,9 @@ Each session was recorded, and Java (ViaVersion 5.13.2) gives the same bytes for
   26.3. On 1.12.2: 1.8.9, 26.3. On 1.8.8: 1.7.10, 1.16.5, 1.21.4, 26.3.
 - They found what invented packets had not: joining a 26.4.1 server that compresses (decision 152), recipes for old clients (153), small armor stands for 1.7, and the order
   in a tick (160).
+- **With the pins of 2 January 2027** (ViaVersion 65b509a1, ViaBackwards 03aa879b, ViaRewind 0556bf81) seven pairs again, 242,841 packets, all equal: 1.7.10, 1.8.9, 1.17.1 and
+  1.21.4 on 26.4.1, 1.8.9 on 1.12.2, 1.7.10 and 26.4.1 on 1.8.9. Two mistakes of Via showed in the log of the client, which we keep: 1.8 gets a `structure_void` as block 287,
+  which it doesn't have, and ignores the rest of that packet, and 1.17.1 gets `generic.jump_strength` for horses, which it calls `horse.jump_strength`.
 - Not tested: accounts of Mojang (all servers were in offline mode), many real players at once, and clients of 26.4.1 that play, as there is no mod for their keys.
 - **With plugins:** 1.21.4 on Paper 26.4.1 with LuckPerms 5.5.106, EssentialsX, TAB, FastAsyncWorldEdit, Simple Voice Chat and Chunky. 18 of 19 things worked and it was never
   kicked. The other one was `/me`, which EssentialsX takes over. Not compared with Java.
