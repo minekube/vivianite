@@ -243,7 +243,7 @@ pub(crate) fn map_type(rules: Rules, event: &mut Event<'_, '_>, added: &[i32], r
 pub(crate) fn set_kind(rules: Rules, data: &mut EntityData, new: i32) -> Result<(), Error> {
     let kind = usize::try_from(new).ok().and_then(|it| item::types(rules).ok()?.1.entity_data.kinds.get(it));
     if !kind.is_some_and(|it| it.fits(&data.value)) {
-        java::check(kind.is_some() && java::is_nothing(&data.value))?;
+        java::check(kind.is_some() && java::is_null(&data.value))?;
         java::set_nothing(data);
     }
     data.kind = new;

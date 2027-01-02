@@ -1515,7 +1515,7 @@ pub(crate) fn is_null(data: &Data) -> bool {
 pub(crate) fn data_compound(data: &Data) -> Result<Option<Compound>, Error> {
     use crate::types::Type;
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Bytes(Kind::Shape(Shape::Nbt(Nbt::Compound)), bytes) => crate::types::CompoundTag { is_trusted: true, has_name: false }
             .read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH)),
         Data::Text(Some(Tag::Compound(it))) => Ok(Some(it.clone())),
@@ -1585,7 +1585,7 @@ pub(crate) fn data<T: DataValue>(data: &Data) -> Result<T, Error> {
 /// `EntityData.value` for any tag
 pub(crate) fn data_tag(data: &Data) -> Result<Option<Tag>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Text(it) => Ok(it.clone()),
         it => Ok(data_compound(it)?.map(Tag::Compound)),
     }
@@ -1615,7 +1615,7 @@ pub(crate) fn data_as<T: crate::types::Type>(
     of: &crate::types::Named<T>,
 ) -> Result<Option<T::Value>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Bytes(Kind::Shape(it), bytes) if std::ptr::eq(*it, shape) => {
             of.read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH)).map(Some)
         }
@@ -1626,7 +1626,7 @@ pub(crate) fn data_as<T: crate::types::Type>(
 /// `EntityData.value` for an `Integer`, which can be nothing
 pub(crate) fn data_number(data: &Data) -> Result<Option<i32>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::OptionalVarInt(it) => Ok(Some(it.wrapping_sub(1))),
         Data::BlockState(it) | Data::OptionalBlockState(it) => Ok(Some(*it)),
         it => self::data(it).map(Some),
