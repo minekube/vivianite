@@ -115,8 +115,7 @@ pub(crate) fn send_queued(context: &mut Context<'_>) -> Result<(), Error> {
     own.iter().chain(others.packets()).try_for_each(|it| it.send(context))
 }
 
-/// The number of packets of the client stays, as in Java
-// Instead of: ConfigurationState.clear/0 #57c5711e
+// Instead of: ConfigurationState.clear/0 #31c2e7b7
 pub(crate) fn clear(context: &mut Context<'_>) -> Result<(), Error> {
     let state = state(context)?;
     state.packets = Queue::default();
@@ -124,6 +123,7 @@ pub(crate) fn clear(context: &mut Context<'_>) -> Result<(), Error> {
     state.queued_join_game = false;
     state.is_brand_queued = false;
     state.serverbound_bytes = 0;
+    state.serverbound_packets = 0;
     Ok(())
 }
 
@@ -163,13 +163,10 @@ pub(crate) fn handle_config_tags(wrapper: &mut Wrapper<'_>, context: &mut Contex
 }
 
 /// While the client is configured the packets of the server wait, or become those of the configuration
-// Instead of: Protocol1_20To1_20_2.transform/3 #f4419c81
+// Instead of: Protocol1_20To1_20_2.transform/3 #f4b968fc
 pub(crate) fn transform(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, direction: Direction, now: State) -> Result<Turn, Error> {
     if direction == Direction::Serverbound {
         return Ok(Turn::Handle(now));
-    }
-    if !context.connection.active {
-        return Ok(Turn::Pass);
     }
     let phase = state(context)?.bridge_phase;
     let id = wrapper.id();

@@ -71,19 +71,11 @@ pub(crate) fn append_item_data_fix_components(context: &mut Context<'_>, item: &
 }
 
 pub(crate) fn upgrade_data(item: &mut Item) -> Result<(), Error> {
-    item.components.replace_key(&CONSUMABLE1_21_5, &CONSUMABLE1_21_2)?;
+    item.components.replace_key(&CONSUMABLE1_21_5, &CONSUMABLE1_21_11)?;
     Ok(())
 }
 
 pub(crate) fn downgrade_data(item: &mut Item) -> Result<(), Error> {
-    item.components.replace_key(&CONSUMABLE1_21_2, &CONSUMABLE1_21_5)?;
-    item.components.remove(&SWING_ANIMATION);
-    item.components.remove(&KINETIC_WEAPON);
-    item.components.remove(&PIERCING_WEAPON);
-    item.components.remove(&DAMAGE_TYPE1_21_11);
-    item.components.remove(&MINIMUM_ATTACK_CHARGE);
-    item.components.remove(&USE_EFFECTS);
-    item.components.remove(&ZOMBIE_NAUTILUS_VARIANT1_21_11);
-    item.components.remove(&ATTACK_RANGE);
+    item.components.replace_key(&CONSUMABLE1_21_11, &CONSUMABLE1_21_5)?;
     Ok(())
 }

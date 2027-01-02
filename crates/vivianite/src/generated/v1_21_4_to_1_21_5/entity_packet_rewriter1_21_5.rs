@@ -19,9 +19,10 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.write(BYTE, 0);
             wrapper.write(BYTE, 0);
             wrapper.write(BYTE, 0);
-            {
-                let value = wrapper.read(SHORT)?;
-                wrapper.write(VAR_INT, value as i32);
+            let _ = {
+                let value = wrapper.read(SHORT)? as i32;
+                wrapper.write(VAR_INT, value);
+                value
             };
             wrapper.write(SHORT, 0);
             wrapper.write(SHORT, 0);

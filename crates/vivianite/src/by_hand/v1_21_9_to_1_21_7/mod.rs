@@ -1,5 +1,7 @@
 //! Mannequins, which are players for older clients, and the texts that show a picture
 
+pub(crate) mod teams;
+
 use crate::entity_data::EntityData;
 use crate::generated::v1_21_9_to_1_21_7::RULES;
 use crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData;
@@ -43,10 +45,12 @@ pub(crate) fn handle_entity_data(context: &mut Context<'_>, entity: i32, all: &m
 // Instead of: EntityTracker1_21_9.removeEntity/1 #c19773a3
 pub(crate) fn before_remove(context: &mut Context<'_>, entity: i32) -> Result<(), Error> {
     let Some(mannequin) = context.note::<MannequinData>(entity) else { return Ok(()) };
+    let (uuid, name) = (mannequin.uuid, mannequin.name.clone());
+    teams::storage(context)?.remove_mannequin(uuid, &name);
     let mut player = Wrapper::new(packets::PLAYER_INFO_REMOVE);
-    player.write(UUID_ARRAY, vec![mannequin.uuid]);
+    player.write(UUID_ARRAY, vec![uuid]);
     let mut team = Wrapper::new(packets::SET_PLAYER_TEAM);
-    team.write(STRING, mannequin.name.clone());
+    team.write(STRING, name);
     team.write(BYTE, 1); // It is removed
     context.send(player)?;
     context.send(team)

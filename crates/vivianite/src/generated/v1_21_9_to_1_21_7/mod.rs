@@ -280,6 +280,10 @@ impl Rewriters for Own {
         Some(crate::by_hand::v1_21_9_to_1_21_7::before_remove)
     }
 
+    fn after_reset(&self) -> Option<rewriter::entity::AfterClear> {
+        Some(crate::by_hand::v1_21_9_to_1_21_7::teams::after_reset)
+    }
+
     fn handle_entity_data(&self, event: &mut Event<'_, '_>) -> Result<(), Error> {
         filter_1(event)?;
         if !event.is_cancelled {
@@ -382,13 +386,19 @@ fn filter_8(event: &mut Event<'_, '_>) -> Result<(), Error> {
 
         crate::generated::v1_21_9_to_1_21_7::mannequin_data::set_display_name(
             (event.context.note_of::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(event.entity)?).ok_or(NULL)?,
-            display_name.as_ref(),
+            (if let Some(display_name) = &display_name { Some(display_name.clone()) } else { None }).as_ref(),
         )?;
         crate::generated::v1_21_9_to_1_21_7::entity_packet_rewriter1_21_9::send_player_info_display_name_update(
             event.context,
             event.entity,
             display_name.as_ref(),
         )?;
+    } else if event.data.index == 3 {
+        crate::generated::v1_21_9_to_1_21_7::mannequin_data::set_custom_name_visible(
+            (event.context.note_of::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(event.entity)?).ok_or(NULL)?,
+            java::data::<bool>(&event.data.value)?,
+        )?;
+        crate::by_hand::v1_21_9_to_1_21_7::teams::send_team(event.context, event.entity)?;
     } else if event.data.index == 17 {
         let is_bundling = event
             .context

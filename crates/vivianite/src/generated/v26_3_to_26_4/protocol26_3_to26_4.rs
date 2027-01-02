@@ -22,7 +22,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     )?;
 
     registry.replace(packets::clientbound_play_26_3::COMMANDS, |wrapper, context| {
-        rewriter::command::handle(RULES, wrapper, context, &COMMANDS_AT120)?;
+        rewriter::command::handle(RULES, wrapper, context, &COMMANDS_AT119)?;
         Ok(())
     });
     registry.replace(packets::clientbound_play_26_3::EXPLODE, |wrapper, context| {
@@ -92,18 +92,16 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register_same(packets::serverbound_login::OPTIONS_APPLIED, crate::by_hand::v26_3_to_26_4::handle_applied_options);
     registry.register_same(packets::clientbound_login::SETUP_COMPRESSION, |wrapper, context| {
-        context.send_now(wrapper, Direction::Clientbound)?;
-        wrapper.cancel();
         let mut apply_options = Wrapper::new(packets::clientbound_login::APPLY_OPTIONS);
         apply_options.write(BYTE, 2);
-        context.send(apply_options)?;
+        wrapper.add_follower(context.step, apply_options);
         Ok(())
     });
 
     Ok(())
 }
 
-pub(crate) fn at120_handle_argument(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, argument_type: &str) -> Result<(), Error> {
+pub(crate) fn at119_handle_argument(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, argument_type: &str) -> Result<(), Error> {
     match argument_type {
         "minecraft:time" => {
             wrapper.write(BYTE, 1);
@@ -122,13 +120,13 @@ pub(crate) fn at120_handle_argument(wrapper: &mut Wrapper<'_>, context: &mut Con
         }
         "brigadier:string" => {}
         _ => {
-            parsers_at120(wrapper, context, argument_type)?;
+            parsers_at119(wrapper, context, argument_type)?;
         }
     }
     Ok(())
 }
 
-pub(crate) fn at120_handle_argument_type(wrapper: &mut Wrapper<'_>, argument_type: &str) -> Result<String, Error> {
+pub(crate) fn at119_handle_argument_type(wrapper: &mut Wrapper<'_>, argument_type: &str) -> Result<String, Error> {
     if !(argument_type == "brigadier:string") {
         return Ok(rewriter::command::new_name(RULES, argument_type).ok_or(NULL)?);
     }
@@ -140,7 +138,7 @@ pub(crate) fn at120_handle_argument_type(wrapper: &mut Wrapper<'_>, argument_typ
     }));
 }
 
-pub(crate) fn at120_handle_suggestion_type(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+pub(crate) fn at119_handle_suggestion_type(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     let suggestion_type = String::from(strip_minecraft_namespace(&*wrapper.read(STRING)?));
     let suggestion_type_id = match &*suggestion_type {
         "available_sounds" => 1,
@@ -152,7 +150,7 @@ pub(crate) fn at120_handle_suggestion_type(wrapper: &mut Wrapper<'_>) -> Result<
     Ok(())
 }
 
-pub(crate) fn at120_write_quotable_string_argument(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+pub(crate) fn at119_write_quotable_string_argument(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     wrapper.write(VAR_INT, java::mapped_id_of(RULES.data().argument_types.as_ref(), "quoted_string")?);
     Ok(())
 }
@@ -186,23 +184,23 @@ pub(crate) fn handle_transfer(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) static COMMANDS_AT120: rewriter::command::Commands = rewriter::command::Commands {
+pub(crate) static COMMANDS_AT119: rewriter::command::Commands = rewriter::command::Commands {
     argument: |wrapper, context, name| {
-        at120_handle_argument(wrapper, context, name)?;
+        at119_handle_argument(wrapper, context, name)?;
         Ok(())
     },
-    renamed: Some(|wrapper, context, name| Ok(Into::<Option<String>>::into(at120_handle_argument_type(wrapper, name)?))),
+    renamed: Some(|wrapper, context, name| Ok(Into::<Option<String>>::into(at119_handle_argument_type(wrapper, name)?))),
     suggestion: |wrapper, context| {
-        at120_handle_suggestion_type(wrapper)?;
+        at119_handle_suggestion_type(wrapper)?;
         Ok(())
     },
     quotable_string: |_, wrapper, context| {
-        at120_write_quotable_string_argument(wrapper)?;
+        at119_write_quotable_string_argument(wrapper)?;
         Ok(())
     },
 };
 
-pub(crate) fn parsers_at120(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, name: &str) -> Result<(), Error> {
+pub(crate) fn parsers_at119(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, name: &str) -> Result<(), Error> {
     match name {
         "minecraft:time" => {
             wrapper.passthrough(INT)?;

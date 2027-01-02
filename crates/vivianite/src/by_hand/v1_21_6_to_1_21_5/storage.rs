@@ -176,50 +176,52 @@ impl NewLinks {
 
 /// What the client can only do with a command that this step makes up for it.
 ///
-/// Every text with one is remembered, and nobody says when it isn't seen any more. Java remembers all of them forever. Here the oldest
-/// ones are forgotten when there are too many, and then their command goes to the server.
+/// Every text with one is remembered, and nobody says when it isn't seen any more, so the ones that nobody used for the longest time are
+/// forgotten when there are too many. Then their command goes to the server.
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v1_21_6to1_21_5/storage/ClickEvents.java
 #[derive(Default)]
 pub(super) struct ClickEvents {
     known: HashMap<u128, (Shared, usize)>,
+    /// The ones that were used last are at the end
     order: VecDeque<u128>,
     size: usize,
 }
 
-const MAX_EVENTS: usize = 4096;
+const MAX_EVENTS: usize = 1024;
 const MAX_EVENT_BYTES: usize = 8 << 20;
 
 impl ClickEvents {
-    fn put(&mut self, mut id: u128, event: &Compound) -> u128 {
-        while self.known.contains_key(&id) {
-            id = id.wrapping_add(1);
-        }
+    fn put(&mut self, id: u128, event: &Compound) {
         let event = Tag::Compound(event.clone());
         let size = event.size();
-        self.known.insert(id, (shared(event), size));
+        if let Some((_, size)) = self.known.insert(id, (shared(event), size)) {
+            self.size -= size;
+            self.order.retain(|it| *it != id);
+        }
         self.order.push_back(id);
         self.size += size;
         while self.order.len() > MAX_EVENTS || self.size > MAX_EVENT_BYTES {
             let Some((_, size)) = self.order.pop_front().and_then(|it| self.known.remove(&it)) else { break };
             self.size -= size;
         }
-        id
     }
 
-    pub(super) fn get(&self, command: &str) -> Option<Shared> {
+    pub(super) fn get(&mut self, command: &str) -> Option<Shared> {
         let id = command.strip_prefix(PREFIX)?;
         let number = u128::from_str_radix(&id.replace('-', ""), 16).ok()?;
-        self.known.get(&number).filter(|_| java::uuid(number) == id).map(|it| Arc::clone(&it.0))
+        let event = self.known.get(&number).filter(|_| java::uuid(number) == id).map(|it| Arc::clone(&it.0))?;
+        self.order.retain(|it| *it != number);
+        self.order.push_back(number);
+        Some(event)
     }
 }
 
 const PREFIX: &str = "vv_";
 
-/// Java asks for another random number if one is taken. The next one does it as well, and doesn't need a caller whose numbers change.
-// Instead of: ClickEvents.storeClickEvent/1 #a2a04a68
+// Instead of: ClickEvents.storeClickEvent/1 #f1905627
 pub(crate) fn store_click_event(context: &mut Context<'_>, event: &Compound) -> Result<String, Error> {
     let id = java::random_uuid(context);
-    let id = of(context)?.events.put(id, event);
+    of(context)?.events.put(id, event);
     Ok(format!("{PREFIX}{}", java::uuid(id)))
 }
 
@@ -232,13 +234,16 @@ mod tests {
         let mut events = ClickEvents::default();
         let event = |size: usize| [("a", Tag::ByteArray(vec![0; size].into()))].into_iter().collect::<Compound>();
         let command = |id| format!("{PREFIX}{}", java::uuid(id));
-        assert_eq!([events.put(7, &event(1)), events.put(7, &event(2))], [7, 8]);
+        for id in [7, 7, 8, 9] {
+            events.put(id, &event(1));
+        }
         assert!(events.get(&command(8)).is_some());
         assert!(events.get(&command(8).replace('-', "")).is_none() && events.get("vv_").is_none());
-        (0..MAX_EVENTS).for_each(|_| _ = events.put(7, &event(0)));
-        assert!(events.get(&command(8)).is_none() && events.get(&command(9)).is_some());
+        // The one that was used just now isn't the oldest
+        (10..8 + MAX_EVENTS as u128).for_each(|id| events.put(id, &event(0)));
+        assert!(events.get(&command(7)).is_none() && events.get(&command(8)).is_some() && events.get(&command(9)).is_some());
         events.put(1 << 80, &event(MAX_EVENT_BYTES / 2));
-        events.put(1 << 80, &event(MAX_EVENT_BYTES / 2));
+        events.put(1 << 81, &event(MAX_EVENT_BYTES / 2));
         assert_eq!((events.known.len(), events.order.len()), (1, 1));
         assert!(events.size <= MAX_EVENT_BYTES);
     }

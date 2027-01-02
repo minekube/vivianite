@@ -38,9 +38,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         set_direction.write(BYTE, yaw);
         set_direction.write(BYTE, pitch);
         set_direction.write(BOOLEAN, false);
-        context.send_now(wrapper, Direction::Clientbound)?;
-        wrapper.cancel();
-        context.send(set_direction)?;
+        wrapper.add_follower(context.step, set_direction);
         Ok(())
     });
     registry.register(packets::clientbound_play_1_16_2::ENTITY_EVENT, |wrapper, context| {

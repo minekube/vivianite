@@ -11,7 +11,9 @@ pub(crate) fn configuration_state_switching(registry: &mut Registry) {
     let rules = registry.rules;
     let registry_data = registry.mapped("REGISTRY_DATA", Configuration);
     always(registry, Play, Serverbound, "CONFIGURATION_ACKNOWLEDGED", |_, context| {
-        context.connection.client_state = Configuration;
+        if context.connection.server_state == Configuration {
+            context.connection.client_state = Configuration;
+        }
         Ok(())
     });
     always(registry, Play, Clientbound, "START_CONFIGURATION", move |_, context| {
@@ -19,10 +21,12 @@ pub(crate) fn configuration_state_switching(registry: &mut Registry) {
         rules.map_or(Ok(()), |it| crate::rewriter::entity::clear(it, context))?;
         context.clear_entities();
         context.world().client_entity = None;
-        Ok(())
+        rules.and_then(|it| it.after_reset()).map_or(Ok(()), |after| after(context))
     });
     always(registry, Configuration, Serverbound, "FINISH_CONFIGURATION", |_, context| {
-        context.connection.client_state = Play;
+        if context.connection.server_state == Play {
+            context.connection.client_state = Play;
+        }
         Ok(())
     });
     always(registry, Configuration, Clientbound, "FINISH_CONFIGURATION", move |_, context| {

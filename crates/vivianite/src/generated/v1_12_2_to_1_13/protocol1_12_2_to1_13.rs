@@ -475,12 +475,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             pos_to_3_int_packet(wrapper, context)?;
             {
                 let value = wrapper.read(VAR_INT)?;
-                let value = at669_at674_transform(wrapper, value)?;
+                let value = at668_at673_transform(wrapper, value)?;
                 wrapper.write(BYTE, value);
             };
             {
                 let value = wrapper.read(VAR_INT)?;
-                let value = at669_at680_transform(wrapper, value)?;
+                let value = at668_at679_transform(wrapper, value)?;
                 wrapper.write(STRING, value);
             };
             wrapper.passthrough(STRING)?;
@@ -510,12 +510,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             };
             {
                 let value = wrapper.read(VAR_INT)?;
-                let value = at669_at696_transform(wrapper, value)?;
+                let value = at668_at695_transform(wrapper, value)?;
                 wrapper.write(STRING, value);
             };
             {
                 let value = wrapper.read(VAR_INT)?;
-                let value = at669_at704_transform(wrapper, value)?;
+                let value = at668_at703_transform(wrapper, value)?;
                 wrapper.write(STRING, value);
             };
             wrapper.passthrough(STRING)?;
@@ -535,21 +535,21 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn at669_at674_transform(wrapper: &mut Wrapper<'_>, action: i32) -> Result<i8, Error> {
+pub(crate) fn at668_at673_transform(wrapper: &mut Wrapper<'_>, action: i32) -> Result<i8, Error> {
     return Ok(action.wrapping_add(1) as i8);
 }
 
-pub(crate) fn at669_at680_transform(wrapper: &mut Wrapper<'_>, mode: i32) -> Result<String, Error> {
+pub(crate) fn at668_at679_transform(wrapper: &mut Wrapper<'_>, mode: i32) -> Result<String, Error> {
     return Ok(String::from(
         (if mode == 0 { "SAVE" } else { (if mode == 1 { "LOAD" } else { (if mode == 2 { "CORNER" } else { "DATA" }) }) }),
     ));
 }
 
-pub(crate) fn at669_at696_transform(wrapper: &mut Wrapper<'_>, mirror: i32) -> Result<String, Error> {
+pub(crate) fn at668_at695_transform(wrapper: &mut Wrapper<'_>, mirror: i32) -> Result<String, Error> {
     return Ok(String::from((if mirror == 0 { "NONE" } else { (if mirror == 1 { "LEFT_RIGHT" } else { "FRONT_BACK" }) })));
 }
 
-pub(crate) fn at669_at704_transform(wrapper: &mut Wrapper<'_>, rotation: i32) -> Result<String, Error> {
+pub(crate) fn at668_at703_transform(wrapper: &mut Wrapper<'_>, rotation: i32) -> Result<String, Error> {
     return Ok(String::from(
         (if rotation == 0 {
             "NONE"

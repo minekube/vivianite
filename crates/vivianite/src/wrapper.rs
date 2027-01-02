@@ -75,6 +75,8 @@ pub struct Wrapper<'a> {
     dropped: [Value; 2],
     reads_only: bool,
     cancelled: bool,
+    /// What is sent right behind this packet, and the steps that do so
+    followers: Vec<(usize, Wrapper<'static>)>,
 }
 
 impl Wrapper<'static> {
@@ -110,6 +112,7 @@ impl<'a> Wrapper<'a> {
             dropped: [Value::Nothing, Value::Nothing],
             reads_only: false,
             cancelled: false,
+            followers: Vec::new(),
         }
     }
 
@@ -164,6 +167,21 @@ impl<'a> Wrapper<'a> {
 
     pub fn set_cancelled(&mut self, cancelled: bool) {
         self.cancelled = cancelled;
+    }
+
+    /// Sends another packet right behind this one, through the steps after `step`, also if this one is cancelled: `sendAfter`.
+    /// Later steps only know this packet, so theirs come before those of earlier steps.
+    pub(crate) fn add_follower(&mut self, step: usize, follower: Wrapper<'static>) {
+        let place = self.followers.iter().take_while(|it| it.0 == step).count();
+        self.followers.insert(place, (step, follower));
+    }
+
+    pub(crate) fn has_followers(&self) -> bool {
+        !self.followers.is_empty()
+    }
+
+    pub(crate) fn take_followers(&mut self) -> Vec<(usize, Wrapper<'static>)> {
+        std::mem::take(&mut self.followers)
     }
 
     /// The next value, from what the step before has written or from the input

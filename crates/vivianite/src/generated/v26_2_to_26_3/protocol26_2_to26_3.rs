@@ -30,7 +30,7 @@ pub(crate) static POT_PATTERNS: [&'static str; 23] = [
     "snort",
 ];
 
-pub(crate) fn at136_handle_tag(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+pub(crate) fn at135_handle_tag(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     let tag = wrapper.read(STRING)?;
     wrapper.write(HOLDER_SET, HolderSet::Tag(String::from(tag)));
     Ok(())
@@ -83,7 +83,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         sound_packet.write(BLOCK_POSITION1_14, position);
         sound_packet.write(INT, 0);
         sound_packet.write(BOOLEAN, false);
-        context.send_later(sound_packet);
+        wrapper.add_follower(context.step, sound_packet);
         Ok(())
     });
     registry.append(packets::clientbound_play_26_1::UPDATE_RECIPES, |wrapper, context| {

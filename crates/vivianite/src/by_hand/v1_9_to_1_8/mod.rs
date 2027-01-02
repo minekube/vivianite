@@ -5,6 +5,7 @@ pub(crate) mod cooldown;
 pub(crate) mod entities;
 pub(crate) mod items;
 
+use crate::by_hand::v1_8_to_1_7_6_10::chat::shown_items;
 use crate::chunk::BLOCKS_PER_SECTION;
 use crate::chunk::old::{OldChunk, SECTIONS, SectionLight, chunk_1_8, chunk_1_9_1};
 use crate::chunk::{Palette, Section};
@@ -21,6 +22,7 @@ use crate::packets::clientbound_play_1_8::{CHAT, CONTAINER_SET_SLOT, OPEN_SCREEN
 use crate::packets::clientbound_play_1_9::BLOCK_ENTITY_DATA;
 use crate::rewriter::legacy_items;
 use crate::state::Environment;
+use crate::text::SerializerVersion;
 use crate::types::{
     BLOCK_POSITION1_8, BYTE, BlockPosition, COMPONENT, FLOAT, INT, NAMED_COMPOUND_TAG, SHORT, STRING, UNSIGNED_BYTE, VAR_INT,
 };
@@ -33,7 +35,7 @@ pub(crate) fn unload(context: &mut Context<'_>, x: i32, z: i32) -> Result<(), Er
     java::remove_from_map(known, |it, _| Ok(it.x >> 4 == x && it.z >> 4 == z)).map(|_| ())
 }
 
-// Instead of: WorldPacketRewriter1_9.registerPackets/0 FORGET_LEVEL_CHUNK #7074cb16
+// Instead of: WorldPacketRewriter1_9.registerPackets/0 FORGET_LEVEL_CHUNK #6b994077
 pub(crate) fn forget_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let (x, z) = (wrapper.read(INT)?, wrapper.read(INT)?);
     unload(context, x, z)?;
@@ -42,7 +44,7 @@ pub(crate) fn forget_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>)
 }
 
 /// Block entities are only in the chunk of a newer server, whose steps hand it on with what a chunk of 1.9 doesn't say
-// Instead of: WorldPacketRewriter1_9.registerPackets/0 LEVEL_CHUNK #6cef2150
+// Instead of: WorldPacketRewriter1_9.registerPackets/0 LEVEL_CHUNK #9fdb8118
 pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let environment = context.world().environment;
     let mut chunk = wrapper.read(chunk_1_9_1(environment))?;
@@ -107,7 +109,7 @@ const FUEL: usize = 4;
 
 // Needs: CommandBlockState.decorateCommand/2
 // Needs: CommandBlockStateStorage.state/1
-// Instead of: WorldPacketRewriter1_9.registerPackets/0 BLOCK_ENTITY_DATA #20bb0040
+// Instead of: WorldPacketRewriter1_9.registerPackets/0 BLOCK_ENTITY_DATA #664ea41f
 pub(crate) fn block_entity(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let position = *wrapper.passthrough(BLOCK_POSITION1_8)?;
     let action = *wrapper.passthrough(UNSIGNED_BYTE)?;
@@ -191,6 +193,14 @@ pub(crate) fn update_brewing_stand(context: &mut Context<'_>, fuel: Option<&Item
         slot.write(&OPTIONAL_ITEM1_8, item.or_nothing());
         context.send_later(slot);
     }
+    Ok(())
+}
+
+// Instead of: PlayerPacketRewriter1_9.registerPackets/0 CLIENTBOUND/CHAT #0b8c7e2a
+pub(crate) fn chat(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    let mut message = wrapper.read(COMPONENT)?;
+    shown_items(context, &mut message, SerializerVersion::V1_8, items::to_client)?;
+    wrapper.write(COMPONENT, message);
     Ok(())
 }
 

@@ -589,6 +589,15 @@ pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut It
             "hidden_components",
             Tag::IntArray(tooltip_display.hidden_components.in_order()?.copied().collect::<Vec<i32>>().into_boxed_slice()),
         );
+        let attribute_modifiers_id = java::id_of((&tables::V1_21_5_TO_1_21_4).data_components.as_ref(), ATTRIBUTE_MODIFIERS1_21_5.name)?;
+        if tooltip_display.hidden_components.contains(&attribute_modifiers_id) && !item.components.has(&ATTRIBUTE_MODIFIERS1_21_5) {
+            item.components.put_value(
+                &ATTRIBUTE_MODIFIERS1_21_5,
+                crate::generated::api::attribute_modifiers1_21::TYPE1_21_5,
+                &(crate::generated::api::attribute_modifiers1_21::AttributeModifiers1_21 { modifiers: Vec::new(), show_in_tooltip: false }),
+            )?;
+            backup_tag.put("hidden_attribute_modifiers", Tag::Byte(i8::from(true)));
+        }
     }
     let tropical_fish_pattern = item.components.value(&TROPICAL_FISH_PATTERN, crate::generated::api::tropical_fish_pattern::TYPE)?;
     if let Some(tropical_fish_pattern) = tropical_fish_pattern {
@@ -673,6 +682,9 @@ pub(crate) fn restore_backup_data(item: &mut Item, custom_data: &mut Compound) -
                 java::Set::of_line(hidden_components_tag.to_vec().iter().copied())?,
             )?,
         )?;
+    }
+    if backup_tag.boolean("hidden_attribute_modifiers") {
+        item.components.remove(&ATTRIBUTE_MODIFIERS1_21);
     }
     if backup_tag.contains("tool") {
         let can_destroy_blocks_in_creative = backup_tag.boolean("tool");

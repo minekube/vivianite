@@ -158,7 +158,7 @@ fn filter_5(event: &mut Event<'_, '_>) -> Result<(), Error> {
     } else if id == 17 {
         event.data.index = 16;
     }
-    if ((!(type_.ok_or(NULL)? == entity_type!(ENTITY_TYPES_1_11, "HORSE")) && event.data.index == 15) || event.data.index == 16) {
+    if !(type_.ok_or(NULL)? == entity_type!(ENTITY_TYPES_1_11, "HORSE")) && (event.data.index == 15 || event.data.index == 16) {
         event.cancel();
         return Ok(());
     }

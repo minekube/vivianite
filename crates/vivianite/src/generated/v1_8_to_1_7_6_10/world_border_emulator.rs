@@ -35,6 +35,7 @@ pub(crate) fn init(context: &mut Context<'_>, x: f64, z: f64, old_diameter: f64,
     context.storage::<WorldBorderEmulator>()?.old_diameter = old_diameter;
     context.storage::<WorldBorderEmulator>()?.new_diameter = new_diameter;
     context.storage::<WorldBorderEmulator>()?.lerp_time = lerp_time;
+    context.storage::<WorldBorderEmulator>()?.lerp_start_time = context.now();
     context.storage::<WorldBorderEmulator>()?.init = true;
     Ok(())
 }

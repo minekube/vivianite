@@ -59,7 +59,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                         velocity.write(SHORT, *wrapper.get(SHORT, 0)?);
                         velocity.write(SHORT, *wrapper.get(SHORT, 1)?);
                         velocity.write(SHORT, *wrapper.get(SHORT, 2)?);
-                        context.send_later(velocity);
+                        wrapper.add_follower(context.step, velocity);
                     }
                 }
                 context.add_entity(entity_id, type1_14)?;
@@ -128,7 +128,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 }
                 entity_data_list.push(java::entity_data(12, 10, None::<BlockPosition>));
                 entity_data_packet.write(&TYPES_1_14.entity_data, entity_data_list);
-                context.send_later(entity_data_packet);
+                wrapper.add_follower(context.step, entity_data_packet);
             }
         };
         Ok(())
@@ -148,16 +148,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             let mut difficulty_packet = Wrapper::new(packets::clientbound_play_1_14::CHANGE_DIFFICULTY);
             difficulty_packet.write(UNSIGNED_BYTE, difficulty);
             difficulty_packet.write(BOOLEAN, false);
-            context.send_later(difficulty_packet);
+            wrapper.add_follower(context.step, difficulty_packet);
             wrapper.passthrough(UNSIGNED_BYTE)?;
             wrapper.passthrough(STRING)?;
             wrapper.write(VAR_INT, 64);
         };
-        {
-            context.send_now(wrapper, Direction::Clientbound)?;
-            wrapper.cancel();
-            crate::generated::v1_13_2_to_1_14::world_packet_rewriter1_14::send_view_distance_packet(context)?;
-        };
+        crate::generated::v1_13_2_to_1_14::world_packet_rewriter1_14::send_view_distance_packet_after(wrapper, context)?;
         Ok(())
     });
     registry.register_to(
@@ -197,7 +193,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 let mut entity_data_list = Vec::new();
                 entity_data_list.push(java::entity_data(6, 18, 6));
                 entity_data_packet.write(&TYPES_1_14.entity_data, entity_data_list);
-                context.send_later(entity_data_packet);
+                wrapper.add_follower(context.step, entity_data_packet);
             }
         }
         Ok(())
@@ -237,17 +233,6 @@ pub(crate) fn is_fall_flying(entity_flags: i32) -> Result<bool, Error> {
     return Ok((entity_flags & 128) != 0);
 }
 
-pub(crate) fn register_legacy_add_mob_of_entity_rewriter_with_types_1_13_2_entity_data_and_types_1_14_entity_data(
-    registry: &mut Registry,
-    packet_type: PacketType,
-) -> Result<(), Error> {
-    register_legacy_add_mob_of_entity_rewriter_2_with_var_int_and_var_int_and_types_1_13_2_entity_data_and_types_1_14_entity_data(
-        registry,
-        packet_type,
-    )?;
-    Ok(())
-}
-
 pub(crate) fn recalculate_player_pose(context: &mut Context<'_>, entity_id: i32) -> Result<i32, Error> {
     let flags = crate::generated::v1_13_2_to_1_14::entity_tracker1_14::get_entity_flags(context, entity_id)?;
     let mut pose: i32 = 0;
@@ -265,6 +250,17 @@ pub(crate) fn recalculate_player_pose(context: &mut Context<'_>, entity_id: i32)
         pose = 6;
     }
     return Ok(pose);
+}
+
+pub(crate) fn register_legacy_add_mob_of_entity_rewriter_with_types_1_13_2_entity_data_and_types_1_14_entity_data(
+    registry: &mut Registry,
+    packet_type: PacketType,
+) -> Result<(), Error> {
+    register_legacy_add_mob_of_entity_rewriter_2_with_var_int_and_var_int_and_types_1_13_2_entity_data_and_types_1_14_entity_data(
+        registry,
+        packet_type,
+    )?;
+    Ok(())
 }
 
 pub(crate) fn register_legacy_add_mob_of_entity_rewriter_2_with_var_int_and_var_int_and_types_1_13_2_entity_data_and_types_1_14_entity_data(

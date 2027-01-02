@@ -31,7 +31,7 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     Ok(())
 }
 
-// Instead of: EntityPacketRewriter1_11.registerPackets/0 BLOCK_ENTITY_DATA #ac134b4b
+// Instead of: EntityPacketRewriter1_11.registerPackets/0 BLOCK_ENTITY_DATA #0c29442a
 pub(crate) fn block_entity(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     wrapper.passthrough(BLOCK_POSITION1_8)?;
     let action = *wrapper.passthrough(UNSIGNED_BYTE)?;

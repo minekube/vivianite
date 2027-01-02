@@ -8,14 +8,17 @@ use crate::entity_data::EntityData;
 use crate::generated::api::aabb::AABB;
 use crate::generated::api::rewind_vector3d::Vector3d;
 use crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8;
+use crate::item::Item;
 use crate::java::{self, Event, Others};
-use crate::packets::clientbound_play_1_7_2_5::{ADD_MOB, REMOVE_ENTITIES, ROTATE_HEAD, SET_ENTITY_DATA, SET_ENTITY_LINK, TELEPORT_ENTITY};
+use crate::packets::clientbound_play_1_7_2_5::{
+    ADD_MOB, REMOVE_ENTITIES, ROTATE_HEAD, SET_ENTITY_DATA, SET_ENTITY_LINK, SET_EQUIPPED_ITEM, TELEPORT_ENTITY,
+};
 use crate::types::{BOOLEAN, BYTE, INT, SHORT, UNSIGNED_BYTE, VAR_INT};
-use crate::version_types::{TYPES_1_7, TYPES_1_8};
+use crate::version_types::{COMPRESSED_NBT_ITEM, TYPES_1_7, TYPES_1_8};
 use crate::{Context, Error, Wrapper};
 
 /// Which one, by its id. What it is stands in the connection, as it sends packets itself.
-// Instead of: VirtualHologramEntity #25816f37
+// Instead of: VirtualHologramEntity #92ae85c7
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct VirtualHologramEntity(pub(crate) i32);
 
@@ -35,6 +38,7 @@ struct Hologram {
     /// The newest of each index. While the packet that they came in is rewritten: which index each had there, and how many with the same one
     /// come before it.
     data: Vec<(EntityData, Option<(i32, usize)>)>,
+    equipment: [Option<Item>; 5],
     place: [f64; 3],
     /// What the client has for it, first itself
     ids: Option<Vec<i32>>,
@@ -52,6 +56,7 @@ struct Hologram {
 }
 
 const SQUID: i16 = 94;
+const BAT: i16 = 65;
 const HORSE: i16 = 100;
 const ZOMBIE: i16 = 54;
 /// So young that the client doesn't draw it
@@ -64,8 +69,8 @@ impl Hologram {
             Some(Shown::Name) if self.is_marker => 54.35,
             Some(Shown::Name) if self.is_small => 54.35 + 0.9875,
             Some(Shown::Name) => 54.35 + 0.9875 * 2.0,
-            Some(Shown::ZombieWithoutGravity) if self.is_marker => -2.0625,
-            Some(Shown::ZombieWithoutGravity) => -2.0625 + 1.48125,
+            Some(Shown::ZombieWithoutGravity) if self.is_marker => -2.7375,
+            Some(Shown::ZombieWithoutGravity) => -2.7375 + 1.48125,
             _ => -0.4,
         }
     }
@@ -122,11 +127,10 @@ pub(crate) fn set_relative_position(context: &mut Context<'_>, this: &VirtualHol
     })
 }
 
-/// Java only turns it if everything changes
-// Instead of: VirtualHologramEntity.setRotation/2 #c42db22c
+// Instead of: VirtualHologramEntity.setRotation/2 #eb1c5654
 pub(crate) fn set_rotation(context: &mut Context<'_>, this: &VirtualHologramEntity, yaw: f32, pitch: f32) -> Result<(), Error> {
     with(context, this, |context, entity, it| {
-        if it.yaw == yaw || it.head_yaw == yaw || it.pitch == pitch {
+        if it.yaw == yaw && it.head_yaw == yaw && it.pitch == pitch {
             return Ok(());
         }
         (it.yaw, it.head_yaw, it.pitch) = (yaw, yaw, pitch);
@@ -143,6 +147,15 @@ pub(crate) fn set_head_yaw(context: &mut Context<'_>, this: &VirtualHologramEnti
         it.head_yaw = yaw;
         send_place(context, entity, it)
     })
+}
+
+// Instead of: VirtualHologramEntity.setEquipment/2 #6e43f252
+pub(crate) fn set_equipment(context: &mut Context<'_>, this: &VirtualHologramEntity, slot: i32, item: Option<&Item>) -> Result<(), Error> {
+    let it = context.storage::<Holograms>()?.0.get_mut(&this.0).ok_or(java::NULL)?;
+    if let Some(place) = usize::try_from(slot).ok().and_then(|slot| it.equipment.get_mut(slot)) {
+        *place = item.filter(|it| !it.is_hole()).cloned();
+    }
+    Ok(())
 }
 
 // Instead of: VirtualHologramEntity.syncState/2 #c53ad7dd
@@ -234,13 +247,22 @@ fn send_place(context: &mut Context<'_>, entity: i32, it: &mut Hologram) -> Resu
     let [x, y, z] = it.place;
     if it.shown == Some(Shown::Zombie) {
         teleport(context, entity, [x, y, z], [it.yaw, it.pitch])?;
-        let mut head = Wrapper::new(ROTATE_HEAD);
-        head.write(INT, entity);
-        head.write(BYTE, angle(it.head_yaw));
-        return context.send(head);
+        return send_head(context, it);
     }
     let squid = *ids.get(1).ok_or_else(java::thrown)?;
-    teleport(context, squid, [x, y + it.offset(), z], [0.0; 2])
+    teleport(context, squid, [x, y + it.offset(), z], [0.0; 2])?;
+    if it.shown == Some(Shown::ZombieWithoutGravity) { send_head(context, it) } else { Ok(()) }
+}
+
+/// `sendHeadYaw`: the body follows the head, and who rides on something turns with the body of that
+fn send_head(context: &mut Context<'_>, it: &Hologram) -> Result<(), Error> {
+    for id in it.ids.iter().flatten() {
+        let mut head = Wrapper::new(ROTATE_HEAD);
+        head.write(INT, *id);
+        head.write(BYTE, angle(it.head_yaw));
+        context.send(head)?;
+    }
+    Ok(())
 }
 
 fn teleport(context: &mut Context<'_>, entity: i32, place: [f64; 3], turned: [f32; 2]) -> Result<(), Error> {
@@ -273,14 +295,14 @@ fn send_data(context: &mut Context<'_>, it: &Hologram) -> Result<(), Error> {
     context.send(packet)
 }
 
-/// `writeZombieMeta`. Java stops at the first thing that a zombie doesn't have, and leaves the rest as it is.
+/// `writeZombieMeta`
 fn data_of_zombie(context: &mut Context<'_>, it: &Hologram) -> Result<Vec<EntityData>, Error> {
     let mut all: Vec<_> = it.data.iter().map(|it| &it.0).filter(|it| (0..=9).contains(&it.index)).cloned().collect();
     if it.is_small {
         all.push(EntityData { of: Some(&TYPES_1_8), ..java::entity_data(12, kind::BYTE, 1_i8) });
     }
-    for place in 0..all.len() {
-        let Some(data) = all.get_mut(place) else { break };
+    let mut place = 0;
+    while let Some(data) = all.get_mut(place) {
         let mut event = Event {
             context,
             types: &ENTITY_TYPES_1_8,
@@ -294,7 +316,8 @@ fn data_of_zombie(context: &mut Context<'_>, it: &Hologram) -> Result<Vec<Entity
         };
         if entities::rewrite(&mut event).is_err() || event.is_cancelled {
             all.remove(place);
-            break;
+        } else {
+            place += 1;
         }
     }
     Ok(all)
@@ -313,30 +336,66 @@ fn data_of_name(it: &Hologram) -> Vec<EntityData> {
 /// `sendSpawnPacket`
 fn send_spawn(context: &mut Context<'_>, entity: i32, it: &mut Hologram) -> Result<(), Error> {
     let [x, y, z] = it.place;
-    if it.shown == Some(Shown::Zombie) {
-        send_mob(context, entity, ZOMBIE, it.place, Vec::new())?;
-        it.ids = Some(vec![entity]);
-    } else {
-        let squid = (i32::MAX - 16000).wrapping_sub(entity);
-        if it.shown == Some(Shown::Name) {
-            send_mob(context, entity, HORSE, [x, y + (it.offset() + 0.68), z], Vec::new())?;
-        } else {
+    let squid = (i32::MAX - 16000).wrapping_sub(entity);
+    let invisible = || vec![java::entity_data(0, kind::BYTE, 32_i8)];
+    let ids = match it.shown {
+        Some(Shown::Zombie) => {
             send_mob(context, entity, ZOMBIE, it.place, Vec::new())?;
+            vec![entity]
         }
-        send_mob(context, squid, SQUID, [x, y + it.offset(), z], vec![java::entity_data(0, kind::BYTE, 32_i8)])?;
-        it.ids = Some(vec![entity, squid]);
-        if squid != entity {
-            context.storage::<EntityTracker1_8>()?.extra_hologram_ids.put(squid, entity)?;
+        Some(Shown::Name) => {
+            send_mob(context, entity, HORSE, [x, y + (it.offset() + 0.68), z], Vec::new())?;
+            vec![entity, squid]
         }
+        // Gravity does nothing to the squid, and the bat in between turns the body
+        _ => {
+            let bat = i32::MIN.wrapping_add(entity);
+            send_mob(context, entity, ZOMBIE, it.place, Vec::new())?;
+            send_mob(context, bat, BAT, it.place, invisible())?;
+            vec![entity, squid, bat]
+        }
+    };
+    if ids.len() > 1 {
+        send_mob(context, squid, SQUID, [x, y + it.offset(), z], invisible())?;
     }
+    for &id in ids.iter().filter(|it| **it != entity) {
+        context.storage::<EntityTracker1_8>()?.extra_hologram_ids.put(id, entity)?;
+    }
+    it.ids = Some(ids);
     send_data(context, it)?;
-    if it.shown == Some(Shown::Zombie) {
-        return send_place(context, entity, it);
+    if it.shown != Some(Shown::Name) {
+        send_equipment(context, entity, it)?;
     }
+    match (it.shown, it.ids.as_deref()) {
+        (Some(Shown::Zombie), _) => send_place(context, entity, it),
+        (_, Some(&[zombie, squid, bat])) => {
+            attach(context, bat, squid)?;
+            attach(context, zombie, bat)?;
+            send_head(context, it)
+        }
+        _ => attach(context, entity, squid),
+    }
+}
+
+/// `attachEntity`
+fn attach(context: &mut Context<'_>, passenger: i32, vehicle: i32) -> Result<(), Error> {
     let mut packet = Wrapper::new(SET_ENTITY_LINK);
-    it.ids.iter().flatten().for_each(|it| packet.write(INT, *it));
+    packet.write(INT, passenger);
+    packet.write(INT, vehicle);
     packet.write(BOOLEAN, false);
     context.send(packet)
+}
+
+fn send_equipment(context: &mut Context<'_>, entity: i32, it: &Hologram) -> Result<(), Error> {
+    for (slot, item) in (0..).zip(&it.equipment) {
+        let Some(item) = item else { continue };
+        let mut packet = Wrapper::new(SET_EQUIPPED_ITEM);
+        packet.write(INT, entity);
+        packet.write(SHORT, slot);
+        packet.write(&COMPRESSED_NBT_ITEM, Some(item.clone()));
+        context.send(packet)?;
+    }
+    Ok(())
 }
 
 fn send_removal(context: &mut Context<'_>, entity: i32, it: &mut Hologram) -> Result<(), Error> {

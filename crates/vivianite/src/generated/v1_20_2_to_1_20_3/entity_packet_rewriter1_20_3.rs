@@ -32,12 +32,10 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
 }
 
 pub(crate) fn send_chunks_sent_game_event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    context.send_now(wrapper, Direction::Clientbound)?;
-    wrapper.cancel();
     let mut game_event_packet = Wrapper::new(packets::clientbound_play_1_20_3::GAME_EVENT);
     game_event_packet.write(UNSIGNED_BYTE, 13);
     game_event_packet.write(FLOAT, 0.0_f32);
-    context.send(game_event_packet)?;
+    wrapper.add_follower(context.step, game_event_packet);
     Ok(())
 }
 

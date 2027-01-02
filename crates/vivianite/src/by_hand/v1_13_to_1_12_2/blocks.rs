@@ -82,7 +82,7 @@ pub(crate) fn clear_notes(context: &mut Context<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 BLOCK_EVENT #2cf8ea00
+// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 BLOCK_EVENT #ea2b0b2b
 pub(crate) fn event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let position = *wrapper.passthrough(BLOCK_POSITION1_8)?;
     wrapper.passthrough(UNSIGNED_BYTE)?;
@@ -113,7 +113,7 @@ pub(crate) fn event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     Ok(())
 }
 
-// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 BLOCK_ENTITY_DATA #4e17e070
+// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 BLOCK_ENTITY_DATA #4af83a82
 pub(crate) fn block_entity(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let position = *wrapper.passthrough(BLOCK_POSITION1_8)?;
     let action = *wrapper.passthrough(UNSIGNED_BYTE)?;
@@ -134,7 +134,7 @@ pub(crate) fn forget_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>)
     Ok(())
 }
 
-// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 BLOCK_UPDATE #ecbb7b17
+// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 BLOCK_UPDATE #8046691e
 pub(crate) fn block_update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let position = *wrapper.passthrough(BLOCK_POSITION1_8)?;
     let state = wrapper.passthrough(VAR_INT)?;
@@ -147,7 +147,7 @@ pub(crate) fn block_update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>)
     fill_pot(context, position, block)
 }
 
-// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 CHUNK_BLOCKS_UPDATE #bf6e78f2
+// Instead of: BlockItemPacketRewriter1_13.registerPackets/0 CHUNK_BLOCKS_UPDATE #4f96899e
 pub(crate) fn blocks_update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let (x, z) = (*wrapper.passthrough(INT)? << 4, *wrapper.passthrough(INT)? << 4);
     for record in wrapper.passthrough(BLOCK_CHANGE_ARRAY)? {

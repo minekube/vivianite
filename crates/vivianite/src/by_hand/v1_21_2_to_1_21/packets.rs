@@ -11,7 +11,7 @@ use crate::types::BlockPosition;
 use crate::{Context, Error, Wrapper};
 
 /// What a hint in a text says about an item
-// Instead of: ComponentRewriter1_21_2.handleShowItem/3 #56f8ff21
+// Instead of: ComponentRewriter1_21_2.handleShowItem/3 #f1453c8a
 pub(crate) fn handle_show_item(context: &mut Context<'_>, item: &mut Compound, components: Option<&mut Compound>) -> Result<(), Error> {
     let Some(components) = components else { return rewriter::text::show_item(RULES, context, item, None) };
     rewriter::text::show_item(RULES, context, item, Some(components))?;
@@ -26,11 +26,6 @@ pub(crate) fn handle_show_item(context: &mut Context<'_>, item: &mut Compound, c
         }
         food.put("eat_seconds", Tag::Float(1.6));
     }
-    for component in &crate::generated::v1_21_to_1_21_2::block_item_packet_rewriter1_21_2::NEW_DATA_TO_REMOVE {
-        rewriter::text::remove_component(components, component.name);
-    }
-    rewriter::text::remove_component(components, "damage_resistant");
-    rewriter::text::remove_component(components, "lock");
     Ok(())
 }
 

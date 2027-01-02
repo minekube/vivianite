@@ -90,13 +90,11 @@ pub(crate) fn send_entity_data_packet(wrapper: &mut Wrapper<'_>, context: &mut C
     if entity_data.is_empty() {
         return Ok(());
     }
-    context.send_now(wrapper, Direction::Clientbound)?;
-    wrapper.cancel();
     rewriter::entity_data::handle(RULES, context, entity_id, &mut entity_data)?;
     let mut entity_data_packet = Wrapper::new(packets::clientbound_play_1_15::SET_ENTITY_DATA);
     entity_data_packet.write(VAR_INT, entity_id);
     entity_data_packet.write(&TYPES_1_14.entity_data, entity_data);
-    context.send(entity_data_packet)?;
+    wrapper.add_follower(context.step, entity_data_packet);
     Ok(())
 }
 

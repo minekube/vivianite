@@ -70,10 +70,23 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(FLOAT)?;
         wrapper.passthrough(FLOAT)?;
         {
-            {
-                let value = wrapper.read(INT)?;
-                wrapper.write(VAR_INT, value)
-            };
+            'handler1: {
+                let blocks = wrapper.read(INT)?;
+                wrapper.write(VAR_INT, blocks);
+
+                if crate::by_hand::v1_16_4_to_1_17::partial_chunks::is_empty(context)? {
+                    break 'handler1;
+                }
+                let x = ((*wrapper.get(FLOAT, 0)?) as f64).floor() as i32;
+                let y = ((*wrapper.get(FLOAT, 1)?) as f64).floor() as i32;
+                let z = ((*wrapper.get(FLOAT, 2)?) as f64).floor() as i32;
+                for _ in 0..blocks {
+                    let block_x = x.wrapping_add((*wrapper.passthrough(BYTE)?) as i32);
+                    let block_y = y.wrapping_add((*wrapper.passthrough(BYTE)?) as i32);
+                    let block_z = z.wrapping_add((*wrapper.passthrough(BYTE)?) as i32);
+                    crate::by_hand::v1_16_4_to_1_17::partial_chunks::set_block(context, block_x, block_y, block_z, 0)?;
+                }
+            }
         };
         Ok(())
     });

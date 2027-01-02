@@ -225,7 +225,9 @@ pub(crate) fn backup_inconvertible_data_2(item: &mut Item) -> Result<(), Error> 
         backup_tag.put("jukebox_playable", Tag::Compound(tag));
     }
     let attribute_modifiers = item.components.value(&ATTRIBUTE_MODIFIERS1_21, crate::generated::api::attribute_modifiers1_21::TYPE1_21)?;
-    if let Some(attribute_modifiers) = &attribute_modifiers {
+    if let Some(attribute_modifiers) = &attribute_modifiers
+        && (attribute_modifiers.modifiers.len() as i32) != 0
+    {
         let mut attribute_ids = List::of(TagKind::String);
         for modifier in attribute_modifiers.modifiers.iter() {
             java::add(&mut attribute_ids, Tag::String(NbtText::from(&*modifier.modifier.id)))?;

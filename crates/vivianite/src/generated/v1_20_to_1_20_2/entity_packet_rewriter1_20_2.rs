@@ -86,6 +86,10 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 }
                 crate::by_hand::v1_20_to_1_20_2::bridge::set_join_game(wrapper, context)?;
                 wrapper.cancel();
+                let mut brand_packet = Wrapper::new(packets::clientbound_configuration_1_20_2::CUSTOM_PAYLOAD);
+                brand_packet.write(STRING, String::from("minecraft:brand"));
+                brand_packet.write(STRING, String::from("unknown"));
+                context.send(brand_packet)?;
                 crate::generated::v1_20_to_1_20_2::protocol1_20_to1_20_2::send_configuration_packets(
                     context,
                     dimension_registry.as_ref().ok_or(NULL)?,

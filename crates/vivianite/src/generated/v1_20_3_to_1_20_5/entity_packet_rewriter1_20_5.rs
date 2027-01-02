@@ -99,7 +99,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             crate::generated::v1_20_3_to_1_20_5::acknowledged_messages_storage::clear(context)?;
             let gamemode = *wrapper.get(BYTE, 0)?;
             let creative_mode = (gamemode as i32) == 1;
-            send_range_attributes(context, creative_mode)?;
+            send_range_attributes_after(wrapper, context, creative_mode)?;
             context.world().insta_build = creative_mode;
         };
         Ok(())
@@ -113,7 +113,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(LONG)?;
         let gamemode = *wrapper.passthrough(BYTE)?;
         let creative_mode = (gamemode as i32) == 1;
-        send_range_attributes(context, creative_mode)?;
+        send_range_attributes_after(wrapper, context, creative_mode)?;
         context.world().insta_build = creative_mode;
 
         context.storage::<crate::generated::v1_20_3_to_1_20_5::protocol_storables1_20_5::ProtocolStorables1_20_5>()?.scoreboard_teams =
@@ -129,12 +129,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 let mut remove_effect = Wrapper::new(packets::clientbound_play_1_20_5::REMOVE_MOB_EFFECT);
                 remove_effect.write(VAR_INT, entity_id);
                 remove_effect.write(VAR_INT, effect_id);
-                context.send(remove_effect)?;
-                send_jump_strength(context, java::max(0.1_f64 * ((amplifier as i32).wrapping_add(1) as f64), -0.4199_f64))?;
+                wrapper.add_follower(context.step, remove_effect);
+                send_jump_strength_after(wrapper, context, java::max(0.1_f64 * ((amplifier as i32).wrapping_add(1) as f64), -0.4199_f64))?;
                 wrapper.cancel();
                 return Ok(());
             }
-            send_jump_strength(context, 0.0_f64)?;
+            send_jump_strength_after(wrapper, context, 0.0_f64)?;
         }
         wrapper.write(VAR_INT, amplifier as i32);
         wrapper.passthrough(VAR_INT)?;
@@ -146,7 +146,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let entity_id = *wrapper.passthrough(VAR_INT)?;
         let effect_id = *wrapper.passthrough(VAR_INT)?;
         if effect_id == 7 && entity_id == context.world().client_entity.ok_or(NULL)? {
-            send_jump_strength(context, 0.0_f64)?;
+            send_jump_strength_after(wrapper, context, 0.0_f64)?;
         }
         Ok(())
     });
@@ -174,7 +174,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         }
         let value = (((*wrapper.passthrough(FLOAT)?) + 0.5_f32) as f64).floor() as i32;
         let creative_mode = value == 1;
-        send_range_attributes(context, creative_mode)?;
+        send_range_attributes_after(wrapper, context, creative_mode)?;
         context.world().insta_build = creative_mode;
         Ok(())
     });
@@ -257,7 +257,7 @@ pub(crate) fn check_sound_tag(mut tag: Option<&mut Compound>, key: &str) -> Resu
     Ok(())
 }
 
-pub(crate) fn send_range_attributes(context: &mut Context<'_>, creative_mode: bool) -> Result<(), Error> {
+pub(crate) fn send_range_attributes_after(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, creative_mode: bool) -> Result<(), Error> {
     let mut wrapper_ = Wrapper::new(packets::clientbound_play_1_20_5::UPDATE_ATTRIBUTES);
     wrapper_.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
     if context.route().server() <= ProtocolVersion::V1_7_6 {
@@ -290,11 +290,11 @@ pub(crate) fn send_range_attributes(context: &mut Context<'_>, creative_mode: bo
             2.0_f64,
         )?;
     }
-    context.send_later(wrapper_);
+    wrapper.add_follower(context.step, wrapper_);
     Ok(())
 }
 
-pub(crate) fn send_jump_strength(context: &mut Context<'_>, jump_boost: f64) -> Result<(), Error> {
+pub(crate) fn send_jump_strength_after(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, jump_boost: f64) -> Result<(), Error> {
     let mut wrapper_ = Wrapper::new(packets::clientbound_play_1_20_5::UPDATE_ATTRIBUTES);
     wrapper_.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
     wrapper_.write(VAR_INT, 1);
@@ -305,7 +305,7 @@ pub(crate) fn send_jump_strength(context: &mut Context<'_>, jump_boost: f64) -> 
         (if jump_boost != 0.0_f64 { Some(negative_jump_boost()?) } else { None }),
         jump_boost,
     )?;
-    context.send_later(wrapper_);
+    wrapper.add_follower(context.step, wrapper_);
     Ok(())
 }
 

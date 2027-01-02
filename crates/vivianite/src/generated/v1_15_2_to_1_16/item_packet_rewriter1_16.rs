@@ -127,23 +127,6 @@ pub(crate) fn handle_item_to_client(context: &mut Context<'_>, item: &mut Item) 
     return Ok(());
 }
 
-pub(crate) fn register_set_content_of_item_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
-    registry.register(packet_type, |wrapper, context| {
-        wrapper.passthrough(UNSIGNED_BYTE)?;
-        let items = wrapper.passthrough_and_map(&ITEM1_13_2_SHORT_ARRAY, &ITEM1_13_2_SHORT_ARRAY)?;
-        for i in 0..(items.len() as i32) {
-            *java::at_mut(&mut *items, i)? = {
-                let mut item = std::mem::take(java::at_mut(&mut *items, i)?);
-                rewriter::item::to_client(RULES, context, &mut item, false)?;
-                item.or_nothing()
-            }
-            .unwrap_or_else(Item::hole);
-        }
-        Ok(())
-    });
-    Ok(())
-}
-
 pub(crate) fn handle_item_to_server(item: &mut Item) -> Result<(), Error> {
     if item.is_hole() {
         return Ok(());
@@ -165,6 +148,23 @@ pub(crate) fn handle_item_to_server(item: &mut Item) -> Result<(), Error> {
     }
     new_to_old_attributes(&mut *item)?;
     return Ok(());
+}
+
+pub(crate) fn register_set_content_of_item_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
+    registry.register(packet_type, |wrapper, context| {
+        wrapper.passthrough(UNSIGNED_BYTE)?;
+        let items = wrapper.passthrough_and_map(&ITEM1_13_2_SHORT_ARRAY, &ITEM1_13_2_SHORT_ARRAY)?;
+        for i in 0..(items.len() as i32) {
+            *java::at_mut(&mut *items, i)? = {
+                let mut item = std::mem::take(java::at_mut(&mut *items, i)?);
+                rewriter::item::to_client(RULES, context, &mut item, false)?;
+                item.or_nothing()
+            }
+            .unwrap_or_else(Item::hole);
+        }
+        Ok(())
+    });
+    Ok(())
 }
 
 pub(crate) fn old_to_new_attributes(item: &mut Item) -> Result<(), Error> {

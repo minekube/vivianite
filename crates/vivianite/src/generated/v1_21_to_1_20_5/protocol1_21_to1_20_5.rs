@@ -37,7 +37,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 wrapper.passthrough(SIGNATURE_BYTES)?;
             }
         }
-        let _ = wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut();
+        rewriter::text::process(RULES, context, wrapper.passthrough(TRUSTED_OPTIONAL_TAG)?.as_mut().as_deref_mut())?;
         let filter_mask_type = *wrapper.passthrough(VAR_INT)?;
         if filter_mask_type == 2 {
             wrapper.passthrough(LONG_ARRAY_PRIMITIVE)?;

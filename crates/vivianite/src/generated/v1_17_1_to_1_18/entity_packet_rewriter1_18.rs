@@ -45,6 +45,26 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         {
             track_biome_size_of_entity_rewriter(context, wrapper.get_mut(NAMED_COMPOUND_TAG, 0)?.as_mut().as_deref_mut().ok_or(NULL)?)?;
         };
+        {
+            'handler2: {
+                let mut registry_ = wrapper.get_mut(NAMED_COMPOUND_TAG, 0)?.as_mut();
+                let mut entries = rewriter::nbt::entries(registry_.as_deref_mut().ok_or(NULL)?, "worldgen/biome");
+                let Some(entries) = entries.as_deref_mut() else {
+                    break 'handler2;
+                };
+                for entry in java::compounds_mut(&mut *entries) {
+                    let mut element = entry.compound_mut("element");
+                    let Some(element) = element.as_deref_mut() else {
+                        continue;
+                    };
+                    let temperature = element.float("temperature");
+                    if (temperature <= 0.15_f32 || temperature >= 0.47_f32) {
+                        continue;
+                    }
+                    element.put("temperature", Tag::Float(java::max(0.15_f32, (temperature * 0.75_f32) + 0.0175_f32)));
+                }
+            }
+        };
         Ok(())
     });
     registry.register(packets::clientbound_play_1_17_1::RESPAWN, |wrapper, context| {

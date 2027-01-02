@@ -270,6 +270,11 @@ impl Entries {
         self.0.retain(keep);
     }
 
+    /// `StructuredDataContainer.removeUnmappedData`: the client, or the server, can't read those
+    pub(crate) fn remove_unmapped(&mut self) {
+        self.0.retain(|it| it.id != -1);
+    }
+
     pub(crate) fn clear(&mut self) {
         self.0.clear();
     }

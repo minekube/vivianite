@@ -95,7 +95,7 @@ static USE_ANIMATIONS: Enum =
 static USE_ANIMATIONS1_21_5: Enum =
     names(&["none", "eat", "drink", "block", "bow", "spear", "crossbow", "spyglass", "toot_horn", "brush", "bundle"]);
 static VILLAGERS: Enum = strict(&["desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga"]);
-static POTIONS: Enum = strict(&[
+pub(crate) static POTIONS: Enum = strict(&[
     "water",
     "mundane",
     "thick",
@@ -145,7 +145,7 @@ static POTIONS: Enum = strict(&[
     "freezing",
     "long_freezing",
 ]);
-pub(super) static MOB_EFFECTS: Enum = strict(&[
+pub(crate) static MOB_EFFECTS: Enum = strict(&[
     "speed",
     "slowness",
     "haste",
@@ -200,6 +200,8 @@ static KEY: Shape = Shape::Key;
 static TAG: Shape = Shape::Nbt(Nbt::Any);
 pub(crate) static COMPOUND: Shape = Shape::Nbt(Nbt::Compound);
 static TEXT_COMPONENT: Shape = Shape::Nbt(Nbt::Text);
+/// One that Java copies before it changes it, where it fails if there is none
+static GIVEN_TEXT: Shape = Rewritten(Rewrite::GivenText, &TEXT_COMPONENT);
 static OPTIONAL_TEXT: Shape = Optional(&Text);
 static OPTIONAL_KEY: Shape = Optional(&LateKey);
 static INTS: Shape = List { of: &Int, max: ANY };
@@ -372,18 +374,21 @@ static ATTRIBUTE_MODIFIERS1_21_SHAPE: Shape = Rewritten(
 );
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/AttributeModifiers1_21.java
 static ATTRIBUTE_MODIFIERS_SHAPE: Shape = Rewritten(
-    Rewrite::Entries(Role::Attribute),
-    &List {
-        of: &Record(&[
-            always("type", &Id(Registry::Attributes)),
-            always("id", &LateKey),
-            always("amount", &Double),
-            always("operation", &Shape::Enum(&OPERATIONS)),
-            not("slot", &Shape::Enum(&SLOT_GROUPS), &[0]),
-            not("display", &Hashed(&If { id: 2, of: &TAG }, modifier_display), &[0]),
-        ]),
-        max: ANY,
-    },
+    Rewrite::Texts,
+    &Rewritten(
+        Rewrite::Entries(Role::Attribute),
+        &List {
+            of: &Record(&[
+                always("type", &Id(Registry::Attributes)),
+                always("id", &LateKey),
+                always("amount", &Double),
+                always("operation", &Shape::Enum(&OPERATIONS)),
+                not("slot", &Shape::Enum(&SLOT_GROUPS), &[0]),
+                not("display", &Hashed(&If { id: 2, of: &GIVEN_TEXT }, modifier_display), &[0]),
+            ]),
+            max: ANY,
+        },
+    ),
 );
 
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/CustomModelData1_21_4.java
@@ -655,8 +660,8 @@ static STEW_EFFECTS_SHAPE: Shape = Rewritten(
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/Filterable.java
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/FilterableString.java
 static FILTERABLE_TEXT: Shape = Record(&[always("raw", &Text), present("filtered", &OPTIONAL_TEXT)]);
-// Partly from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/FilterableComponent.java
-static FILTERABLE_COMPONENT: Shape = Record(&[always("raw", &TEXT_COMPONENT), present("filtered", &Optional(&TEXT_COMPONENT))]);
+// Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/FilterableComponent.java
+static FILTERABLE_COMPONENT: Shape = Record(&[always("raw", &GIVEN_TEXT), present("filtered", &Optional(&TEXT_COMPONENT))]);
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/WritableBook.java
 static WRITABLE_BOOK_SHAPE: Shape = Record(&[not("pages", &List { of: &FILTERABLE_TEXT, max: ANY }, NONE)]);
 // Ported from: ViaVersion/api/src/main/java/com/viaversion/viaversion/api/minecraft/item/data/WrittenBook.java
@@ -939,6 +944,7 @@ components! {
     FOOD1_21_2 "food": field(&FOOD_SHAPE);
     CONSUMABLE1_21_2 "consumable": changes(&CONSUMABLE1_21_2_SHAPE);
     CONSUMABLE1_21_5 "consumable": changes(&CONSUMABLE1_21_5_SHAPE);
+    CONSUMABLE1_21_11 "consumable": changes(&CONSUMABLE1_21_2_SHAPE);
     CONSUMABLE26_3 "consumable": changes(&CONSUMABLE26_3_SHAPE);
     CONSUMABLE26_4 "consumable": changes(&CONSUMABLE26_4_SHAPE);
     USE_COOLDOWN "use_cooldown": changes(&USE_COOLDOWN_SHAPE);
@@ -992,7 +998,7 @@ components! {
     POTION_DURATION_SCALE "potion_duration_scale": field(&Float);
     SUSPICIOUS_STEW_EFFECTS "suspicious_stew_effects": changes(&STEW_EFFECTS_SHAPE);
     WRITABLE_BOOK_CONTENT "writable_book_content": field(&WRITABLE_BOOK_SHAPE);
-    WRITTEN_BOOK_CONTENT "written_book_content": field(&WRITTEN_BOOK_SHAPE);
+    WRITTEN_BOOK_CONTENT "written_book_content": changes(&Rewritten(Rewrite::Texts, &WRITTEN_BOOK_SHAPE));
     TRIM1_20_5 "trim": changes(&TRIM1_20_5_SHAPE);
     TRIM1_21_2 "trim": changes(&TRIM1_21_2_SHAPE);
     TRIM1_21_4 "trim": changes(&TRIM1_21_4_SHAPE);
@@ -1050,8 +1056,8 @@ components! {
     MOB_VISIBILITY "mob_visibility":
         field(&Record(&[always("targeting_entity_types", &HolderSet(Registry::Entities)), always("visibility", &Float)]));
     PROVIDES_POTTERY_PATTERN "provides_pottery_pattern": field(&Id(Registry::Synced("decorated_pot_pattern")));
-    SIGN_TEXT_FRONT "sign_text_front": field(&SIGN_TEXT);
-    SIGN_TEXT_BACK "sign_text_back": field(&SIGN_TEXT);
+    SIGN_TEXT_FRONT "sign_text_front": changes(&Rewritten(Rewrite::Texts, &SIGN_TEXT));
+    SIGN_TEXT_BACK "sign_text_back": changes(&Rewritten(Rewrite::Texts, &SIGN_TEXT));
     WAXED "waxed": field(&Nothing);
     CUSHION_COLOR "cushion/color": field(&DYE_COLOR);
     VILLAGER_VARIANT "villager/variant": field(&Shape::KeyEnum(&VILLAGERS));

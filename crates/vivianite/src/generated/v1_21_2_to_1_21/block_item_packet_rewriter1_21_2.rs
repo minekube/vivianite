@@ -459,10 +459,17 @@ pub(crate) fn sign_block_state(block_state_id: i32) -> Result<bool, Error> {
         || (block_state_id >= 19276 && block_state_id <= 19355));
 }
 
-pub(crate) fn handle_item_to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
-    rewriter::item::base_to_client(RULES, context, &mut *item, false)?;
+pub(crate) fn handle_item_data_components_to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    rewriter::item::data_to_client(RULES, context, &mut *item)?;
     crate::generated::v1_21_to_1_21_2::block_item_packet_rewriter1_21_2::downgrade_item_data(&mut *item)?;
-    return Ok(());
+    Ok(())
+}
+
+pub(crate) fn handle_item_data_components_to_server(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    rewriter::item::data_to_server(RULES, &mut *item)?;
+    crate::by_hand::v1_21_2_to_1_21::items::remainder_to_server(&mut item.components, context)?;
+    crate::generated::v1_21_to_1_21_2::block_item_packet_rewriter1_21_2::update_item_data(&mut *item)?;
+    Ok(())
 }
 
 pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut Item, backup_tag: &Compound) -> Result<(), Error> {
@@ -473,10 +480,8 @@ pub(crate) fn backup_inconvertible_data(context: &mut Context<'_>, item: &mut It
 
 pub(crate) fn handle_item_to_server(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     rewriter::item::base_to_server(RULES, context, &mut *item)?;
-
-    crate::by_hand::v1_21_2_to_1_21::items::remainder_to_server(&mut item.components, context)?;
-    crate::generated::v1_21_to_1_21_2::block_item_packet_rewriter1_21_2::update_item_data(&mut *item)?;
     restore_inconvertible_data(&mut *item)?;
+
     let mut enchantments = item.components.value(&ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5)?;
     if let Some(enchantments) = &mut enchantments {
         let removed = java::remove_from_map(&mut enchantments.enchantments, |_, value| Ok((*value) == 0))?;

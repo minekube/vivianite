@@ -151,7 +151,7 @@ impl Rewriters for Own {
         if !event.is_cancelled && event.is_a(entity_type!(ENTITY_TYPES_1_19_4, "ITEM_DISPLAY")) {
             filter_4(event)?;
         }
-        if !event.is_cancelled && event.is_a(entity_type!(ENTITY_TYPES_1_19_4, "ITEM_DISPLAY")) && event.data.index == 12 {
+        if !event.is_cancelled && event.is_a(entity_type!(ENTITY_TYPES_1_19_4, "ITEM_DISPLAY")) && event.data.index == 13 {
             filter_5(event)?;
         }
         Ok(())
@@ -206,8 +206,8 @@ fn filter_4(event: &mut Event<'_, '_>) -> Result<(), Error> {
     if (event.context.has_sent(event.entity) || event.has_extra()) {
         return Ok(());
     }
-    if !event.has_at(12)? {
-        event.extra.push(java::entity_data(12, 27, crate::generated::v1_19_4_to_1_20::entity_packet_rewriter1_20::y_flipped_rotation()));
+    if !event.has_at(13)? {
+        event.extra.push(java::entity_data(13, 27, crate::generated::v1_19_4_to_1_20::entity_packet_rewriter1_20::y_flipped_rotation()));
     }
     Ok(())
 }

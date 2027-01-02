@@ -5,7 +5,7 @@
 use super::RULES;
 use crate::java::prelude::*;
 
-pub(crate) fn at203_passthrough_int_bounds_of_command_rewriter26_4(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+pub(crate) fn at204_passthrough_int_bounds_of_command_rewriter26_4(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     let flags = *wrapper.passthrough(BYTE)?;
     if ((flags as i32) & 1) != 0 {
         wrapper.passthrough(INT)?;
@@ -16,7 +16,7 @@ pub(crate) fn at203_passthrough_int_bounds_of_command_rewriter26_4(wrapper: &mut
     Ok(())
 }
 
-pub(crate) fn at105_handle(wrapper: &mut Wrapper<'_>, registry_type: rewriter::tag::RegistryType) -> Result<(), Error> {
+pub(crate) fn at104_handle(wrapper: &mut Wrapper<'_>, registry_type: rewriter::tag::RegistryType) -> Result<(), Error> {
     if registry_type != rewriter::tag::RegistryType::Fluid {
         rewriter::tag::handle(RULES, wrapper, Some(registry_type))?;
         return Ok(());
@@ -43,6 +43,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     crate::generated::v26_4_to_26_3::entity_packet_rewriter26_4::register_packets(registry)?;
     crate::generated::v26_4_to_26_3::entity_packet_rewriter26_4::register_rewrites()?;
     crate::generated::v26_4_to_26_3::block_item_packet_rewriter26_4::register_packets(registry)?;
+
     registry.register(packets::clientbound_play_26_4::TRANSFER, |wrapper, context| {
         handle_transfer(wrapper)?;
         Ok(())
@@ -105,7 +106,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
 
     registry.replace(packets::clientbound_play_26_4::COMMANDS, |wrapper, context| {
-        rewriter::command::handle(RULES, wrapper, context, &COMMANDS_AT203)?;
+        rewriter::command::handle(RULES, wrapper, context, &COMMANDS_AT204)?;
         Ok(())
     });
     registry.cancel(packets::clientbound_configuration_26_4::COMMANDS);
@@ -165,6 +166,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             return Ok(());
         }
         crate::generated::v26_4_to_26_3::protocol_storables26_4::set_pending_outbound_compression(context, false)?;
+        wrapper.set_packet_type(packets::serverbound_login::LOGIN_ACKNOWLEDGED);
         context.send_now(wrapper, Direction::Serverbound)?;
         wrapper.cancel();
 
@@ -205,7 +207,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn at203_handle_argument(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, argument_type: &str) -> Result<(), Error> {
+pub(crate) fn at204_handle_argument(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, argument_type: &str) -> Result<(), Error> {
     match argument_type {
         "minecraft:time" => {
             let flags = wrapper.read(BYTE)?;
@@ -241,13 +243,13 @@ pub(crate) fn at203_handle_argument(wrapper: &mut Wrapper<'_>, context: &mut Con
             wrapper.write(VAR_INT, 2);
         }
         _ => {
-            parsers_at203(wrapper, context, argument_type)?;
+            parsers_at204(wrapper, context, argument_type)?;
         }
     }
     Ok(())
 }
 
-pub(crate) fn at203_handle_suggestion_type(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+pub(crate) fn at204_handle_suggestion_type(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     let suggestion_type = wrapper.read(VAR_INT)?;
     if suggestion_type == 4 {
         wrapper.read(STRING_ARRAY)?;
@@ -262,7 +264,7 @@ pub(crate) fn at203_handle_suggestion_type(wrapper: &mut Wrapper<'_>) -> Result<
     Ok(())
 }
 
-pub(crate) fn at203_write_quotable_string_argument(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+pub(crate) fn at204_write_quotable_string_argument(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     wrapper.write(VAR_INT, java::mapped_id_of(RULES.data().argument_types.as_ref(), "brigadier:string")?);
     wrapper.write(VAR_INT, 1);
     Ok(())
@@ -308,23 +310,23 @@ pub(crate) fn handle_transfer(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) static COMMANDS_AT203: rewriter::command::Commands = rewriter::command::Commands {
+pub(crate) static COMMANDS_AT204: rewriter::command::Commands = rewriter::command::Commands {
     argument: |wrapper, context, name| {
-        at203_handle_argument(wrapper, context, name)?;
+        at204_handle_argument(wrapper, context, name)?;
         Ok(())
     },
     renamed: Some(|wrapper, context, name| Ok(Into::<Option<String>>::into(rewriter::command::new_name(RULES, name)))),
     suggestion: |wrapper, context| {
-        at203_handle_suggestion_type(wrapper)?;
+        at204_handle_suggestion_type(wrapper)?;
         Ok(())
     },
     quotable_string: |_, wrapper, context| {
-        at203_write_quotable_string_argument(wrapper)?;
+        at204_write_quotable_string_argument(wrapper)?;
         Ok(())
     },
 };
 
-pub(crate) fn parsers_at203(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, name: &str) -> Result<(), Error> {
+pub(crate) fn parsers_at204(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, name: &str) -> Result<(), Error> {
     match name {
         "minecraft:double" => {
             let flags = *wrapper.passthrough(BYTE)?;
@@ -345,7 +347,7 @@ pub(crate) fn parsers_at203(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>
             }
         }
         "minecraft:integer" | "minecraft:time" => {
-            at203_passthrough_int_bounds_of_command_rewriter26_4(wrapper)?;
+            at204_passthrough_int_bounds_of_command_rewriter26_4(wrapper)?;
         }
         "minecraft:long" => {
             let flags = *wrapper.passthrough(BYTE)?;

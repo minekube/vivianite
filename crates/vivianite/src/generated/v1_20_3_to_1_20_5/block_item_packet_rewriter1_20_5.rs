@@ -765,12 +765,18 @@ pub(crate) fn deserialize_block_predicate(context: &mut Context<'_>, raw_predica
         }
         holders = HolderSet::Ids(vec![id]);
     } else {
-        let tag_key = java::substring(&*identifier, 1, None)?;
-
-        if !crate::generated::v1_20_3_to_1_20_5::tag_keys::is_valid_identifier(context, &*tag_key)? {
+        let Some(given) = (if context
+            .storage::<crate::generated::v1_20_3_to_1_20_5::protocol_storables1_20_5::ProtocolStorables1_20_5>()?
+            .block_tags
+            .is_some()
+        {
+            crate::by_hand::v1_20_3_to_1_20_5::blocks::blocks_of_tag(context, &*java::substring(&*identifier, 1, None)?)?
+        } else {
+            None
+        }) else {
             return Ok(None);
-        }
-        holders = HolderSet::Tag(String::from(tag_key));
+        };
+        holders = given;
     }
     let properties_end_index =
         (if properties_start_index != (-1) { java::index_from(raw_predicate, "]", properties_start_index) } else { -1 });

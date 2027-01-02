@@ -27,7 +27,7 @@ pub enum BlockKind {
     Fire,
 }
 
-/// `BlockData.CONNECTION_TYPES`
+/// `BlockFaceConnections.CONNECTION_TYPES`
 #[derive(Debug, Clone, Copy)]
 pub enum Connection {
     Fence,
@@ -44,10 +44,11 @@ pub struct Attached {
     pub faces: [u8; 5],
     /// Fences before 1.12 don't attach to stairs, `allFalseIfStairPre1_12`
     pub is_stair: bool,
+    /// To these fences before 1.12 attach whichever way they stand
+    pub is_gate: bool,
 }
 
 /// All states of 1.13 with what the handlers know about them
-// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/blockconnections/BlockData.java
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/blockconnections/WrappedBlockData.java
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/data/BlockStates1_13.java
 #[derive(Debug)]

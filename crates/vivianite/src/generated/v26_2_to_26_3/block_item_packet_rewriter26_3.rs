@@ -58,8 +58,6 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let container_id = *wrapper.passthrough(VAR_INT)?;
         let menu_type = *wrapper.passthrough(VAR_INT)?;
         if menu_type == 11 {
-            context.send_now(wrapper, Direction::Clientbound)?;
-            wrapper.cancel();
             send_container_data(wrapper, context, container_id, 2, 400)?;
             send_container_data(wrapper, context, container_id, 3, 20)?;
         }
@@ -135,7 +133,7 @@ pub(crate) fn send_container_data(
     container_data.write(VAR_INT, container_id);
     container_data.write(SHORT, slot as i16);
     container_data.write(SHORT, value as i16);
-    context.send(container_data)?;
+    wrapper.add_follower(context.step, container_data);
     Ok(())
 }
 
@@ -263,17 +261,6 @@ pub(crate) fn upgrade_data(container: &mut Entries) -> Result<(), Error> {
 }
 
 pub(crate) fn downgrade_data(container: &mut Entries) -> Result<(), Error> {
-    container.remove(&PROVIDES_POTTERY_PATTERN);
-    container.remove(&BLOCK_TRANSFORMER);
-    container.remove(&COMPOSTABLE);
-    container.remove(&VILLAGER_FOOD);
-    container.remove(&COOKING_FUEL);
-    container.remove(&BREWING_FUEL);
-    container.remove(&MOB_VISIBILITY);
-    container.remove(&SIGN_TEXT_FRONT);
-    container.remove(&SIGN_TEXT_BACK);
-    container.remove(&WAXED);
-    container.remove(&CUSHION_COLOR);
     let mut map_decorations = container.compound(&MAP_DECORATIONS)?;
     if let Some(map_decorations) = map_decorations.as_deref_mut() {
         for (entry_key, entry_value) in map_decorations.iter_mut() {

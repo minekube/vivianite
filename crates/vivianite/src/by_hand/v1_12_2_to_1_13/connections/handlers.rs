@@ -1,4 +1,4 @@
-use super::storage::BlockConnectionStorage;
+use super::Around;
 use crate::ProtocolVersion;
 use crate::data::connections::{Block, BlockKind, Connection};
 use crate::data::tables::CONNECTIONS_1_13 as BLOCKS;
@@ -38,26 +38,31 @@ fn is_lower_flower(block: Block) -> bool {
 }
 
 fn attaches(block: Option<Block>, connection: Connection, side: BlockFace, is_old_fence: bool) -> bool {
-    let attached = block.and_then(|it| BLOCKS.attached(it)).filter(|it| !(is_old_fence && it.is_stair));
-    let faces = attached.and_then(|it| it.faces.get(connection as usize)).copied().unwrap_or(0);
+    let Some(attached) = block.and_then(|it| BLOCKS.attached(it)) else { return false };
+    let faces = attached.faces.get(connection as usize).copied().unwrap_or(0);
+    if is_old_fence && (attached.is_stair || attached.is_gate) {
+        // To a gate they attached whichever way it stood
+        return !attached.is_stair && faces != 0;
+    }
     faces >> side.opposite() as u8 & 1 != 0
 }
 
-/// Each asks for the blocks around it in the order of Java, which [BlockConnectionStorage] can tell
+/// Each asks for the blocks around it in the order of Java, which [BlockConnectionStorage](super::BlockConnectionStorage) can tell
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/blockconnections/ConnectionHandler.java
-impl BlockConnectionStorage {
-    // Instead of: StairConnectionHandler.connect/3 #2476d900
-    // Instead of: ChestConnectionHandler.connect/3 #ad987805
-    // Instead of: DoorConnectionHandler.connect/3 #65262dc7
-    // Instead of: FireConnectionHandler.connect/3 #1d85714f
-    // Instead of: FlowerConnectionHandler.connect/3 #ecbca0fc
-    // Instead of: GlassConnectionHandler.getStates/2 #ec48d1bd
-    // Instead of: RedstoneConnectionHandler.connect/3 #0676b0bd
-    // Instead of: SnowyGrassConnectionHandler.connect/3 #05b48b18
-    // Instead of: TripwireConnectionHandler.connect/3 #5f2418cf
-    // Instead of: VineConnectionHandler.connect/3 #6a02723c
+// Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/blockconnections/BlockFaceConnections.java
+impl Around<'_> {
+    // Instead of: StairConnectionHandler.connect/4 #df48cd7f
+    // Instead of: ChestConnectionHandler.connect/4 #9c5985c1
+    // Instead of: DoorConnectionHandler.connect/4 #3a810115
+    // Instead of: FireConnectionHandler.connect/4 #3106d5f7
+    // Instead of: FlowerConnectionHandler.connect/4 #50b11175
+    // Instead of: GlassConnectionHandler.getStates/3 #00a8fd39
+    // Instead of: RedstoneConnectionHandler.connect/4 #3c61bd08
+    // Instead of: SnowyGrassConnectionHandler.connect/4 #f31071d8
+    // Instead of: TripwireConnectionHandler.connect/4 #4963709f
+    // Instead of: VineConnectionHandler.connect/4 #4042e960
     // Instead of: WallConnectionHandler.getStates/1 #ccfb2e0d
-    // Instead of: WallConnectionHandler.getStates/2 #9a9eb6d8
+    // Instead of: WallConnectionHandler.getStates/3 #5d19c4fc
     // Instead of: WallConnectionHandler.statesSize/0 #556f91c4
     /// `ConnectionData.connect`: the state that a block has between those that are around it
     pub fn connect(&mut self, server: ProtocolVersion, position: BlockPosition, state: i32) -> i32 {
@@ -73,7 +78,7 @@ impl BlockConnectionStorage {
             BlockKind::Door => self.door(position, block),
             BlockKind::Redstone => Some(self.redstone(position, block)),
             BlockKind::Stair => Some(self.stair(position, block)),
-            BlockKind::Flower => return self.flower(position).unwrap_or(state),
+            BlockKind::Flower => return self.flower(position, block).unwrap_or(state),
             BlockKind::Tripwire => Some(self.tripwire(position, block)),
             BlockKind::Grass => Some(self.grass(position)),
             BlockKind::Fire => Some(self.fire(position)),
@@ -219,13 +224,14 @@ impl BlockConnectionStorage {
         self.block(position).is_some_and(is_same)
     }
 
-    /// The upper half of the lower one below, as the server only says that it is an upper one. With the setting `flowerstem-when-block-above` as it
-    /// is delivered, any block but another lower half can be above it.
+    /// The upper half of the lower one below, as the server only says that it is an upper one
     // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/blockconnections/FlowerConnectionHandler.java
-    fn flower(&mut self, position: BlockPosition) -> Option<i32> {
+    fn flower(&mut self, position: BlockPosition, block: Block) -> Option<i32> {
+        if is_lower_flower(block) {
+            return None;
+        }
         let below = self.block(position.relative(BOTTOM)).filter(|it| is_lower_flower(*it))?;
-        let above = self.block(position.relative(TOP));
-        if above.is_some_and(is_lower_flower) { None } else { BLOCKS.way(below, 0) }
+        BLOCKS.way(below, 0)
     }
 
     // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/blockconnections/TripwireConnectionHandler.java

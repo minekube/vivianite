@@ -14,7 +14,7 @@ use crate::types::{
     BOOLEAN, BYTE, DOUBLE, FLOAT, INT, LONG, LOW_PRECISION_VECTOR, STRING, STRING_ARRAY, UNSIGNED_BYTE, UUID, VAR_INT,
     VAR_INT_ARRAY_PRIMITIVE,
 };
-use crate::{Context, Direction, Error, ErrorKind, PacketType, Wrapper};
+use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
 
 const CREATIVE: i32 = 1;
 
@@ -32,11 +32,11 @@ pub(crate) fn default_data_handler(
         }
         // The first ones of the server are still to come
         context.forget_sent(entity);
-        context.send_now(wrapper, Direction::Clientbound)?;
         let mut packet = Wrapper::new(packet);
         packet.write(VAR_INT, entity);
         packet.write(&super::item::types(rules)?.1.entity_data, data);
-        context.send(packet)
+        wrapper.add_follower(context.step, packet);
+        Ok(())
     }
 }
 
@@ -71,6 +71,9 @@ pub(crate) fn remove(rules: Rules, context: &mut Context<'_>, id: i32) -> Result
 
 /// All entities go, in the order of their ids. In Java it is the order of a hash map, which depends on what was in it before.
 pub(crate) fn clear(rules: Rules, context: &mut Context<'_>) -> Result<(), Error> {
+    if let Some(before) = rules.before_clear() {
+        before(context)?;
+    }
     if let Some(before) = rules.before_remove() {
         for id in context.entities() {
             before(context, id)?;
@@ -89,7 +92,7 @@ pub(crate) fn register_remove_entities(registry: &mut Registry, rules: Rules, pa
     });
 }
 
-/// `defaultSpawnDataHandler`: some entities have data that the server doesn't send. They come right behind the packet, which goes first.
+/// `defaultSpawnDataHandler`: some entities have data that the server doesn't send. They come right behind the packet.
 pub(crate) fn send_spawn_data(rules: Rules, wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, packet: PacketType) -> Result<(), Error> {
     let id = *wrapper.get(VAR_INT, 0)?;
     let mut data = Vec::new();
@@ -99,11 +102,11 @@ pub(crate) fn send_spawn_data(rules: Rules, wrapper: &mut Wrapper<'_>, context: 
     }
     // The first data of the server are still the first ones
     context.forget_sent(id);
-    context.send_now(wrapper, Direction::Clientbound)?;
     let mut spawn = Wrapper::new(packet);
     spawn.write(VAR_INT, id);
     spawn.write(&super::item::types(rules)?.1.entity_data, data);
-    context.send(spawn)
+    wrapper.add_follower(context.step, spawn);
+    Ok(())
 }
 
 pub(crate) fn register_game_event(registry: &mut Registry, packet: PacketType) {

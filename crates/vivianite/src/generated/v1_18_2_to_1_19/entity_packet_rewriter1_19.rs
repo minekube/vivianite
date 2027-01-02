@@ -62,14 +62,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.write(SHORT, 0);
         wrapper.write(SHORT, 0);
         wrapper.write(SHORT, 0);
-        context.send_now(wrapper, Direction::Clientbound)?;
-        wrapper.cancel();
         let mut entity_data_packet = Wrapper::new(packets::clientbound_play_1_19::SET_ENTITY_DATA);
         entity_data_packet.write(VAR_INT, entity_id);
         let mut entity_data = Vec::new();
         entity_data.push(java::entity_data(8, 22, java::new_id_or((&tables::V1_18_TO_1_19).paintings.as_ref(), motive, 0)?));
         entity_data_packet.write(&TYPES_1_19.entity_data, entity_data);
-        context.send(entity_data_packet)?;
+        wrapper.add_follower(context.step, entity_data_packet);
         Ok(())
     });
     registry.register_to(packets::clientbound_play_1_18::ADD_MOB, packets::clientbound_play_1_19::ADD_ENTITY, |wrapper, context| {

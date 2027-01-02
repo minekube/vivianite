@@ -8,7 +8,7 @@ use crate::types::effects::{ApplyStatusEffects, ConsumeEffect, ConsumeValue, Pot
 use crate::version_types::{TYPES_1_21, TYPES_1_21_2};
 use crate::{Context, Error};
 
-// Instead of: BlockItemPacketRewriter1_21_2.handleItemToServer/2 food #c0cb06c3
+// Instead of: BlockItemPacketRewriter1_21_2.handleItemDataComponentsToServer/3 food #2103f6b4
 pub(crate) fn remainder_to_server(components: &mut Entries, context: &mut Context<'_>) -> Result<(), Error> {
     handle_remainder(components, (&TYPES_1_21.optional_item, &TYPES_1_21_2.optional_item), |it| {
         rewriter::item::to_server(RULES, context, it)

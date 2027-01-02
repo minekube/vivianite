@@ -35,8 +35,6 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         track_spawn_with_data1_19_of_entity_rewriter(wrapper, context, data)?;
         let type_ = crate::generated::api::entity_types1_21_2::get_type_from_id(entity_type_id)?;
         if RULES.entity_types().is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_21_2, "ABSTRACT_BOAT")) {
-            context.send_now(wrapper, Direction::Clientbound)?;
-            wrapper.cancel();
             let mut entity_data = Vec::new();
             let boat_type = (if RULES.entity_types().is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_21_2, "ABSTRACT_CHEST_BOAT")) {
                 chest_boat_type_from_entity_type(type_)?
@@ -47,7 +45,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             let mut entity_data_packet = Wrapper::new(packets::clientbound_play_1_21::SET_ENTITY_DATA);
             entity_data_packet.write(VAR_INT, entity_id);
             entity_data_packet.write(&TYPES_1_21.entity_data, entity_data);
-            context.send(entity_data_packet)?;
+            wrapper.add_follower(context.step, entity_data_packet);
         }
         Ok(())
     });
@@ -160,14 +158,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.write(BYTE, 128_i32.wrapping_sub(yaw as i32) as i8);
             wrapper.write(BYTE, pitch);
             wrapper.write(BOOLEAN, false);
-            context.send_now(wrapper, Direction::Clientbound)?;
-            wrapper.cancel();
             let mut entity_motion_packet = Wrapper::new(packets::clientbound_play_1_21::SET_ENTITY_MOTION);
             entity_motion_packet.write(VAR_INT, entity_id);
             entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_x));
             entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_y));
             entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_z));
-            context.send(entity_motion_packet)?;
+            wrapper.add_follower(context.step, entity_motion_packet);
             Ok(())
         },
     );
@@ -230,8 +226,6 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let pitch = wrapper.read(FLOAT)?;
         write_packed_rotation(wrapper, yaw, pitch)?;
         let relative_arguments = wrapper.read(INT)?;
-        context.send_now(wrapper, Direction::Clientbound)?;
-        wrapper.cancel();
         handle_relative_arguments(
             wrapper,
             context,
@@ -261,8 +255,6 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let relative_arguments = wrapper.read(INT)?;
         wrapper.write(BYTE, relative_arguments as i8);
         wrapper.write(VAR_INT, teleport_id);
-        context.send_now(wrapper, Direction::Clientbound)?;
-        wrapper.cancel();
         handle_relative_arguments(wrapper, context, x, y, z, yaw, pitch, relative_arguments, movement_x, movement_y, movement_z, None)?;
         Ok(())
     });
@@ -304,7 +296,13 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             updated_flags = ((updated_flags as i32) | (1_i32 << 5)) as i8;
         }
         wrapper.write(BYTE, updated_flags);
-        send_sneaking_player_command(wrapper, context, sneaking)?;
+        if (context
+            .storage::<crate::generated::v1_21_2_to_1_21::backwards_storables1_21_2::BackwardsStorables1_21_2>()?
+            .client_vehicle_storage)
+            .is_some()
+        {
+            send_sneaking_player_command(wrapper, context, sneaking)?;
+        }
         Ok(())
     });
     registry.register(packets::serverbound_play_1_20_5::MOVE_PLAYER_POS, |wrapper, context| {
@@ -581,7 +579,7 @@ pub(crate) fn handle_relative_arguments(
         explosion_packet.write(&TYPES_1_21.particle, Particle::new(0));
         explosion_packet
             .write(SOUND_EVENT, Holder::Direct(SoundEvent { identifier: String::from("intentionally_empty"), fixed_range: None }));
-        context.send(explosion_packet)?;
+        wrapper.add_follower(context.step, explosion_packet);
     } else if !relative_delta_x && !relative_delta_y && !relative_delta_z {
         let mut entity_motion_packet = Wrapper::new(packets::clientbound_play_1_21::SET_ENTITY_MOTION);
         entity_motion_packet
@@ -589,7 +587,7 @@ pub(crate) fn handle_relative_arguments(
         entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_x));
         entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_y));
         entity_motion_packet.write(SHORT, math::to_legacy_velocity(movement_z));
-        context.send(entity_motion_packet)?;
+        wrapper.add_follower(context.step, entity_motion_packet);
     }
     Ok(())
 }

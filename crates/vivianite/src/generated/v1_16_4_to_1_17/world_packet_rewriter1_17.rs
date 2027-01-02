@@ -20,5 +20,13 @@ pub(crate) fn register(registry: &mut Registry, protocol: Rules) -> Result<(), E
     });
     registry.register(packets::clientbound_play_1_16_2::LIGHT_UPDATE, crate::by_hand::v1_16_4_to_1_17::light_update);
     registry.register(packets::clientbound_play_1_16_2::LEVEL_CHUNK, crate::by_hand::v1_16_4_to_1_17::chunk);
+    registry.append(packets::clientbound_play_1_16_2::FORGET_LEVEL_CHUNK, crate::by_hand::v1_16_4_to_1_17::partial_chunks::forget_chunk);
+    registry.append(packets::clientbound_play_1_16_2::LOGIN, crate::by_hand::v1_16_4_to_1_17::partial_chunks::clear);
+    registry.append(packets::clientbound_play_1_16_2::RESPAWN, crate::by_hand::v1_16_4_to_1_17::partial_chunks::clear);
+
+    registry.append(packets::clientbound_play_1_16_2::BLOCK_UPDATE, crate::by_hand::v1_16_4_to_1_17::partial_chunks::block_update);
+    registry.append(packets::clientbound_play_1_16_2::BLOCK_BREAK_ACK, crate::by_hand::v1_16_4_to_1_17::partial_chunks::block_update);
+    registry
+        .append(packets::clientbound_play_1_16_2::SECTION_BLOCKS_UPDATE, crate::by_hand::v1_16_4_to_1_17::partial_chunks::blocks_update);
     Ok(())
 }

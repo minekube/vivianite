@@ -17,7 +17,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.register(packets::clientbound_play_1_8::REMOVE_ENTITIES, crate::by_hand::v1_8_to_1_7_6_10::players::remove);
     registry.register(packets::clientbound_play_1_8::SET_ENTITY_DATA, crate::by_hand::v1_8_to_1_7_6_10::players::data);
     registry.register(packets::clientbound_play_1_8::ADD_ENTITY, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(INT)?;
         wrapper.passthrough(INT)?;
@@ -25,21 +25,14 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(INT)?;
-        {
-            'handler1: {
-                let id = (*wrapper.get(BYTE, 0)?) as i32;
-                let data = *wrapper.get(INT, 0)?;
-                let type_ = object_type_from_id(id, data)?;
-                let Some(type_) = type_ else {
-                    break 'handler1;
-                };
-                {
-                    let (id, kind) = (*wrapper.get(VAR_INT, 0)?, type_);
-                    crate::by_hand::v1_8_to_1_7_6_10::entities::before_add(context, id, kind)?;
-                    context.add_entity(id, kind)?;
-                };
-            }
-        };
+        let tracked_type = object_type_from_id((*wrapper.get(BYTE, 0)?) as i32, *wrapper.get(INT, 3)?)?;
+        if let Some(tracked_type) = tracked_type {
+            {
+                let (id, kind) = (entity_id, tracked_type);
+                crate::by_hand::v1_8_to_1_7_6_10::entities::before_add(context, id, kind)?;
+                context.add_entity(id, kind)?;
+            };
+        }
         {
             'handler1: {
                 let id = (*wrapper.get(BYTE, 0)?) as i32;
@@ -57,231 +50,141 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 }
             }
         };
-        {
-            'handler1: {
-                let entity_id = *wrapper.get(VAR_INT, 0)?;
-                let mut data = *wrapper.get(INT, 3)?;
-                let type_ = tables::OBJECT_TYPES_1_8.by_id((*wrapper.get(BYTE, 0)?) as i32, data).map(crate::data::ObjectType::kind);
-                let Some(type_) = type_ else {
-                    break 'handler1;
-                };
-                let mut x = *wrapper.get(INT, 0)?;
-                let y = *wrapper.get(INT, 1)?;
-                let mut z = *wrapper.get(INT, 2)?;
-                let pitch = *wrapper.get(BYTE, 1)?;
-                let mut yaw = *wrapper.get(BYTE, 2)?;
-                if type_ == object_type!(OBJECT_TYPES_1_8, "ITEM_FRAME").kind() {
-                    yaw = match yaw {
-                        -128 => {
-                            z = z.wrapping_add(32);
-                            0
-                        }
-                        -64 => {
-                            x = x.wrapping_sub(32);
-                            -64
-                        }
-                        0 => {
-                            z = z.wrapping_sub(32);
-                            -128
-                        }
-                        64 => {
-                            x = x.wrapping_add(32);
-                            64
-                        }
-                        _ => yaw,
-                    };
-                } else if type_ == object_type!(OBJECT_TYPES_1_8, "ARMOR_STAND").kind() {
-                    wrapper.cancel();
+        let data = *wrapper.get(INT, 3)?;
+        let type_ = tables::OBJECT_TYPES_1_8.by_id((*wrapper.get(BYTE, 0)?) as i32, data).map(crate::data::ObjectType::kind);
+        let Some(type_) = type_ else {
+            return Ok(());
+        };
+        let mut x = *wrapper.get(INT, 0)?;
+        let y = *wrapper.get(INT, 1)?;
+        let mut z = *wrapper.get(INT, 2)?;
+        let pitch = *wrapper.get(BYTE, 1)?;
+        let mut yaw = *wrapper.get(BYTE, 2)?;
+        if type_ == object_type!(OBJECT_TYPES_1_8, "ITEM_FRAME").kind() {
+            yaw = match yaw {
+                -128 => {
+                    z = z.wrapping_add(32);
+                    0
+                }
+                -64 => {
+                    x = x.wrapping_sub(32);
+                    -64
+                }
+                0 => {
+                    z = z.wrapping_sub(32);
+                    -128
+                }
+                64 => {
+                    x = x.wrapping_add(32);
+                    64
+                }
+                _ => yaw,
+            };
+        } else if type_ == object_type!(OBJECT_TYPES_1_8, "ARMOR_STAND").kind() {
+            wrapper.cancel();
 
-                    let hologram =
-                        (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                            .get(&entity_id)
-                            .copied();
-                    crate::by_hand::v1_8_to_1_7_6_10::holograms::set_position(
-                        context,
-                        &hologram.ok_or(NULL)?,
-                        (x as f64) / 32.0_f64,
-                        (y as f64) / 32.0_f64,
-                        (z as f64) / 32.0_f64,
-                    )?;
-                    crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
-                        context,
-                        &hologram.ok_or(NULL)?,
-                        ((yaw as f32) * 360.0_f32) / 256.0,
-                        ((pitch as f32) * 360.0_f32) / 256.0,
-                    )?;
-                    crate::by_hand::v1_8_to_1_7_6_10::holograms::set_head_yaw(
-                        context,
-                        &hologram.ok_or(NULL)?,
-                        ((yaw as f32) * 360.0_f32) / 256.0,
-                    )?;
-                } else if tables::ENTITY_TYPES_1_8.is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_8, "FALLING_BLOCK")) {
-                    let mut block_id = data & 4095;
-                    let mut block_data = (data >> 12) & 15;
-                    let replace = rewriter::legacy_items::block(RULES, block_id, block_data)?;
-                    if let Some(replace) = replace {
-                        block_id = replace.id;
-                        block_data = replace.data as i32;
-                    }
-                    wrapper.set(INT, 3, {
-                        data = block_id | (block_data << 16);
-                        data
-                    })?;
-                }
-                wrapper.set(INT, 0, x)?;
-                wrapper.set(INT, 1, y)?;
-                wrapper.set(INT, 2, z)?;
-                wrapper.set(BYTE, 2, yaw)?;
-                if data > 0 {
-                    wrapper.passthrough(SHORT)?;
-                    wrapper.passthrough(SHORT)?;
-                    wrapper.passthrough(SHORT)?;
-                }
+            let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
+                .get(&entity_id)
+                .copied();
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_position(
+                context,
+                &hologram.ok_or(NULL)?,
+                (x as f64) / 32.0_f64,
+                (y as f64) / 32.0_f64,
+                (z as f64) / 32.0_f64,
+            )?;
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
+                context,
+                &hologram.ok_or(NULL)?,
+                ((yaw as f32) * 360.0_f32) / 256.0,
+                ((pitch as f32) * 360.0_f32) / 256.0,
+            )?;
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_head_yaw(context, &hologram.ok_or(NULL)?, ((yaw as f32) * 360.0_f32) / 256.0)?;
+        } else if tables::ENTITY_TYPES_1_8.is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_8, "FALLING_BLOCK")) {
+            let mut block_id = data & 4095;
+            let mut block_data = (data >> 12) & 15;
+            let replace = rewriter::legacy_items::block(RULES, block_id, block_data)?;
+            if let Some(replace) = replace {
+                block_id = replace.id;
+                block_data = replace.data as i32;
             }
+            wrapper.set(INT, 3, block_id | (block_data << 16))?;
+        }
+        let realigned_y = realign_entity_y(type_, y)?;
+        wrapper.set(INT, 0, x)?;
+        wrapper.set(INT, 1, (if type_ == object_type!(OBJECT_TYPES_1_8, "BOAT").kind() { y } else { realigned_y }))?;
+        wrapper.set(INT, 2, z)?;
+        wrapper.set(BYTE, 2, yaw)?;
+        if type_ == object_type!(OBJECT_TYPES_1_8, "BOAT").kind() {
+            let mut teleport = Wrapper::new(packets::clientbound_play_1_7_2_5::TELEPORT_ENTITY);
+            teleport.write(INT, entity_id);
+            teleport.write(INT, x);
+            teleport.write(INT, realigned_y);
+            teleport.write(INT, z);
+            teleport.write(BYTE, yaw);
+            teleport.write(BYTE, pitch);
+            wrapper.add_follower(context.step, teleport);
+        }
+        Ok(())
+    });
+    registry.register(packets::clientbound_play_1_8::ADD_EXPERIENCE_ORB, |wrapper, context| {
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
+        wrapper.passthrough(INT)?;
+        {
+            let value = realign_entity_y(entity_type!(ENTITY_TYPES_1_8, "EXPERIENCE_ORB"), wrapper.read(INT)?)?;
+            wrapper.write(INT, value)
+        };
+        {
+            let (id, kind) = (entity_id, entity_type!(ENTITY_TYPES_1_8, "EXPERIENCE_ORB"));
+            crate::by_hand::v1_8_to_1_7_6_10::entities::before_add(context, id, kind)?;
+            context.add_entity(id, kind)?;
         };
         Ok(())
     });
-    register_tracker_of_entity_rewriter_2(
-        registry,
-        packets::clientbound_play_1_8::ADD_EXPERIENCE_ORB,
-        entity_type!(ENTITY_TYPES_1_8, "EXPERIENCE_ORB"),
-    )?;
     register_tracker_of_entity_rewriter_2(
         registry,
         packets::clientbound_play_1_8::ADD_GLOBAL_ENTITY,
         entity_type!(ENTITY_TYPES_1_8, "LIGHTNING_BOLT"),
     )?;
     registry.register(packets::clientbound_play_1_8::ADD_PAINTING, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(STRING)?;
-        wrapper.passthrough_and_map(BLOCK_POSITION1_8, INT_POSITION)?;
-        {
-            let value = wrapper.read(UNSIGNED_BYTE)?;
-            wrapper.write(INT, value as i32);
+        let position = *wrapper.passthrough_and_map(BLOCK_POSITION1_8, INT_POSITION)?;
+        let rotation = {
+            let value = wrapper.read(UNSIGNED_BYTE)? as i32;
+            wrapper.write(INT, value);
+            value
         };
-        {
-            let entity_id = *wrapper.get(VAR_INT, 0)?;
-            let position = *wrapper.get(INT_POSITION, 0)?;
-            let rotation = *wrapper.get(INT, 0)?;
-            let mut mod_x: i32 = 0;
-            let mut mod_z: i32 = 0;
-            match rotation {
-                0 => {
-                    mod_z = -1;
-                }
-                1 => {
-                    mod_x = 1;
-                }
-                2 => {
-                    mod_z = 1;
-                }
-                3 => {
-                    mod_x = -1;
-                }
-                _ => {}
+        let mut mod_x: i32 = 0;
+        let mut mod_z: i32 = 0;
+        match rotation {
+            0 => {
+                mod_z = -1;
             }
-            wrapper.set(
-                INT_POSITION,
-                0,
-                BlockPosition { x: position.x.wrapping_add(mod_x), y: position.y, z: position.z.wrapping_add(mod_z) },
-            )?;
-            {
-                let (id, kind) = (entity_id, entity_type!(ENTITY_TYPES_1_8, "PAINTING"));
-                crate::by_hand::v1_8_to_1_7_6_10::entities::before_add(context, id, kind)?;
-                context.add_entity(id, kind)?;
-            };
+            1 => {
+                mod_x = 1;
+            }
+            2 => {
+                mod_z = 1;
+            }
+            3 => {
+                mod_x = -1;
+            }
+            _ => {}
+        }
+        wrapper.set(
+            INT_POSITION,
+            0,
+            BlockPosition { x: position.x.wrapping_add(mod_x), y: position.y, z: position.z.wrapping_add(mod_z) },
+        )?;
+        {
+            let (id, kind) = (entity_id, entity_type!(ENTITY_TYPES_1_8, "PAINTING"));
+            crate::by_hand::v1_8_to_1_7_6_10::entities::before_add(context, id, kind)?;
+            context.add_entity(id, kind)?;
         };
         Ok(())
     });
-    registry.register(packets::clientbound_play_1_8::ADD_MOB, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
-        wrapper.passthrough(UNSIGNED_BYTE)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(SHORT)?;
-        wrapper.passthrough(SHORT)?;
-        wrapper.passthrough(SHORT)?;
-        wrapper.passthrough_and_map(&TYPES_1_8.entity_data, &TYPES_1_7.entity_data)?;
-        {
-            let id = *wrapper.get(UNSIGNED_BYTE, java::index(0)?)?;
-            let entity_type = type_from_id(id as i32)?;
-            if let Some(entity_type) = entity_type {
-                {
-                    let (id, kind) = (*wrapper.get(VAR_INT, 0)?, entity_type);
-                    crate::by_hand::v1_8_to_1_7_6_10::entities::before_add(context, id, kind)?;
-                    context.add_entity(id, kind)?;
-                };
-            }
-        };
-        {
-            let type_id = *wrapper.get(UNSIGNED_BYTE, 0)?;
-            let type_ = tables::ENTITY_TYPES_1_8.by_id(type_id as i32);
-            if type_ == Some(entity_type!(ENTITY_TYPES_1_8, "ARMOR_STAND")) {
-                wrapper.cancel();
-                let entity_id = *wrapper.get(VAR_INT, 0)?;
-                let x = *wrapper.get(INT, 0)?;
-                let y = *wrapper.get(INT, 1)?;
-                let z = *wrapper.get(INT, 2)?;
-                let pitch = *wrapper.get(BYTE, 1)?;
-                let yaw = *wrapper.get(BYTE, 0)?;
-                let head_yaw = *wrapper.get(BYTE, 2)?;
-
-                let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                    .get(&entity_id)
-                    .copied();
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_position(
-                    context,
-                    &hologram.ok_or(NULL)?,
-                    (x as f64) / 32.0_f64,
-                    (y as f64) / 32.0_f64,
-                    (z as f64) / 32.0_f64,
-                )?;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
-                    context,
-                    &hologram.ok_or(NULL)?,
-                    ((yaw as f32) * 360.0_f32) / 256.0,
-                    ((pitch as f32) * 360.0_f32) / 256.0,
-                )?;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_head_yaw(
-                    context,
-                    &hologram.ok_or(NULL)?,
-                    ((head_yaw as f32) * 360.0_f32) / 256.0,
-                )?;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::sync_state(
-                    context,
-                    &hologram.ok_or(NULL)?,
-                    wrapper.get(&TYPES_1_7.entity_data, 0)?,
-                )?;
-            }
-        };
-        {
-            'handler1: {
-                let entity_id = *wrapper.get(VAR_INT, 0)?;
-                let type_ = context.entity(entity_id);
-                let Some(type_) = type_ else {
-                    break 'handler1;
-                };
-
-                rewriter::entity_data::handle(RULES, context, entity_id, wrapper.get_mut(&TYPES_1_7.entity_data, 0)?)?;
-                let mut entity_replacement = rewriter::entity_data::replacement(RULES, type_);
-                if let Some(entity_replacement) = entity_replacement {
-                    {
-                        let wrapper_ = &mut *wrapper;
-                        let id = entity_replacement.id(RULES);
-                        wrapper_.set(UNSIGNED_BYTE, 0, id as i16)?;
-                    };
-                    if entity_replacement.spawn.is_some() {
-                        entity_replacement.create_data(context, wrapper.get_mut(&TYPES_1_7.entity_data, 0)?)?;
-                    }
-                }
-            }
-        };
-        Ok(())
-    });
+    registry.register(packets::clientbound_play_1_8::ADD_MOB, crate::by_hand::v1_8_to_1_7_6_10::players::add_mob);
     registry.register(packets::clientbound_play_1_8::ADD_PLAYER, crate::by_hand::v1_8_to_1_7_6_10::players::add);
     registry.register(packets::clientbound_play_1_8::SET_EQUIPPED_ITEM, crate::by_hand::v1_8_to_1_7_6_10::players::equipment);
     registry.register(packets::clientbound_play_1_8::PLAYER_SLEEP, |wrapper, context| {
@@ -290,11 +193,9 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::TAKE_ITEM_ENTITY, |wrapper, context| {
+        let collected_entity_id = *wrapper.passthrough_and_map(VAR_INT, INT)?;
         wrapper.passthrough_and_map(VAR_INT, INT)?;
-        wrapper.passthrough_and_map(VAR_INT, INT)?;
-        {
-            rewriter::entity::remove(RULES, context, *wrapper.get(INT, 0)?)?;
-        };
+        rewriter::entity::remove(RULES, context, collected_entity_id)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::SET_ENTITY_MOTION, |wrapper, context| {
@@ -306,160 +207,131 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::MOVE_ENTITY_POS, |wrapper, context| {
-        wrapper.passthrough_and_map(VAR_INT, INT)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
+        let entity_id = *wrapper.passthrough_and_map(VAR_INT, INT)?;
+        let x = (*wrapper.passthrough(BYTE)?) as i32;
+        let y = (*wrapper.passthrough(BYTE)?) as i32;
+        let z = (*wrapper.passthrough(BYTE)?) as i32;
         wrapper.read(BOOLEAN)?;
-        {
-            let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                .get(&(*wrapper.get(INT, 0)?))
-                .copied();
-            if let Some(hologram) = hologram {
-                wrapper.cancel();
-                let x = (*wrapper.get(BYTE, 0)?) as i32;
-                let y = (*wrapper.get(BYTE, 1)?) as i32;
-                let z = (*wrapper.get(BYTE, 2)?) as i32;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_relative_position(
-                    context,
-                    &hologram,
-                    (x as f64) / 32.0_f64,
-                    (y as f64) / 32.0_f64,
-                    (z as f64) / 32.0_f64,
-                )?;
-            }
-        };
+
+        let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
+            .get(&entity_id)
+            .copied();
+        if let Some(hologram) = hologram {
+            wrapper.cancel();
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_relative_position(
+                context,
+                &hologram,
+                (x as f64) / 32.0_f64,
+                (y as f64) / 32.0_f64,
+                (z as f64) / 32.0_f64,
+            )?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::MOVE_ENTITY_ROT, |wrapper, context| {
-        wrapper.passthrough_and_map(VAR_INT, INT)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
+        let entity_id = *wrapper.passthrough_and_map(VAR_INT, INT)?;
+        let yaw = (*wrapper.passthrough(BYTE)?) as i32;
+        let pitch = (*wrapper.passthrough(BYTE)?) as i32;
         wrapper.read(BOOLEAN)?;
-        {
-            let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                .get(&(*wrapper.get(INT, 0)?))
-                .copied();
-            if let Some(hologram) = hologram {
-                wrapper.cancel();
-                let yaw = (*wrapper.get(BYTE, 0)?) as i32;
-                let pitch = (*wrapper.get(BYTE, 1)?) as i32;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
-                    context,
-                    &hologram,
-                    ((yaw as f32) * 360.0_f32) / 256.0,
-                    ((pitch as f32) * 360.0_f32) / 256.0,
-                )?;
-            }
-        };
+
+        let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
+            .get(&entity_id)
+            .copied();
+        if let Some(hologram) = hologram {
+            wrapper.cancel();
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
+                context,
+                &hologram,
+                ((yaw as f32) * 360.0_f32) / 256.0,
+                ((pitch as f32) * 360.0_f32) / 256.0,
+            )?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::MOVE_ENTITY_POS_ROT, |wrapper, context| {
-        wrapper.passthrough_and_map(VAR_INT, INT)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
+        let entity_id = *wrapper.passthrough_and_map(VAR_INT, INT)?;
+        let x = (*wrapper.passthrough(BYTE)?) as i32;
+        let y = (*wrapper.passthrough(BYTE)?) as i32;
+        let z = (*wrapper.passthrough(BYTE)?) as i32;
+        let yaw = (*wrapper.passthrough(BYTE)?) as i32;
+        let pitch = (*wrapper.passthrough(BYTE)?) as i32;
         wrapper.read(BOOLEAN)?;
-        {
-            let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                .get(&(*wrapper.get(INT, 0)?))
-                .copied();
-            if let Some(hologram) = hologram {
-                wrapper.cancel();
-                let x = (*wrapper.get(BYTE, 0)?) as i32;
-                let y = (*wrapper.get(BYTE, 1)?) as i32;
-                let z = (*wrapper.get(BYTE, 2)?) as i32;
-                let yaw = (*wrapper.get(BYTE, 3)?) as i32;
-                let pitch = (*wrapper.get(BYTE, 4)?) as i32;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_relative_position(
-                    context,
-                    &hologram,
-                    (x as f64) / 32.0_f64,
-                    (y as f64) / 32.0_f64,
-                    (z as f64) / 32.0_f64,
-                )?;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
-                    context,
-                    &hologram,
-                    ((yaw as f32) * 360.0_f32) / 256.0,
-                    ((pitch as f32) * 360.0_f32) / 256.0,
-                )?;
-            }
-        };
+
+        let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
+            .get(&entity_id)
+            .copied();
+        if let Some(hologram) = hologram {
+            wrapper.cancel();
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_relative_position(
+                context,
+                &hologram,
+                (x as f64) / 32.0_f64,
+                (y as f64) / 32.0_f64,
+                (z as f64) / 32.0_f64,
+            )?;
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
+                context,
+                &hologram,
+                ((yaw as f32) * 360.0_f32) / 256.0,
+                ((pitch as f32) * 360.0_f32) / 256.0,
+            )?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::TELEPORT_ENTITY, |wrapper, context| {
-        wrapper.passthrough_and_map(VAR_INT, INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
+        let entity_id = *wrapper.passthrough_and_map(VAR_INT, INT)?;
+        let x = *wrapper.passthrough(INT)?;
+        let mut y = *wrapper.passthrough(INT)?;
+        let z = *wrapper.passthrough(INT)?;
+        let yaw = (*wrapper.passthrough(BYTE)?) as i32;
+        let pitch = (*wrapper.passthrough(BYTE)?) as i32;
         wrapper.read(BOOLEAN)?;
-        {
-            let entity_id = *wrapper.get(INT, 0)?;
 
-            if context.entity(entity_id) == Some(entity_type!(ENTITY_TYPES_1_8, "ABSTRACT_MINECART")) {
-                let mut y = *wrapper.get(INT, 2)?;
-                y = y.wrapping_add(12);
-                wrapper.set(INT, 2, y)?;
-            }
-            let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                .get(&entity_id)
-                .copied();
-            if let Some(hologram) = hologram {
-                wrapper.cancel();
-                let x = *wrapper.get(INT, 1)?;
-                let y = *wrapper.get(INT, 2)?;
-                let z = *wrapper.get(INT, 3)?;
-                let yaw = (*wrapper.get(BYTE, 0)?) as i32;
-                let pitch = (*wrapper.get(BYTE, 1)?) as i32;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_position(
-                    context,
-                    &hologram,
-                    (x as f64) / 32.0_f64,
-                    (y as f64) / 32.0_f64,
-                    (z as f64) / 32.0_f64,
-                )?;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
-                    context,
-                    &hologram,
-                    ((yaw as f32) * 360.0_f32) / 256.0,
-                    ((pitch as f32) * 360.0_f32) / 256.0,
-                )?;
-            }
-        };
+        if let Some(type_) = context.entity(entity_id) {
+            y = realign_entity_y(type_, y)?;
+            wrapper.set(INT, 2, y)?;
+        }
+        let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
+            .get(&entity_id)
+            .copied();
+        if let Some(hologram) = hologram {
+            wrapper.cancel();
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_position(
+                context,
+                &hologram,
+                (x as f64) / 32.0_f64,
+                (y as f64) / 32.0_f64,
+                (z as f64) / 32.0_f64,
+            )?;
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_rotation(
+                context,
+                &hologram,
+                ((yaw as f32) * 360.0_f32) / 256.0,
+                ((pitch as f32) * 360.0_f32) / 256.0,
+            )?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::ROTATE_HEAD, |wrapper, context| {
-        wrapper.passthrough_and_map(VAR_INT, INT)?;
-        wrapper.passthrough(BYTE)?;
-        {
-            let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                .get(&(*wrapper.get(INT, 0)?))
-                .copied();
-            if let Some(hologram) = hologram {
-                wrapper.cancel();
-                let yaw = (*wrapper.get(BYTE, 0)?) as i32;
-                crate::by_hand::v1_8_to_1_7_6_10::holograms::set_head_yaw(context, &hologram, ((yaw as f32) * 360.0_f32) / 256.0)?;
-            }
-        };
+        let entity_id = *wrapper.passthrough_and_map(VAR_INT, INT)?;
+        let yaw = (*wrapper.passthrough(BYTE)?) as i32;
+
+        let hologram = (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
+            .get(&entity_id)
+            .copied();
+        if let Some(hologram) = hologram {
+            wrapper.cancel();
+            crate::by_hand::v1_8_to_1_7_6_10::holograms::set_head_yaw(context, &hologram, ((yaw as f32) * 360.0_f32) / 256.0)?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::SET_ENTITY_LINK, |wrapper, context| {
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(BOOLEAN)?;
-        {
-            let leash = *wrapper.get(BOOLEAN, 0)?;
-            if !leash {
-                let passenger = *wrapper.get(INT, 0)?;
-                let vehicle = *wrapper.get(INT, 1)?;
-                crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::set_passenger(context, vehicle, passenger)?;
-            }
-        };
+        let passenger = *wrapper.passthrough(INT)?;
+        let vehicle = *wrapper.passthrough(INT)?;
+        let leash = *wrapper.passthrough(BOOLEAN)?;
+        if !leash {
+            crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::set_passenger(context, vehicle, passenger)?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::UPDATE_MOB_EFFECT, |wrapper, context| {
@@ -467,41 +339,35 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BYTE)?;
         {
-            let value = wrapper.read(VAR_INT)?;
-            wrapper.write(SHORT, value as i16);
+            let value = java::min(wrapper.read(VAR_INT)?, 32767) as i16;
+            wrapper.write(SHORT, value)
         };
         wrapper.read(BYTE)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::REMOVE_MOB_EFFECT, |wrapper, context| {
         wrapper.passthrough_and_map(VAR_INT, INT)?;
-        wrapper.passthrough(BYTE)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::UPDATE_ATTRIBUTES, |wrapper, context| {
-        wrapper.passthrough_and_map(VAR_INT, INT)?;
-        {
-            'handler11: {
-                if (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms)
-                    .contains(&(*wrapper.get(INT, 0)?))
-                {
-                    wrapper.cancel();
-                    break 'handler11;
-                }
-                let amount = *wrapper.passthrough(INT)?;
-                for _ in 0..amount {
-                    wrapper.passthrough(STRING)?;
-                    wrapper.passthrough(DOUBLE)?;
-                    let modifier_length = wrapper.read(VAR_INT)?;
-                    wrapper.write(SHORT, modifier_length as i16);
-                    for _ in 0..modifier_length {
-                        wrapper.passthrough(UUID)?;
-                        wrapper.passthrough(DOUBLE)?;
-                        wrapper.passthrough(BYTE)?;
-                    }
-                }
+        let entity_id = *wrapper.passthrough_and_map(VAR_INT, INT)?;
+
+        if (context.storage::<crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::EntityTracker1_8>()?.holograms).contains(&entity_id) {
+            wrapper.cancel();
+            return Ok(());
+        }
+        let amount = *wrapper.passthrough(INT)?;
+        for _ in 0..amount {
+            wrapper.passthrough(STRING)?;
+            wrapper.passthrough(DOUBLE)?;
+            let modifier_length = wrapper.read(VAR_INT)?;
+            wrapper.write(SHORT, modifier_length as i16);
+            for _ in 0..modifier_length {
+                wrapper.passthrough(UUID)?;
+                wrapper.passthrough(DOUBLE)?;
+                wrapper.passthrough(BYTE)?;
             }
-        };
+        }
         Ok(())
     });
     registry.cancel(packets::clientbound_play_1_8::UPDATE_ENTITY_NBT);
@@ -529,8 +395,25 @@ pub(crate) fn register_rewrites() -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn type_from_id(type_: i32) -> Result<Option<EntityType>, Error> {
-    return Ok(tables::ENTITY_TYPES_1_8.by_id(type_));
+pub(crate) fn realign_entity_y(type_: EntityType, y: i32) -> Result<i32, Error> {
+    let y_pos = (y as f32) / 32.0_f32;
+    let mut y_offset = 0.0_f32;
+    if RULES.entity_types().is_or_has_parent(type_, object_type!(OBJECT_TYPES_1_8, "FALLING_BLOCK").kind()) {
+        y_offset = 0.98_f32 / 2.0_f32;
+    } else if RULES.entity_types().is_or_has_parent(type_, object_type!(OBJECT_TYPES_1_8, "TNT_PRIMED").kind()) {
+        y_offset = 0.98_f32 / 2.0_f32;
+    } else if RULES.entity_types().is_or_has_parent(type_, object_type!(OBJECT_TYPES_1_8, "ENDER_CRYSTAL").kind()) {
+        y_offset = 1.0_f32;
+    } else if tables::ENTITY_TYPES_1_8.is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_8, "ABSTRACT_MINECART")) {
+        y_offset = 0.7_f32 / 2.0_f32;
+    } else if RULES.entity_types().is_or_has_parent(type_, object_type!(OBJECT_TYPES_1_8, "BOAT").kind()) {
+        y_offset = 0.6_f32 / 2.0_f32;
+    } else if RULES.entity_types().is_or_has_parent(type_, object_type!(OBJECT_TYPES_1_8, "ITEM").kind()) {
+        y_offset = 0.25_f32 / 2.0_f32;
+    } else if tables::ENTITY_TYPES_1_8.is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_8, "EXPERIENCE_ORB")) {
+        y_offset = 0.5_f32 / 2.0_f32;
+    }
+    return Ok((((y_pos + y_offset) * 32.0_f32) as f64).ceil() as i32);
 }
 
 pub(crate) fn object_type_from_id(type_: i32, data: i32) -> Result<Option<EntityType>, Error> {

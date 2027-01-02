@@ -103,11 +103,21 @@ fn storage<'a>(context: &'a mut Context<'_>) -> Result<&'a mut BossBarStorage, E
     context.storage::<BossBarStorage>()
 }
 
+/// A wither without any would die
+fn alive(health: f32) -> f32 {
+    if health <= 0.0 { 0.0001 } else { health }
+}
+
+/// The client shows the name of the entity if there is no title. It is `replaceEmptyTitle`.
+fn shown(title: &str) -> String {
+    if title.is_empty() { "§r".into() } else { title.into() }
+}
+
 // Instead of: BossBarStorage.add/3 #7844ab1f
 pub(crate) fn add(context: &mut Context<'_>, uuid: u128, title: &str, health: f32) -> Result<(), Error> {
     let player = player(context)?;
     let made = &mut storage(context)?.made;
-    let mut wither = Wither { entity: FIRST.wrapping_add(*made), title: title.into(), health, place: [0.0; 3] };
+    let mut wither = Wither { entity: FIRST.wrapping_add(*made), title: shown(title), health: alive(health), place: [0.0; 3] };
     *made = made.wrapping_add(1);
     wither.go_to(player, context);
     wither.show(context);
@@ -133,13 +143,12 @@ fn change(context: &mut Context<'_>, uuid: u128, change: impl FnOnce(&mut Wither
 
 // Instead of: BossBarStorage.updateHealth/2 #86d726b7
 pub(crate) fn update_health(context: &mut Context<'_>, uuid: u128, health: f32) -> Result<(), Error> {
-    // A wither without any would die
-    change(context, uuid, |it| it.health = if health <= 0.0 { 0.0001 } else { health })
+    change(context, uuid, |it| it.health = alive(health))
 }
 
 // Instead of: BossBarStorage.updateTitle/2 #b8ae6fe7
 pub(crate) fn update_title(context: &mut Context<'_>, uuid: u128, title: &str) -> Result<(), Error> {
-    change(context, uuid, |it| it.title = title.into())
+    change(context, uuid, |it| it.title = shown(title))
 }
 
 /// All of them, in the order of Java

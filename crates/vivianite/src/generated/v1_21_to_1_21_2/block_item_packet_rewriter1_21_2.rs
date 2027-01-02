@@ -5,19 +5,6 @@
 use super::RULES;
 use crate::java::prelude::*;
 
-pub(crate) static NEW_DATA_TO_REMOVE: [&'static Component; 10] = [
-    &REPAIRABLE,
-    &ENCHANTABLE,
-    &CONSUMABLE1_21_2,
-    &USE_REMAINDER1_21_2,
-    &USE_COOLDOWN,
-    &ITEM_MODEL,
-    &EQUIPPABLE1_21_2,
-    &GLIDER,
-    &TOOLTIP_STYLE,
-    &DEATH_PROTECTION1_21_2,
-];
-
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.replace(packets::clientbound_play_1_21::COOLDOWN, |wrapper, context| {
         let item_id = wrapper.read(VAR_INT)?;
@@ -251,8 +238,6 @@ pub(crate) fn handle_item_to_client(context: &mut Context<'_>, item: &mut Item) 
     }
     rewriter::item::base_to_client(RULES, context, &mut *item, false)?;
 
-    crate::by_hand::v1_21_to_1_21_2::items::remainder_to_client(&mut item.components, context)?;
-    update_item_data(&mut *item)?;
     let mut enchantments = item.components.value(&ENCHANTMENTS1_20_5, crate::generated::api::enchantments::TYPE1_20_5)?;
     if let Some(enchantments) = &mut enchantments
         && crate::generated::api::enchantments::size(&*enchantments)? != 0
@@ -306,7 +291,6 @@ pub(crate) fn handle_item_to_server(context: &mut Context<'_>, item: &mut Item) 
         return Ok(());
     }
     rewriter::item::base_to_server(RULES, context, &mut *item)?;
-    downgrade_item_data(&mut *item)?;
 
     if !item.components.compound(&CUSTOM_DATA)?.is_some() {
         return Ok(());
@@ -378,6 +362,19 @@ pub(crate) fn byte_to_var_int(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
 pub(crate) fn var_int_to_byte(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
     let container_id = wrapper.read(VAR_INT)?;
     wrapper.write(BYTE, container_id as i8);
+    Ok(())
+}
+
+pub(crate) fn handle_item_data_components_to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    rewriter::item::data_to_client(RULES, context, &mut *item)?;
+    crate::by_hand::v1_21_to_1_21_2::items::remainder_to_client(&mut item.components, context)?;
+    update_item_data(&mut *item)?;
+    Ok(())
+}
+
+pub(crate) fn handle_item_data_components_to_server(item: &mut Item) -> Result<(), Error> {
+    rewriter::item::data_to_server(RULES, &mut *item)?;
+    downgrade_item_data(&mut *item)?;
     Ok(())
 }
 
@@ -470,8 +467,5 @@ pub(crate) fn downgrade_item_data(item: &mut Item) -> Result<(), Error> {
             return Ok(None);
         },
     )?;
-    for it in (&NEW_DATA_TO_REMOVE).iter() {
-        item.components.remove(it);
-    }
     Ok(())
 }

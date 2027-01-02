@@ -7,6 +7,20 @@ use crate::java::prelude::*;
 
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.rename(packets::clientbound_play_1_21_11::MOUNT_SCREEN_OPEN, packets::clientbound_play_1_21_9::HORSE_SCREEN_OPEN);
+    registry.register(packets::serverbound_play_1_21_6::INTERACT, |wrapper, context| {
+        wrapper.passthrough(VAR_INT)?;
+        let action = *wrapper.passthrough(VAR_INT)?;
+        if action != 1 {
+            return Ok(());
+        }
+        let mut stab_packet = Wrapper::new(packets::serverbound_play_1_21_6::PLAYER_ACTION);
+        stab_packet.write(VAR_INT, 7);
+        stab_packet.write(BLOCK_POSITION1_14, BlockPosition { x: 0, y: 0, z: 0 });
+        stab_packet.write(UNSIGNED_BYTE, 0);
+        stab_packet.write(VAR_INT, 0);
+        context.send_to_server(stab_packet)?;
+        Ok(())
+    });
     Ok(())
 }
 

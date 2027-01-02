@@ -20,76 +20,85 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register(packets::clientbound_play_1_8::BLOCK_UPDATE, |wrapper, context| {
         wrapper.passthrough_and_map(BLOCK_POSITION1_8, U_BYTE_POSITION)?;
-        {
-            let mut data = wrapper.read(VAR_INT)?;
-            data = rewriter::legacy_items::block_id(RULES, data)?;
-            wrapper.write(VAR_INT, crate::generated::api::id_and_data::get_id(data)?);
-            wrapper.write(UNSIGNED_BYTE, crate::generated::api::id_and_data::get_data(data)? as i16);
-        };
+        let mut data = wrapper.read(VAR_INT)?;
+        data = rewriter::legacy_items::block_id(RULES, data)?;
+        wrapper.write(VAR_INT, crate::generated::api::id_and_data::get_id(data)?);
+        wrapper.write(UNSIGNED_BYTE, crate::generated::api::id_and_data::get_data(data)? as i16);
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::CHUNK_BLOCKS_UPDATE, |wrapper, context| {
         wrapper.passthrough(INT)?;
         wrapper.passthrough(INT)?;
-        {
-            let records = wrapper.read(BLOCK_CHANGE_ARRAY)?;
-            wrapper.write(SHORT, (records.len() as i32) as i16);
-            wrapper.write(INT, (records.len() as i32).wrapping_mul(4));
-            for record in records.iter() {
-                wrapper.write(
-                    SHORT,
-                    ((((i32::from(record.x) as i32) << 12) | ((i32::from(record.z) as i32) << 8)) | (i32::from(record.y) as i32)) as i16,
-                );
-                wrapper.write(SHORT, rewriter::legacy_items::block_id(RULES, record.block)? as i16);
-            }
-        };
+        let records = wrapper.read(BLOCK_CHANGE_ARRAY)?;
+        wrapper.write(SHORT, (records.len() as i32) as i16);
+        wrapper.write(INT, (records.len() as i32).wrapping_mul(4));
+        for record in records.iter() {
+            wrapper.write(
+                SHORT,
+                ((((i32::from(record.x) as i32) << 12) | ((i32::from(record.z) as i32) << 8)) | (i32::from(record.y) as i32)) as i16,
+            );
+            wrapper.write(SHORT, rewriter::legacy_items::block_id(RULES, record.block)? as i16);
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::BLOCK_EVENT, |wrapper, context| {
         wrapper.passthrough_and_map(BLOCK_POSITION1_8, SHORT_POSITION)?;
-        wrapper.passthrough(UNSIGNED_BYTE)?;
-        wrapper.passthrough(UNSIGNED_BYTE)?;
-        wrapper.passthrough(VAR_INT)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::BLOCK_DESTRUCTION, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough_and_map(BLOCK_POSITION1_8, INT_POSITION)?;
-        wrapper.passthrough(BYTE)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::MAP_BULK_CHUNK, crate::by_hand::v1_8_to_1_7_6_10::world::chunks);
     registry.register(packets::clientbound_play_1_8::LEVEL_EVENT, |wrapper, context| {
-        wrapper.passthrough(INT)?;
+        let id = *wrapper.passthrough(INT)?;
         wrapper.passthrough_and_map(BLOCK_POSITION1_8, BYTE_POSITION)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(BOOLEAN)?;
+        if id == 2001 {
+            let data = *wrapper.passthrough(INT)?;
+            let replaced_block = rewriter::legacy_items::block(RULES, data & 4095, (data >> 12) & 15)?;
+            if let Some(replaced_block) = replaced_block {
+                wrapper.set(INT, 1, replaced_block.id | ((replaced_block.data as i32) << 12))?;
+            }
+        } else if id == 1006 {
+            wrapper.set(INT, 0, 1003)?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::LEVEL_PARTICLES, crate::by_hand::v1_8_to_1_7_6_10::world::particles);
     registry.register(packets::clientbound_play_1_8::UPDATE_SIGN, |wrapper, context| {
         wrapper.passthrough_and_map(BLOCK_POSITION1_8, SHORT_POSITION)?;
-        {
-            for _ in 0..4 {
-                let mut line = wrapper.read(STRING)?;
-                line = rewriter::legacy_texts::json_text_to_text(context, &*line)?.to_utf8().into_owned();
-                line = crate::by_hand::api::remove_unused_color(Some(&*line), 48)?.ok_or(NULL)?;
+        for _ in 0..4 {
+            let mut line = wrapper.read(STRING)?;
+            line = rewriter::legacy_texts::json_text_to_text(context, &*line)?.to_utf8().into_owned();
+            line = crate::by_hand::api::remove_unused_color(Some(&*line), 48)?.ok_or(NULL)?;
+            if java::length(&*line) > 15 {
+                line = rewriter::colors::strip(&*line);
                 if java::length(&*line) > 15 {
-                    line = rewriter::colors::strip(&*line);
-                    if java::length(&*line) > 15 {
-                        line = java::substring(&*line, 0, Some(15))?;
-                    }
+                    line = java::substring(&*line, 0, Some(15))?;
                 }
-                wrapper.write(STRING, String::from(line));
             }
-        };
+            wrapper.write(STRING, String::from(line));
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::MAP_ITEM_DATA, crate::by_hand::v1_8_to_1_7_6_10::world::map);
     registry.register(packets::clientbound_play_1_8::BLOCK_ENTITY_DATA, |wrapper, context| {
         wrapper.passthrough_and_map(BLOCK_POSITION1_8, SHORT_POSITION)?;
-        wrapper.passthrough(UNSIGNED_BYTE)?;
-        wrapper.passthrough_and_map(NAMED_COMPOUND_TAG, &COMPRESSED_NBT)?;
+        let action = *wrapper.passthrough(UNSIGNED_BYTE)?;
+        let mut tag = wrapper.passthrough_and_map(NAMED_COMPOUND_TAG, &COMPRESSED_NBT)?.as_mut();
+        if (action as i32) == 1
+            && let Some(tag) = tag.as_deref_mut()
+        {
+            let entity_id = tag.text("EntityId");
+            if (entity_id.as_deref() == Some("Guardian") || entity_id.as_deref() == Some("Endermite")) {
+                tag.put("EntityId", Tag::String("Squid".into()));
+            } else if entity_id.as_deref() == Some("Rabbit") {
+                tag.put("EntityId", Tag::String("Chicken".into()));
+            } else if entity_id.as_deref() == Some("ArmorStand") {
+                tag.put("EntityId", Tag::String("Zombie".into()));
+            }
+        }
         Ok(())
     });
     registry.cancel(packets::clientbound_play_1_8::CHANGE_DIFFICULTY);

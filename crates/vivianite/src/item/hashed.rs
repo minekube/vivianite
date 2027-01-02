@@ -62,27 +62,21 @@ impl HashedItem {
         self.hashes.retain(|it| it.0 != id);
     }
 
-    /// `updateHashedItemDataComponentIds`: one id after the other, so a new id can take the place of one that has yet to change
+    /// `updateHashedItemDataComponentIds`. The order stays, and of two components with the same new id the last one counts.
     pub(crate) fn update_ids(&mut self, ids: &IdMap) {
-        for id in self.hashes.iter().map(|it| it.0).collect::<Vec<_>>() {
-            let new = ids.get(id);
-            if new == Some(id) {
-                continue;
-            }
-            let hash = self.hash(id).unwrap_or(0);
-            self.remove_hash(id);
-            if let Some(new) = new {
-                self.put(new, hash);
+        let is_same = |id: i32| ids.get(id) == Some(id);
+        if !self.hashes.iter().all(|it| is_same(it.0)) {
+            for (id, hash) in std::mem::take(&mut self.hashes) {
+                if let Some(new) = ids.get(id) {
+                    self.put(new, hash);
+                }
             }
         }
-        for id in self.removed.clone() {
-            let new = ids.get(id);
-            if new == Some(id) {
-                continue;
-            }
-            self.removed.retain(|it| *it != id);
-            if let Some(new) = new {
-                self.put_removed(new);
+        if !self.removed.iter().all(|&it| is_same(it)) {
+            for id in std::mem::take(&mut self.removed) {
+                if let Some(new) = ids.get(id) {
+                    self.put_removed(new);
+                }
             }
         }
     }

@@ -3,7 +3,7 @@
 use crate::by_hand::v26_2_to_26_3::{DIRECTIONAL_WHEN_SAVED, DIRECTIONAL_WHEN_USED};
 use crate::generated::v26_3_to_26_2::RULES;
 use crate::item::components::{
-    CONSUMABLE1_21_2, CONSUMABLE26_3, DEATH_PROTECTION1_21_2, DEATH_PROTECTION26_3, SIGN_TEXT_BACK, SIGN_TEXT_FRONT, change_teleports,
+    CONSUMABLE1_21_11, CONSUMABLE26_3, DEATH_PROTECTION1_21_2, DEATH_PROTECTION26_3, SIGN_TEXT_BACK, SIGN_TEXT_FRONT, change_teleports,
 };
 use crate::item::{Component, Data, Entries};
 use crate::java::Tags as _;
@@ -89,9 +89,9 @@ fn save_directional(entries: &Entries, of: &'static Component, backup: &mut Comp
     Ok(())
 }
 
-// Instead of: BlockItemPacketRewriter26_3.restoreBackupData/3 consumable #724f58ed
+// Instead of: BlockItemPacketRewriter26_3.restoreBackupData/3 consumable #ed8fdf69
 pub(crate) fn restore_consumable(entries: &mut Entries, backup: &mut Compound) -> Result<(), Error> {
-    restore_directional(entries, &CONSUMABLE1_21_2, &DIRECTIONAL_WHEN_USED, backup, "consumable_effects");
+    restore_directional(entries, &CONSUMABLE1_21_11, &DIRECTIONAL_WHEN_USED, backup, "consumable_effects");
     Ok(())
 }
 

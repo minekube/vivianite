@@ -59,7 +59,7 @@ pub(crate) fn to_server(context: &mut Context<'_>, item: &mut Item) -> Result<()
 
 const ENCHANTING_TABLE: i16 = 4;
 
-// Instead of: BlockItemPacketRewriter1_8.registerPackets/0 CONTAINER_SET_CONTENT #4a9d265c
+// Instead of: BlockItemPacketRewriter1_8.registerPackets/0 CONTAINER_SET_CONTENT #ae73b57f
 pub(crate) fn window(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let window = *wrapper.passthrough(UNSIGNED_BYTE)?;
     let mut items = wrapper.read(&ITEM1_8_SHORT_ARRAY)?;

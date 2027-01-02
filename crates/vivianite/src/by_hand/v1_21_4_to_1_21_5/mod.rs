@@ -52,7 +52,7 @@ pub(crate) fn update_predicate(of: &AdventureModePredicate) -> Result<AdventureM
     Ok(AdventureModePredicate { predicates: of.predicates.iter().map(|it| it.without_components()).collect(), show_in_tooltip: true })
 }
 
-// Instead of: Protocol1_21_4To1_21_5.At76.handleSmithingTrimSlotDisplay/1 #5b993a64
+// Instead of: Protocol1_21_4To1_21_5.At75.handleSmithingTrimSlotDisplay/1 #5b993a64
 pub(crate) fn recipes() -> Format {
     Format::V1_21_4To1_21_5
 }

@@ -2,8 +2,8 @@
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/protocol/v26_2to26_1/Protocol26_2To26_1.java
 
 pub(crate) mod block_item_packet_rewriter26_2;
-pub(crate) mod component_rewriter26_2;
 pub(crate) mod entity_packet_rewriter26_2;
+pub(crate) mod nbt_component_rewriter;
 pub(crate) mod protocol26_2_to26_1;
 
 use crate::java::prelude::*;
@@ -98,7 +98,7 @@ impl Protocol for Protocol26_2To26_1 {
             rewriter::entity::register_mob_effect(registry, RULES, packets::clientbound_play_26_1::UPDATE_MOB_EFFECT);
             rewriter::entity::register_mob_effect(registry, RULES, packets::clientbound_play_26_1::REMOVE_MOB_EFFECT);
             rewriter::entity::register_tracker_with_data_1_21_9(registry, RULES, packets::clientbound_play_26_1::ADD_ENTITY);
-            crate::generated::v26_2_to_26_1::protocol26_2_to26_1::at66_register_level_particles1_21_4_of_particle_rewriter(
+            crate::generated::v26_2_to_26_1::protocol26_2_to26_1::at65_register_level_particles1_21_4_of_particle_rewriter(
                 registry,
                 packets::clientbound_play_26_1::LEVEL_PARTICLES,
             )?;
@@ -119,7 +119,7 @@ impl Protocol for Protocol26_2To26_1 {
             rewriter::text_packets::register_set_player_team_26_2(registry, RULES, packets::clientbound_play_26_1::SET_PLAYER_TEAM);
             rewriter::text_packets::register_disguised_chat(registry, RULES, packets::clientbound_play_26_1::DISGUISED_CHAT);
             rewriter::text_packets::register_player_info_update_1_21_4(registry, RULES, packets::clientbound_play_26_1::PLAYER_INFO_UPDATE);
-            crate::generated::v26_2_to_26_1::component_rewriter26_2::register_player_chat1_21_5_of_nbt_component_rewriter(
+            crate::generated::v26_2_to_26_1::nbt_component_rewriter::register_player_chat1_21_5_of_nbt_component_rewriter(
                 registry,
                 packets::clientbound_play_26_1::PLAYER_CHAT,
             )?;
@@ -199,19 +199,8 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn handle_show_item(
-        &self,
-        _: Rules,
-        context: &mut Context<'_>,
-        item: &mut Compound,
-        mut components: Option<&mut Compound>,
-    ) -> Result<(), Error> {
-        crate::generated::v26_2_to_26_1::component_rewriter26_2::handle_show_item(context, item, components.as_deref_mut())?;
-        Ok(())
-    }
-
     fn rewrite_particle(&self, _: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
-        crate::generated::v26_2_to_26_1::protocol26_2_to26_1::at66_rewrite_particle(context, particle)?;
+        crate::generated::v26_2_to_26_1::protocol26_2_to26_1::at65_rewrite_particle(context, particle)?;
         Ok(())
     }
 
@@ -223,7 +212,7 @@ impl Rewriters for Own {
     }
 
     fn enchantment_term(&self, _: Rules, term: &mut Compound) -> Result<(), Error> {
-        crate::generated::v26_2_to_26_1::protocol26_2_to26_1::at84_update_enchantment_term(term)?;
+        crate::generated::v26_2_to_26_1::protocol26_2_to26_1::at83_update_enchantment_term(term)?;
         Ok(())
     }
 

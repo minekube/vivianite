@@ -2,9 +2,11 @@
 
 use crate::generated::v1_12_2_to_1_13::named_sound_mappings1_13::OLD_TO_NEW;
 use crate::generated::v1_12_2_to_1_13::statistic_mappings1_13::CUSTOM_STATS;
+use crate::generated::v1_13_to_1_12_2::backwards_mapping_data::get_mapped_named_sound;
+use crate::generated::v1_13_to_1_12_2::named_sound_mappings1_12_2::get_old_id;
 use crate::java;
 use crate::packets::serverbound_login::CUSTOM_QUERY_ANSWER;
-use crate::types::{BOOLEAN, STRING, VAR_INT};
+use crate::types::{BOOLEAN, BYTE, STRING, VAR_INT};
 use crate::{Context, Error, Wrapper};
 
 /// The client doesn't know that the server can ask it
@@ -81,4 +83,29 @@ const PAINTINGS: [&str; 26] = [
 // Instead of: PaintingNames1_13.getStringId/1 #22fa7af6
 pub(crate) fn painting(id: i32) -> Result<String, Error> {
     Ok((*java::at(&PAINTINGS, id).unwrap_or(&"Kebab")).into())
+}
+
+const SOUND_SOURCES: [&str; 10] = ["master", "music", "record", "weather", "block", "hostile", "neutral", "player", "ambient", "voice"];
+
+/// A sound of somebody's own stays, as one without a name would stop all of its source
+// Instead of: SoundPacketRewriter1_13.registerPackets/0 STOP_SOUND #4ada69af
+// Needs: NamedSoundMappings1_12_2.getOldId/1
+// Needs: BackwardsMappingData.getMappedNamedSound/1
+pub(crate) fn stop_sound(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
+    wrapper.write(STRING, "MC|StopSound".into());
+    let flags = wrapper.read(BYTE)?;
+    let source = if flags & 1 != 0 { (*java::at(&SOUND_SOURCES, wrapper.read(VAR_INT)?)?).to_owned() } else { String::new() };
+    let sound = if flags & 2 != 0 {
+        let name = wrapper.read(STRING)?;
+        let old = match get_old_id(&name)? {
+            Some(old) => Some(old.to_owned()),
+            None => get_mapped_named_sound(&name)?.map(|it| it.as_str().to_owned()),
+        };
+        old.unwrap_or(name)
+    } else {
+        String::new()
+    };
+    wrapper.write(STRING, source);
+    wrapper.write(STRING, sound);
+    Ok(())
 }

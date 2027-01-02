@@ -3,6 +3,7 @@
 
 use super::answers;
 use std::collections::{BTreeMap, BTreeSet};
+use vivianite::Error;
 use vivianite::ProtocolVersion;
 use vivianite::data::connections::{Block, BlockKind};
 use vivianite::data::tables::CONNECTIONS_1_13 as BLOCKS;
@@ -184,17 +185,18 @@ impl<'a> User<'a> {
         }
     }
 
-    fn chunks(&mut self, seed: usize) {
+    fn chunks(&mut self, seed: usize) -> Result<(), Error> {
         let numbers = &mut Numbers(seed as u64);
         let (x, z) = (numbers.of(&[-1, 0, 3, -1_875_000]), numbers.of(&[-1, 0, 3, 1_874_999]));
         let own = &self.families.all[seed % self.families.all.len()];
         for _ in 0..8 {
             let (x, z) = (x + numbers.offset(2), z + numbers.offset(2));
             let packet = self.packet(numbers, own, x, z);
-            let (chunk, updates) = connect_chunk(&mut self.storage, self.server, &packet).unwrap();
+            let (chunk, updates) = connect_chunk(&mut self.storage, self.server, &packet)?;
             self.hash.bytes(&chunk);
             updates.iter().for_each(|it| self.update_chunk(it.chunk_x, it.chunk_z, &it.records));
         }
+        Ok(())
     }
 
     fn packet(&self, numbers: &mut Numbers, own: &[i32], x: i32, z: i32) -> Vec<u8> {
@@ -345,7 +347,7 @@ fn states() {
             let expected = if is_stem { "stem" } else { &line[3] };
             let faces = BLOCKS.attached(block).map_or("-".into(), |it| {
                 let bits: String = it.faces.iter().map(|it| format!("{it:x}")).collect();
-                bits + if it.is_stair { "s" } else { "" }
+                bits + if it.is_stair { "s" } else { "" } + if it.is_gate { "g" } else { "" }
             });
             assert_eq!(handler(block), expected, "{state}");
             assert_eq!((connects(state), is_welcome(state)), (expected != "-", line[4] == "true"), "{state}");
@@ -412,24 +414,9 @@ fn chunks() {
     let known = Known::read();
     known.compare("chunks", |line| {
         let mut user = User::new(&known.families, ProtocolVersion::from_number(number(&line[1])));
-        user.chunks(number(&line[2]));
-        (user.hash.to_string(), user.updates)
+        let result = user.chunks(number(&line[2]));
+        (result.map_or("error".into(), |()| user.hash.to_string()), user.updates)
     });
-}
-
-/// A section that goes with blocks in it, as Java counts them wrongly
-#[test]
-fn recounted() {
-    let known = Known::read();
-    let line = known.answers.iter().find(|it| it[0] == "recounted").unwrap();
-    let mut user = User::new(&known.families, ProtocolVersion::V1_12_2);
-    let [first, second] = [1, 2].map(|x| BlockPosition { x, y: 1, z: 1 });
-    let attaching = &known.families.attaching;
-    user.store(second, attaching[0]);
-    (0..1 << 16).for_each(|it| user.store(first, attaching[it % 2]));
-    let before = user.storage.get(first);
-    user.store(second, 0);
-    assert_eq!([before, user.storage.get(first)], [number::<i32>(&line[1]), number(&line[2])]);
 }
 
 /// A section that Java can't find right after another one has gone
@@ -442,12 +429,12 @@ fn hidden() {
     let attaching = &known.families.attaching;
     user.store(hidden, attaching[0]);
     user.store(other, attaching[0]);
-    user.store(other, 0);
+    user.storage.unload_chunk(other.x >> 4, other.z >> 4);
     let without = user.storage.get(hidden);
     user.storage.get(other);
     let with = user.storage.get(hidden);
     user.store(other, attaching[0]);
-    user.store(other, 0);
+    user.storage.unload_chunk(other.x >> 4, other.z >> 4);
     user.store(beside, attaching[1]);
     let made = [without, with, user.storage.get(hidden)].map(|it| it.to_string());
     assert_eq!(made.as_slice(), &line[1..]);
@@ -482,7 +469,7 @@ fn limits() {
     assert_eq!(stored, 1 << 17);
     assert_eq!(storage.size().0, stored);
     // Nothing is left of what goes
-    (0..1 << 14).for_each(|x| stone(&mut storage, x, 0).unwrap());
+    (0..1 << 14).for_each(|x| storage.unload_chunk(x, 0));
     assert_eq!(storage.size().0, stored - (1 << 14));
     storage.clear();
     assert_eq!(storage.size(), (0, 0));

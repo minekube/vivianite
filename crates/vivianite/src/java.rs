@@ -848,6 +848,16 @@ pub(crate) fn remove_strings(list: &mut List, is_removed: impl Fn(&Text) -> Resu
     result
 }
 
+/// The same of a list of compounds
+pub(crate) fn remove_compounds(list: &mut List, is_removed: impl Fn(&Compound) -> Result<bool, Error>) -> Result<(), Error> {
+    let mut result = Ok(());
+    list.retain_mut(|tag| {
+        let is_removed = tag.as_compound().map_or(Ok(false), &is_removed);
+        is_removed.map_err(|it| result = Err(it)) != Ok(true)
+    });
+    result
+}
+
 macro_rules! getters {
     ($($name:ident $or:ident $value:ty: $to:ident;)*) => {$(
         /// Also of a number of another kind, 0 if there is none
@@ -1331,6 +1341,7 @@ macro_rules! data_values {
 
 data_values! {
     i8: crate::types::Byte, Kind::Fixed(1) => Kind::Fixed(1);
+    i16: crate::types::Short, Kind::Fixed(2) => Kind::Fixed(2);
     i32: crate::types::VarInt, Kind::VarInt => Kind::VarInt;
     f32: crate::types::Float, Kind::Fixed(4) => Kind::Fixed(4);
     bool: crate::types::Boolean, Kind::Boolean => Kind::Boolean;

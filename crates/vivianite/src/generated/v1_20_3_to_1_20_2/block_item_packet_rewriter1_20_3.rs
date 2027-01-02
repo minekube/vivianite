@@ -117,19 +117,6 @@ pub(crate) fn at72_handle_smelting_of_recipe_rewriter1_19_3(wrapper: &mut Wrappe
     Ok(())
 }
 
-pub(crate) fn at72_register_of_recipe_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
-    registry.register(packet_type, |wrapper, context| {
-        let size = *wrapper.passthrough(VAR_INT)?;
-        for _ in 0..size {
-            let type_ = wrapper.passthrough(STRING)?.to_string();
-            wrapper.passthrough(STRING)?;
-            recipe(wrapper, context, &*type_)?;
-        }
-        Ok(())
-    });
-    Ok(())
-}
-
 pub(crate) fn at72_handle_crafting_shaped(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let group = wrapper.read(STRING)?;
     let crafting_book_category = wrapper.read(VAR_INT)?;
@@ -145,6 +132,19 @@ pub(crate) fn at72_handle_crafting_shaped(wrapper: &mut Wrapper<'_>, context: &m
         rewriter::tagged_item::to_client_and_forget(RULES, context, item)?;
     };
     wrapper.passthrough(BOOLEAN)?;
+    Ok(())
+}
+
+pub(crate) fn at72_register_of_recipe_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
+    registry.register(packet_type, |wrapper, context| {
+        let size = *wrapper.passthrough(VAR_INT)?;
+        for _ in 0..size {
+            let type_ = wrapper.passthrough(STRING)?.to_string();
+            wrapper.passthrough(STRING)?;
+            recipe(wrapper, context, &*type_)?;
+        }
+        Ok(())
+    });
     Ok(())
 }
 

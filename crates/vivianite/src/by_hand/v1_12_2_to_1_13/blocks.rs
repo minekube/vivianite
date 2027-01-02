@@ -8,7 +8,7 @@
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/provider/blockentities/SkullHandler.java
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/provider/blockentities/SpawnerHandler.java
 
-use super::connections::{BlockConnectionStorage, connects, is_welcome};
+use super::connections::{BlockConnectionStorage, connects, place_of};
 use crate::chunk::BLOCKS_PER_SECTION;
 use crate::chunk::old::{OldChunk, chunk_1_9_3, chunk_1_13};
 use crate::generated::v1_12_2_to_1_13::RULES;
@@ -28,7 +28,7 @@ use crate::types::{BLOCK_CHANGE_ARRAY, BLOCK_POSITION1_8, BYTE, BlockPosition, F
 use crate::{Context, Error, ErrorKind, ProtocolVersion, Wrapper};
 
 /// The blocks whose look the server says in a block entity: what they are without it, and what they are with it
-// Instead of: BlockStorage #3152f24c
+// Instead of: BlockStorage #4efd17b4
 #[derive(Debug, Clone, Default)]
 pub(crate) struct BlockStorage(Blocks<(i32, Option<i32>)>);
 
@@ -106,7 +106,7 @@ fn send_block(context: &mut Context<'_>, position: BlockPosition, block: i32) ->
     context.send(packet)
 }
 
-// Instead of: WorldPacketRewriter1_13.register/1 BLOCK_UPDATE #095eb806
+// Instead of: WorldPacketRewriter1_13.register/1 BLOCK_UPDATE #42cc718d
 pub(crate) fn block_update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let position = *wrapper.passthrough(BLOCK_POSITION1_8)?;
     let mut block = to_new_id(wrapper.read(VAR_INT)?)?;
@@ -122,7 +122,7 @@ pub(crate) fn block_update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>)
     update_around(context, position)
 }
 
-// Instead of: WorldPacketRewriter1_13.register/1 CHUNK_BLOCKS_UPDATE #2b7862db
+// Instead of: WorldPacketRewriter1_13.register/1 CHUNK_BLOCKS_UPDATE #e6bc3bee
 pub(crate) fn blocks_update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let (x, z) = (*wrapper.passthrough(INT)? << 4, *wrapper.passthrough(INT)? << 4);
     let server = server(context);
@@ -146,7 +146,7 @@ pub(crate) fn blocks_update(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>
     positions.into_iter().try_for_each(|it| update_around(context, it))
 }
 
-// Instead of: WorldPacketRewriter1_13.register/1 EXPLODE #f405254b
+// Instead of: WorldPacketRewriter1_13.register/1 EXPLODE #e351e55e
 pub(crate) fn explode(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut middle = [0; 3];
     for it in &mut middle {
@@ -171,7 +171,7 @@ pub(crate) fn explode(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> R
     positions.into_iter().try_for_each(|it| update_around(context, it))
 }
 
-// Instead of: WorldPacketRewriter1_13.register/1 FORGET_LEVEL_CHUNK #22437f73
+// Instead of: WorldPacketRewriter1_13.register/1 FORGET_LEVEL_CHUNK #bb5e657e
 pub(crate) fn forget_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let (x, z) = (*wrapper.passthrough(INT)?, *wrapper.passthrough(INT)?);
     context.storage::<ProtocolStorables1_13>()?.block_storage.0.remove_chunk(x, z);
@@ -179,7 +179,7 @@ pub(crate) fn forget_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>)
     Ok(())
 }
 
-// Instead of: WorldPacketRewriter1_13.register/1 BLOCK_ENTITY_DATA #f29ad60c
+// Instead of: WorldPacketRewriter1_13.register/1 BLOCK_ENTITY_DATA #32d6adf4
 pub(crate) fn block_entity(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let position = *wrapper.passthrough(BLOCK_POSITION1_8)?;
     let action = *wrapper.passthrough(UNSIGNED_BYTE)?;
@@ -214,9 +214,9 @@ fn name_to_json(tag: &mut Compound) -> Result<(), Error> {
 }
 
 // Instead of: FlowerPotHandler.transform/2 #43f55f9a
-// Instead of: BedHandler.transform/2 #c3299e20
-// Instead of: BannerHandler.transform/2 #43a2487c
-// Instead of: SkullHandler.transform/2 #060424d3
+// Instead of: BedHandler.transform/2 #2f982a03
+// Instead of: BannerHandler.transform/2 #37a67573
+// Instead of: SkullHandler.transform/2 #0861e9e5
 // Instead of: SpawnerHandler.transform/2 #dded9e72
 // Instead of: CommandBlockHandler.transform/2 #38b95942
 /// `BlockEntityProvider.transform`: changes a block entity, and says which block it makes of the one where it is
@@ -325,7 +325,7 @@ fn is_biome(id: i32) -> bool {
     matches!(id, 0..=49 | 127 | 129..=134 | 140 | 149 | 151 | 155..=158 | 160..=167)
 }
 
-// Instead of: WorldPacketRewriter1_13.register/1 LEVEL_CHUNK #5c9d5b5e
+// Instead of: WorldPacketRewriter1_13.register/1 LEVEL_CHUNK #9a006ce7
 pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let environment = context.world().environment;
     let mut chunk = wrapper.read(chunk_1_9_3(environment))?;
@@ -336,7 +336,9 @@ pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     replace_entities(context, &mut chunk)?;
 
     let server = server(context);
-    context.storage::<BlockConnectionStorage>()?.connect_blocks(server, &mut chunk)?;
+    let connections = context.storage::<BlockConnectionStorage>()?;
+    connections.connect_blocks(server, &mut chunk)?;
+    connections.store_blocks(&chunk)?;
     let (x, z) = (chunk.x, chunk.z);
     // Java has given the chunk away by the time it looks, and 1.18 puts empty sections where a whole chunk has none
     let is_filled = chunk.biomes.is_some() && context.route().client() >= ProtocolVersion::V1_18;
@@ -363,44 +365,50 @@ fn store(context: &mut Context<'_>, chunk: &mut OldChunk) -> Result<(), Error> {
         let Some(section) = section else { continue };
         section.blocks.try_set_ids(to_new_id)?;
         let blocks = &section.blocks;
-        if !is_whole {
-            // Java looks at each of them, and there are palettes that don't have them
-            (0..BLOCKS_PER_SECTION).try_for_each(|it| blocks.id(it).map(drop))?;
-        }
         let storage = &mut context.storage::<ProtocolStorables1_13>()?.block_storage;
         // The blocks of a whole chunk that isn't new stay, as in Java
-        for place in blocks.places_of(BLOCKS_PER_SECTION, |it| !is_whole || BlockStorage::is_welcome(it)) {
+        if !is_whole {
+            storage.0.remove_section(chunk.x, y, chunk.z);
+        }
+        for place in blocks.places_of(BLOCKS_PER_SECTION, BlockStorage::is_welcome) {
             let [in_x, in_y, in_z] = [place & 0xF, place >> 8, place >> 4 & 0xF].map(|it| it as i32);
             let position = BlockPosition { x: x.wrapping_add(in_x), y: in_y + (y << 4), z: z.wrapping_add(in_z) };
             storage.store(position, blocks.id(place)?)?;
-        }
-        let connections = context.storage::<BlockConnectionStorage>()?;
-        if !is_whole {
-            connections.unload_section(chunk.x, y, chunk.z);
-        }
-        if blocks.ids().iter().any(|it| is_welcome(*it)) {
-            connections.store_section(chunk.x, y, chunk.z, blocks)?;
         }
     }
     Ok(())
 }
 
+/// Until 1.12.2 the block entities of both chests have the same name
+fn is_trapped_chest(chunk: &OldChunk, tag: &Compound) -> Result<bool, Error> {
+    let at = |name| number(tag, name).map(java::tag_to_int);
+    let (Some(x), Some(y), Some(z)) = (at("x"), at("y"), at("z")) else { return Ok(false) };
+    if (x >> 4, z >> 4) != (chunk.x, chunk.z) {
+        return Ok(false);
+    }
+    let Some(section) = chunk.sections.get((y as u32 >> 4) as usize).and_then(Option::as_ref) else { return Ok(false) };
+    let state = section.blocks.id(place_of(BlockPosition { x, y, z }))?;
+    Ok((5579..=5602).contains(&state))
+}
+
 fn replace_entities(context: &mut Context<'_>, chunk: &mut OldChunk) -> Result<(), Error> {
     let mut entities = Vec::with_capacity(chunk.block_entities.len());
-    for entity in chunk.block_entities.drain(..) {
+    for entity in std::mem::take(&mut chunk.block_entities) {
         let mut tag = entity.ok_or(NULL)?;
         if let Some(block) = block_of_entity(context, &mut tag)? {
             let position = position_of(&tag)?;
             context.storage::<ProtocolStorables1_13>()?.block_storage.replace(position, block);
             let section = usize::try_from(position.y >> 4).ok().and_then(|it| chunk.sections.get_mut(it)?.as_mut()).ok_or(NULL)?;
-            let place = (position.y & 0xF) << 8 | (position.z & 0xF) << 4 | position.x & 0xF;
-            section.blocks.set(BLOCKS_PER_SECTION, place as usize, block)?;
+            section.blocks.set(BLOCKS_PER_SECTION, place_of(position), block)?;
         }
         // These two are only blocks now
-        let is_gone = matches!(tag.get("id"), Some(Tag::String(id)) if ["minecraft:noteblock", "minecraft:flower_pot"].contains(&namespaced(&id.to_utf8()).as_str()));
-        if !is_gone {
-            entities.push(Some(tag));
+        let id = if let Some(Tag::String(id)) = tag.get("id") { Some(namespaced(&id.to_utf8())) } else { None };
+        match id.as_deref() {
+            Some("minecraft:noteblock" | "minecraft:flower_pot") => continue,
+            Some("minecraft:chest") if is_trapped_chest(chunk, &tag)? => drop(tag.put("id", Tag::String("minecraft:trapped_chest".into()))),
+            _ => {}
         }
+        entities.push(Some(tag));
     }
     chunk.block_entities = entities;
     Ok(())

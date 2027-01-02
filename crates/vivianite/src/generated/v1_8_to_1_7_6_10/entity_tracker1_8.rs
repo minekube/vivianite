@@ -11,6 +11,8 @@ pub(crate) struct EntityTracker1_8 {
     pub(crate) entity_id_to_uuid: java::Map<i32, u128>,
     pub(crate) entity_uuid_to_id: java::Map<u128, i32>,
     pub(crate) player_nametag_hider_entities: java::Map<i32, i32>,
+    pub(crate) map_item_frames: java::Set<i32>,
+    pub(crate) item_frame_rotations: java::Map<i32, i32>,
     pub(crate) entity_data: Vec<EntityData>,
     pub(crate) spectating_client_entity_id: Option<i32>,
     pub(crate) client_entity_game_mode: i32,
@@ -25,6 +27,8 @@ impl Default for EntityTracker1_8 {
             entity_id_to_uuid: java::Map::in_line(),
             entity_uuid_to_id: java::Map::without_order(),
             player_nametag_hider_entities: java::Map::in_line(),
+            map_item_frames: java::Set::in_line(),
+            item_frame_rotations: java::Map::in_line(),
             entity_data: Vec::new(),
             spectating_client_entity_id: Default::default(),
             client_entity_game_mode: Default::default(),
@@ -45,7 +49,7 @@ pub(crate) fn get_player_entity_id(context: &mut Context<'_>, uuid: u128) -> Res
 pub(crate) fn get_vehicle(context: &mut Context<'_>, passenger_id: i32) -> Result<i32, Error> {
     for (vehicle_key, vehicle_value) in (context.storage::<EntityTracker1_8>()?.vehicles).entries()? {
         if (*vehicle_value) == passenger_id {
-            return Ok(*vehicle_value);
+            return Ok(*vehicle_key);
         }
     }
     return Ok(-1);
@@ -56,10 +60,20 @@ pub(crate) fn get_passenger(context: &mut Context<'_>, vehicle_id: i32) -> Resul
 }
 
 pub(crate) fn start_sneaking(context: &mut Context<'_>) -> Result<(), Error> {
+    send_player_command(context, 0)?;
+    Ok(())
+}
+
+pub(crate) fn stop_sneaking(context: &mut Context<'_>) -> Result<(), Error> {
+    send_player_command(context, 1)?;
+    Ok(())
+}
+
+pub(crate) fn send_player_command(context: &mut Context<'_>, action: i32) -> Result<(), Error> {
     match (|| -> Result<(), Error> {
         let mut entity_action = Wrapper::new(packets::serverbound_play_1_7_2_5::PLAYER_COMMAND);
         entity_action.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
-        entity_action.write(VAR_INT, 0);
+        entity_action.write(VAR_INT, action);
         entity_action.write(VAR_INT, 0);
         context.send_to_server(entity_action)?;
         Ok(())
@@ -81,17 +95,24 @@ pub(crate) fn set_passenger(context: &mut Context<'_>, vehicle_id: i32, passenge
             set_spectating(context, given_1)?
         };
     }
-    if vehicle_id == (-1) {
-        let _ = {
-            let key = get_vehicle(context, passenger_id)?;
-            (context.storage::<EntityTracker1_8>()?.vehicles).remove(&key)
-        };
-    } else if passenger_id == (-1) {
+    if get_vehicle(context, passenger_id)? != vehicle_id {
+        remove_from_vehicle(context, passenger_id)?;
+    }
+    if passenger_id == (-1) {
         let _ = (context.storage::<EntityTracker1_8>()?.vehicles).remove(&vehicle_id);
-    } else {
+    } else if vehicle_id != (-1) {
         (context.storage::<EntityTracker1_8>()?.vehicles).put(vehicle_id, passenger_id)?;
     }
     if vehicle_id != (-1) && (context.storage::<EntityTracker1_8>()?.entity_id_to_uuid).contains(&vehicle_id) {
+        check_nametag_visibility(context, vehicle_id)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn remove_from_vehicle(context: &mut Context<'_>, passenger_id: i32) -> Result<(), Error> {
+    let vehicle_id = get_vehicle(context, passenger_id)?;
+    if vehicle_id != (-1) {
+        let _ = (context.storage::<EntityTracker1_8>()?.vehicles).remove(&vehicle_id);
         check_nametag_visibility(context, vehicle_id)?;
     }
     Ok(())
@@ -127,7 +148,10 @@ pub(crate) fn set_spectating(context: &mut Context<'_>, spectating: i32) -> Resu
     {
         attach_entity(context, -1)?;
     }
+    let previous_spectating = context.storage::<EntityTracker1_8>()?.spectating_client_entity_id;
     context.storage::<EntityTracker1_8>()?.spectating_client_entity_id = Some(spectating);
+    check_nametag_visibility(context, previous_spectating.ok_or(NULL)?)?;
+    check_nametag_visibility(context, spectating)?;
     if spectating != context.world().client_entity.ok_or(NULL)? {
         {
             let given_1 = (context.storage::<EntityTracker1_8>()?.spectating_client_entity_id).ok_or(NULL)?;
@@ -137,17 +161,24 @@ pub(crate) fn set_spectating(context: &mut Context<'_>, spectating: i32) -> Resu
     Ok(())
 }
 
+pub(crate) fn is_spectating(context: &mut Context<'_>, entity_id: i32) -> Result<bool, Error> {
+    return Ok(context.world().client_entity.is_some()
+        && entity_id != context.world().client_entity.ok_or(NULL)?
+        && entity_id == (context.storage::<EntityTracker1_8>()?.spectating_client_entity_id).ok_or(NULL)?);
+}
+
 pub(crate) fn check_nametag_visibility(context: &mut Context<'_>, entity_id: i32) -> Result<(), Error> {
     if !(context.storage::<EntityTracker1_8>()?.entity_id_to_uuid).contains(&entity_id) {
         return Ok(());
     }
     let should_hide = crate::by_hand::v1_8_to_1_7_6_10::players::is_nametag_hidden(context, entity_id)?;
-    let has_server_passenger = get_passenger(context, entity_id)? != (-1);
+    let has_passenger = get_passenger(context, entity_id)? != (-1) || is_spectating(context, entity_id)?;
     let has_skull = (context.storage::<EntityTracker1_8>()?.player_nametag_hider_entities).contains(&entity_id);
-    if should_hide && !has_server_passenger && !has_skull {
+    if should_hide && !has_passenger && !has_skull {
         spawn_nametag_hider_entity(context, entity_id)?;
-    } else if (!should_hide || has_server_passenger) && has_skull {
+    } else if (!should_hide || has_passenger) && has_skull {
         despawn_nametag_hider_entity(context, entity_id)?;
+        crate::by_hand::v1_8_to_1_7_6_10::entities::resend_passenger(context, entity_id)?;
     }
     Ok(())
 }
@@ -201,6 +232,31 @@ pub(crate) fn get_hologram_id_with_extra(context: &mut Context<'_>, id: i32) -> 
         return Ok(id);
     }
     return Ok((context.storage::<EntityTracker1_8>()?.extra_hologram_ids).get(&id).copied().unwrap_or(-1));
+}
+
+pub(crate) fn is_map_item_frame(context: &mut Context<'_>, entity_id: i32) -> Result<bool, Error> {
+    return Ok((context.storage::<EntityTracker1_8>()?.map_item_frames).contains(&entity_id));
+}
+
+pub(crate) fn set_map_item_frame(context: &mut Context<'_>, entity_id: i32, map: bool) -> Result<(), Error> {
+    if map {
+        (context.storage::<EntityTracker1_8>()?.map_item_frames).add(entity_id)?;
+    } else {
+        let _ = (context.storage::<EntityTracker1_8>()?.map_item_frames).remove(&entity_id);
+    }
+    Ok(())
+}
+
+pub(crate) fn get_item_frame_rotation(context: &mut Context<'_>, entity_id: i32) -> Result<i8, Error> {
+    let rotation = (context.storage::<EntityTracker1_8>()?.item_frame_rotations).get(&entity_id).copied().unwrap_or(0);
+    return Ok(
+        (if is_map_item_frame(context, entity_id)? { rotation.wrapping_rem(4) } else { rotation.wrapping_rem(8).wrapping_div(2) }) as i8
+    );
+}
+
+pub(crate) fn set_item_frame_rotation(context: &mut Context<'_>, entity_id: i32, rotation: i32) -> Result<(), Error> {
+    (context.storage::<EntityTracker1_8>()?.item_frame_rotations).put(entity_id, rotation)?;
+    Ok(())
 }
 
 pub(crate) fn is_spectator(context: &mut Context<'_>) -> Result<bool, Error> {

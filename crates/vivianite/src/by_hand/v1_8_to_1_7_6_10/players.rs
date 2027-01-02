@@ -17,14 +17,15 @@ use crate::java::{self, NULL, Tags};
 use crate::json::Json;
 use crate::nbt::TagKind;
 use crate::packets::clientbound_play_1_7_2_5 as to;
+use crate::packets::serverbound_play_1_8 as to_server;
 use crate::rewriter::{self, legacy_texts};
+use crate::types::INT_ARRAY;
 use crate::types::{
     BOOLEAN, BYTE, DOUBLE, FLOAT, INT, OPTIONAL_COMPONENT, OPTIONAL_POSITION1_8, PROFILE_PROPERTY_ARRAY, REMAINING_BYTES, SHORT,
     SHORT_BYTE_ARRAY, STRING, Type, UNSIGNED_BYTE, UUID, VAR_INT, VAR_INT_ARRAY_PRIMITIVE,
 };
-use crate::types::{INT_ARRAY, Text};
 use crate::version_types::{COMPRESSED_NBT_ITEM, OPTIONAL_ITEM1_8, TYPES_1_7, TYPES_1_8};
-use crate::{Context, Direction, Error, Wrapper};
+use crate::{Context, Error, Wrapper};
 
 // Needs: EntityTracker1_8.addPlayer/2
 // Needs: EntityTracker1_8.checkNametagVisibility/1
@@ -51,7 +52,7 @@ fn looks_through_own_eyes(context: &mut Context<'_>) -> Result<bool, Error> {
     Ok(context.storage::<EntityTracker1_8>()?.spectating_client_entity_id == own)
 }
 
-// Instead of: EntityPacketRewriter1_8.registerPackets/0 LOGIN #8ea95344
+// Instead of: EntityPacketRewriter1_8.registerPackets/0 LOGIN #e54792c7
 pub(crate) fn login(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let entity = *wrapper.passthrough(INT)?;
     let game_mode = replaced(context, wrapper.read(UNSIGNED_BYTE)?);
@@ -84,7 +85,7 @@ pub(crate) fn remove(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Re
     Ok(())
 }
 
-// Instead of: EntityPacketRewriter1_8.registerPackets/0 SET_ENTITY_DATA #8b275138
+// Instead of: EntityPacketRewriter1_8.registerPackets/0 SET_ENTITY_DATA #6b1e90e6
 pub(crate) fn data(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let entity = wrapper.read(VAR_INT)?;
     let mut data = wrapper.read(&TYPES_1_8.entity_data)?;
@@ -104,7 +105,7 @@ pub(crate) fn data(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resu
     Ok(())
 }
 
-// Instead of: EntityPacketRewriter1_8.registerPackets/0 ADD_PLAYER #a2437c9f
+// Instead of: EntityPacketRewriter1_8.registerPackets/0 ADD_PLAYER #13cee752
 pub(crate) fn add(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let entity = *wrapper.passthrough(VAR_INT)?;
     let player = wrapper.read(UUID)?;
@@ -158,7 +159,7 @@ fn equip(context: &mut Context<'_>, entity: i32, slot: i16, item: Item) {
     context.send_later(packet);
 }
 
-// Instead of: EntityPacketRewriter1_8.registerPackets/0 SET_EQUIPPED_ITEM #b1eab2cf
+// Instead of: EntityPacketRewriter1_8.registerPackets/0 SET_EQUIPPED_ITEM #3725b5ab
 pub(crate) fn equipment(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let entity = wrapper.read(VAR_INT)?;
     wrapper.write(INT, entity);
@@ -168,6 +169,9 @@ pub(crate) fn equipment(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) ->
     let is_own = context.world().client_entity.ok_or(NULL)? == entity;
     if slot > if is_own { 3 } else { 4 } {
         wrapper.cancel();
+    }
+    if context.storage::<EntityTracker1_8>()?.holograms.contains(&entity) {
+        holograms::set_equipment(context, &VirtualHologramEntity(entity), slot.into(), Some(&item))?;
     }
     if let Some(player) = context.storage::<EntityTracker1_8>()?.entity_id_to_uuid.get(&entity).copied() {
         set_player_equipment(context, player, Some(&item), slot.into())?;
@@ -208,20 +212,73 @@ pub(crate) fn check_nametags(context: &mut Context<'_>, name: &str) -> Result<()
     Ok(())
 }
 
+/// What moves with a mob that has to be changed for the client
+// Instead of: EntityPacketRewriter1_8.registerPackets/0 ADD_MOB #942479e2
+pub(crate) fn add_mob(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    let entity = *wrapper.passthrough(VAR_INT)?;
+    let id = i32::from(*wrapper.passthrough(UNSIGNED_BYTE)?);
+    let place = [*wrapper.passthrough(INT)?, *wrapper.passthrough(INT)?, *wrapper.passthrough(INT)?];
+    let [yaw, pitch, head_yaw] = [*wrapper.passthrough(BYTE)?, *wrapper.passthrough(BYTE)?, *wrapper.passthrough(BYTE)?].map(degrees);
+    (0..3).try_for_each(|_| wrapper.passthrough(SHORT).map(drop))?;
+    let mut data = wrapper.read(&TYPES_1_8.entity_data)?;
+    let of_type = ENTITY_TYPES_1_8.by_id(id);
+    if let Some(of_type) = of_type {
+        entities::before_add(context, entity, of_type)?;
+        context.add_entity(entity, of_type)?;
+    }
+    if of_type.is_some() && of_type == ENTITY_TYPES_1_8.named("ARMOR_STAND") {
+        wrapper.cancel();
+        let hologram = VirtualHologramEntity(entity);
+        let [x, y, z] = place.map(|it| f64::from(it) / 32.0);
+        holograms::set_position(context, &hologram, x, y, z)?;
+        holograms::set_rotation(context, &hologram, yaw, pitch)?;
+        holograms::set_head_yaw(context, &hologram, head_yaw)?;
+        holograms::sync_state(context, &hologram, &data)?;
+    }
+    if let Some(of_type) = context.entity(entity) {
+        RULES.handle_entity(RULES, context, entity, &mut data)?;
+        if let Some(replacement) = rewriter::entity_data::replacement(RULES, of_type) {
+            wrapper.set(UNSIGNED_BYTE, 0, replacement.id(RULES) as i16)?;
+            if replacement.spawn.is_some() {
+                replacement.create_data(context, &mut data)?;
+            }
+        }
+    }
+    wrapper.write(&TYPES_1_7.entity_data, data);
+    Ok(())
+}
+
+fn degrees(angle: i8) -> f32 {
+    f32::from(angle) * 360.0 / 256.0
+}
+
+// Instead of: EntityTracker1_8.checkNametagVisibilities/0 #b0e0ef41
+pub(crate) fn check_all_nametags(context: &mut Context<'_>) -> Result<(), Error> {
+    let all: Vec<i32> = context.storage::<EntityTracker1_8>()?.entity_id_to_uuid.entries()?.map(|it| *it.0).collect();
+    for entity in all {
+        if context.entity(entity).is_some() {
+            check_nametag_visibility(context, entity)?;
+        }
+    }
+    Ok(())
+}
+
 /// The client forgets what it knows about the player
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 RESPAWN #3d101a96
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 RESPAWN #b97a59f4
 pub(crate) fn respawn(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let dimension = *wrapper.passthrough(INT)?;
     wrapper.passthrough(UNSIGNED_BYTE)?;
     let game_mode = replaced(context, wrapper.read(UNSIGNED_BYTE)?);
     wrapper.write(UNSIGNED_BYTE, game_mode);
     set_client_entity_game_mode(context, game_mode.into())?;
+    // The client looks through its own eyes again, and the server says nothing of it
+    let own = context.world().client_entity;
+    context.storage::<EntityTracker1_8>()?.spectating_client_entity_id = own;
     if rewriter::entity::set_environment(context, dimension) {
         rewriter::entity::clear_others(context, RULES)?;
         let (entity, player) = (context.world().client_entity.ok_or(NULL)?, own_uuid(context)?);
         add_player(context, entity, player)?;
     }
-    context.send_now(wrapper, Direction::Clientbound)?;
     let known = &context.storage::<EntityTracker1_8>()?.entity_data;
     if known.is_empty() {
         return Ok(());
@@ -231,10 +288,11 @@ pub(crate) fn respawn(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> R
     let mut packet = Wrapper::new(to::SET_ENTITY_DATA);
     packet.write(INT, context.world().client_entity.ok_or(NULL)?);
     packet.write(&TYPES_1_7.entity_data, data);
-    context.send(packet)
+    wrapper.add_follower(context.step, packet);
+    Ok(())
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 PLAYER_POSITION #0382818f
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 PLAYER_POSITION #ac78ef6e
 pub(crate) fn position(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let [mut x, mut y, mut z] = [wrapper.read(DOUBLE)?, wrapper.read(DOUBLE)?, wrapper.read(DOUBLE)?];
     let [mut yaw, mut pitch] = [wrapper.read(FLOAT)?, wrapper.read(FLOAT)?];
@@ -264,11 +322,17 @@ pub(crate) fn position(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> 
     wrapper.write(BOOLEAN, is_on_ground);
     if !looks_through_own_eyes(context)? {
         wrapper.cancel();
+        // Clients of 1.8 answer here too, and servers since 1.9 don't listen to a player who hasn't
+        let mut answer = Wrapper::new(to_server::MOVE_PLAYER_POS_ROT);
+        [x, y, z].into_iter().for_each(|it| answer.write(DOUBLE, it));
+        [yaw, pitch].into_iter().for_each(|it| answer.write(FLOAT, it));
+        answer.write(BOOLEAN, false); // On ground
+        context.send_later(answer);
     }
     Ok(())
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 GAME_EVENT #61b9791b
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 GAME_EVENT #49360299
 pub(crate) fn game_event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     const CHANGE_GAME_MODE: i16 = 3;
     let event = *wrapper.passthrough(UNSIGNED_BYTE)?;
@@ -317,12 +381,12 @@ fn list(context: &mut Context<'_>, name: String, ping: Option<i32>) {
     context.send_later(packet);
 }
 
-fn display_name(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<Option<String>, Error> {
-    let Some(mut name) = wrapper.read(OPTIONAL_COMPONENT)? else { return Ok(None) };
+fn display_name(context: &mut Context<'_>, name: Option<Json>) -> Result<Option<String>, Error> {
+    let Some(mut name) = name else { return Ok(None) };
     Ok(Some(legacy_texts::json_to_text(context, &mut name)?.to_utf8().into_owned()))
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 PLAYER_INFO #77073237
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 PLAYER_INFO #d764f6c7
 pub(crate) fn info(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     wrapper.cancel();
     let action = wrapper.read(VAR_INT)?;
@@ -334,10 +398,14 @@ pub(crate) fn info(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resu
                 let name = wrapper.read(STRING)?;
                 let properties = wrapper.read(PROFILE_PROPERTY_ARRAY)?;
                 let (game_mode, ping) = (wrapper.read(VAR_INT)?, wrapper.read(VAR_INT)?);
-                let display_name = display_name(wrapper, context)?;
-                let profile = Profile { name, display_name, properties, ping, game_mode };
-                let shown = profile.shown_name()?;
-                storage(context)?.put(player, profile)?;
+                let shown = wrapper.read(OPTIONAL_COMPONENT)?;
+                let display_name = display_name(context, shown)?;
+                let before = storage(context)?.remove(player);
+                let shown =
+                    storage(context)?.put(player, Profile { name, display_name, shown: String::new(), properties, ping, game_mode })?;
+                if let Some(before) = before.filter(|it| it.shown != shown) {
+                    list(context, before.shown, None);
+                }
                 list(context, shown, Some(ping));
             }
             1 => {
@@ -360,25 +428,24 @@ pub(crate) fn info(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resu
                 let ping = wrapper.read(VAR_INT)?;
                 let Some(profile) = get(context, player)?.filter(|it| it.ping != ping) else { continue };
                 profile.ping = ping;
-                let shown = profile.shown_name()?;
+                let shown = profile.shown.clone();
                 list(context, shown, Some(ping));
             }
             3 => {
-                // Java forgets to read the name of somebody that it doesn't know
+                let name = wrapper.read(OPTIONAL_COMPONENT)?;
                 if get(context, player)?.is_none() {
                     continue;
                 }
-                let name = display_name(wrapper, context)?;
+                let name = display_name(context, name)?;
                 let Some(profile) = get(context, player)?.filter(|it| it.display_name != name) else { continue };
-                let before = profile.shown_name()?;
-                profile.display_name = name;
-                let (after, ping) = (profile.shown_name()?, profile.ping);
+                let (before, ping) = (profile.shown.clone(), profile.ping);
                 list(context, before, None);
+                let after = storage(context)?.show_as(player, name)?;
                 list(context, after, Some(ping));
             }
             4 => {
                 let Some(profile) = storage(context)?.remove(player) else { continue };
-                list(context, profile.shown_name()?, None);
+                list(context, profile.shown, None);
             }
             _ => {}
         }
@@ -387,23 +454,22 @@ pub(crate) fn info(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resu
 }
 
 /// Clients before 1.8 have no titles, and nobody shows them in another way: `TitleRenderProvider` is for the platforms.
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 SET_TITLES #d1180bfb
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 SET_TITLES #aeb52a2f
 pub(crate) fn title(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     wrapper.cancel();
     wrapper.read(VAR_INT).map(drop)
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 RESOURCE_PACK #4f358d94
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 RESOURCE_PACK #82a10dcd
 pub(crate) fn resource_pack(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     wrapper.write(STRING, "MC|RPack".to_owned());
-    let mut url = Vec::new();
-    Text::MAX.write(&mut url, &wrapper.read(STRING)?)?;
+    let url = wrapper.read(STRING)?;
+    wrapper.write(SHORT_BYTE_ARRAY, url.into_bytes());
     wrapper.read(STRING)?; // Hash
-    wrapper.write(SHORT_BYTE_ARRAY, url);
     Ok(())
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 CUSTOM_PAYLOAD #1d004c49
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 CUSTOM_PAYLOAD #e52c70c3
 pub(crate) fn payload_to_client(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let channel = wrapper.read(STRING)?;
     wrapper.cancel();
@@ -461,19 +527,19 @@ fn words(text: &str) -> Vec<&str> {
     text.trim_end_matches(' ').split(' ').collect()
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 SERVERBOUND/CHAT #678e3964
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 SERVERBOUND/CHAT #33694baf
 pub(crate) fn chat_to_server(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let message = wrapper.passthrough(STRING)?.clone();
     if !entity_tracker1_8::is_spectator(context)? || !java::lower_case(&message).starts_with(TELEPORT) {
         return Ok(());
     }
-    let name = java::lower_case(words(&message).get(1).ok_or_else(java::thrown)?);
-    let Some(player) = storage(context)?.named(&name).first().copied() else { return Ok(()) };
+    let words = words(&message);
+    let name = words.get(1).ok_or_else(java::thrown)?;
+    let Some(player) = storage(context)?.first_named(name)? else { return Ok(()) };
     wrapper.cancel();
-    // Java sends the client a packet that it can't read
-    let mut packet = Wrapper::new(to::TELEPORT_ENTITY);
+    let mut packet = Wrapper::new(to_server::TELEPORT_TO_ENTITY);
     packet.write(UUID, player);
-    context.send(packet)
+    context.send_to_server(packet)
 }
 
 // Instead of: PlayerPacketRewriter1_8.registerPackets/0 COMMAND_SUGGESTION #c576b1a2
@@ -501,7 +567,7 @@ fn text_of_rest(wrapper: &mut Wrapper<'_>) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&wrapper.read(REMAINING_BYTES)?).into_owned())
 }
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 SERVERBOUND/CUSTOM_PAYLOAD #553571c9
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 SERVERBOUND/CUSTOM_PAYLOAD #32cd157a
 pub(crate) fn payload_to_server(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let channel = wrapper.passthrough(STRING)?.clone();
     wrapper.read(SHORT)?; // Length

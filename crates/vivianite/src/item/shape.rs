@@ -242,6 +242,10 @@ pub(crate) enum Rewrite {
     BlockPredicate,
     /// The function gets nothing for an end tag
     Compound(ChangeCompound),
+    /// The texts in it, for the client
+    Texts,
+    /// A [Shape::Nbt] in such a value that Java fails without, as it copies it first
+    GivenText,
 }
 
 /// What is known when values are copied
@@ -568,6 +572,8 @@ impl Rewrite {
                     let start = entries.len();
                     let id = rewriting.id(*role, VarInt::get(input)?);
                     VarInt::put(&mut entries, id.unwrap_or_default());
+                    // Nobody looks at the texts of one that is left out
+                    let copying = &Copying { texts: copying.texts.filter(|_| id.is_some()), ..*copying };
                     for field in rest {
                         field.shape.copy(input, &mut entries, copying)?;
                     }
@@ -622,6 +628,17 @@ impl Rewrite {
                 Some(tag) => tag.write_root(output, false)?,
                 None => output.push(0),
             },
+            Rewrite::Texts => {
+                let texts = Some(rewriting.rules).filter(|it| rewriting.to_client && it.has_texts());
+                shape.copy(input, output, &Copying { texts, ..*copying })?;
+            }
+            Rewrite::GivenText => {
+                let start = output.len();
+                shape.copy(input, output, copying)?;
+                if copying.texts.is_some() && output.get(start..) == Some(&[0]) {
+                    return Err(ErrorKind::Malformed("a text that isn't there").into());
+                }
+            }
         }
         Ok(())
     }

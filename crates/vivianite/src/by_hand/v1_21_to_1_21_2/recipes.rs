@@ -303,7 +303,7 @@ fn ingredient(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<Ve
     Ok(items)
 }
 
-// Instead of: BlockItemPacketRewriter1_21_2.registerPackets/0 UPDATE_RECIPES #6b3faee2
+// Instead of: BlockItemPacketRewriter1_21_2.registerPackets/0 UPDATE_RECIPES #8ea830b8
 pub(crate) fn update_recipes(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut reading = Reading::default();
     reading.recipes.was_sent = true;

@@ -6,18 +6,62 @@ use crate::java::prelude::*;
 #[derive(Debug, Clone)]
 pub(crate) struct ProtocolStorables26_3 {
     pub(crate) current_teleport_id: Option<i32>,
+    pub(crate) pending_teleports: i32,
+    pub(crate) teleport_position: Option<ProtocolStorables26_3TeleportPosition>,
     pub(crate) brewing_stand_container_id: i32,
 }
 
 impl Default for ProtocolStorables26_3 {
     fn default() -> Self {
-        Self { current_teleport_id: Default::default(), brewing_stand_container_id: -1 }
+        Self {
+            current_teleport_id: Default::default(),
+            pending_teleports: Default::default(),
+            teleport_position: Default::default(),
+            brewing_stand_container_id: -1,
+        }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct ProtocolStorables26_3TeleportPosition {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) z: f64,
+    pub(crate) y_rot: f32,
+    pub(crate) x_rot: f32,
 }
 
 pub(crate) fn set_current_teleport_id(context: &mut Context<'_>, current_teleport_id: Option<i32>) -> Result<(), Error> {
     context.storage::<ProtocolStorables26_3>()?.current_teleport_id = current_teleport_id;
     Ok(())
+}
+
+pub(crate) fn add_pending_teleport(context: &mut Context<'_>) -> Result<(), Error> {
+    context.storage::<ProtocolStorables26_3>()?.pending_teleports =
+        (context.storage::<ProtocolStorables26_3>()?.pending_teleports).wrapping_add(1);
+    Ok(())
+}
+
+pub(crate) fn has_pending_teleport(context: &mut Context<'_>) -> Result<bool, Error> {
+    return Ok((context.storage::<ProtocolStorables26_3>()?.pending_teleports) > 0);
+}
+
+pub(crate) fn set_teleport_position(
+    context: &mut Context<'_>,
+    teleport_position: Option<ProtocolStorables26_3TeleportPosition>,
+) -> Result<(), Error> {
+    context.storage::<ProtocolStorables26_3>()?.teleport_position = teleport_position;
+    Ok(())
+}
+
+pub(crate) fn remove_pending_teleport(context: &mut Context<'_>) -> Result<Option<ProtocolStorables26_3TeleportPosition>, Error> {
+    if (context.storage::<ProtocolStorables26_3>()?.pending_teleports) > 0 {
+        context.storage::<ProtocolStorables26_3>()?.pending_teleports =
+            (context.storage::<ProtocolStorables26_3>()?.pending_teleports).wrapping_sub(1);
+    }
+    let teleport_position = context.storage::<ProtocolStorables26_3>()?.teleport_position;
+    context.storage::<ProtocolStorables26_3>()?.teleport_position = None;
+    return Ok(teleport_position);
 }
 
 pub(crate) fn set_brewing_stand_container_id(context: &mut Context<'_>, brewing_stand_container_id: i32) -> Result<(), Error> {

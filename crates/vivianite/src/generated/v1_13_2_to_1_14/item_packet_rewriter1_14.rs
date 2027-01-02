@@ -151,7 +151,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let mut tag = Compound::new();
         tag.put("force_resync", Tag::Double(f64::NAN));
         resync_packet.write(&OPTIONAL_ITEM1_13_2, Some(Item { id: 1, amount: i32::from(1), tag: Some(tag), ..Item::default() }));
-        context.send_later(resync_packet);
+        wrapper.add_follower(context.step, resync_packet);
         Ok(())
     });
     Ok(())

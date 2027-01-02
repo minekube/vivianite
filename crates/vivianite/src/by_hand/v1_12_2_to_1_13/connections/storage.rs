@@ -7,7 +7,7 @@ use crate::squeezed::Squeezed;
 use crate::types::BlockPosition;
 use crate::{Error, ErrorKind};
 
-/// Which blocks that matter for connections stand where. All others count as air.
+/// Which blocks stand where, in each section that has or had one that matters for connections. All others count as air.
 // Ported from: ViaVersion/common/src/main/java/com/viaversion/viaversion/protocols/v1_12_2to1_13/storage/BlockConnectionStorage.java
 #[derive(Debug, Clone)]
 pub struct BlockConnectionStorage {
@@ -24,6 +24,8 @@ pub struct BlockConnectionStorage {
     /// A ring of the last places that the client has changed on its own
     modified: [Option<BlockPosition>; 5],
     next_modified: usize,
+    /// Somebody has asked for a block whose palette doesn't have it. Java can't go on then.
+    pub(super) has_read_nothing: bool,
 }
 
 impl Default for BlockConnectionStorage {
@@ -36,21 +38,30 @@ impl Default for BlockConnectionStorage {
             open: VecDeque::new(),
             modified: [None; 5],
             next_modified: 0,
+            has_read_nothing: false,
         }
     }
 }
 
+/// What is kept for a block whose palette doesn't have it
+const NOTHING: u16 = u16::MAX;
+
 const NO_SECTION: (i64, Option<usize>) = (-1, None);
 
+/// The first block of a section
+fn first_of(chunk_x: i32, section_y: i32, chunk_z: i32) -> BlockPosition {
+    BlockPosition { x: chunk_x << 4, y: section_y << 4, z: chunk_z << 4 }
+}
+
 /// `getChunkSectionIndex`
-fn key_of(x: i32, y: i32, z: i32) -> i64 {
+fn key_of(BlockPosition { x, y, z }: BlockPosition) -> i64 {
     let part = |it: i32, mask: i64| i64::from(it >> 4) & mask;
     part(x, 0x3FF_FFFF) << 38 | part(y, 0xFFF) << 26 | part(z, 0x3FF_FFFF)
 }
 
-/// `encodeBlockPos`
-fn place_of(x: i32, y: i32, z: i32) -> usize {
-    ((y & 0xF) << 8 | (x & 0xF) << 4 | z & 0xF) as usize
+/// `ChunkSection.index`
+pub(in super::super) fn place_of(BlockPosition { x, y, z }: BlockPosition) -> usize {
+    ((y & 0xF) << 8 | (z & 0xF) << 4 | x & 0xF) as usize
 }
 
 impl BlockConnectionStorage {
@@ -91,16 +102,17 @@ impl BlockConnectionStorage {
         self.last.1
     }
 
-    /// Makes a section that [Self::find] didn't find
-    fn add(&mut self, section: Section) -> Result<usize, Error> {
+    /// Puts a section where there is none, or in place of the one that is there
+    fn put(&mut self, section: Section) -> Result<usize, Error> {
         let key = section.key;
         self.bytes += section.bytes();
-        let place = if let Some(&hidden) = self.places.get(&key)
-            && let Some(old) = self.sections.get_mut(hidden)
+        let known = self.places.get(&key).copied();
+        let place = if let Some(place) = known
+            && let Some(old) = self.sections.get_mut(place)
         {
             self.bytes = self.bytes.saturating_sub(old.bytes());
             *old = section;
-            hidden
+            place
         } else {
             if self.sections.len() >= Self::MAX_SECTIONS {
                 return Err(ErrorKind::Limit("sections with blocks that connect").into());
@@ -109,7 +121,9 @@ impl BlockConnectionStorage {
             self.places.insert(key, self.sections.len() - 1);
             self.sections.len() - 1
         };
-        self.last = (key, Some(place));
+        if self.last.0 == key {
+            self.last.1 = Some(place);
+        }
         self.open(place);
         self.check_bytes()?;
         Ok(place)
@@ -129,23 +143,20 @@ impl BlockConnectionStorage {
     }
 
     /// The state must be [welcome](Block::is_welcome)
-    fn store(&mut self, x: i32, y: i32, z: i32, state: i32) -> Result<(), Error> {
-        let key = key_of(x, y, z);
+    fn store(&mut self, position: BlockPosition, state: i32) -> Result<(), Error> {
+        let key = key_of(position);
         let section = match self.find(key) {
             Some(it) => it,
-            None => self.add(Section::new(key))?,
+            None => self.put(Section::new(key))?,
         };
-        self.set(section, place_of(x, y, z), state as u16)
+        self.set(section, place_of(position), state as u16)
     }
 
-    fn remove(&mut self, x: i32, y: i32, z: i32) -> Result<(), Error> {
-        let key = key_of(x, y, z);
-        let Some(section) = self.find(key) else { return Ok(()) };
-        self.set(section, place_of(x, y, z), 0)?;
-        if self.sections.get(section).is_some_and(|it| it.counted == 0) {
-            self.remove_section(key);
+    fn remove(&mut self, position: BlockPosition) -> Result<(), Error> {
+        match self.find(key_of(position)) {
+            Some(section) => self.set(section, place_of(position), 0),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     fn remove_section(&mut self, key: i64) {
@@ -164,40 +175,41 @@ impl BlockConnectionStorage {
 
     /// `ConnectionData.blockConnectionProvider.getBlockData`
     pub fn get(&mut self, position: BlockPosition) -> i32 {
-        let BlockPosition { x, y, z } = position;
-        let Some(section) = self.find(key_of(x, y, z)) else { return 0 };
+        let Some(section) = self.find(key_of(position)) else { return 0 };
         self.open(section);
-        self.sections.get(section).map_or(0, |it| it.get(place_of(x, y, z)).into())
+        match self.sections.get(section).map_or(0, |it| it.get(place_of(position))) {
+            NOTHING => {
+                self.has_read_nothing = true;
+                0
+            }
+            state => state.into(),
+        }
+    }
+
+    /// After something has read blocks
+    pub(super) fn check_reads(&self) -> Result<(), Error> {
+        if self.has_read_nothing { Err(ErrorKind::Malformed("an index of a palette").into()) } else { Ok(()) }
     }
 
     /// `ConnectionData.updateBlockStorage`
     pub fn update_block_storage(&mut self, position: BlockPosition, state: i32) -> Result<(), Error> {
-        let BlockPosition { x, y, z } = position;
-        if BLOCKS.block(state).is_some_and(Block::is_welcome) { self.store(x, y, z, state) } else { self.remove(x, y, z) }
+        self.check_reads()?;
+        if BLOCKS.block(state).is_some_and(Block::is_welcome) { self.store(position, state) } else { self.remove(position) }
     }
 
-    /// `storeBlock` for each block of a section of a chunk that `isWelcome`. What was stored where others are now stays, as in Java.
-    pub(crate) fn store_section(&mut self, chunk_x: i32, section_y: i32, chunk_z: i32, blocks: &Palette) -> Result<(), Error> {
-        let mut places = blocks.places_of(BLOCKS_PER_SECTION, |it| BLOCKS.block(it).is_some_and(Block::is_welcome)).peekable();
-        if places.peek().is_none() {
-            return Ok(());
-        }
-        let key = key_of(chunk_x << 4, section_y << 4, chunk_z << 4);
-        // In a chunk it is y, z, x, and here y, x, z
-        let own = |it: usize| it & 0xF00 | (it & 0xF) << 4 | it >> 4 & 0xF;
-        if let Some(section) = self.find(key) {
-            for place in places {
-                self.set(section, own(place), blocks.id(place)? as u16)?;
-            }
-            return Ok(());
-        }
+    /// `storeSection`: all blocks of a section, in place of those that were there
+    pub(super) fn store_section(&mut self, chunk_x: i32, section_y: i32, chunk_z: i32, blocks: &Palette) -> Result<(), Error> {
         let mut states = [0; BLOCKS_PER_SECTION];
-        for place in places {
-            if let Some(state) = states.get_mut(own(place)) {
-                *state = blocks.id(place)? as u16;
-            }
+        for (place, state) in states.iter_mut().enumerate() {
+            *state = blocks.id(place).ok().and_then(|it| u16::try_from(it).ok()).unwrap_or(NOTHING);
         }
-        self.add(Section::of(key, &states)).map(|_| ())
+        self.put(Section::of(key_of(first_of(chunk_x, section_y, chunk_z)), &states)).map(|_| ())
+    }
+
+    /// Whether a section can have blocks with a handler, which also is so if it had them
+    pub(super) fn has_connectable_blocks(&mut self, chunk_x: i32, section_y: i32, chunk_z: i32) -> bool {
+        let section = self.find(key_of(first_of(chunk_x, section_y, chunk_z))).and_then(|it| self.sections.get(it));
+        section.is_some_and(|it| it.states.is_empty() || it.states.iter().any(|it| super::connects((*it).into())))
     }
 
     /// `ConnectionData.markModified`
@@ -233,7 +245,7 @@ impl BlockConnectionStorage {
 
     /// `ConnectionData.blockConnectionProvider.unloadChunkSection`
     pub fn unload_section(&mut self, chunk_x: i32, section_y: i32, chunk_z: i32) {
-        self.remove_section(key_of(chunk_x << 4, section_y << 4, chunk_z << 4));
+        self.remove_section(key_of(first_of(chunk_x, section_y, chunk_z)));
     }
 
     /// How many sections there are, and the bytes that they need
@@ -254,25 +266,21 @@ struct Section {
     packed: Option<Squeezed>,
     /// How many of them each block has. With none all blocks are the first state.
     bits: u32,
-    /// How many blocks aren't air
+    /// How many blocks aren't air. Without any there are no cells, but the section stays as in Java.
     filled: u16,
-    /// The same as Java counts it, where a block that replaces another one counts again. A section only goes when this is 0, which can be
-    /// while there still is something in it. An empty one that stays has no cells.
-    counted: u16,
 }
 
 impl Section {
     const MAX_BITS: u32 = 16;
 
     fn new(key: i64) -> Self {
-        Self { key, states: vec![0], cells: Box::default(), packed: None, bits: 0, filled: 0, counted: 0 }
+        Self { key, states: vec![0], cells: Box::default(), packed: None, bits: 0, filled: 0 }
     }
 
     /// One that has just been filled
     fn of(key: i64, all: &[u16; BLOCKS_PER_SECTION]) -> Self {
         let mut section = Self::new(key);
         section.filled = all.iter().filter(|it| **it != 0).count() as u16;
-        section.counted = section.filled;
         let mut values = [0; BLOCKS_PER_SECTION];
         // The same state often stands beside itself
         let mut last = (0, 0);
@@ -355,7 +363,6 @@ impl Section {
         }
         self.packed = None;
         self.filled = (self.filled + u16::from(old == 0)).saturating_sub(u16::from(state == 0));
-        self.counted = if state == 0 { self.counted.wrapping_sub(1) } else { self.counted.wrapping_add(1) };
         if self.filled == 0 {
             (self.states, self.cells, self.bits) = (vec![0], Box::default(), 0);
             return;

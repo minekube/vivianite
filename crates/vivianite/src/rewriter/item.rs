@@ -4,9 +4,7 @@
 // Ported from: ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsFullStructuredItemRewriter.java
 
 use super::{Rules, full_name, legacy_items, tagged_item};
-use crate::item::components::{
-    CUSTOM_DATA, CUSTOM_MODEL_DATA1_20_5, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, WRITTEN_BOOK_CONTENT, move_value,
-};
+use crate::item::components::{CUSTOM_DATA, CUSTOM_MODEL_DATA1_20_5, CUSTOM_MODEL_DATA1_21_4, CUSTOM_NAME, ITEM_NAME, LORE, move_value};
 use crate::item::hash::{self, Hashing};
 use crate::item::hashed::HashedItem;
 use crate::item::rewrite::{Rewriting, Role};
@@ -139,6 +137,7 @@ pub(crate) fn base_to_client(rules: Rules, context: &mut Context<'_>, item: &mut
     }
     rewrite(rules, context, item, true)?;
     rules.item_to_client(rules, context, item)?;
+    item.components.remove_unmapped();
     match original {
         Some(original) => store_original(rules, context, item, original),
         None => Ok(()),
@@ -175,7 +174,9 @@ pub(crate) fn base_to_server(rules: Rules, context: &mut Context<'_>, item: &mut
     if let Some(custom) = item.components.compound(&CUSTOM_DATA)?.map(std::mem::take) {
         restore(rules, item, custom)?;
     }
-    rules.item_to_server(rules, context, item)
+    rules.item_to_server(rules, context, item)?;
+    item.components.remove_unmapped();
+    Ok(())
 }
 
 /// The server needs nothing but the amount, the id and the hashes of an item that a player can't make up
@@ -189,13 +190,13 @@ fn only_hashes(item: &mut Item) -> Result<(), Error> {
     Ok(())
 }
 
-/// `updateItemDataComponentTypeIds`. A component without a new id keeps the old one.
+/// `updateItemDataComponentTypeIds`. A component without a new id has -1 until all steps of an item had a chance to replace it.
 pub(crate) fn update_ids(rules: Rules, item: &mut Item, to_client: bool) {
     item.components.set_lookup(lookup(rules, to_client));
     let Some(components) = &rules.data().data_components else { return };
     let ids = if to_client { Some(&components.ids) } else { components.back.as_ref() };
     for entry in item.components.iter_mut() {
-        entry.id = ids.and_then(|it| it.get(entry.id)).unwrap_or(entry.id);
+        entry.id = ids.and_then(|it| it.get(entry.id)).unwrap_or(-1);
     }
 }
 
@@ -230,7 +231,6 @@ pub(crate) fn rewrite(rules: Rules, context: &mut Context<'_>, item: &mut Item, 
 /// `handleItemDataComponentsToClient`
 pub(crate) fn data_to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     texts_to_client(rules, context, item)?;
-    change_texts(rules, context, item, &WRITTEN_BOOK_CONTENT)?;
     move_keys(rules, item, true)
 }
 

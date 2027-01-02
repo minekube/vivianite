@@ -65,9 +65,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                     confirm.write(BYTE, *wrapper.get(BYTE, 0)?);
                     confirm.write(SHORT, *wrapper.get(SHORT, 1)?);
                     confirm.write(BOOLEAN, true);
-                    context.send_now(wrapper, Direction::Serverbound)?;
-                    wrapper.cancel();
-                    context.send_to_server(confirm)?;
+                    wrapper.add_follower(context.step, confirm);
                     break 'handler3;
                 }
                 let mut item = wrapper.get_mut(&OPTIONAL_ITEM1_8, 0)?.as_mut();

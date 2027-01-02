@@ -254,6 +254,7 @@ fn handle_effect(rules: Rules, effect: &mut Compound) -> Result<(), Error> {
         "replace_disk" | "replace_block" => {
             rules.block_state_provider(rules, compound(effect, "block_state"))?;
         }
+        "apply_mob_effect" => remove_unmapped_effects(rules, effect, "to_apply"),
         _ => {}
     }
     if !rules.enchantment_effect(of, effect)? && of == "play_sound" {
@@ -277,9 +278,12 @@ pub(crate) fn handle_term(rules: Rules, term: &mut Compound) -> Result<(), Error
     if is("inverted")? {
         compound(term, "term").map_or(Ok(()), |it| rules.enchantment_term(rules, it))
     } else if is("entity_properties")? {
+        compound(term, "predicate").map_or(Ok(()), |it| handle_entity_predicate(rules, it))
+    } else if is("damage_source_properties")? {
         if let Some(predicate) = compound(term, "predicate") {
-            rules.registry_type(predicate, "type", data.entities.as_ref())?;
-            rules.registry_type(predicate, "entity_type", data.entities.as_ref())?;
+            for name in ["source_entity", "direct_entity"] {
+                compound(predicate, name).map_or(Ok(()), |it| handle_entity_predicate(rules, it))?;
+            }
         }
         Ok(())
     } else if is("block_state_property")? {
@@ -290,6 +294,32 @@ pub(crate) fn handle_term(rules: Rules, term: &mut Compound) -> Result<(), Error
         Ok(())
     } else {
         compounds(term, "terms").into_iter().flatten().try_for_each(|it| rules.enchantment_term(rules, it))
+    }
+}
+
+/// `updateEntityPredicate`. A tag can't be nested deeper than it was read.
+fn handle_entity_predicate(rules: Rules, predicate: &mut Compound) -> Result<(), Error> {
+    let entities = rules.data().entities.as_ref();
+    rules.registry_type(predicate, "type", entities)?;
+    // With the namespace since 26.2
+    let name = if predicate.contains("minecraft:entity_type") { "minecraft:entity_type" } else { "entity_type" };
+    rules.registry_type(predicate, name, entities)?;
+    if let Some(effects) = nbt::find_compound(predicate, "effects") {
+        effects.retain(|name, _| !text::is_effect_unmapped(rules, &name.to_utf8()));
+    }
+    for name in ["vehicle", "passenger", "targeted_entity"] {
+        nbt::find_compound(predicate, name).map_or(Ok(()), |it| handle_entity_predicate(rules, it))?;
+    }
+    Ok(())
+}
+
+/// `removeUnmappedMobEffects`
+fn remove_unmapped_effects(rules: Rules, effect: &mut Compound, name: &str) {
+    let is_gone = |it: &Tag| it.as_text().is_some_and(|it| text::is_effect_unmapped(rules, &it.to_utf8()));
+    match effect.get_mut(name) {
+        Some(Tag::List(effects)) => effects.retain_mut(|it| !is_gone(it)),
+        Some(effect) if is_gone(effect) => *effect = Tag::List(List::of(TagKind::String)),
+        _ => {}
     }
 }
 

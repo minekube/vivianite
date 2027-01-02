@@ -34,38 +34,28 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::ADD_ENTITY, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
         wrapper.read(UUID)?;
         wrapper.passthrough(BYTE)?;
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(INT)?;
-        {
-            'handler1: {
-                let id = (*wrapper.get(BYTE, 0)?) as i32;
-                let data = *wrapper.get(INT, 0)?;
-                let type_ = object_type_from_id(id, data)?;
-                let Some(type_) = type_ else {
-                    break 'handler1;
-                };
-                context.add_entity(*wrapper.get(VAR_INT, 0)?, type_)?;
-            }
-        };
+        let tracked_type = object_type_from_id((*wrapper.get(BYTE, 0)?) as i32, *wrapper.get(INT, 3)?)?;
+        if let Some(tracked_type) = tracked_type {
+            context.add_entity(entity_id, tracked_type)?;
+        }
         {
             'handler1: {
                 let id = (*wrapper.get(BYTE, 0)?) as i32;
@@ -83,137 +73,119 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 }
             }
         };
-        {
-            'handler1: {
-                let entity_id = *wrapper.get(VAR_INT, 0)?;
-                let entity_type = (*wrapper.get(BYTE, 0)?) as i32;
-                let mut data = *wrapper.get(INT, 3)?;
-                let type_ = tables::OBJECT_TYPES_1_9.by_id(entity_type, data).map(crate::data::ObjectType::kind);
-                let Some(type_) = type_ else {
-                    wrapper.cancel();
-                    break 'handler1;
-                };
-                if type_ == entity_type!(ENTITY_TYPES_1_9, "AREA_EFFECT_CLOUD") {
-                    wrapper.cancel();
-                    break 'handler1;
-                }
-                if type_ == entity_type!(ENTITY_TYPES_1_9, "SPECTRAL_ARROW") {
-                    wrapper.cancel();
-                    break 'handler1;
-                }
-                if type_ == entity_type!(ENTITY_TYPES_1_9, "DRAGON_FIREBALL") {
-                    wrapper.cancel();
-                    break 'handler1;
-                }
-                if type_ == entity_type!(ENTITY_TYPES_1_9, "BOAT") {
-                    let mut yaw = *wrapper.get(BYTE, 1)?;
-                    yaw = (yaw as i32).wrapping_sub(64) as i8;
-                    wrapper.set(BYTE, 1, yaw)?;
-                    let mut y = *wrapper.get(INT, 1)?;
-                    y = y.wrapping_add(6);
-                    wrapper.set(INT, 1, y)?;
-                }
-                if tables::ENTITY_TYPES_1_9.is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_9, "ARROW")) && data != 0 {
-                    wrapper.set(INT, 3, {
-                        data = data.wrapping_sub(1);
-                        data
-                    })?;
-                }
-                if type_ == entity_type!(ENTITY_TYPES_1_9, "FALLING_BLOCK") {
-                    let block_id = data & 4095;
-                    let block_data = (data >> 12) & 15;
-                    let replace = rewriter::legacy_items::block(RULES, block_id, block_data)?;
-                    if let Some(replace) = replace {
-                        wrapper.set(INT, 3, replace.id | ((replace.data as i32) << 12))?;
-                    }
-                }
-                if type_ == entity_type!(ENTITY_TYPES_1_9, "POTION") && data > 0 {
-                    wrapper.cancel();
-                    let x = *wrapper.get(INT, 0)?;
-                    let y = *wrapper.get(INT, 1)?;
-                    let z = *wrapper.get(INT, 2)?;
-                    let pitch = *wrapper.get(BYTE, 1)?;
-                    let yaw = *wrapper.get(BYTE, 2)?;
-                    let velocity_x = *wrapper.passthrough(SHORT)?;
-                    let velocity_y = *wrapper.passthrough(SHORT)?;
-                    let velocity_z = *wrapper.passthrough(SHORT)?;
-
-                    (context.storage::<crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9>()?.pending_potions).put(
-                        entity_id,
-                        crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9PendingPotionEntity {
-                            x: x,
-                            y: y,
-                            z: z,
-                            pitch: pitch,
-                            yaw: yaw,
-                            velocity_x: velocity_x,
-                            velocity_y: velocity_y,
-                            velocity_z: velocity_z,
-                        },
-                    )?;
-                    break 'handler1;
-                }
-                if data <= 0 {
-                    let velocity_x = wrapper.read(SHORT)?;
-                    let velocity_y = wrapper.read(SHORT)?;
-                    let velocity_z = wrapper.read(SHORT)?;
-                    let mut set_entity_motion = Wrapper::new(packets::clientbound_play_1_8::SET_ENTITY_MOTION);
-                    set_entity_motion.write(VAR_INT, entity_id);
-                    set_entity_motion.write(SHORT, velocity_x);
-                    set_entity_motion.write(SHORT, velocity_y);
-                    set_entity_motion.write(SHORT, velocity_z);
-                    context.send_later(set_entity_motion);
-                }
-            }
+        let entity_type = (*wrapper.get(BYTE, 0)?) as i32;
+        let mut data = *wrapper.get(INT, 3)?;
+        let type_ = tables::OBJECT_TYPES_1_9.by_id(entity_type, data).map(crate::data::ObjectType::kind);
+        let Some(type_) = type_ else {
+            wrapper.cancel();
+            return Ok(());
         };
+        if type_ == entity_type!(ENTITY_TYPES_1_9, "AREA_EFFECT_CLOUD") {
+            wrapper.cancel();
+            return Ok(());
+        }
+        if type_ == entity_type!(ENTITY_TYPES_1_9, "SPECTRAL_ARROW") {
+            wrapper.cancel();
+            return Ok(());
+        }
+        if type_ == entity_type!(ENTITY_TYPES_1_9, "DRAGON_FIREBALL") {
+            wrapper.cancel();
+            return Ok(());
+        }
+        if type_ == entity_type!(ENTITY_TYPES_1_9, "BOAT") {
+            let mut yaw = *wrapper.get(BYTE, 2)?;
+            yaw = (yaw as i32).wrapping_sub(64) as i8;
+            wrapper.set(BYTE, 2, yaw)?;
+            let mut y = *wrapper.get(INT, 1)?;
+            y = y.wrapping_add(6);
+            wrapper.set(INT, 1, y)?;
+        }
+        if tables::ENTITY_TYPES_1_9.is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_9, "ARROW")) && data != 0 {
+            wrapper.set(INT, 3, {
+                data = data.wrapping_sub(1);
+                data
+            })?;
+        }
+        if type_ == entity_type!(ENTITY_TYPES_1_9, "FALLING_BLOCK") {
+            let block_id = data & 4095;
+            let block_data = (data >> 12) & 15;
+            let replace = rewriter::legacy_items::block(RULES, block_id, block_data)?;
+            if let Some(replace) = replace {
+                wrapper.set(INT, 3, replace.id | ((replace.data as i32) << 12))?;
+            }
+        }
+        if type_ == entity_type!(ENTITY_TYPES_1_9, "POTION") {
+            wrapper.cancel();
+            let x = *wrapper.get(INT, 0)?;
+            let y = *wrapper.get(INT, 1)?;
+            let z = *wrapper.get(INT, 2)?;
+            let pitch = *wrapper.get(BYTE, 1)?;
+            let yaw = *wrapper.get(BYTE, 2)?;
+            let velocity_x = *wrapper.passthrough(SHORT)?;
+            let velocity_y = *wrapper.passthrough(SHORT)?;
+            let velocity_z = *wrapper.passthrough(SHORT)?;
+
+            (context.storage::<crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9>()?.pending_potions).put(
+                entity_id,
+                crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9PendingPotionEntity {
+                    x: x,
+                    y: y,
+                    z: z,
+                    pitch: pitch,
+                    yaw: yaw,
+                    velocity_x: velocity_x,
+                    velocity_y: velocity_y,
+                    velocity_z: velocity_z,
+                },
+            )?;
+            return Ok(());
+        }
+        if data <= 0 {
+            let velocity_x = wrapper.read(SHORT)?;
+            let velocity_y = wrapper.read(SHORT)?;
+            let velocity_z = wrapper.read(SHORT)?;
+            let mut set_entity_motion = Wrapper::new(packets::clientbound_play_1_8::SET_ENTITY_MOTION);
+            set_entity_motion.write(VAR_INT, entity_id);
+            set_entity_motion.write(SHORT, velocity_x);
+            set_entity_motion.write(SHORT, velocity_y);
+            set_entity_motion.write(SHORT, velocity_z);
+            context.send_later(set_entity_motion);
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::ADD_EXPERIENCE_ORB, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
-        wrapper.passthrough(SHORT)?;
-        {
-            let entity_id = *wrapper.get(VAR_INT, 0)?;
-            context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_9, "EXPERIENCE_ORB"))?;
-        };
+        context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_9, "EXPERIENCE_ORB"))?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::ADD_GLOBAL_ENTITY, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(BYTE)?;
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
-        {
-            let entity_id = *wrapper.get(VAR_INT, 0)?;
-            context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_9, "LIGHTNING_BOLT"))?;
-        };
+        context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_9, "LIGHTNING_BOLT"))?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::ADD_MOB, |wrapper, context| {
@@ -221,19 +193,16 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.read(UUID)?;
         wrapper.passthrough(UNSIGNED_BYTE)?;
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BYTE)?;
@@ -274,37 +243,32 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::ADD_PAINTING, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
         wrapper.read(UUID)?;
         wrapper.passthrough(STRING)?;
         wrapper.passthrough(BLOCK_POSITION1_8)?;
-        {
-            let value = wrapper.read(BYTE)?;
-            wrapper.write(UNSIGNED_BYTE, value as i16);
+        let _ = {
+            let value = wrapper.read(BYTE)? as i16;
+            wrapper.write(UNSIGNED_BYTE, value);
+            value
         };
-        {
-            let entity_id = *wrapper.get(VAR_INT, 0)?;
-            context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_9, "PAINTING"))?;
-        };
+        context.add_entity(entity_id, entity_type!(ENTITY_TYPES_1_9, "PAINTING"))?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::ADD_PLAYER, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(UUID)?;
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
+            let value = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            wrapper.write(INT, value)
         };
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BYTE)?;
@@ -319,16 +283,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register(packets::clientbound_play_1_9::ENTITY_EVENT, |wrapper, context| {
         wrapper.passthrough(INT)?;
-        {
-            'handler5: {
-                let status = wrapper.read(BYTE)?;
-                if (status as i32) > 23 {
-                    wrapper.cancel();
-                    break 'handler5;
-                }
-                wrapper.write(BYTE, status);
-            }
-        };
+        let status = wrapper.read(BYTE)?;
+        if (status as i32) > 23 {
+            wrapper.cancel();
+            return Ok(());
+        }
+        wrapper.write(BYTE, status);
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::MOVE_ENTITY_POS, |wrapper, context| {
@@ -396,72 +356,36 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         packets::clientbound_play_1_9::MOVE_VEHICLE,
         packets::clientbound_play_1_8::TELEPORT_ENTITY,
         |wrapper, context| {
-            {
-                let vehicle = {
-                    let given_1 = context.world().client_entity.ok_or(NULL)?;
-                    crate::generated::v1_9_to_1_8::entity_tracker1_9::get_vehicle(context, given_1)?
-                };
-                if let Some(vehicle) = vehicle {
-                    wrapper.write(VAR_INT, vehicle);
-                } else {
-                    wrapper.cancel();
-                }
+            let vehicle = {
+                let given_1 = context.world().client_entity.ok_or(NULL)?;
+                crate::generated::v1_9_to_1_8::entity_tracker1_9::get_vehicle(context, given_1)?
             };
-            {
-                let value = wrapper.read(DOUBLE)?;
-                let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-                wrapper.write(INT, value);
+            let Some(vehicle) = vehicle else {
+                wrapper.cancel();
+                return Ok(());
             };
-            {
-                let value = wrapper.read(DOUBLE)?;
-                let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-                wrapper.write(INT, value);
-            };
-            {
-                let value = wrapper.read(DOUBLE)?;
-                let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-                wrapper.write(INT, value);
-            };
-            {
-                let value = wrapper.read(FLOAT)?;
-                let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at60_transform(wrapper, value)?;
-                wrapper.write(BYTE, value);
-            };
-            {
-                let value = wrapper.read(FLOAT)?;
-                let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at60_transform(wrapper, value)?;
-                wrapper.write(BYTE, value);
-            };
-            {
-                'handler7: {
-                    if wrapper.is_cancelled() {
-                        break 'handler7;
-                    }
-
-                    let x = ((*wrapper.get(INT, 0)?) as f64) / 32.0_f64;
-                    let y = ((*wrapper.get(INT, 1)?) as f64) / 32.0_f64;
-                    let z = ((*wrapper.get(INT, 2)?) as f64) / 32.0_f64;
-                    crate::generated::v1_9_to_1_8::player_position_tracker::set_pos(context, x, y, z)?;
-                }
-            };
+            let x = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            let mut y = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            let z = to_fixed_point(wrapper.read(DOUBLE)?)?;
+            let mut yaw = to_angle(wrapper.read(FLOAT)?)?;
+            let pitch = to_angle(wrapper.read(FLOAT)?)?;
+            crate::generated::v1_9_to_1_8::player_position_tracker::set_pos(
+                context,
+                (x as f64) / 32.0_f64,
+                (y as f64) / 32.0_f64,
+                (z as f64) / 32.0_f64,
+            )?;
+            if context.entity(vehicle) == Some(entity_type!(ENTITY_TYPES_1_9, "BOAT")) {
+                yaw = (yaw as i32).wrapping_sub(64) as i8;
+                y = y.wrapping_add(6);
+            }
+            wrapper.write(VAR_INT, vehicle);
+            wrapper.write(INT, x);
+            wrapper.write(INT, y);
+            wrapper.write(INT, z);
+            wrapper.write(BYTE, yaw);
+            wrapper.write(BYTE, pitch);
             wrapper.write(BOOLEAN, true);
-            {
-                'handler8: {
-                    if wrapper.is_cancelled() {
-                        break 'handler8;
-                    }
-                    let entity_id = *wrapper.get(VAR_INT, 0)?;
-                    let type_ = context.entity(entity_id);
-                    if type_ == Some(entity_type!(ENTITY_TYPES_1_9, "BOAT")) {
-                        let mut yaw = *wrapper.get(BYTE, 0)?;
-                        yaw = (yaw as i32).wrapping_sub(64) as i8;
-                        wrapper.set(BYTE, 0, yaw)?;
-                        let mut y = *wrapper.get(INT, 1)?;
-                        y = y.wrapping_add(6);
-                        wrapper.set(INT, 1, y)?;
-                    }
-                }
-            };
             Ok(())
         },
     );
@@ -484,22 +408,17 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::SET_EQUIPPED_ITEM, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
-        {
-            let entity_id = *wrapper.get(VAR_INT, 0)?;
-            let mut slot = wrapper.read(VAR_INT)?;
-            if (slot == 1 || entity_id == context.world().client_entity.ok_or(NULL)?) {
-                wrapper.cancel();
-            } else if slot > 1 {
-                slot = slot.wrapping_sub(1);
-            }
-            wrapper.write(SHORT, slot as i16);
-        };
-        wrapper.passthrough(&OPTIONAL_ITEM1_8)?;
-        {
-            if let Some(item) = wrapper.get_mut(&OPTIONAL_ITEM1_8, 0)?.as_mut() {
-                rewriter::item::to_client(RULES, context, item, false)?;
-            };
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
+        let mut slot = wrapper.read(VAR_INT)?;
+        if (slot == 1 || entity_id == context.world().client_entity.ok_or(NULL)?) {
+            wrapper.cancel();
+        } else if slot > 1 {
+            slot = slot.wrapping_sub(1);
+        }
+        wrapper.write(SHORT, slot as i16);
+        let mut item = wrapper.passthrough(&OPTIONAL_ITEM1_8)?.as_mut();
+        if let Some(item) = item.as_deref_mut() {
+            rewriter::item::to_client(RULES, context, item, false)?;
         };
         Ok(())
     });
@@ -555,58 +474,34 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::TELEPORT_ENTITY, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
-        {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
-        };
-        {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
-        };
-        {
-            let value = wrapper.read(DOUBLE)?;
-            let value = crate::generated::v1_9_to_1_8::protocol1_9_to1_8::at54_transform(wrapper, value)?;
-            wrapper.write(INT, value);
-        };
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(BOOLEAN)?;
-        {
-            'handler11: {
-                let entity_id = *wrapper.get(VAR_INT, 0)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
+        let x = to_fixed_point(wrapper.read(DOUBLE)?)?;
+        let mut y = to_fixed_point(wrapper.read(DOUBLE)?)?;
+        let z = to_fixed_point(wrapper.read(DOUBLE)?)?;
+        let mut yaw = wrapper.read(BYTE)?;
+        let pitch = wrapper.read(BYTE)?;
 
-                let pending = (context.storage::<crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9>()?.pending_potions)
-                    .get(&entity_id)
-                    .copied();
-                if let Some(pending) = pending {
-                    wrapper.cancel();
-                    let x = *wrapper.get(INT, 0)?;
-                    let y = *wrapper.get(INT, 1)?;
-                    let z = *wrapper.get(INT, 2)?;
-                    let yaw = *wrapper.get(BYTE, 0)?;
-                    let pitch = *wrapper.get(BYTE, 1)?;
-                    (context.storage::<crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9>()?.pending_potions).put(
-                        entity_id,
-                        crate::generated::v1_9_to_1_8::entity_tracker1_9::pending_potion_entity_with_position(
-                            &pending, x, y, z, pitch, yaw,
-                        )?,
-                    )?;
-                    break 'handler11;
-                }
-                if context.entity(entity_id) == Some(entity_type!(ENTITY_TYPES_1_9, "BOAT")) {
-                    let mut yaw = *wrapper.get(BYTE, 0)?;
-                    yaw = (yaw as i32).wrapping_sub(64) as i8;
-                    wrapper.set(BYTE, 0, yaw)?;
-                    let mut y = *wrapper.get(INT, 1)?;
-                    y = y.wrapping_add(6);
-                    wrapper.set(INT, 1, y)?;
-                }
-                crate::generated::v1_9_to_1_8::entity_tracker1_9::reset_entity_offset(context, entity_id)?;
-            }
-        };
+        let pending = (context.storage::<crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9>()?.pending_potions)
+            .get(&entity_id)
+            .copied();
+        if let Some(pending) = pending {
+            wrapper.cancel();
+            (context.storage::<crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9>()?.pending_potions).put(
+                entity_id,
+                crate::generated::v1_9_to_1_8::entity_tracker1_9::pending_potion_entity_with_position(&pending, x, y, z, pitch, yaw)?,
+            )?;
+            return Ok(());
+        }
+        if context.entity(entity_id) == Some(entity_type!(ENTITY_TYPES_1_9, "BOAT")) {
+            yaw = (yaw as i32).wrapping_sub(64) as i8;
+            y = y.wrapping_add(6);
+        }
+        crate::generated::v1_9_to_1_8::entity_tracker1_9::reset_entity_offset(context, entity_id)?;
+        wrapper.write(INT, x);
+        wrapper.write(INT, y);
+        wrapper.write(INT, z);
+        wrapper.write(BYTE, yaw);
+        wrapper.write(BYTE, pitch);
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::UPDATE_ATTRIBUTES, crate::by_hand::v1_9_to_1_8::entities::attributes);
@@ -629,6 +524,14 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
 
 pub(crate) fn register_rewrites() -> Result<(), Error> {
     Ok(())
+}
+
+pub(crate) fn to_fixed_point(value: f64) -> Result<i32, Error> {
+    return Ok(math::round(value * 32.0_f64) as i32);
+}
+
+pub(crate) fn to_angle(degrees: f32) -> Result<i8, Error> {
+    return Ok((((degrees / 360.0_f32) * 256.0) as i32) as i8);
 }
 
 pub(crate) fn send_delayed_potion_spawn(event: &mut Event<'_, '_>, item: &mut Item) -> Result<(), Error> {

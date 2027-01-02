@@ -3,45 +3,62 @@
 
 use crate::java::prelude::*;
 
-pub(crate) fn at36_transform(wrapper: &mut Wrapper<'_>, s: &str) -> Result<String, Error> {
-    return Ok(s.replace("-", ""));
-}
-
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.register_same(packets::clientbound_login::LOGIN_FINISHED, |wrapper, context| {
-        {
-            let value = wrapper.read(STRING)?;
-            let value = at36_transform(wrapper, &*value)?;
-            wrapper.write(STRING, value);
-        };
-        wrapper.passthrough(STRING)?;
+        remove_dashes(wrapper)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_7_2_5::ADD_PLAYER, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
-        {
-            let value = wrapper.read(STRING)?;
-            let value = at36_transform(wrapper, &*value)?;
-            wrapper.write(STRING, value);
-        };
+        remove_dashes(wrapper)?;
         wrapper.passthrough(STRING)?;
-        {
-            let size = wrapper.read(VAR_INT)?;
-            for _ in 0..size {
-                wrapper.read(STRING)?;
-                wrapper.read(STRING)?;
-                wrapper.read(STRING)?;
-            }
-        };
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(BYTE)?;
+        let size = wrapper.read(VAR_INT)?;
+        for _ in 0..size {
+            wrapper.read(STRING)?;
+            wrapper.read(STRING)?;
+            wrapper.read(STRING)?;
+        }
+        Ok(())
+    });
+    registry.register(packets::clientbound_play_1_7_2_5::CONTAINER_SET_SLOT, |wrapper, context| {
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(SHORT)?;
-        wrapper.passthrough(&TYPES_1_7.entity_data)?;
+        crate::by_hand::v1_7_6_10_to_1_7_2_5::to_client(wrapper.passthrough(&COMPRESSED_NBT_ITEM)?.as_mut().as_deref_mut())?;
+        Ok(())
+    });
+    registry.register(packets::clientbound_play_1_7_2_5::CONTAINER_SET_CONTENT, |wrapper, context| {
+        wrapper.passthrough(UNSIGNED_BYTE)?;
+        for item in wrapper.passthrough(&COMPRESSED_NBT_ITEM_ARRAY)?.iter_mut() {
+            crate::by_hand::v1_7_6_10_to_1_7_2_5::to_client(Some(&mut *item))?;
+        }
+        Ok(())
+    });
+    registry.register(packets::serverbound_play_1_7_2_5::USE_ITEM_ON, |wrapper, context| {
+        wrapper.passthrough(U_BYTE_POSITION)?;
+        wrapper.passthrough(BYTE)?;
+        crate::by_hand::v1_7_6_10_to_1_7_2_5::to_server(wrapper.passthrough(&COMPRESSED_NBT_ITEM)?.as_mut().as_deref_mut())?;
+        Ok(())
+    });
+    registry.register(packets::serverbound_play_1_7_2_5::CONTAINER_CLICK, |wrapper, context| {
+        wrapper.passthrough(BYTE)?;
+        wrapper.passthrough(SHORT)?;
+        wrapper.passthrough(BYTE)?;
+        wrapper.passthrough(SHORT)?;
+        wrapper.passthrough(BYTE)?;
+        crate::by_hand::v1_7_6_10_to_1_7_2_5::to_server(wrapper.passthrough(&COMPRESSED_NBT_ITEM)?.as_mut().as_deref_mut())?;
+        Ok(())
+    });
+    registry.register(packets::serverbound_play_1_7_2_5::SET_CREATIVE_MODE_SLOT, |wrapper, context| {
+        wrapper.passthrough(SHORT)?;
+        crate::by_hand::v1_7_6_10_to_1_7_2_5::to_server(wrapper.passthrough(&COMPRESSED_NBT_ITEM)?.as_mut().as_deref_mut())?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_7_2_5::SET_PLAYER_TEAM, crate::by_hand::v1_7_6_10_to_1_7_2_5::team);
+    Ok(())
+}
+
+pub(crate) fn remove_dashes(wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+    let mut uuid = wrapper.read(STRING)?;
+    wrapper.write(STRING, (&*uuid).replace("-", ""));
     Ok(())
 }

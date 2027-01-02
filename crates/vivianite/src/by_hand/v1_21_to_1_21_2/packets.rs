@@ -7,7 +7,6 @@ use crate::generated::v1_21_to_1_21_2::entity_tracker1_21_2::EntityTracker1_21_2
 use crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2;
 use crate::item::hash_map;
 use crate::java::{NULL, entity_type};
-use crate::packet::Direction;
 use crate::packets::clientbound_play_1_21_2 as to_client;
 use crate::rewriter;
 use crate::types::{BYTE, CHUNK_POSITION, DOUBLE, STRING, VAR_INT};
@@ -78,7 +77,7 @@ pub(crate) fn update_attributes(wrapper: &mut Wrapper<'_>, context: &mut Context
 }
 
 /// A 1.21.2 client doesn't show a chunk well that comes again, unless it forgets the old one before
-// Instead of: BlockItemPacketRewriter1_21_2.registerPackets/0 LEVEL_CHUNK_WITH_LIGHT #5f755062
+// Instead of: BlockItemPacketRewriter1_21_2.registerPackets/0 LEVEL_CHUNK_WITH_LIGHT #93b5ffc1
 pub(crate) fn level_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let chunk = rewriter::block::handle_chunk_1_18(RULES, wrapper, context)?;
     if let Some(mappings) = &RULES.data().block_entities {
@@ -100,9 +99,8 @@ pub(crate) fn level_chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) 
     let mut forget = Wrapper::new(to_client::FORGET_LEVEL_CHUNK);
     forget.write(CHUNK_POSITION, crate::types::ChunkPosition(key));
     context.send(forget)?;
-    context.send_now(wrapper, Direction::Clientbound)?;
     if !is_bundling {
-        context.send(Wrapper::new(to_client::BUNDLE_DELIMITER))?;
+        wrapper.add_follower(context.step, Wrapper::new(to_client::BUNDLE_DELIMITER));
     }
     Ok(())
 }

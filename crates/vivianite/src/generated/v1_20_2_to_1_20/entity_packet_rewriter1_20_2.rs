@@ -46,19 +46,17 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 let velocity_x = wrapper.read(SHORT)?;
                 let velocity_y = wrapper.read(SHORT)?;
                 let velocity_z = wrapper.read(SHORT)?;
-                context.send_now(wrapper, Direction::Clientbound)?;
-                wrapper.cancel();
                 let mut head_rotation = Wrapper::new(packets::clientbound_play_1_19_4::ROTATE_HEAD);
                 head_rotation.write(VAR_INT, entity_id);
                 head_rotation.write(BYTE, head_yaw);
-                context.send(head_rotation)?;
+                wrapper.add_follower(context.step, head_rotation);
                 if ((velocity_x as i32) != 0 || (velocity_y as i32) != 0 || (velocity_z as i32) != 0) {
                     let mut velocity_packet = Wrapper::new(packets::clientbound_play_1_19_4::SET_ENTITY_MOTION);
                     velocity_packet.write(VAR_INT, entity_id);
                     velocity_packet.write(SHORT, velocity_x);
                     velocity_packet.write(SHORT, velocity_y);
                     velocity_packet.write(SHORT, velocity_z);
-                    context.send(velocity_packet)?;
+                    wrapper.add_follower(context.step, velocity_packet);
                 }
             }
         };

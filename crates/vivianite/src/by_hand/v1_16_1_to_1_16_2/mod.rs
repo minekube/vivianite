@@ -22,7 +22,7 @@ pub(crate) fn dimension_data(name: &str) -> Result<Compound, Error> {
     Ok(dimension.and_then(|it| it.compound("element")).ok_or(NULL)?.clone())
 }
 
-// Instead of: WorldPacketRewriter1_16_2.register/1 CHUNK_BLOCKS_UPDATE #13bed7ce
+// Instead of: WorldPacketRewriter1_16_2.register/1 CHUNK_BLOCKS_UPDATE #7504b1f1
 pub(crate) fn change_blocks(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     const BITS: i64 = 0x3F_FFFF;
     wrapper.cancel();

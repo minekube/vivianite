@@ -111,8 +111,6 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 let mut bundle_start = Wrapper::new(packets::clientbound_play_1_21_2::BUNDLE_DELIMITER);
                 context.send(bundle_start)?;
             }
-            context.send_now(wrapper, Direction::Clientbound)?;
-            wrapper.cancel();
             let mut entity_data_packet = Wrapper::new(packets::clientbound_play_1_21_2::SET_ENTITY_DATA);
             entity_data_packet.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
             let mut entity_data = Vec::new();
@@ -125,7 +123,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                     .player_max_health_attribute_value) as f32,
             ));
             entity_data_packet.write(&TYPES_1_21_2.entity_data, entity_data);
-            context.send(entity_data_packet)?;
+            wrapper.add_follower(context.step, entity_data_packet);
             let teleport_id = java::random_i32(context);
             crate::generated::v1_21_to_1_21_2::teleport_ack_cancel_storage::cancel_teleport_id(context, teleport_id)?;
 
@@ -135,8 +133,11 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 .is_some()
             {
                 {
-                    let given_1 = java::random_i32(context);
-                    crate::generated::v1_21_to_1_21_2::player_position_storage::send_ping(context, given_1)?
+                    let packet = {
+                        let given_1 = java::random_i32(context);
+                        crate::generated::v1_21_to_1_21_2::player_position_storage::create_ping(context, given_1)?
+                    };
+                    wrapper.add_follower(context.step, packet);
                 };
             }
             let mut position_packet = Wrapper::new(packets::clientbound_play_1_21_2::PLAYER_POSITION);
@@ -150,10 +151,10 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             position_packet.write(FLOAT, -180.0_f32);
             position_packet.write(FLOAT, 0.0_f32);
             position_packet.write(INT, 7);
-            context.send(position_packet)?;
+            wrapper.add_follower(context.step, position_packet);
             if !is_bundling {
                 let mut bundle_end = Wrapper::new(packets::clientbound_play_1_21_2::BUNDLE_DELIMITER);
-                context.send(bundle_end)?;
+                wrapper.add_follower(context.step, bundle_end);
             }
         }
         Ok(())
@@ -198,14 +199,15 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             context.send(bundle_start)?;
         }
         {
-            let given_1 = java::random_i32(context);
-            crate::generated::v1_21_to_1_21_2::player_position_storage::send_ping(context, given_1)?
+            let packet = {
+                let given_1 = java::random_i32(context);
+                crate::generated::v1_21_to_1_21_2::player_position_storage::create_ping(context, given_1)?
+            };
+            context.send(packet)?;
         };
-        context.send_now(wrapper, Direction::Clientbound)?;
-        wrapper.cancel();
         if !is_bundling {
             let mut bundle_end = Wrapper::new(packets::clientbound_play_1_21_2::BUNDLE_DELIMITER);
-            context.send(bundle_end)?;
+            wrapper.add_follower(context.step, bundle_end);
         }
         Ok(())
     });
@@ -370,20 +372,18 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(FLOAT)?;
         handle_on_ground(wrapper, context)?;
 
-        let vehicle_storage = (context
+        let vehicle_storage = context
             .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
-            .client_vehicle_storage)
-            .clone();
-        let Some(vehicle_storage) = &vehicle_storage else {
+            .client_vehicle_storage
+            .as_ref();
+        let Some(vehicle_storage) = vehicle_storage else {
             return Ok(());
         };
-        context.send_now(wrapper, Direction::Serverbound)?;
-        wrapper.cancel();
         let mut player_input = Wrapper::new(packets::serverbound_play_1_20_5::PLAYER_INPUT);
         player_input.write(FLOAT, vehicle_storage.sideways_movement);
         player_input.write(FLOAT, vehicle_storage.forward_movement);
         player_input.write(BYTE, vehicle_storage.flags);
-        context.send_to_server(player_input)?;
+        wrapper.add_follower(context.step, player_input);
         Ok(())
     });
     registry.register(packets::serverbound_play_1_21_2::MOVE_PLAYER_STATUS_ONLY, |wrapper, context| {
@@ -432,9 +432,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             .is_some()
             && crate::generated::v1_21_to_1_21_2::player_position_storage::check_has_player_position(context)?
         {
-            context.send_now(wrapper, Direction::Serverbound)?;
-            wrapper.cancel();
-            crate::generated::v1_21_to_1_21_2::player_position_storage::send_move_player_pos_rot(context)?;
+            crate::generated::v1_21_to_1_21_2::player_position_storage::send_move_player_pos_rot_after(wrapper, context)?;
         }
         Ok(())
     });
@@ -556,19 +554,6 @@ pub(crate) fn register_respawn1_20_5_of_entity_rewriter(registry: &mut Registry,
     Ok(())
 }
 
-pub(crate) fn register_respawn1_20_5_of_entity_rewriter_2_with_byte(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
-    registry.register(packet_type, |wrapper, context| {
-        let dimension_id = *wrapper.passthrough(VAR_INT)?;
-        let world = wrapper.passthrough(STRING)?.to_string();
-        rewriter::entity::track_world(context, RULES, dimension_id, &*world)?;
-        wrapper.passthrough(LONG)?;
-        let gamemode = (*wrapper.passthrough(BYTE)?);
-        context.world().insta_build = gamemode == 1;
-        Ok(())
-    });
-    Ok(())
-}
-
 pub(crate) fn entity_type_from_boat_type(boat_type: i32) -> Result<EntityType, Error> {
     if boat_type == 0 {
         return Ok(entity_type!(ENTITY_TYPES_1_21_2, "OAK_BOAT"));
@@ -591,6 +576,19 @@ pub(crate) fn entity_type_from_boat_type(boat_type: i32) -> Result<EntityType, E
     } else {
         return Ok(entity_type!(ENTITY_TYPES_1_21_2, "OAK_BOAT"));
     }
+}
+
+pub(crate) fn register_respawn1_20_5_of_entity_rewriter_2_with_byte(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
+    registry.register(packet_type, |wrapper, context| {
+        let dimension_id = *wrapper.passthrough(VAR_INT)?;
+        let world = wrapper.passthrough(STRING)?.to_string();
+        rewriter::entity::track_world(context, RULES, dimension_id, &*world)?;
+        wrapper.passthrough(LONG)?;
+        let gamemode = (*wrapper.passthrough(BYTE)?);
+        context.world().insta_build = gamemode == 1;
+        Ok(())
+    });
+    Ok(())
 }
 
 pub(crate) fn entity_type_from_chest_boat_type(chest_boat_type: i32) -> Result<EntityType, Error> {

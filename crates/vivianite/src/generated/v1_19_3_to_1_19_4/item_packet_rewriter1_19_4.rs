@@ -79,6 +79,12 @@ pub(crate) fn at77_handle_smelting_of_recipe_rewriter1_19_3(wrapper: &mut Wrappe
     Ok(())
 }
 
+pub(crate) fn at77_handle_crafting_shaped(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    at77_handle_crafting_shaped_of_recipe_rewriter1_19_3(wrapper, context)?;
+    wrapper.write(BOOLEAN, true);
+    Ok(())
+}
+
 pub(crate) fn at77_register_of_recipe_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
     registry.register(packet_type, |wrapper, context| {
         let size = *wrapper.passthrough(VAR_INT)?;
@@ -89,12 +95,6 @@ pub(crate) fn at77_register_of_recipe_rewriter(registry: &mut Registry, packet_t
         }
         Ok(())
     });
-    Ok(())
-}
-
-pub(crate) fn at77_handle_crafting_shaped(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    at77_handle_crafting_shaped_of_recipe_rewriter1_19_3(wrapper, context)?;
-    wrapper.write(BOOLEAN, true);
     Ok(())
 }
 

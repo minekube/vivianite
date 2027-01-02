@@ -282,42 +282,6 @@ impl Palette {
         Ok(())
     }
 
-    /// `setIdAt` for each place whose id becomes another one. Of ids that are there several times Java takes the last one.
-    pub(crate) fn change_each(&mut self, entries: usize, mut new: impl FnMut(usize, i32) -> Result<i32, Error>) -> Result<(), Error> {
-        let mut places: Option<HashMap<i32, usize>> = None;
-        for place in 0..entries {
-            let old = self.id(place)?;
-            let id = new(place, old)?;
-            if id == old {
-                continue;
-            }
-            let next = self.ids.len();
-            // As in [Distinct], searching a short palette is faster
-            let known = if next < Distinct::MANY {
-                self.ids.iter().rposition(|it| *it == id)
-            } else {
-                let places = places.get_or_insert_with(|| self.ids.iter().enumerate().map(|(index, id)| (*id, index)).collect());
-                places.get(&id).copied()
-            };
-            let index = known.unwrap_or_else(|| {
-                self.ids.push(id);
-                if let Some(places) = &mut places {
-                    places.insert(id, next);
-                }
-                next
-            });
-            if !matches!(self.indexes, Indexes::Unpacked(_)) {
-                self.indexes = Indexes::Unpacked(self.unpacked(entries));
-            }
-            if let Indexes::Unpacked(all) = &mut self.indexes
-                && let Some(it) = all.get_mut(place)
-            {
-                *it = index as u16;
-            }
-        }
-        Ok(())
-    }
-
     /// Gives each id another one, and makes one of those that are the same then
     pub(crate) fn replace_ids(&mut self, entries: usize, new: impl Fn(i32) -> i32) -> Result<(), Error> {
         let mut distinct = Distinct::default();

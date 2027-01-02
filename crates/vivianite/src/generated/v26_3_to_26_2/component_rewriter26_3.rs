@@ -14,20 +14,7 @@ pub(crate) fn handle_show_item(
         return Ok(());
     };
     rewriter::text::remove_component(&mut *components_tag, PROVIDES_TRIM_MATERIAL26_3.name);
-    rewriter::text::remove_component(&mut *components_tag, PROVIDES_POTTERY_PATTERN.name);
-    rewriter::text::remove_component(&mut *components_tag, BLOCK_TRANSFORMER.name);
-    rewriter::text::remove_component(&mut *components_tag, COMPOSTABLE.name);
-    rewriter::text::remove_component(&mut *components_tag, INTERACT_ANIMATION.name);
-    rewriter::text::remove_component(&mut *components_tag, ATTACK_ANIMATION.name);
     rewriter::text::remove_component(&mut *components_tag, TRIM26_3.name);
-    rewriter::text::remove_component(&mut *components_tag, COOKING_FUEL.name);
-    rewriter::text::remove_component(&mut *components_tag, BREWING_FUEL.name);
-    rewriter::text::remove_component(&mut *components_tag, VILLAGER_FOOD.name);
-    rewriter::text::remove_component(&mut *components_tag, MOB_VISIBILITY.name);
-    rewriter::text::remove_component(&mut *components_tag, SIGN_TEXT_BACK.name);
-    rewriter::text::remove_component(&mut *components_tag, SIGN_TEXT_FRONT.name);
-    rewriter::text::remove_component(&mut *components_tag, WAXED.name);
-    rewriter::text::remove_component(&mut *components_tag, CUSHION_COLOR.name);
     rewriter::text::remove_component(&mut *components_tag, MAP_DECORATIONS.name);
     rewriter::text::remove_component(&mut *components_tag, "pot_decorations");
     Ok(())
