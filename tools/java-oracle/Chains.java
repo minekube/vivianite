@@ -195,7 +195,7 @@ final class Chains {
                     do {
                         for (int i = 0; i < 64 * 16; i++) {
                             buffer.clear().writeBytes(packets[i & 63]);
-                            session.transformClientbound(buffer, DecoderException::new);
+                            session.transformIncoming(buffer.alloc(), buffer, DecoderException::new).release();
                         }
                         count += 64 * 16;
                         now = System.nanoTime();

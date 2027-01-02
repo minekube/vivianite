@@ -1,10 +1,11 @@
 import com.viaversion.viabackwards.ViaBackwardsPlatformImpl;
-import com.viaversion.viabackwards.protocol.v26_4to26_3.Protocol26_4To26_3;
 import com.viaversion.viarewind.ViaRewindPlatformImpl;
+import com.viaversion.viarewind.api.ViaRewindPlatform;
 import com.viaversion.viaversion.ViaManagerImpl;
 import com.viaversion.viaversion.api.Via;
-import com.viaversion.viaversion.api.minecraft.RegistryType;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.commands.ViaCommandHandler;
 import com.viaversion.viaversion.platform.NoopInjector;
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl;
@@ -12,6 +13,11 @@ import com.viaversion.viaversion.platform.UserConnectionViaVersionPlatform;
 import com.viaversion.viaversion.api.platform.ViaPlatformLoader;
 import java.io.File;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -64,21 +70,39 @@ final class ViaHost {
             if (System.nanoTime() > limit) throw new IllegalStateException("Via didn't finish loading its data");
             Thread.sleep(20);
         }
-        fix(manager);
         if (failure.get() != null) throw new IllegalStateException(failure.get().getMessage(), failure.get().getThrown());
         // Its tasks for each tick would send packets whenever they want, so the sessions run them themselves
         Via.getManager().getScheduler().shutdown();
         // From 26.4.1 to 1.7.2 there are 52 steps, and Via alone stops at 50. ViaLegacy does the same for ViaProxy.
         manager.setMaxProtocolPathSize(Integer.MAX_VALUE);
+        checkOrigin(manager);
         // Packets that fail are answers here, not news
         errors.setLevel(Level.OFF);
         return manager;
     }
 
-    /** What ViaVersion has corrected after the version that is pinned, where players can't join without it: EARLY of the transpiler */
-    private static void fix(final ProtocolManager manager) {
-        // ViaBackwards d337f816 (#1399)
-        manager.getProtocol(Protocol26_4To26_3.class).getTagRewriter().renameTag(RegistryType.ENTITY, "immune_to_freezing", "freeze_immune_entity_types");
+    /** That the pinned commits answer, and not the older Via in the jar behind them. Says to standard error which ones they are. */
+    private static void checkOrigin(final ProtocolManager manager) throws Exception {
+        final Set<Class<?>> classes = new LinkedHashSet<>(List.of(UserConnectionImpl.class, ViaBackwardsPlatformImpl.class, ViaRewindPlatformImpl.class));
+        for (final ProtocolVersion client : ProtocolVersion.getProtocols()) {
+            for (final ProtocolVersion server : ProtocolVersion.getProtocols()) {
+                final var path = manager.getProtocolPath(client, server);
+                if (path != null) for (final var step : path) classes.add(step.protocol().getClass());
+            }
+        }
+        final Set<String> places = Set.of(Path.of("via").toRealPath().toString(), Path.of("classes").toRealPath().toString());
+        for (final Class<?> it : classes) {
+            final Path place = Path.of(it.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+            if (!places.contains(place.toString())) throw new IllegalStateException(it + " is from " + place.getFileName() + " and not from the pinned sources");
+        }
+        final var versions = List.of(com.viaversion.viaversion.util.VersionInfo.getImplementationVersion(),
+            com.viaversion.viabackwards.utils.VersionInfo.getImplementationVersion(), ViaRewindPlatform.IMPL_VERSION);
+        final var commits = Files.readAllLines(Path.of("via/via.txt"));
+        for (int i = 0; i < versions.size(); i++) {
+            final String commit = commits.get(i).split(" ")[1];
+            if (!versions.get(i).endsWith(":" + commit)) throw new IllegalStateException(versions.get(i) + " isn't " + commit);
+        }
+        System.err.println("Java: " + String.join(", ", versions) + " in " + classes.size() + " classes");
     }
 
     private static final class FailureHandler extends Handler {

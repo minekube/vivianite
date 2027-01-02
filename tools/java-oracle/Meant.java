@@ -509,10 +509,18 @@ final class Meant {
     }
 
     private void team(final ByteBuf packet) {
-        Types.STRING.write(packet, "team");
+        team(packet, "team", new String[0]);
+    }
+
+    void team(final ByteBuf packet, final String name, final String[] entries) {
+        Types.STRING.write(packet, name);
         final int action = random.nextInt(5);
         packet.writeByte(action);
-        if (action != 0 && action != 2) return;
+        if (action == 0 || action == 2) about(packet);
+        if (action != 1 && action != 2 && (entries.length > 0 || action == 0)) Types.STRING_ARRAY.write(packet, entries);
+    }
+
+    private void about(final ByteBuf packet) {
         text(packet);
         packet.writeByte(random.nextInt(4));
         if (server.olderThan(ProtocolVersion.v1_21_5)) {
@@ -524,7 +532,6 @@ final class Meant {
         }
         text(packet);
         text(packet);
-        if (action == 0) number(packet, 0);
     }
 
     private void chat(final ByteBuf packet) {

@@ -1,6 +1,7 @@
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.nbt.tag.Tag;
 import com.viaversion.viaversion.api.minecraft.entitydata.EntityData;
+import com.viaversion.viaversion.api.minecraft.item.Item;
 import com.viaversion.viaversion.api.minecraft.item.data.BlockStateProperties;
 import com.viaversion.viaversion.util.Copyable;
 import java.util.ArrayList;
@@ -17,6 +18,17 @@ public final class Repairs {
         final List<EntityData> copies = new ArrayList<>();
         for (final EntityData it : all) copies.add(new EntityData(it.id(), it.dataType(), it.value() instanceof final Tag tag ? tag.copy() : Copyable.copy(it.value())));
         return copies;
+    }
+
+    /** What an entity wears, in the same order */
+    public static Map<Byte, Item> copy(final Map<Byte, Item> worn) {
+        final Map<Byte, Item> copies = new HashMap<>();
+        worn.forEach((slot, item) -> copies.put(slot, copy(item)));
+        return copies;
+    }
+
+    public static Item copy(final Item item) {
+        return item == null ? null : item.copy();
     }
 
     /** Registries that later steps can change without changing those that are kept */

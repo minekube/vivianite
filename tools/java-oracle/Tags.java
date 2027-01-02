@@ -597,9 +597,11 @@ final class Tags {
         if (before1_20_5 != null && random.nextBoolean()) return (CompoundTag) before1_20_5.block(2).get();
         final Supplier<Tag> text = isOld ? () -> new StringTag(new Json(random).of(text(2).get())) : text(2);
         final var side = (Supplier<Tag>) () -> compound("messages", list(text), "filtered_messages", list(text), "color", word("black"), "has_glowing_text", bool());
+        // Servers before 1.20 also have lines with nothing in them
+        final Supplier<Tag> line = isOld ? either(text, plain("", "null", " ", "null ", "\"\"")) : text;
         return switch (type.substring(type.indexOf(':') + 1)) {
             case "sign", "hanging_sign" -> oneIn(2) ? compound("front_text", side, "back_text", side) // Before 1.20 only one side had a text
-                : compound("Text1", text, "Text2", text, "Text3", text, "Text4", text, "FilteredText1", text, "FilteredText3", text, "Color", word("black"), "GlowingText", bool());
+                : compound("Text1", text, "Text2", line, "Text3", text, "Text4", line, "FilteredText1", text, "FilteredText3", line, "Color", word("black"), "GlowingText", bool());
             case "beacon" -> { // Numbers before 1.20.2
                 final CompoundTag tag = compound("primary_effect", word("speed", "haste", "luck"), "secondary_effect", word("regeneration", "a"), "Levels", (Supplier<Tag>) this::number);
                 if (oneIn(2)) tag.put("Primary", oneIn(4) ? number() : new com.viaversion.nbt.tag.IntTag(random.nextInt(36)));

@@ -197,11 +197,12 @@ final class Session extends UserConnectionImpl {
         events.clear();
         if (direction == null) return ticks(Byte.toUnsignedInt(packet[0]) << 8 | Byte.toUnsignedInt(packet[1]));
         sortEntities();
-        final ByteBuf buffer = Unpooled.buffer().writeBytes(packet);
+        ByteBuf buffer = Unpooled.buffer().writeBytes(packet);
         try {
             if (shouldTransformPacket()) {
-                if (direction == Direction.CLIENTBOUND) transformClientbound(buffer, Cancelled::new);
-                else transformServerbound(buffer, Cancelled::new);
+                // It is the connection of a client, where packets to it come in
+                buffer = direction == Direction.CLIENTBOUND ? transformIncoming(buffer.alloc(), buffer, Cancelled::new)
+                    : transformOutgoing(buffer.alloc(), buffer, Cancelled::new);
             }
             events.add(new Object[]{"=pass", ByteBufUtil.getBytes(buffer)});
         } catch (final Cancelled e) {

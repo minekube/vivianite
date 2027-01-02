@@ -1,5 +1,6 @@
 import com.viaversion.nbt.tag.ByteTag;
 import com.viaversion.nbt.tag.CompoundTag;
+import com.viaversion.nbt.tag.FloatTag;
 import com.viaversion.nbt.tag.IntArrayTag;
 import com.viaversion.nbt.tag.IntTag;
 import com.viaversion.nbt.tag.ListTag;
@@ -283,7 +284,8 @@ final class Before1_20_5 {
                     particle.put("options", options);
                     effects.put("particle", particle);
                 }
-                final CompoundTag tag = tags.compound("temperature", number());
+                // Around those at which a step makes it a bit colder
+                final CompoundTag tag = tags.compound("temperature", tags.either(number(), () -> new FloatTag(tags.any(0.15F, 0.16F, 0.2F, 0.25F, 0.3F, 0.46F, 0.47F, 0.5F))));
                 // Another word for it since 1.19.4
                 if (!tags.oneIn(400)) tag.putString("precipitation", tags.any("none", "rain", "snow"));
                 if (!tags.oneIn(400)) tag.putBoolean("has_precipitation", tags.oneIn(2));

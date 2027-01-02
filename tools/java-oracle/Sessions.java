@@ -1,5 +1,6 @@
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viabackwards.protocol.v1_21_2to1_21.Protocol1_21_2To1_21;
+import com.viaversion.viabackwards.protocol.v26_3to26_2.Protocol26_3To26_2;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.Protocol1_21_6To1_21_5;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ChestDialogStorage;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ClickEvents;
@@ -240,8 +241,6 @@ final class Sessions {
         if (!invented(played, Direction.SERVERBOUND, 0, null)) return; // Hello
         for (int i = random.nextInt(4); i > 0; i--) {
             final var type = random.nextBoolean() ? ClientboundLoginPackets.LOGIN_DISCONNECT : LOGIN.get(random.nextInt(LOGIN.size()));
-            // Java can't take an older client to such a server with it, decision 152
-            if (type == ClientboundLoginPackets.LOGIN_COMPRESSION && client.olderThan(ProtocolVersion.v26_4) && server.newerThanOrEqualTo(ProtocolVersion.v26_4)) continue;
             if (!login(played, type)) return;
         }
         if (!invented(played, Direction.CLIENTBOUND, 2, null, player())) return; // Login finished
@@ -683,7 +682,8 @@ final class Sessions {
     /** The player walks, jumps, sneaks and steers a boat. Around 1.21.2 clients began to say more about that. */
     private boolean moves(final List<Packet> played) {
         final var steps = manager.getProtocolPath(client, server).stream().map(it -> it.protocol()).toList();
-        if (steps.stream().noneMatch(it -> it instanceof Protocol1_21_2To1_21 || it instanceof Protocol1_21To1_21_2)) return true;
+        final boolean isWaited = client.equalTo(ProtocolVersion.v1_21_2) && steps.stream().anyMatch(it -> it instanceof Protocol26_3To26_2);
+        if (!isWaited && steps.stream().noneMatch(it -> it instanceof Protocol1_21_2To1_21 || it instanceof Protocol1_21To1_21_2)) return true;
         final var toClient = serverProtocol().getPacketTypesProvider();
         final var toServer = clientProtocol().getPacketTypesProvider();
         final double[] at = {random.nextInt(-100, 100), 64, random.nextInt(-100, 100)};
@@ -1312,6 +1312,14 @@ final class Sessions {
                 Types.VAR_INT.writePrimitive(data, profile);
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
             }
+        }
+        // The teams that it is in
+        for (int i = profile == null ? 0 : random.nextInt(7); i > 0; i--) {
+            final ByteBuf team = Unpooled.buffer();
+            final String[] entries = random.ints(random.nextInt(4), 101, 101 + Meant.ENTITIES)
+                .mapToObj(it -> random.nextInt(8) == 0 ? "player" : new java.util.UUID(1, it).toString()).toArray(String[]::new);
+            meant.team(team, random.nextInt(3) == 0 ? "other" : "team", entries);
+            if (!toClient(played, List.of(packet(types.unmappedClientboundType(State.PLAY, "SET_PLAYER_TEAM")).writeBytes(team)))) return false;
         }
         return true;
     }
