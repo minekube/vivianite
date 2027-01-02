@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/minekube/vivianite/compare/v0.1.1...v0.1.2) (2027-01-02)
+
+
+### Ported from ViaVersion
+
+* 26.1 to 1.21.11, 1.21.11 to 1.21.9 and 1.21.2 to 1.21 - registry data of ViaBackwards eb6da905 ([#7](https://github.com/minekube/vivianite/issues/7)) ([f6638bb](https://github.com/minekube/vivianite/commit/f6638bbbad547f35b8cf284089ae1de85cacb22f))
+
 ## [0.1.1](https://github.com/minekube/vivianite/compare/v0.1.0...v0.1.1) (2027-01-02)
 
 
