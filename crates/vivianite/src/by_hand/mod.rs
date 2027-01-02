@@ -54,6 +54,7 @@ pub(crate) mod v1_9_1_to_1_9_3;
 pub(crate) mod v1_9_3_to_1_10;
 pub(crate) mod v1_9_3_to_1_9_1;
 pub(crate) mod v1_9_to_1_8;
+pub(crate) mod v26_1_to_1_21_11;
 pub(crate) mod v26_1_to_26_2;
 pub(crate) mod v26_2_to_26_1;
 pub(crate) mod v26_2_to_26_3;

@@ -474,14 +474,24 @@ fn handle_biome_sounds(rules: Rules, biome: &mut Compound) -> Result<(), Error> 
     for name in ["mood_sound", "additions_sound", "music"] {
         handle_sound(rules, compound(effects, name), "sound");
     }
+    for music in compounds(effects, "music").into_iter().flatten() {
+        handle_sound(rules, compound(music, "data"), "sound");
+    }
     handle_sound(rules, Some(effects), "ambient_sound");
     let Some(attributes) = compound(biome, "attributes") else { return Ok(()) };
     if let Some(music) = nbt::find_compound(attributes, "audio/background_music") {
-        handle_sound(rules, compound(music, "default"), "sound");
+        for name in ["default", "creative", "underwater"] {
+            handle_sound(rules, compound(music, name), "sound");
+        }
     }
     if let Some(sounds) = nbt::find_compound(attributes, "audio/ambient_sounds") {
-        for name in ["loop", "mood", "additions"] {
-            handle_sound(rules, Some(sounds), name);
+        handle_sound(rules, Some(sounds), "loop");
+        // Additions are one or a list
+        for name in ["mood", "additions"] {
+            handle_sound(rules, compound(sounds, name), "sound");
+        }
+        for addition in compounds(sounds, "additions").into_iter().flatten() {
+            handle_sound(rules, Some(addition), "sound");
         }
     }
     Ok(())

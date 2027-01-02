@@ -188,6 +188,38 @@ final class Sessions {
         }
     }
 
+    /** What {@link Registries} has, in front of a world, as clients before 1.20.2 get all registries together with it */
+    static void writeRegistries(final Path file, final ProtocolManager manager, final String client, final String server) throws Exception {
+        try (var out = new Answers(file)) {
+            final var sessions = new Sessions(manager, ProtocolVersion.getClosest(client), ProtocolVersion.getClosest(server), out);
+            sessions.isSafe = true;
+            Settings.viaProxy(false);
+            for (final var registries : new Registries(sessions.tags, sessions.server).sessions()) {
+                if (!sessions.play(new ArrayList<>(), registries) && registries.stream().noneMatch(Registries.Registry::mayFail)) {
+                    throw new IllegalStateException("The registries for " + client + " on " + server + " ended with an error");
+                }
+            }
+        }
+    }
+
+    private boolean play(final List<Packet> played, final List<Registries.Registry> registries) {
+        out.line("session", client.getVersion(), server.getVersion());
+        if (!record(played, new Packet(Direction.SERVERBOUND, handshake(2))) || !invented(played, Direction.SERVERBOUND, 0, null)) return false;
+        if (!invented(played, Direction.CLIENTBOUND, 2, null, player())) return false;
+        if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2) && !invented(played, Direction.SERVERBOUND, 3, null)) return false;
+        final PacketType type = configuration(Direction.CLIENTBOUND, "REGISTRY_DATA");
+        final var dimensions = new RegistryEntry[]{new RegistryEntry("overworld", Tags.dimension(-64, 384)), new RegistryEntry("the_nether", Tags.dimension(0, 256)), new RegistryEntry("test:flat", Tags.dimension(0, 64))};
+        if (!record(played, new Packet(Direction.CLIENTBOUND, registry(type, "dimension_type", dimensions)))) return false;
+        for (final var it : registries) {
+            final byte[] packet = registry(type, it.name(), it.entries());
+            if (!record(played, new Packet(Direction.CLIENTBOUND, packet))) return false;
+        }
+        if (!finishConfiguration(played, Direction.CLIENTBOUND)) return false;
+        if (client.newerThanOrEqualTo(ProtocolVersion.v1_20_2) && !finishConfiguration(played, Direction.SERVERBOUND)) return false;
+        final PacketType login = serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, "LOGIN");
+        return invented(played, Direction.CLIENTBOUND, login.getId(), null, login(false));
+    }
+
     /** Whether these are the two sides of a step that looks at one of the settings of {@link Settings#viaProxy} */
     private boolean asksSettings() {
         final var path = manager.getProtocolPath(client, server);
@@ -1221,8 +1253,11 @@ final class Sessions {
         }
     }
 
+    /** Whether no packet is made up that fails */
+    private boolean isSafe;
+
     private boolean mayFail() {
-        return random.nextInt(30) == 0;
+        return !isSafe && random.nextInt(30) == 0;
     }
 
     private static ByteBuf packet(final PacketType type) {

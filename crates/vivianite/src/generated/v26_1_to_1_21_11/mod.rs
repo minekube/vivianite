@@ -8,6 +8,7 @@ pub(crate) mod entity_packet_rewriter26_1;
 pub(crate) mod particle_rewriter;
 pub(crate) mod protocol26_1_to1_21_11;
 pub(crate) mod protocol_storables26_1;
+pub(crate) mod registry_data_rewriter26_1;
 
 use crate::java::prelude::*;
 
@@ -221,6 +222,11 @@ impl Rewriters for Own {
         if let Some(tag) = &mut entity.tag {
             rewriter::block::handle_block_entity_1_21_5(RULES, context, entity.of_type, tag)?
         }
+        Ok(())
+    }
+
+    fn enchantment_term(&self, _: Rules, term: &mut Compound) -> Result<(), Error> {
+        crate::generated::v26_1_to_1_21_11::registry_data_rewriter26_1::update_enchantment_term(term)?;
         Ok(())
     }
 

@@ -11,7 +11,7 @@
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsFullStructuredItemRewriter.java": "30395d60351dac9a4c272f167885c11c7b5453a1",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsItemRewriter.java": "be07cdb60ed67b6535e1f1c42a3d48d7bcc64d6d",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsItemRewriterBase.java": "afa10f2ce2a8739e7450f61c77a008ce371334f5",
-  "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsRegistryRewriter.java": "f08717e7646e66dcdf856adbb8528c2ba2c45b5e",
+  "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/BackwardsRegistryRewriter.java": "d9caa8cb0a33d23a1d8291d11a6dbe9cd0df9704",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/EnchantmentRewriter.java": "032c5b07794591b087653308e46b9598f298734a",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/LegacyBlockItemRewriter.java": "e04e16fc609a9514423124b7831220ace7c01335",
   "ViaBackwards/common/src/main/java/com/viaversion/viabackwards/api/rewriters/LegacyEnchantmentRewriter.java": "582913bbff779d951f76e16b614ce3ccba60fb93",

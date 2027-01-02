@@ -1026,7 +1026,10 @@ export class Vivianite implements World {
     for (let at = given.length - others.length; at < given.length; at++) {
       const root = /^&mut \*?(\w+)$/.exec(given[at]!)?.[1];
       if (root) for (let index = given.length - others.length; index < given.length; index++) if (index !== at && !given[index]!.startsWith("&") && isUsed(given[index]!, root)) {
-        first.push(`let given_${index} = ${given[index]};`);
+        // What is only a part of a text needs the whole one for as long
+        const [, part, whole] = /^(strip_minecraft_namespace)\(&\*(.+)\)$/.exec(given[index]!) ?? [];
+        if (part) first.push(`let whole_${index} = ${whole};`);
+        first.push(`let given_${index} = ${part ? `${part}(&whole_${index})` : given[index]};`);
         given[index] = `given_${index}`;
       }
     }
