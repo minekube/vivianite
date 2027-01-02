@@ -36,6 +36,7 @@ final class Tags {
     private static final String[] VARIANTS = {"cold", "temperate", "warm", "tabby", "black", "red", "siamese", "british_shorthair", "calico", "persian", "ragdoll", "white", "jellie", "all_black"};
     private final RandomGenerator random;
     private int left;
+    private final Supplier<Tag> effects = plain("minecraft:freezing", "freezing", "speed", "minecraft:oozing", "wind_charged", "breath_of_the_nautilus", "a");
     private boolean isOld;
     final Names items = new Names(), blocks = new Names(), entities = new Names(), sounds = new Names(), particles = new Names(),
         attributes = new Names(), blockEntities = new Names(), components = new Names(), translations = new Names(), environment = new Names();
@@ -340,6 +341,7 @@ final class Tags {
             "~food", (Supplier<Tag>) () -> compound("nutrition", (Supplier<Tag>) this::number, "using_converts_to", oldItem(depth - 1), "eat_seconds", (Supplier<Tag>) this::number,
                 "effects", list(() -> compound("probability", (Supplier<Tag>) this::number))),
             "~instrument", (Supplier<Tag>) () -> compound("sound_event", of(sounds), "range", (Supplier<Tag>) this::number),
+            "~potion_contents", either(plain("minecraft:freezing", "long_freezing", "swiftness", "minecraft:oozing", "a"), () -> compound("potion", plain("minecraft:freezing", "long_freezing", "swiftness", "minecraft:oozing", "a"), "custom_effects", list(() -> compound("id", effects)))), "~suspicious_stew_effects", list(() -> compound("id", effects)), "~death_protection", (Supplier<Tag>) CompoundTag::new,
             "~use_remainder", oldItem(depth - 1), "~bundle_contents", list(oldItem(depth - 1)),
         };
         return () -> {
@@ -382,6 +384,7 @@ final class Tags {
             "~jukebox_playable", either(plain("cat"), () -> compound("sound_event", sound)), "~instrument", (Supplier<Tag>) () -> compound("sound_event", sound),
             "~entity_data", (Supplier<Tag>) () -> compound("id", of(entities)), "~block_entity_data", (Supplier<Tag>) () -> compound("id", of(blockEntities)),
             "~tooltip_display", (Supplier<Tag>) () -> compound("hidden_components", list(of(components)), "hide_tooltip", (Supplier<Tag>) this::number),
+            "~potion_contents", either(plain("minecraft:freezing", "long_freezing", "swiftness", "minecraft:oozing", "a"), () -> compound("potion", plain("minecraft:freezing", "long_freezing", "swiftness", "minecraft:oozing", "a"), "custom_effects", list(() -> compound("id", effects)))), "~suspicious_stew_effects", list(() -> compound("id", effects)), "~death_protection", (Supplier<Tag>) CompoundTag::new,
             "~lock", (Supplier<Tag>) CompoundTag::new, "~debug_stick_state", (Supplier<Tag>) CompoundTag::new, "~equippable", (Supplier<Tag>) CompoundTag::new,
             "~consumable", (Supplier<Tag>) CompoundTag::new, "~tool", (Supplier<Tag>) CompoundTag::new, "~block_transformer", plain("a"),
             "~note_block_sound", of(sounds), "~dispense_behavior", list(CompoundTag::new), "~damage", (Supplier<Tag>) this::number, "~damage", (Supplier<Tag>) this::number,
@@ -472,11 +475,12 @@ final class Tags {
         final Supplier<Tag> type = either(of(entities), either(plain("#a", "#minecraft:b"), list(of(entities)))), inside = entityPredicate(depth - 1);
         return () -> compound("type", type, "entity_type", type, "vehicle", inside, "passenger", inside, "targeted_entity", inside, "source_entity", inside, "direct_entity", inside,
             "tags", list(() -> compound("id", plain("#a", "#minecraft:b"), "expected", bool())),
-            "type_specific", (Supplier<Tag>) () -> compound("type", word("player", "slime", "sheep", "lightning", "a"), "size", (Supplier<Tag>) this::number));
+            "~effects", (Supplier<Tag>) () -> compound("minecraft:freezing", (Supplier<Tag>) CompoundTag::new, "speed", (Supplier<Tag>) CompoundTag::new, "oozing", (Supplier<Tag>) CompoundTag::new), "type_specific", (Supplier<Tag>) () -> compound("type", word("player", "slime", "sheep", "lightning", "a"), "size", (Supplier<Tag>) this::number));
     }
 
     private Supplier<Tag> effect(final int depth) {
-        return () -> typed("type", word("attribute", "spawn_particles", "replace_disk", "replace_block", "play_sound", "all_of", "a"),
+        return () -> typed("type", word("attribute", "spawn_particles", "replace_disk", "replace_block", "play_sound", "all_of", "apply_mob_effect", "a"),
+            "to_apply", either(effects, list(effects)),
             "attribute", of(attributes), "particle", particle(), "block_state", provider(1), "sound", either(of(sounds), list(of(sounds))),
             "effects", depth > 0 ? list(effect(depth - 1)) : (Supplier<Tag>) CompoundTag::new);
     }

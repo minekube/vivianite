@@ -585,7 +585,13 @@ final class Meant {
     }
 
     private void tags(final ByteBuf packet) {
+        number(packet, 3);
+        Types.STRING.write(packet, "minecraft:block");
         number(packet, 2);
+        for (final String name : new String[]{"minecraft:planks", "test:all"}) {
+            Types.STRING.write(packet, name);
+            number(packet, 2, random.nextInt(900), random.nextInt(900));
+        }
         Types.STRING.write(packet, "minecraft:fluid");
         number(packet, 2);
         for (final String name : new String[]{"minecraft:water", "test:all"}) {

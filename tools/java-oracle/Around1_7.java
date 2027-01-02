@@ -111,6 +111,18 @@ final class Around1_7 {
                 RewindTypes.ENTITY_DATA_LIST1_7.write(packet, List.of());
                 continue;
             }
+            if (random.nextInt(3) == 0) {
+                final var tag = any(List.of("{SkullOwner:{Id:'00000000-0000-0001-0000-000000000002',Name:'a'}}", "{SkullOwner:{Id:'a'}}", "{SkullOwner:'a'}", "{a:1,SkullOwner:{Name:'b'},b:2}",
+                    "{'VV|Protocol1_7_6_10To1_7_2_5|SkullOwner':{Name:'a'},SkullOwner:'a'}"));
+                final var head = new DataItem(random.nextInt(6) == 0 ? 1 : 397, (byte) 1, (short) 3, random.nextInt(8) == 0 ? null : SNBT.deserializeCompoundTag(tag));
+                switch (random.nextInt(4)) {
+                    case 0 -> RewindTypes.COMPRESSED_NBT_ITEM.write(toClient("CONTAINER_SET_SLOT").writeByte(0).writeShort(1), head);
+                    case 1 -> RewindTypes.COMPRESSED_NBT_ITEM_ARRAY.write(toClient("CONTAINER_SET_CONTENT").writeByte(0), new Item[]{null, head, head.copy()});
+                    case 2 -> RewindTypes.COMPRESSED_NBT_ITEM.write(toServer("CONTAINER_CLICK").writeByte(0).writeShort(1).writeByte(0).writeShort(1).writeByte(0), head);
+                    default -> RewindTypes.COMPRESSED_NBT_ITEM.write(toServer("SET_CREATIVE_MODE_SLOT").writeShort(1), head);
+                }
+                continue;
+            }
             final var packet = toClient("SET_PLAYER_TEAM");
             Types.STRING.write(packet, "a");
             final int mode = random.nextInt(5);
@@ -209,6 +221,19 @@ final class Around1_7 {
             final var moved = toClient("TELEPORT_ENTITY");
             number(moved, THING);
             place(moved).writeByte(3).writeByte(any(List.of(-128, 4))).writeBoolean(true);
+        }
+        // A map lies in its frame in another way than all else
+        final var frame = toClient("ADD_ENTITY");
+        number(frame, THING);
+        place(frame.writeByte(71)).writeByte(0).writeByte(64).writeInt(1);
+        frame.writeShort(1).writeShort(2).writeShort(3);
+        for (int i = random.nextInt(1, 6); i > 0; i--) {
+            final var said = new ArrayList<EntityData>();
+            if (random.nextInt(3) > 0) said.add(new EntityData(8, EntityDataTypes1_8.ITEM, new DataItem(any(List.of(358, 358, 1)), (byte) 1, null)));
+            if (random.nextInt(3) > 0) said.add(new EntityData(9, EntityDataTypes1_8.BYTE, (byte) random.nextInt(8)));
+            final var data = toClient("SET_ENTITY_DATA");
+            number(data, THING);
+            Types.ENTITY_DATA_LIST1_8.write(data, said);
         }
         // Mobs that 1.7 doesn't know
         final var packet = toClient("ADD_MOB");
@@ -358,7 +383,7 @@ final class Around1_7 {
         packet.writeByte(mode);
         if (mode == 0 || mode == 2) {
             for (final String it : List.of("team", "\u00a7a", "\u00a7b suffix")) Types.STRING.write(packet, it);
-            Types.STRING.write(packet.writeByte(random.nextInt(4)), any(List.of("always", "never", "Never", "hideForOtherTeams")));
+            Types.STRING.write(packet.writeByte(random.nextInt(4)), any(List.of("always", "never", "Never", "hideForOtherTeams", "hideForOwnTeam")));
             packet.writeByte(random.nextInt(-1, 4));
         }
         if (mode == 0 || mode > 2) {
@@ -666,7 +691,7 @@ final class Around1_7 {
                     number(packet.writeByte(1).writeByte(2), random.nextInt(200));
                 }
                 case 4 -> {
-                    final var packet = toClient("LEVEL_EVENT").writeInt(any(List.of(2001, 2001, 1003, 2002, 1005)));
+                    final var packet = toClient("LEVEL_EVENT").writeInt(any(List.of(2001, 2001, 1003, 2002, 1005, 1006)));
                     Types.BLOCK_POSITION1_8.write(packet, near());
                     packet.writeInt(random.nextInt(20) << 12 | random.nextInt(200)).writeBoolean(random.nextBoolean());
                 }
@@ -694,7 +719,8 @@ final class Around1_7 {
                 default -> {
                     final var packet = toClient("BLOCK_ENTITY_DATA");
                     Types.BLOCK_POSITION1_8.write(packet, near());
-                    Types.NAMED_COMPOUND_TAG.write(packet.writeByte(4), SNBT.deserializeCompoundTag(any(List.of("{id:'Skull',SkullType:3b,Owner:{Id:'00000000-0000-0001-0000-000000000002',Name:'a'}}", "{id:'Skull'}", "{id:'Banner',Base:1}", "{}"))));
+                    final boolean isSpawner = random.nextInt(3) == 0;
+                    Types.NAMED_COMPOUND_TAG.write(packet.writeByte(isSpawner ? 1 : 4), SNBT.deserializeCompoundTag(isSpawner ? "{EntityId:'" + any(List.of("Guardian", "Endermite", "Rabbit", "ArmorStand", "Pig")) + "'}" : any(List.of("{id:'Skull',SkullType:3b,Owner:{Id:'00000000-0000-0001-0000-000000000002',Name:'a'}}", "{id:'Skull'}", "{id:'Banner',Base:1}", "{}"))));
                 }
             }
         }

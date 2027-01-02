@@ -25,7 +25,7 @@ and all platform code (Bukkit, Velocity, Bungee, Fabric, Sponge) are out of scop
 **102 protocol steps** (50 up, 49 down, 3 of ViaRewind) are 779 of these files and 105,141 lines. [steps.md](steps.md) lists each one
 with its size and how many packets it reads. The other 80,000 lines are the shared layer: types, items, entities, chunks, rewriters.
 
-The five largest steps are 29 % of all step code: 1.12.2 to 1.13 (7,713 lines), 1.20.3 to 1.20.5 (7,387), 1.8 to 1.7 (5,473),
+The five largest steps are 28 % of all step code: 1.12.2 to 1.13 (7,713 lines), 1.20.3 to 1.20.5 (7,387), 1.8 to 1.7 (5,473),
 1.8 to 1.9 (5,468) and 1.9 to 1.8 (4,010). 21 of the 102 steps have fewer than 100 lines.
 
 Data: 128 files, 1.32 MB, of which 446 KB are one JSON of translations.
