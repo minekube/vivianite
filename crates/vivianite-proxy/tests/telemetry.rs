@@ -9,6 +9,7 @@ use common::*;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpSocket;
 use vivianite::ProtocolVersion as Version;
 use vivianite::packets::{clientbound_configuration_1_21, clientbound_play_1_21_2, serverbound_configuration_1_20_5};
 use vivianite_proxy::telemetry::Running;
@@ -187,8 +188,11 @@ async fn why_a_login_has_failed() {
     let mut asked = accept(&server).await;
     asked.next().await.unwrap();
     drop((status, asked));
-    drop(server);
-    let mut late = start(Version::V1_21).await;
+    // Nobody listens there. The port is taken all the same, or the server of another test could get it.
+    let closed = TcpSocket::new_v4().unwrap();
+    closed.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let mut late = client(&start_before(closed.local_addr().unwrap(), "1.21.4", Some(&running)).await).await;
+    late.send(&handshake(Version::V1_21, "gate", 1, 2)).await;
     while late.next().await.is_some() {}
     running.stop().await;
 

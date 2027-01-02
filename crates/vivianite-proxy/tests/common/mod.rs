@@ -6,6 +6,7 @@ pub mod collector;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use std::io::{Read, Write};
+use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use vivianite::ProtocolVersion as Version;
@@ -106,13 +107,18 @@ pub async fn start(version: &str) -> (String, TcpListener) {
 
 pub async fn start_with(version: &str, telemetry: Option<&Running>) -> (String, TcpListener) {
     let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let config = format!(r#"{{"backends":[{{"name":"lobby","address":"{}","version":"{version}"}}]}}"#, server.local_addr().unwrap());
+    (start_before(server.local_addr().unwrap(), version, telemetry).await, server)
+}
+
+/// The address of the program, which goes to this server
+pub async fn start_before(server: SocketAddr, version: &str, telemetry: Option<&Running>) -> String {
+    let config = format!(r#"{{"backends":[{{"name":"lobby","address":"{server}","version":"{version}"}}]}}"#);
     let config = Config::parse(&config).unwrap();
     let mut listeners = vivianite_proxy::listen(config, telemetry.map(Running::telemetry)).await.unwrap();
     let listener = listeners.pop().unwrap();
     let address = listener.address().unwrap().to_string();
     tokio::spawn(listener.run());
-    (address, server)
+    address
 }
 
 pub async fn client(address: &str) -> Peer {
