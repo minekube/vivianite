@@ -20,7 +20,7 @@ and [ViaRewind](https://github.com/ViaVersion/ViaRewind), ported to Rust: the sa
 </p>
 
 <p align="center">
-  <a href="https://gate.minekube.com/guide/multi-version"><img src="docs/images/get-gate.svg" alt="Turn it on in Gate, it is built in" width="142"></a>
+  <a href="https://connect.minekube.com/gate/multi-version"><img src="docs/images/get-gate.svg" alt="Turn it on in Gate, it is built in" width="142"></a>
   <a href="https://github.com/minekube/vivianite/pkgs/container/vivianite"><img src="docs/images/get-container.svg" alt="The container for amd64 and arm64" width="142"></a>
   <br>
   <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64-musl"><img src="docs/images/get-linux-amd64.svg" alt="Download the program for Linux on amd64" width="142"></a>
@@ -33,10 +33,12 @@ and [ViaRewind](https://github.com/ViaVersion/ViaRewind), ported to Rust: the sa
   Linux with glibc: <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-amd64">amd64</a>, <a href="https://github.com/minekube/vivianite/releases/latest/download/vivianite-linux-arm64">arm64</a> · <a href="https://github.com/minekube/vivianite/releases/latest">All files of the latest release</a> · <a href="https://github.com/minekube/vivianite/releases/latest/download/SHA256SUMS">Checksums</a>
 </p>
 
+https://github.com/user-attachments/assets/8106ebad-3531-4a60-80f4-1b3f9224afae
+
 ## Why Vivianite
 
 - **It is small.** Without players it needs about 6 MB, so one can stand in front of each server. There is no heap size to choose.
-- **It is one file.** Start it on Linux, macOS or Windows, or let [Gate](https://gate.minekube.com/guide/multi-version) do that, which has it built in from 0.89.0 on.
+- **It is one file.** Start it on Linux, macOS or Windows, or let [Gate](https://connect.minekube.com/gate/multi-version) do that, which has it built in from 0.89.0 on.
 - **It is still ViaVersion.** Every rule comes from the Java source of these projects, and most of the Rust is [generated from it](docs/how-it-works.md#rust-that-java-wrote).
   Nobody guessed what a packet should look like.
 - **It is proven against the original.** The running Java gets the same packets, and has to give the same bytes, for each of the 102 steps between two versions.
@@ -75,7 +77,7 @@ Less is better. Clients of 1.21.4 play on a server of 26.3: what a real client a
 
 ## Quick start
 
-**In [Gate](https://gate.minekube.com/guide/multi-version)** it is built in from 0.89.0 on. Turn it on in the config, and Gate downloads Vivianite and starts it:
+**In [Gate](https://connect.minekube.com/gate/multi-version)** it is built in from 0.89.0 on. Turn it on in the config, and Gate downloads Vivianite and starts it:
 
 ```yaml
 config:
