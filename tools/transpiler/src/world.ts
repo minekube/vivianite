@@ -714,7 +714,7 @@ export class Vivianite implements World {
     const known = this.program.classes.get(erased(type));
     if (known && this.life(known) === "stored") return { how: "context", symbol: "stored" };
     // The connection has it, so whoever is given the connection finds it there
-    if (known && this.ofEntities.has(known.name) && method.sig.some((it) => this.program.is(it, USER) || this.program.is(it, WRAPPER))) return { how: "noted", rust: this.types.of(type)!.rust };
+    if (known && this.ofEntities.has(known.name) && (method.sig.some((it) => this.program.is(it, USER) || this.program.is(it, WRAPPER)) || this.known.byHand.get(`${stepOf(method.of.file) ? stepModule(stepOf(method.of.file)!) : "api"} ${method.of.simple}.${method.name}/${method.sig.length}`)?.takesContext)) return { how: "noted", rust: this.types.of(type)!.rust };
     if (/^java\.util\.function\./.test(type)) return { how: "function" };
     if (is(TYPE)) return { how: "type" };
     if (type === BUFFER) return { how: "buffer", isOutput: [...walk(method.node.body ?? method.node)].some((it) => it.k === "call" && /^write/.test(it.n!)) };
@@ -1196,7 +1196,7 @@ export class Vivianite implements World {
     const isNothing = node.t === "void" || inPlace !== null;
     const optional = !isNothing && this.optionalResult(method);
     // An entity is found by its id
-    const type = isNothing ? null : simple(node.t!) === "TrackedEntity" ? { kind: "copy" as const, rust: "i32" } : (this.types.of(node.t!) ?? refuse(node, `the type ${simple(node.t!)}`));
+    const type = isNothing ? null : simple(node.t!) === "TrackedEntity" ? { kind: "copy" as const, rust: "i32" } : simple(node.t!) === "PacketWrapper" ? { kind: "object" as const, rust: "Wrapper<'static>" } : (this.types.of(node.t!) ?? refuse(node, `the type ${simple(node.t!)}`));
     if (type?.kind === "symbol") return refuse(node, `${simple(node.t!)} as a result`);
     const around: Around = { of: method.of, step, dynamic: selfClass.name, self, context, isRegistering, target: { label: null, used: false, type: node.t!, optional, inPlace, isPart: part !== null } };
     const body = new Body(this, around);
@@ -1218,6 +1218,8 @@ export class Vivianite implements World {
   }
 
   readonly usedByHand = new Map<ByHand, Node>();
+  /** What else the same function by hand stands for: it has to be the same Java */
+  readonly sharedByHand: [ByHand, Node][] = [];
   /** The types of data of entities that a step leaves as they are, and the version that they are of */
   readonly keptTypes = new Map<Step, { ids: string[]; of: string }>();
   /** The methods that are translated right now, the innermost last */
@@ -1547,8 +1549,10 @@ quotable_string: |_, wrapper, context| {\n${quotable};\nOk(())\n},
     // The same name can be in two states and in both directions
     const list = typeof of === "string" ? "" : simple(String(of.o ?? of.t ?? ""));
     const packet = typeof of === "string" ? of : of.n ?? "";
-    const own = (/Configuration/.test(list) ? known(`CONFIGURATION/${packet}`) : undefined) ?? (/^Serverbound/.test(list) ? known(`SERVERBOUND/${packet}`) : undefined) ?? known(packet);
+    const own = (/Configuration/.test(list) ? known(`CONFIGURATION/${packet}`) : undefined) ?? (/^(Client|Server)bound/.test(list) ? known(`${/^Client/.test(list) ? "CLIENTBOUND" : "SERVERBOUND"}/${packet}`) : undefined) ?? known(packet);
     if (own) {
+      const other = this.usedByHand.get(own);
+      if (other && other !== node) this.sharedByHand.push([own, other]);
       this.usedByHand.set(own, node);
       return `${own.path}::${own.name}`;
     }
@@ -2690,6 +2694,8 @@ ${inner.code}.write(output, &it)
     if (name === "entityDataTypes") return { code: receiver.code, type: /^[A-Z]$/.test(node.t!) ? (typeArguments(receiver.type)[1] ?? node.t!) : node.t!, mode: "symbol", symbol: "entity data types" };
     const types: Record<string, string> = { particle: "particle", particles: "particles", item: "item", itemArray: "items", entityDataList: "entity_data", optionalItem: "optional_item",
       itemTemplate: "template", itemTemplateArray: "templates", itemCost: "cost", optionalItemCost: "optional_cost", lengthPrefixedItem: "length_prefixed" };
+    // `fill`, which the tables of the versions have done
+    if (name === "structuredData") return { code: "", type: node.t!, mode: "symbol", symbol: "the components of a version" };
     if (name === "structuredDataKeys") return { code: "", type: node.t!, mode: "symbol", symbol: "keys", rust: simple(receiver.type) };
     if (name === "optionalItemTemplate") return { code: `&${receiver.code}.${simple(receiver.type) === "Types26_1" ? "optional_template" : /^Types1/.test(simple(receiver.type)) ? "item" : refuse(node, "the items of an unknown version")}`, type: node.t!, mode: "symbol", symbol: "type" };
     const code = types[name] ?? refuse(node, `the type ${name} of a version`);

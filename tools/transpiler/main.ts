@@ -222,6 +222,7 @@ const checkByHand = (world: Vivianite, known: Known) => Effect.gen(function* () 
     const node = world.usedByHand.get(it) ?? world.methodOf(title);
     if (!node) problems.push(`${title} stands for nothing`);
     else if (content(node) !== it.content) problems.push(`${title}: the Java is #${content(node)}`);
+    for (const [own, other] of world.sharedByHand) if (own === it && content(other) !== it.content) problems.push(`${title}: stands for other Java too, #${content(other)}`);
   }
   if (problems.length > 0) yield* new TranspilerError({ message: problems.join("\n") });
 });

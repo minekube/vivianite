@@ -109,8 +109,9 @@ pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::tagged(&TYPES_$
     const [keys, entities] = (field.init.args as Node[]).map((it) => [...walk(it)].map((one) => one.o ?? one.t ?? "").find((one) => /(StructuredDataKeys|EntityDataTypes)\d/.test(simple(one))) ?? refuse(field, `what ${version} is made of`));
     const hasTemplates = simple(field.init.t ?? "") === "Types26_1";
     const own = this.keys(keys!, hasTemplates, field);
-    const { protocol, fill } = this.filledIn(version, field);
-    const components = [...own, ...this.filled(fill)];
+    const protocol = this.filledIn(version, field);
+    // Those with items in them come last, as they win over the others of the same name
+    const components = [...this.filled(version, field), ...own];
     for (const it of components) if (!this.components.has(it)) refuse(field, `the component ${it}`);
     const particles = this.particles(protocol, field);
     const chunk = CHUNKS.find(([since]) => versionNumber(version) >= versionNumber(since))?.[1] ?? refuse(field, `the chunks of ${version}`);
@@ -130,8 +131,8 @@ pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::new(&TYPES_${ve
       .map((it) => versionKey(this.program, keys, it, hasTemplates) ?? refuse(at, `the component ${it} of ${simple(keys)}`));
   }
 
-  /** The protocol that fills it, and where it does */
-  private filledIn(version: string, at: Node): { protocol: Class; fill: Node } {
+  /** The protocol that fills it */
+  private filledIn(version: string, at: Node): Class {
     for (const protocol of this.program.classes.values()) {
       if (!/^Protocol\d\w*$/.test(protocol.simple)) continue;
       const types = protocol.methods.find((it) => it.name === "mappedTypes");
@@ -139,19 +140,30 @@ pub(crate) static TYPES_${version}: VersionTypes = VersionTypes::new(&TYPES_${ve
       for (const method of protocol.methods) {
         if (!method.node.body) continue;
         for (const it of walk(method.node.body)) {
-          if (it.k !== "call" || it.n !== "filler" || !/^StructuredDataType$/.test(simple(it.o ?? ""))) continue;
+          if (it.k !== "call" || it.n !== "fill" || !/^StructuredDataType$/.test(simple(it.o ?? ""))) continue;
           const names = [...walk(it.of)];
-          if (names.some((one) => one.n === `V${version}`) || (isMapped && names.some((one) => one.n === "mappedTypes"))) return { protocol, fill: method.node.body };
+          if (names.some((one) => one.n === `V${version}`) || (isMapped && names.some((one) => one.n === "mappedTypes"))) return protocol;
         }
       }
     }
     return refuse(at, `where the components of ${version} are filled in`);
   }
 
-  private filled(body: Node): string[] {
-    const found: string[] = [];
-    for (const it of walk(body)) if (simple(it.o ?? "") === "StructuredDataKey" && it.s === "field") found.push(it.n!);
-    return found;
+  /**
+   * The newest key of each component that is as old as the version: `StructuredDataKey.get`. What the version doesn't have is among them,
+   * and is left out where the table with its names is known.
+   */
+  private filled(version: string, at: Node): string[] {
+    const newest = new Map<string, { key: string; since: number }>();
+    for (const [key, { init }] of this.program.classes.get(`${API}minecraft.data.StructuredDataKey`)!.fields) {
+      if (init?.k !== "call" || init.n !== "register") continue;
+      const [identifier, , since] = init.args as Node[];
+      if (typeof identifier?.c !== "string") return refuse(at, `the component ${key}`);
+      const first = versionNumber(since ? since.n!.slice(1) : "1_20_5");
+      const known = newest.get(identifier.c);
+      if (first <= versionNumber(version) && !(known && known.since > first)) newest.set(identifier.c, { key, since: first });
+    }
+    return newest.size > 0 ? [...newest.values()].map((it) => it.key) : refuse(at, "a version without components");
   }
 
   private particles(protocol: Class, at: Node): string {
