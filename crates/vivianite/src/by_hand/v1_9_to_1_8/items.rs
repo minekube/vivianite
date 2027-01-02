@@ -1,7 +1,7 @@
 //! Potions and spawn eggs have a number instead of a name in 1.8
 
 use crate::generated::v1_8_to_1_9::entity_ids1_8::{ENTITY_ID_TO_NAME, ENTITY_NAME_TO_ID};
-use crate::generated::v1_8_to_1_9::potion_id_mappings1_9::{POTION_NAME_TO_ID, potion_name_from_damage};
+use crate::generated::v1_8_to_1_9::potion_id_mappings1_9::{POTION_INDEX, POTION_NAME_TO_ID, potion_name_from_damage};
 use crate::generated::v1_9_to_1_8::RULES;
 use crate::generated::v1_9_to_1_8::potion_id_mappings1_8::POTION_NAME_INDEX;
 use crate::item::Item;
@@ -15,6 +15,7 @@ use crate::{Context, Error};
 // Needs: EntityIds1_8.ENTITY_ID_TO_NAME
 // Needs: EntityIds1_8.ENTITY_NAME_TO_ID
 // Needs: PotionIdMappings1_8.POTION_NAME_INDEX
+// Needs: PotionIdMappings1_9.POTION_INDEX
 // Needs: PotionIdMappings1_9.POTION_NAME_TO_ID
 // Needs: PotionIdMappings1_9.potionNameFromDamage/1
 
@@ -36,6 +37,11 @@ const SPAWN_EGG: i32 = 383;
 const POTION: i32 = 373;
 const SPLASH_POTION: i32 = 438;
 const LINGERING_POTION: i32 = 441;
+/// What 1.8 has in the data of potions that one drinks, and of those that one throws
+const DRINKABLE: i32 = 8192;
+/// What luck looks like, which 1.8 doesn't have
+const LEAPING: i32 = 8203;
+const SPLASH: i32 = 16384;
 const SHIELD: i32 = 442;
 const ELYTRA: i32 = 443;
 
@@ -46,7 +52,17 @@ fn own_display<'a>(tag: &'a mut Compound, no_display: &str) -> Result<&'a mut Co
     tag.compound_mut("display").ok_or(NULL.into())
 }
 
-// Instead of: BlockItemPacketRewriter1_9.handleItemToClient/2 #a6126068
+/// `SPLASH_MAPPINGS`: the potion that broke, as 1.8 has it in the data of the item
+// Instead of: PotionIdMappings1_8.getIdForSplash/1 #bf1f3d4e
+pub(crate) fn id_for_splash(id: i32) -> Result<i32, Error> {
+    const LUCK: i32 = 36;
+    if id == LUCK {
+        return Ok(LEAPING | SPLASH);
+    }
+    Ok(POTION_INDEX.iter().find(|it| it.1 == id && it.0 >= 0).map_or(0, |it| it.0) | SPLASH)
+}
+
+// Instead of: BlockItemPacketRewriter1_9.handleItemToClient/2 #7044c5b7
 pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, _: bool) -> Result<(), Error> {
     if item.is_hole() {
         return Ok(());
@@ -95,22 +111,30 @@ pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, _: bool) -> 
         {
             let potion = strip_minecraft_namespace(&potion);
             // The new one is shown as one like it
-            data = if potion == "luck" { 8203 } else { java::find(&POTION_NAME_TO_ID, potion).unwrap_or(0) };
+            data = if potion == "luck" { LEAPING } else { java::find(&POTION_NAME_TO_ID, potion).unwrap_or(0) };
             let kind = match item.id {
                 SPLASH_POTION => "_splash",
                 LINGERING_POTION => "_lingering",
                 _ => "",
             };
-            if tag.compound("display").is_none_or(|it| !it.contains("Name"))
-                && let Some(name) = java::find(&POTION_NAME_INDEX, format!("{potion}{kind}").as_str())
-            {
-                own_display(tag, &no_display)?.put("Name", Tag::String(name.into()));
+            let name = java::find(&POTION_NAME_INDEX, format!("{potion}{kind}").as_str());
+            if let Some(name) = name.map(|it| Tag::String(it.into())) {
+                match tag.compound("display").map(|it| it.contains("Name")) {
+                    None => _ = own_display(tag, &no_display)?.put("Name", name),
+                    Some(false) => {
+                        tag.put(backup_name(RULES, "noName"), Tag::Byte(1));
+                        tag.compound_mut("display").ok_or(NULL)?.put("Name", name);
+                    }
+                    Some(true) => {}
+                }
             }
         }
-        // Both are potions that one drinks for the client
         if item.id != POTION {
+            if item.id == LINGERING_POTION {
+                item.tag.get_or_insert_default().put(backup_name(RULES, "lingering"), Tag::Byte(1));
+            }
             item.id = POTION;
-            data += 8192;
+            data = data & !DRINKABLE | SPLASH;
         }
         item.data = data as i16;
     }
@@ -132,7 +156,6 @@ pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, _: bool) -> 
             tag.put("display", Tag::Compound(Compound::new()));
         }
         tag.compound_mut("display").ok_or(NULL)?.put("color", Tag::Int(0x73_7373));
-        tag.put(no_display, Tag::Byte(1));
     }
     if original == SHIELD {
         let patterns =
@@ -146,7 +169,7 @@ pub(crate) fn to_client(context: &mut Context<'_>, item: &mut Item, _: bool) -> 
     Ok(())
 }
 
-// Instead of: BlockItemPacketRewriter1_9.handleItemToServer/2 #77a2bc8f
+// Instead of: BlockItemPacketRewriter1_9.handleItemToServer/2 #b5fe37ae
 pub(crate) fn to_server(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     if item.is_hole() {
         return Ok(());
@@ -180,18 +203,51 @@ pub(crate) fn to_server(context: &mut Context<'_>, item: &mut Item) -> Result<()
     if tag.remove(&backup_name(RULES, "noData")).is_some() {
         item.data = 0;
     }
-    if tag.remove(&backup_name(RULES, "noDisplay")).is_some() {
-        tag.remove("display");
-        // The tag that is taken away then has nothing to give back
+    // Where nothing is left the item has no tag any more, and there is nothing else to give back
+    if tag.remove(&backup_name(RULES, "lingering")).is_some() {
+        item.id = LINGERING_POTION;
         if tag.is_empty() {
             item.tag = None;
             return Ok(());
         }
     }
-    for name in ["Unbreakable", "AttributeModifiers"] {
-        if let Some(old) = tag.remove(&backup_name(RULES, name)) {
-            tag.put(name, old);
+    if tag.remove(&backup_name(RULES, "noDisplay")).is_some() {
+        tag.remove("display");
+        if tag.is_empty() {
+            item.tag = None;
+            return Ok(());
         }
+    }
+    if tag.remove(&backup_name(RULES, "noName")).is_some()
+        && let Some(display) = tag.compound_mut("display")
+    {
+        display.remove("Name");
+    }
+    if item.id == ELYTRA
+        && let Some(display) = tag.compound_mut("display")
+    {
+        display.remove("color");
+        if display.is_empty() {
+            tag.remove("display");
+            if tag.is_empty() {
+                item.tag = None;
+                return Ok(());
+            }
+        }
+    }
+    if let Some(old) = tag.remove(&backup_name(RULES, "Unbreakable")) {
+        tag.put("Unbreakable", old);
+        if let Some(display) = tag.compound_mut("display")
+            && let Some(lore) = display.list_of_mut("Lore", TagKind::String)
+        {
+            java::remove_strings(lore, |it| Ok(*it == *"§9Unbreakable"))?;
+            if lore.tags().is_empty() {
+                display.remove("Lore");
+            }
+        }
+    }
+    if let Some(old) = tag.remove(&backup_name(RULES, "AttributeModifiers")) {
+        tag.put("AttributeModifiers", old);
     }
     Ok(())
 }

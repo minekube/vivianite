@@ -57,7 +57,7 @@ const send = (how: string) => (body: Body, node: Call): Value => {
   const it = packet(body, node);
   const context = body.around.context ?? refuse(node, "a connection while a step is registered");
   // Who writes it can ask the connection too
-  const isMade = it.code.startsWith("{") && new RegExp(`\\b${context}\\b`).test(it.code);
+  const isMade = !isOwnPacket(it) && new RegExp(`\\b${context}\\b`).test(it.code);
   if (isMade) return nothing(`{\nlet packet = ${it.code};\n${context}.${how}(packet)${isLater ? "" : "?"};\n}`);
   if (!isOwnPacket(it)) return nothing(`${context}.${how}(${it.code})${isLater ? "" : "?"}`);
   // One that was made here, and not the one that is handled
@@ -439,6 +439,9 @@ const mapEntries = (of: string): [string, Entry][] => Object.entries({
     const [key, value] = entry(node.of!.t!)!;
     if (body.kind(value, node) !== "copy") {
       if (isConstants(body, node.of!)) return refuse(node, "a value in the place of a missing one");
+      // `null` can stand in the place of a missing one too
+      const other = body.expression(node.args[1]!);
+      if (other.optional) return own(`${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).cloned().or(${other.mode === "ref" ? `${paren(other.code)}.map(Into::into)` : `${paren(other.code)}.clone()`})`, value, true);
       return own(`${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).cloned().unwrap_or(${body.owned(body.expression(node.args[1]!), node.args[1]!, value)})`, value);
     }
     const found = isConstants(body, node.of!) ? entryOf(body, node, false).code : `${filled(body, node, false)}.get(${keyOf(body, node.args[0]!, key)}).copied()`;
@@ -499,8 +502,8 @@ const removeIf: Entry = (body, node) => {
   const of = node.of!;
   if (of.k === "call" && of.n === "getValue" && simple(of.of?.t ?? "") === "ListTag") {
     const list = body.changeable(body.expression(of.of!, true), of.of!);
-    if (simple(element(of.of!.t!)) !== "StringTag") return refuse(node, "Collection.removeIf of a list of something else than texts");
-    return nothing(`java::remove_strings(${list}, |value| ${body.function(node.args[0]!, [{ code: "value", type: element(of.of!.t!), mode: "ref" }], "boolean")})?`);
+    const how = ({ StringTag: "remove_strings", CompoundTag: "remove_compounds" } as Record<string, string>)[simple(element(of.of!.t!))] ?? refuse(node, "Collection.removeIf of a list of this kind");
+    return nothing(`java::${how}(${list}, |value| ${body.function(node.args[0]!, [{ code: "value", type: element(of.of!.t!), mode: "ref" }], "boolean")})?`);
   }
   if (/^(Hash|Linked|Int|Long)*(Open)?(Hash)?Set$/.test(simple(of.t!)) && of.k !== "call") {
     const set = body.changeable(body.expression(of, true), of);
@@ -933,6 +936,8 @@ export const API: Record<string, Entry> = {
   "ItemRewriter.registerPackets/0": () => nothing(""),
   "StructuredItemRewriter.registerPackets/0": () => nothing(""),
   "Protocol.types/0": versionTypes("the types before a step"),
+  // The tables of the versions have it
+  "StructuredDataType.fill/1": () => nothing(""),
   "Protocol.mappedTypes/0": versionTypes("the types after a step"),
   ...Object.fromEntries(["item", "itemArray", "itemTemplate", "optionalItemTemplate", "itemTemplateArray", "itemCost", "optionalItemCost", "particle", "particles", "entityDataList", "lengthPrefixedItem", "structuredDataKeys"]
     .flatMap((name): [string, Entry][] => ["VersionedTypesHolder", "Types1_20_5"].map((of) => [`${of}.${name}/0`, (body, node) => body.world.versionType(node, name, body.expression(node.of!))]))),
@@ -1104,6 +1109,7 @@ export const API: Record<string, Entry> = {
     [`${of}.id/1`, "java::id_of($0, $1)?"],
     [`${of}.mappedId/1`, "java::mapped_id_of($0, $1)?"],
     [`${of}.identifier/1`, "java::name_of($0, $1)? -> own?"],
+    [`${of}.mappedKeyFromMappedId/1`, (body, node) => own(`java::mapped_name_of(${body.expression(node.of!).code}, ${body.copy(node.args[0]!)})?.map(|it| java::Key::of(&it)).transpose()?`, node.t!, true)],
     [`${of}.mappedIdentifier/1`, (body, node) => own(`java::${node.sig[0] === "int" ? "mapped_name_of" : "new_name_of"}(${body.expression(node.of!).code}, ${node.sig[0] === "int" ? body.copy(node.args[0]!) : body.text(body.expression(node.args[0]!), node.args[0]!)})?`, node.t!, true)],
   ])),
   ...Object.fromEntries(["MappingData", "MappingDataBase"].map((of): [string, Entry] => [`${of}.getOldItemId/1`, (body, node) => {
@@ -1154,7 +1160,7 @@ export const API: Record<string, Entry> = {
       return own(`{\nlet value = ${value};\njava::write_same(${to}, ${mapped.code}, value)\n}`, inside(type), mapped.optional);
     }
     const [read, written] = [unboxed(inside(type)), unboxed(inside(mapped))];
-    if (isNumber(read) && isNumber(written) && read !== written) return nothing(`{\nlet value = ${to}.read(${type.code})?;\n${to}.write(${mapped.code}, ${body.number("value", read, written)});\n}`);
+    if (isNumber(read) && isNumber(written) && read !== written) return own(`{\nlet value = ${body.number(`${to}.read(${type.code})?`, read, written)};\n${to}.write(${mapped.code}, value);\nvalue\n}`, inside(mapped));
     return part(body, node, type, `${to}.passthrough_and_map(${type.code}, ${mapped.code})?`);
   },
   "PacketWrapper.get/2": (body, node, change) => {
@@ -1191,6 +1197,20 @@ export const API: Record<string, Entry> = {
     return typeof isPast === "boolean" ? (send(isPast ? "send" : "send_through") as Extract<Entry, Function>)(body, node, change) : refuse(node, "a packet whose way isn't known");
   },
   "PacketWrapper.sendFuture/1": send("send"),
+  "PacketWrapper.sendAfter/2": (body, node) => {
+    const [it, first] = [packet(body, node), asGiven(body, node.args[0]!)];
+    const context = body.around.context ?? refuse(node, "a connection while a step is registered");
+    if (isOwnPacket(it) && (it.code === "wrapper" || !body.isLastUse(node.of!))) return refuse(node, "sending a packet behind another one that is needed again");
+    const follower = isOwnPacket(it) ? `${it.code}.take()` : it.code;
+    const to = first.startsWith("&mut ") ? first.slice(5) : first;
+    // It can be a later step, which this connection may not have
+    const named = node.args[1]!.k === "call" ? null : classLiteral(body, node.args[1]!);
+    if (named && !body.around.of.name.startsWith(named.slice(0, named.lastIndexOf(".") + 1))) {
+      const step = JSON.stringify(named.slice(named.lastIndexOf(".") + 1));
+      return nothing(`{\nlet packet = ${follower};\nlet step = ${context}.route().place_of(${step}).ok_or(java::NULL)?;\n${to}.add_follower(step, packet);\n}`);
+    }
+    return nothing(it.code.startsWith("{") ? `{\nlet packet = ${follower};\n${to}.add_follower(${context}.step, packet);\n}` : `${to}.add_follower(${context}.step, ${follower})`);
+  },
   "PacketWrapper.sendToServer/1": send("send_to_server"),
   "PacketWrapper.scheduleSend/1": send("send_later"),
   "PacketWrapper.scheduleSend/2": (body, node) => (node.args[1]!.c === false ? send("send_through_later") : send("send_later"))(body, node),
@@ -1483,6 +1503,7 @@ export const API: Record<string, Entry> = {
   "Tag.getValue/0": (body, node) => symbol("value of a tag", node.t!, body.shared(body.expression(node.of!), node.of!)),
   "Object.toString/0": (body, node) => {
     const it = body.expression(node.of!);
+    if (simple(node.of!.t!) === "Key") return own(`java::namespaced(${paren(body.present(it, node.of!, false).code)}.original())`, node.t!);
     return it.symbol === "value of a tag" ? own(`java::value_text(${it.code})?`, node.t!) : refuse(node, "the text of an object");
   },
   "Short.valueOf/1": "java::parse_short($1s?)?",
@@ -1519,6 +1540,7 @@ export const API: Record<string, Entry> = {
   "Float.floatToIntBits/1": "java::float_bits($1)",
   "Key.of/1": "java::Key::of($1)?",
   "Key.original/0": "$0.original() -> ref",
+  "Key.toString/0": "java::namespaced($0.original())",
   "Key.stripMinecraftNamespace/1": "strip_minecraft_namespace($1) -> ref",
   "Key.stripNamespace/1": "java::strip_namespace($1) -> ref",
   "Key.namespaced/1": "java::namespaced($1)",
@@ -1740,8 +1762,10 @@ export const API: Record<string, Entry> = {
   "RecipeRewriter.rewrite/2": changedItem("client"),
   "RecipeRewriter.handleRecipeType/2": (body, node) => {
     const kind = simple(erased(node.of!.t!));
-    if (!["RecipeRewriter1_20_3", "RecipeRewriter1_20_5"].includes(kind)) return nothing(`${body.world.recipes(body, node)}(${asGiven(body, node.args[0]!)}, context, ${body.text(body.expression(node.args[1]!), node.args[1]!)})?`);
-    return nothing(`rewriter::recipes::recipe(RULES, ${asGiven(body, node.args[0]!)}, context, ${body.text(body.expression(node.args[1]!), node.args[1]!)}, ${kind === "RecipeRewriter1_20_5"})?`);
+    const type = body.expression(node.args[1]!);
+    const name = simple(node.sig![1]!) === "Key" ? `${paren(body.present(type, node.args[1]!, false).code)}.original()` : body.text(type, node.args[1]!);
+    if (!["RecipeRewriter1_20_3", "RecipeRewriter1_20_5"].includes(kind)) return nothing(`${body.world.recipes(body, node)}(${asGiven(body, node.args[0]!)}, context, ${name})?`);
+    return nothing(`rewriter::recipes::recipe(RULES, ${asGiven(body, node.args[0]!)}, context, ${name}, ${kind === "RecipeRewriter1_20_5"})?`);
   },
   // Its owner says what happens, as the platform does in Java
   "TransferProvider.connectToServer/3": "context.transfer($2, $3)",

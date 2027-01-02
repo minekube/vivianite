@@ -15,15 +15,8 @@ pub(crate) fn handle_show_item(
     let Some(components_tag) = components_tag.as_deref_mut() else {
         return Ok(());
     };
-    rewriter::text::remove_component(&mut *components_tag, ADDITIONAL_TRADE_COST.name);
     rewriter::text::remove_component(&mut *components_tag, DAMAGE_RESISTANT26_1.name);
-    rewriter::text::remove_component(&mut *components_tag, BLOCKS_ATTACKS26_1.name);
     rewriter::text::remove_component(&mut *components_tag, PROVIDES_BANNER_PATTERNS26_1.name);
-    rewriter::text::remove_component(&mut *components_tag, DYE.name);
-    rewriter::text::remove_component(&mut *components_tag, CAT_SOUND_VARIANT.name);
-    rewriter::text::remove_component(&mut *components_tag, CHICKEN_SOUND_VARIANT.name);
-    rewriter::text::remove_component(&mut *components_tag, COW_SOUND_VARIANT.name);
-    rewriter::text::remove_component(&mut *components_tag, PIG_SOUND_VARIANT.name);
     Ok(())
 }
 

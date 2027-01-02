@@ -410,6 +410,7 @@ export class Body {
     if (node?.k === "call" && simple(node.o ?? "") === "TagUtil") return this.roots(node.args[0]);
     // `getOrCreate(tag, "display").getString("Name")`
     for (let it = node; it; it = it.k === "call" || it.k === "sel" ? it.of : undefined) {
+      if (it.k === "cond") return this.roots(it);
       const method = it.k === "call" ? this.program.method(it.o ?? "", it.n!, it.sig ?? []) : null;
       const part = method ? this.world.partOf(method) : null;
       if (part !== null) return this.roots((it as Call).args[part]);
@@ -1465,6 +1466,11 @@ export class Body {
     if (!of && node.a.k === "call" && /^(getValue|value)$/.test(node.a.n!) && simple(node.a.o ?? "") === "EntityData" && /^(Data)?Item$/.test(simple(wanted))) {
       return `java::is_item(&${paren(this.expression(node.a.of!).code)}.value)`;
     }
+    // The entities of a step are all of the enum of its version
+    if (of && value.optional && simple(erased(value.type)) === "EntityType" && /^EntityTypes\w+\.EntityType$/.test(simple(wanted)) && value.mode === "own") {
+      this.bind(of, { code: of.rust, type: wanted, mode: "own" });
+      return `let Some(${of.rust}) = ${value.code}`;
+    }
     const tag = /^com\.viaversion\.nbt\.tag\.(\w+)Tag$/.exec(erased(wanted))?.[1];
     if (tag === undefined || simple(value.type) !== "Tag") return refuse(node, `whether a ${simple(value.type)} is a ${simple(wanted)}`);
     const name = of ? of.rust : "_";
@@ -1704,7 +1710,7 @@ export class Body {
       let isOver = false;
       return left.flatMap((it, index) => {
         if (isOver) return [];
-        const both = done.has(it) ? null : (this.renamed(it, left[index + 1]) ?? this.both(it, left[index + 1]) ?? this.orNew(it, left[index + 1]));
+        const both = done.has(it) ? null : (this.renamed(it, left[index + 1]) ?? this.both(it, left[index + 1]) ?? this.orNew(it, left[index + 1]) ?? this.givenOrLeaves(it, left[index + 1]));
         if (both) {
           done.add(left[index + 1]!);
           return [both, ...this.changedComponents(all, left[index + 1]!)];
@@ -1787,6 +1793,20 @@ export class Body {
     const [value, of] = [this.expression(get, true), this.variables.get(first)!];
     this.bind(of, { code: of.rust, type: first.t!, mode: "mut", of });
     return `let ${of.rust} = ${value.code.replace(/\.compound\((.*)\)\?$/, ".compound_or_new($1)?")};`;
+  }
+
+  /** `it = other(); if (it == null) return null;`: whoever asks for it later knows that it is there */
+  private givenOrLeaves(first: Node, second: Node | undefined): string | null {
+    const assign = first.k === "do" ? (first.a as Node) : first;
+    const of = assign?.k === "assign" && !assign.op && assign.a.k === "id" ? this.variables.get(assign.a) : undefined;
+    if (!of || second?.k !== "if" || second.else || !leaves(second.then)) return null;
+    const check = second.if as Node;
+    if (check.k !== "bin" || check.op !== "==" || !isNull(check.b) || check.a.k !== "id" || this.variables.get(check.a) !== of) return null;
+    if (of.uses.filter((it) => this.compared.has(it)).length !== 1 || this.lookup(of)?.optional) return null;
+    const [place, value] = [this.expression(assign.a, true), this.expression(assign.b)];
+    if (!value.optional || place.mode === "symbol") return null;
+    const body = this.block(second.then);
+    return `let Some(given) = ${this.optionalOwned(value, assign.b, place.type)} else {\n${body}\n};\n${place.mode === "mut" ? "*" : ""}${place.code} = given;`;
   }
 
   /** `part = tag.getCompoundTag("a"); tag.remove("a"); use(part)`: what is taken out of a tag lives on for whoever has it in the hands */
@@ -2512,6 +2532,7 @@ export class Body {
       return it === target.inPlace ? "return Ok(());" : refuse(node, "another object than the one that was given");
     }
     const value = this.expression(node.a);
+    if (simple(target.type) === "PacketWrapper") return node.a.k === "id" && value.code !== "wrapper" ? `return Ok(${value.code});` : refuse(node, "a packet that wasn't made here");
     if (target.isPart) return value.mode === "mut" && !value.optional ? `return Ok(${value.code});` : refuse(node, "a part of what was given that is something else");
     if (value.symbol === "tracked" || (value.type === "null" && simple(target.type) === "TrackedEntity")) {
       const id = value.type === "null" ? "None" : value.made ? value.made.code : value.code.split("|")[1]!;

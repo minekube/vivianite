@@ -67,6 +67,9 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(BYTE)?;
         wrapper.passthrough(BOOLEAN)?;
         {
+            rotate_boat(wrapper, context, RULES)?;
+        };
+        {
             let entity_id = *wrapper.get(VAR_INT, 0)?;
             let x = *wrapper.get(DOUBLE, 0)?;
             let y = *wrapper.get(DOUBLE, 1)?;
@@ -78,29 +81,27 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             let entity_id = *wrapper.get(VAR_INT, 0)?;
         };
         {
-            'handler4: {
+            'handler5: {
                 if context.route().client() >= ProtocolVersion::V1_15 {
-                    break 'handler4;
+                    break 'handler5;
                 }
                 let entity_id = *wrapper.get(VAR_INT, 0)?;
                 let type_ = context.entity(entity_id);
                 let Some(type_) = type_ else {
-                    break 'handler4;
+                    break 'handler5;
                 };
                 if !tables::ENTITY_TYPES_1_9.is_or_has_parent(type_, entity_type!(ENTITY_TYPES_1_9, "LIVING_ENTITY_BASE")) {
-                    break 'handler4;
+                    break 'handler5;
                 }
                 let yaw = *wrapper.get(BYTE, 0)?;
                 let pitch = *wrapper.get(BYTE, 1)?;
                 let on_ground = *wrapper.get(BOOLEAN, 0)?;
-                context.send_now(wrapper, Direction::Clientbound)?;
-                wrapper.cancel();
                 let mut rotation = Wrapper::new(packets::clientbound_play_1_9::MOVE_ENTITY_ROT);
                 rotation.write(VAR_INT, entity_id);
                 rotation.write(BYTE, yaw);
                 rotation.write(BYTE, pitch);
                 rotation.write(BOOLEAN, on_ground);
-                context.send(rotation)?;
+                wrapper.add_follower(context.step, rotation);
             }
         };
         Ok(())
@@ -127,6 +128,19 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(BOOLEAN)?;
         {
             move_boss(wrapper, context, RULES)?;
+        };
+        {
+            rotate_boat(wrapper, context, RULES)?;
+        };
+        Ok(())
+    });
+    registry.register(packets::clientbound_play_1_8::MOVE_ENTITY_ROT, |wrapper, context| {
+        wrapper.passthrough(VAR_INT)?;
+        wrapper.passthrough(BYTE)?;
+        wrapper.passthrough(BYTE)?;
+        wrapper.passthrough(BOOLEAN)?;
+        {
+            rotate_boat(wrapper, context, RULES)?;
         };
         Ok(())
     });
@@ -157,7 +171,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(VAR_INT)?;
         {
             let value = wrapper.read(SHORT)?;
-            let value = at201_at207_transform(wrapper, context, value)?;
+            let value = at210_at216_transform(wrapper, context, value)?;
             wrapper.write(VAR_INT, value);
         };
         wrapper.passthrough(&OPTIONAL_ITEM1_8)?;
@@ -168,7 +182,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             };
         };
         {
-            'handler8: {
+            'handler11: {
                 let entity_id = *wrapper.get(VAR_INT, 0)?;
                 let stack = wrapper.get(&OPTIONAL_ITEM1_8, 0)?.as_ref();
                 if let Some(stack) = stack
@@ -176,7 +190,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 {
                     (context.storage::<crate::generated::v1_8_to_1_9::entity_tracker1_9::EntityTracker1_9>()?.valid_blocking)
                         .add(entity_id)?;
-                    break 'handler8;
+                    break 'handler11;
                 }
                 let _ = (context.storage::<crate::generated::v1_8_to_1_9::entity_tracker1_9::EntityTracker1_9>()?.valid_blocking)
                     .remove(&entity_id);
@@ -286,7 +300,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn at201_at207_transform(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, slot: i16) -> Result<i32, Error> {
+pub(crate) fn at210_at216_transform(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, slot: i16) -> Result<i32, Error> {
     let entity_id = *wrapper.get(VAR_INT, 0)?;
     let receiver_id = context.world().client_entity.ok_or(NULL)?;
     if ((slot as i32) < 0 || (slot as i32) > 4 || (entity_id == receiver_id && (slot as i32) > 3)) {
@@ -306,6 +320,15 @@ pub(crate) fn move_boss(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, pr
     let delta_z = ((*wrapper.get(SHORT, 2)?) as f64) / 4096.0_f64;
 
     crate::by_hand::v1_8_to_1_9::boss_bars::go(context, entity_id, delta_x, delta_y, delta_z)?;
+    Ok(())
+}
+
+pub(crate) fn rotate_boat(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, protocol: Rules) -> Result<(), Error> {
+    let entity_id = *wrapper.get(VAR_INT, 0)?;
+    if context.entity(entity_id) == Some(entity_type!(ENTITY_TYPES_1_9, "BOAT")) {
+        let yaw = *wrapper.get(BYTE, 0)?;
+        wrapper.set(BYTE, 0, (yaw as i32).wrapping_add(64) as i8)?;
+    }
     Ok(())
 }
 

@@ -183,14 +183,6 @@ pub(crate) fn at79_handle_simple_recipe_of_recipe_rewriter(wrapper: &mut Wrapper
     Ok(())
 }
 
-pub(crate) fn at79_handle_smithing_transform_of_recipe_rewriter(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
-    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
-    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
-    rewriter::item_packets::item(RULES, wrapper, context, false)?;
-    Ok(())
-}
-
 pub(crate) fn update_page_tag(mut page_tag: Option<&mut NbtText>) -> Result<(), Error> {
     match (|| -> Result<(), Error> {
         let updated_component = text::convert::convert_json_text(
@@ -205,6 +197,14 @@ pub(crate) fn update_page_tag(mut page_tag: Option<&mut NbtText>) -> Result<(), 
         Err(error) if java::is_caught(&error, true) => {}
         Err(error) => return Err(error),
     }
+    Ok(())
+}
+
+pub(crate) fn at79_handle_smithing_transform_of_recipe_rewriter(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
+    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
+    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
+    rewriter::item_packets::item(RULES, wrapper, context, false)?;
     Ok(())
 }
 

@@ -1,9 +1,6 @@
-import com.viaversion.viaversion.api.minecraft.BlockFace;
 import com.viaversion.viaversion.api.minecraft.BlockPosition;
 import com.viaversion.viaversion.api.minecraft.Environment;
 import com.viaversion.viaversion.api.minecraft.chunks.Chunk;
-import com.viaversion.viaversion.api.minecraft.chunks.ChunkSection;
-import com.viaversion.viaversion.api.minecraft.chunks.PaletteType;
 import com.viaversion.viaversion.api.protocol.ProtocolManager;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.type.Types;
@@ -11,7 +8,6 @@ import com.viaversion.viaversion.api.type.types.chunk.ChunkType1_13;
 import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl;
 import com.viaversion.viaversion.protocols.v1_12_2to1_13.Protocol1_12_2To1_13;
-import com.viaversion.viaversion.protocols.v1_12_2to1_13.blockconnections.BlockData;
 import com.viaversion.viaversion.protocols.v1_12_2to1_13.blockconnections.ConnectionData;
 import com.viaversion.viaversion.protocols.v1_12_2to1_13.blockconnections.ConnectionHandler;
 import io.netty.buffer.ByteBuf;
@@ -25,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.IntStream;
 
 /**
  * How blocks connect for a server before 1.13, in worlds that are made up. Rust makes the same ones from the same numbers, in tests/java/connections.rs, so
@@ -39,7 +36,8 @@ final class BlockConnections {
 
     private final Protocol1_12_2To1_13 protocol;
     private final Map<Integer, ConnectionHandler> handlers = new TreeMap<>();
-    private final Map<Integer, BlockData> attached = new TreeMap<>();
+    /** The faces that others attach to, with four bits for each type, and two more for stairs and gates */
+    private final int[] profiles = (int[]) Tables.field(ConnectionData.class, "connectionProfiles").get(null);
     /** What matters for each class of handlers, by its name */
     private final List<int[]> families = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
@@ -47,15 +45,16 @@ final class BlockConnections {
 
     private BlockConnections(final ProtocolManager manager) throws Exception {
         protocol = manager.getProtocol(Protocol1_12_2To1_13.class);
-        // One by one: the maps that Patches puts there call themselves sorted, and a TreeMap would believe it
-        BlockConnections.<ConnectionHandler>map(ConnectionData.class, "connectionHandlerMap").forEach(handlers::put);
-        BlockConnections.<BlockData>map(ConnectionData.class, "blockConnectionData").forEach(attached::put);
-        attaching = attached.keySet().stream().mapToInt(it -> it).toArray();
+        for (int state = 0; state < STATES; state++) {
+            final ConnectionHandler handler = ConnectionData.getConnectionHandler(state);
+            if (handler != null) handlers.put(state, handler);
+        }
+        attaching = IntStream.range(0, STATES).filter(it -> profiles[it] != 0).toArray();
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T> Map<Integer, T> map(final Class<?> of, final String name) throws Exception {
-        return (Map<Integer, T>) Tables.field(of, name).get(null);
+    /** Snow has no class of its own, and belongs to the grass */
+    private static String nameOf(final ConnectionHandler handler) {
+        return handler.getClass().getSimpleName().replaceFirst("\\$.*", "");
     }
 
     @SuppressWarnings("unchecked")
@@ -74,35 +73,28 @@ final class BlockConnections {
                 for (int seed = 0; seed < effort * 20; seed++) out.line("world", server, seed, all.world(server, seed));
                 for (int seed = 0; seed < effort * 4; seed++) out.line("chunks", server, seed, all.chunks(server, seed));
             }
-            out.line("recounted", all.recounted());
             out.line("hidden", all.hidden());
             out.line("far", all.far());
         }
     }
 
     /**
-     * {@code state <first> <last> <handler, or "-"> <isWelcome> <occludes> <faces for each type, or "-">}, where an {@code s} behind the faces is a stair for
-     * fences before 1.12
+     * {@code state <first> <last> <handler, or "-"> <isWelcome> <occludes> <faces for each type, or "-">}, where an {@code s} behind the faces is a stair and a
+     * {@code g} a gate for fences before 1.12
      */
     private void states(final Answers out) throws Exception {
-        final Collection<Integer> occluding = set("ConnectionData", "OCCLUDING_STATES");
+        final boolean[] occluding = (boolean[]) Tables.field(ConnectionData.class, "occludingStates").get(null);
         String before = null;
         int first = 0;
         for (int state = 0; state <= STATES; state++) {
             final ConnectionHandler handler = handlers.get(state);
             final var faces = new StringBuilder();
-            final BlockData data = attached.get(state);
-            if (data != null) {
-                for (int type = 0; type < 5; type++) {
-                    int bits = 0;
-                    for (int face = 0; face < 4; face++) if (data.connectsTo(type, BlockFace.values()[face], false)) bits |= 1 << face;
-                    faces.append(Integer.toHexString(bits));
-                }
-                // One that attaches to nothing is the same with and without it
-                if (((Map<?, ?>) Tables.field(BlockData.class, "connectData").get(data)).containsKey(5)) faces.append('s');
-            }
-            final String now = state == STATES ? null : (handler == null ? "-" : handler.getClass().getSimpleName()) + " " + ConnectionData.isWelcome(state) + " "
-                + occluding.contains(state) + " " + (data == null ? "-" : faces);
+            final int profile = state == STATES ? 0 : profiles[state];
+            for (int type = 0; type < 5; type++) faces.append(Integer.toHexString(profile >> type * 4 & 0xF));
+            if ((profile & 1 << 24) != 0) faces.append('s');
+            if ((profile & 1 << 25) != 0) faces.append('g');
+            final String now = state == STATES ? null : (handler == null ? "-" : nameOf(handler)) + " " + ConnectionData.isWelcome(state) + " "
+                + occluding[state] + " " + (profile == 0 ? "-" : faces);
             if (now != null && now.equals(before)) continue;
             if (before != null) out.line("state", first, state - 1, before);
             before = now;
@@ -113,12 +105,12 @@ final class BlockConnections {
     /** {@code family <handler> <first>-<last>,...}: the states with this handler, and those that it looks for */
     private void families(final Answers out) throws Exception {
         final Map<String, TreeSet<Integer>> all = new TreeMap<>();
-        handlers.forEach((state, handler) -> all.computeIfAbsent(handler.getClass().getSimpleName(), it -> new TreeSet<>()).add(state));
+        handlers.forEach((state, handler) -> all.computeIfAbsent(nameOf(handler), it -> new TreeSet<>()).add(state));
         all.get("FireConnectionHandler").addAll(set("FireConnectionHandler", "FLAMMABLE_BLOCKS"));
         all.get("TripwireConnectionHandler").addAll(set("TripwireConnectionHandler", "TRIPWIRE_HOOKS"));
-        final Object chorus = handlers.values().stream().filter(it -> it.getClass().getSimpleName().startsWith("Chorus")).findFirst().orElseThrow();
+        final Object chorus = handlers.values().stream().filter(it -> nameOf(it).startsWith("Chorus")).findFirst().orElseThrow();
         all.get("ChorusPlantConnectionHandler").add(Tables.field(chorus.getClass(), "endstone").getInt(chorus));
-        for (final Object state : (Collection<?>) Tables.field(chorus.getClass().getSuperclass(), "blockStates").get(chorus)) {
+        for (final Object state : (Collection<?>) Tables.field(chorus.getClass(), "flowerStates").get(chorus)) {
             all.get("ChorusPlantConnectionHandler").add((Integer) state);
         }
         for (final var family : all.entrySet()) {
@@ -230,7 +222,7 @@ final class BlockConnections {
             final var center = new BlockPosition(numbers.of(-1, 0, 15, 16, 100), numbers.of(0, 15, 64, 255), numbers.of(-16, 0, 15, 16, 100));
             for (int i = from; i < to; i++) {
                 final int state = all[i];
-                final int[] family = families.get(names.indexOf(handlers.get(state).getClass().getSimpleName()));
+                final int[] family = families.get(names.indexOf(nameOf(handlers.get(state))));
                 for (int round = 0; round < rounds; round++) {
                     for (int x = -2; x <= 2; x++) {
                         for (int y = -2; y <= 2; y++) {
@@ -304,23 +296,22 @@ final class BlockConnections {
 
     /** The end of the handler of LEVEL_CHUNK, for some chunks beside each other */
     private String chunks(final int server, final int seed) {
+        try {
+            return chunksOrError(server, seed);
+        } catch (final IndexOutOfBoundsException e) {
+            return "error"; // A palette without any ids, which is only looked at where something next to it connects
+        }
+    }
+
+    private String chunksOrError(final int server, final int seed) {
         final User user = new User(server);
         final var numbers = new Numbers(seed);
         final int x = numbers.of(-1, 0, 3, -1_875_000), z = numbers.of(-1, 0, 3, 1_874_999);
         final int[] own = families.get(seed % families.size());
         for (int i = 0; i < 8; i++) {
             final Chunk chunk = CHUNK.read(Unpooled.wrappedBuffer(packet(numbers, own, x + numbers.below(2), z + numbers.below(2))));
-            for (int y = 0; y < chunk.getSections().length; y++) {
-                final ChunkSection section = chunk.getSections()[y];
-                if (section == null) continue;
-                if (!chunk.isFullChunk()) ConnectionData.blockConnectionProvider.unloadChunkSection(user, chunk.getX(), y, chunk.getZ());
-                final int bottom = y << 4;
-                final var blocks = section.palette(PaletteType.BLOCKS);
-                blocks.forEachMatchingCoordinate(ConnectionData::isWelcome, it -> ConnectionData.blockConnectionProvider.storeBlock(user,
-                    ChunkSection.xFromIndex(it) + (chunk.getX() << 4), ChunkSection.yFromIndex(it) + bottom, ChunkSection.zFromIndex(it) + (chunk.getZ() << 4),
-                    blocks.idAt(it)));
-            }
             ConnectionData.connectBlocks(user, chunk);
+            ConnectionData.storeBlocks(user, chunk);
             final ByteBuf output = Unpooled.buffer();
             CHUNK.write(output, chunk);
             user.hash.add(ByteBufUtil.getBytes(output));
@@ -372,18 +363,6 @@ final class BlockConnections {
         return ByteBufUtil.getBytes(packet);
     }
 
-    /** Java counts a block again when another one replaces it, and has 16 bits for that. So a section can go with blocks in it. */
-    private String recounted() {
-        final User user = new User(340);
-        final var first = new BlockPosition(1, 1, 1);
-        final var second = new BlockPosition(2, 1, 1);
-        user.store(second, attaching[0]);
-        for (int i = 0; i < 1 << 16; i++) user.store(first, attaching[i % 2]);
-        final int before = user.get(first);
-        user.store(second, 0);
-        return before + " " + user.get(first);
-    }
-
     /** Java remembers the last section by its key, and -1 stands for none, but it is one too */
     private String hidden() {
         final User user = new User(340);
@@ -391,12 +370,12 @@ final class BlockConnections {
         final var other = new BlockPosition(100, 0, 0);
         user.store(hidden, attaching[0]);
         user.store(other, attaching[0]);
-        user.store(other, 0);
+        ConnectionData.blockConnectionProvider.unloadChunk(user, other.x() >> 4, other.z() >> 4);
         final int without = user.get(hidden);
         user.get(other);
         final int with = user.get(hidden);
         user.store(other, attaching[0]);
-        user.store(other, 0);
+        ConnectionData.blockConnectionProvider.unloadChunk(user, other.x() >> 4, other.z() >> 4);
         user.store(new BlockPosition(-2, -1, -1), attaching[1]); // Another section in its place
         return without + " " + with + " " + user.get(hidden);
     }

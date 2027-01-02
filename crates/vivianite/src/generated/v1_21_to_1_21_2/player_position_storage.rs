@@ -30,7 +30,7 @@ pub(crate) struct PlayerPositionStoragePlayerPosition {
     pub(crate) on_ground: bool,
 }
 
-pub(crate) fn send_ping(context: &mut Context<'_>, id: i32) -> Result<(), Error> {
+pub(crate) fn create_ping(context: &mut Context<'_>, id: i32) -> Result<Wrapper<'static>, Error> {
     if !(context
         .storage::<crate::generated::v1_21_to_1_21_2::protocol_storables1_21_2::ProtocolStorables1_21_2>()?
         .player_position_storage
@@ -43,8 +43,7 @@ pub(crate) fn send_ping(context: &mut Context<'_>, id: i32) -> Result<(), Error>
     }
     let mut ping = Wrapper::new(packets::clientbound_play_1_21_2::PING);
     ping.write(INT, id);
-    context.send(ping)?;
-    Ok(())
+    return Ok(ping);
 }
 
 pub(crate) fn check_pong(context: &mut Context<'_>, id: i32) -> Result<bool, Error> {
@@ -119,7 +118,7 @@ pub(crate) fn check_has_player_position(context: &mut Context<'_>) -> Result<boo
     }
 }
 
-pub(crate) fn send_move_player_pos_rot(context: &mut Context<'_>) -> Result<(), Error> {
+pub(crate) fn send_move_player_pos_rot_after(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut move_player_pos_rot = Wrapper::new(packets::serverbound_play_1_20_5::MOVE_PLAYER_POS_ROT);
     move_player_pos_rot.write(
         DOUBLE,
@@ -187,7 +186,7 @@ pub(crate) fn send_move_player_pos_rot(context: &mut Context<'_>) -> Result<(), 
             .ok_or(NULL)?
             .on_ground,
     );
-    context.send_to_server(move_player_pos_rot)?;
+    wrapper.add_follower(context.step, move_player_pos_rot);
     reset(context)?;
     Ok(())
 }

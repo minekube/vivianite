@@ -175,15 +175,18 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 }
             }
             if throw_item {
-                context.send_later({
-                    let mut packet = Wrapper::new(packets::clientbound_play_1_9::CONTAINER_SET_SLOT);
-                    {
-                        packet.write(BYTE, window_id);
-                        packet.write(SHORT, slot);
-                        packet.write(&OPTIONAL_ITEM1_8, None);
-                    }
-                    packet
-                });
+                {
+                    let packet = {
+                        let mut packet = Wrapper::new(packets::clientbound_play_1_9::CONTAINER_SET_SLOT);
+                        {
+                            packet.write(BYTE, window_id);
+                            packet.write(SHORT, slot);
+                            packet.write(&OPTIONAL_ITEM1_8, None);
+                        }
+                        packet
+                    };
+                    wrapper.add_follower(context.step, packet);
+                };
                 wrapper.set(BYTE, 1, 0)?;
                 wrapper.set(BYTE, 2, 0)?;
                 wrapper.set(SHORT, 0, -999)?;

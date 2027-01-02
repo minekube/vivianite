@@ -25,40 +25,6 @@ pub(crate) static HIDE_ADDITIONAL_KEYS: [&'static Component; 17] = [
     &WRITTEN_BOOK_CONTENT,
 ];
 
-pub(crate) static NEW_DATA_TO_REMOVE: [&'static Component; 31] = [
-    &TOOLTIP_DISPLAY1_21_5,
-    &POTION_DURATION_SCALE,
-    &WEAPON,
-    &VILLAGER_VARIANT,
-    &WOLF_VARIANT,
-    &WOLF_COLLAR,
-    &FOX_VARIANT,
-    &SALMON_SIZE,
-    &PARROT_VARIANT,
-    &TROPICAL_FISH_PATTERN,
-    &TROPICAL_FISH_BASE_COLOR,
-    &TROPICAL_FISH_PATTERN_COLOR,
-    &MOOSHROOM_VARIANT,
-    &RABBIT_VARIANT,
-    &COW_VARIANT,
-    &PIG_VARIANT,
-    &CHICKEN_VARIANT1_21_5,
-    &FROG_VARIANT,
-    &HORSE_VARIANT,
-    &PAINTING_VARIANT,
-    &LLAMA_VARIANT,
-    &AXOLOTL_VARIANT,
-    &CAT_VARIANT,
-    &CAT_COLLAR,
-    &SHEEP_COLOR,
-    &SHULKER_COLOR,
-    &BLOCKS_ATTACKS1_21_5,
-    &PROVIDES_TRIM_MATERIAL1_21_5,
-    &BREAK_SOUND,
-    &WOLF_SOUND_VARIANT,
-    &PROVIDES_BANNER_PATTERNS1_21_5,
-];
-
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.replace(packets::clientbound_play_1_21_2::LEVEL_CHUNK_WITH_LIGHT, crate::by_hand::v1_21_4_to_1_21_5::handle_chunk);
     registry.register(packets::clientbound_play_1_21_2::CHUNKS_BIOMES, crate::by_hand::v1_21_4_to_1_21_5::handle_chunks_biomes);
@@ -351,8 +317,6 @@ pub(crate) fn update_item_data(item: &mut Item) -> Result<(), Error> {
         (&STORED_ENCHANTMENTS1_21_5, crate::generated::api::enchantments::TYPE1_21_5),
         |it| Ok(Some(it)),
     )?;
-    item.components.remove(&HIDE_TOOLTIP);
-    item.components.remove(&HIDE_ADDITIONAL_TOOLTIP);
     Ok(())
 }
 
@@ -474,9 +438,6 @@ pub(crate) fn downgrade_item_data(item: &mut Item) -> Result<(), Error> {
         (&JUKEBOX_PLAYABLE1_21_5, crate::generated::api::jukebox_playable::TYPE1_21_5),
         (&JUKEBOX_PLAYABLE1_21, crate::generated::api::jukebox_playable::TYPE1_21),
     )?;
-    for it in (&NEW_DATA_TO_REMOVE).iter() {
-        item.components.remove(it);
-    }
     Ok(())
 }
 

@@ -52,7 +52,7 @@ pub(crate) fn send_bed_entity(context: &mut Context<'_>, pos: BlockPosition) -> 
 
 pub(crate) fn handle_item_data_components_to_client(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
     rewriter::item::data_to_client(RULES, context, &mut *item)?;
-    crate::generated::v26_1_to_26_2::block_item_packet_rewriter26_2::downgrade_data(&mut item.components)?;
+    crate::generated::v26_1_to_26_2::block_item_packet_rewriter26_2::downgrade_data()?;
     Ok(())
 }
 

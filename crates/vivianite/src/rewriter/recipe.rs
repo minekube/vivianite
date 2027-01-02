@@ -8,6 +8,7 @@ use crate::item::components::TRIM_PATTERN;
 use crate::protocol::Registry;
 use crate::types::{BOOLEAN, BYTE, FLOAT, HOLDER_SET, HolderSet, OPTIONAL_VAR_INT, STRING, VAR_INT, VAR_INT_ARRAY_PRIMITIVE};
 use crate::{Context, Error, ErrorKind, PacketType, Wrapper};
+use std::collections::HashSet;
 
 /// How deep a slot can show slots. Java has no limit but its stack.
 const MAX_DEPTH: u32 = 512;
@@ -41,13 +42,36 @@ pub(crate) fn register_update_recipes(registry: &mut Registry, rules: Rules, pac
             items.iter_mut().for_each(|it| *it = new_item(rules, *it));
         }
         let mut displays = Displays { rules, wrapper, context };
+        let mut inputs = Vec::new();
         for _ in 0..*displays.wrapper.passthrough(VAR_INT)? {
-            // For the stonecutter
-            ingredient(rules, displays.wrapper)?;
+            // For the stonecutter. Its ids stay until all of them are known.
+            inputs.push(displays.wrapper.passthrough_place(HOLDER_SET)?);
             displays.slot(0)?;
         }
-        Ok(())
+        stonecutter_inputs(rules, displays.wrapper, &inputs)
     });
+}
+
+/// `rewriteStonecutterInputs`: an item that becomes the input of another recipe would show what the server doesn't make of it
+fn stonecutter_inputs(rules: Rules, wrapper: &mut Wrapper<'_>, inputs: &[usize]) -> Result<(), Error> {
+    let Some(items) = &rules.data().items else { return Ok(()) };
+    let is_own = |id: i32, new: i32| items.back.as_ref().and_then(|it| it.get(new)) == Some(id);
+    let mut own = HashSet::new();
+    for &place in inputs {
+        if let HolderSet::Ids(ids) = wrapper.at(HOLDER_SET, place)? {
+            own.extend(ids.iter().map(|&it| (it, new_item(rules, it))).filter(|&(id, new)| is_own(id, new)).map(|it| it.1));
+        }
+    }
+    let no_match = items.mapped_id("barrier");
+    for &place in inputs {
+        if let HolderSet::Ids(ids) = wrapper.at(HOLDER_SET, place)? {
+            for id in ids {
+                let new = new_item(rules, *id);
+                *id = no_match.filter(|_| !is_own(*id, new) && own.contains(&new)).unwrap_or(new);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn register_recipe_book_add(registry: &mut Registry, rules: Rules, packet: PacketType) {

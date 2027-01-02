@@ -23,7 +23,6 @@ pub(crate) mod protocol1_20_3_to1_20_5;
 pub(crate) mod protocol_storables1_20_5;
 pub(crate) mod scoreboard_team_storage;
 pub(crate) mod structured_data_converter;
-pub(crate) mod tag_keys;
 
 use crate::java::prelude::*;
 

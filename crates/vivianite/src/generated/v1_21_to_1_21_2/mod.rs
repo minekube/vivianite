@@ -205,6 +205,16 @@ impl Rewriters for Own {
         Ok(())
     }
 
+    fn item_to_client(&self, _: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+        crate::generated::v1_21_to_1_21_2::block_item_packet_rewriter1_21_2::handle_item_data_components_to_client(context, item)?;
+        Ok(())
+    }
+
+    fn item_to_server(&self, _: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+        crate::generated::v1_21_to_1_21_2::block_item_packet_rewriter1_21_2::handle_item_data_components_to_server(item)?;
+        Ok(())
+    }
+
     fn handle_show_item(
         &self,
         _: Rules,

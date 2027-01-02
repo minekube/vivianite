@@ -9,7 +9,10 @@
 use super::nbt::{self, MISSING};
 use super::{Rules, changes, full_name, registry};
 use crate::data::Mapped;
+use crate::item::components::{MOB_EFFECTS, POTIONS};
+use crate::item::shape::Enum;
 use crate::json::{Json, Object};
+use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Compound, List, Tag, TagKind, Text};
 use crate::text::{SerializerVersion, WRONG_SYNTAX};
 use crate::types::{COMPONENT, TRUSTED_OPTIONAL_TAG, TRUSTED_TAG};
@@ -209,11 +212,26 @@ pub(crate) fn handle_show_item(rules: Rules, context: &mut Context<'_>, item: &m
     }
     let mut components = nbt::compound(item, "components").map(std::mem::take);
     let result = rules.handle_show_item(rules, context, item, components.as_mut());
+    if result.is_ok()
+        && let Some(components) = &mut components
+    {
+        remove_unmapped_components(rules, components);
+    }
     // It stays in the place that it had
     if let (Some(components), Some(place)) = (components, nbt::compound(item, "components")) {
         *place = components;
     }
     result
+}
+
+/// `removeUnmappedDataComponents`. What a step has already added in the way of the client stays.
+fn remove_unmapped_components(rules: Rules, components: &mut Compound) {
+    let Some(registry) = rules.data().data_components.as_ref().filter(|it| !it.is_full_identity()) else { return };
+    components.retain(|name, _| {
+        let name = name.to_utf8();
+        let name = name.strip_prefix('!').unwrap_or(&name);
+        registry.id(name).is_none() || registry.new_name(name).is_some()
+    });
 }
 
 pub(crate) fn handle_book(rules: Rules, context: &mut Context<'_>, components: &mut Compound) -> Result<(), Error> {
@@ -247,11 +265,24 @@ pub(crate) fn show_item(
         lore.iter_mut().try_for_each(|it| process_nested(rules, context, Some(it)))?;
     }
     rules.handle_book(rules, context, components)?;
-    if changes(&data.attributes)
-        && let Some(modifiers) = nbt::find_compounds(components, "attribute_modifiers")
-    {
-        modifiers.retain_mut(|it| rename(it.as_compound_mut().and_then(|it| it.get_mut("type")), &data.attributes));
+    for key in ["sign_text_front", "sign_text_back"] {
+        if let Some(sign) = nbt::find_compound(components, key) {
+            process(rules, context, sign.get_mut("messages"))?;
+            process(rules, context, sign.get_mut("filtered_messages"))?;
+        }
     }
+    if let Some(modifiers) = nbt::find_compounds(components, "attribute_modifiers") {
+        for display in modifiers.iter_mut().filter_map(|it| nbt::compound(it.as_compound_mut()?, "display")) {
+            process_nested(rules, context, display.get_mut("value"))?;
+        }
+        if changes(&data.attributes) {
+            modifiers.retain_mut(|it| rename(it.as_compound_mut().and_then(|it| it.get_mut("type")), &data.attributes));
+        }
+    }
+    for key in ["can_break", "can_place_on"] {
+        handle_block_predicates(rules, components, key);
+    }
+    handle_effects(rules, components);
     if let Some(container) = nbt::find_compounds(components, "container") {
         for slot in container.iter_mut().filter_map(Tag::as_compound_mut) {
             handle_show_item(rules, context, nbt::compound(slot, "item").ok_or(MISSING)?)?;
@@ -275,7 +306,7 @@ pub(crate) fn show_item(
 }
 
 /// They have a lot that would have to be changed
-const REMOVED: [&str; 9] = [
+const REMOVED: [&str; 13] = [
     "lock",
     "debug_stick_state",
     "equippable",
@@ -285,7 +316,89 @@ const REMOVED: [&str; 9] = [
     "note_block_sound",
     "tool",
     "block_transformer",
+    "repairable",
+    "death_protection",
+    "kinetic_weapon",
+    "piercing_weapon",
 ];
+
+/// `mapIdentifiers`
+fn rename_all(names: &mut List, registry: &Option<Mapped>) {
+    names.retain_mut(|it| rename(Some(it), registry));
+}
+
+fn handle_block_predicates(rules: Rules, components: &mut Compound, key: &str) {
+    let blocks = &rules.data().blocks;
+    if !changes(blocks) {
+        return;
+    }
+    if let Some(predicates) = nbt::find_compounds(components, key) {
+        predicates.iter_mut().filter_map(Tag::as_compound_mut).for_each(|it| handle_holder_set(it, "blocks", blocks));
+    } else if let Some(predicate) = nbt::find_compound(components, key) {
+        // One of them, or the list as it was before 1.21.5
+        if nbt::list_of(predicate, "predicates", TagKind::Compound).is_none() {
+            handle_holder_set(predicate, "blocks", blocks);
+        } else if let Some(predicates) = nbt::compounds(predicate, "predicates") {
+            predicates.for_each(|it| handle_holder_set(it, "blocks", blocks));
+        }
+    }
+}
+
+/// `handleHolderSet`: the name of a tag, of one thing, or a list of names
+fn handle_holder_set(tag: &mut Compound, key: &str, registry: &Option<Mapped>) {
+    match tag.get_mut(key) {
+        Some(Tag::String(name)) if name.as_bytes().starts_with(b"#") => {}
+        Some(name @ Tag::String(_)) => {
+            if !rename(Some(name), registry) {
+                *name = Tag::List(List::of(TagKind::String));
+            }
+        }
+        _ => {
+            if let Some(names) = nbt::list_of(tag, key, TagKind::String) {
+                rename_all(names, registry);
+            }
+        }
+    }
+}
+
+fn handle_effects(rules: Rules, components: &mut Compound) {
+    let data = rules.data();
+    let is_potion_gone = |name: &str| is_unmapped(name, &POTIONS, &data.potions);
+    let mut is_removed = false;
+    match nbt::find(components, "potion_contents") {
+        Some(Tag::Compound(contents)) => {
+            if nbt::text(contents, "potion").is_some_and(|it| is_potion_gone(&it)) {
+                contents.remove("potion");
+            }
+            remove_effects(rules, nbt::list_of(contents, "custom_effects", TagKind::Compound));
+        }
+        Some(Tag::String(potion)) => is_removed = is_potion_gone(&potion.to_utf8()),
+        _ => {}
+    }
+    if is_removed {
+        remove_component(components, "potion_contents");
+    }
+    remove_effects(rules, nbt::find_compounds(components, "suspicious_stew_effects"));
+}
+
+fn remove_effects(rules: Rules, effects: Option<&mut List>) {
+    if let Some(effects) = effects {
+        effects.retain_mut(|it| !it.as_compound().and_then(|it| nbt::text(it, "id")).is_some_and(|it| is_effect_unmapped(rules, &it)));
+    }
+}
+
+/// Whether the client doesn't have an effect, by its name
+pub(super) fn is_effect_unmapped(rules: Rules, name: &str) -> bool {
+    is_unmapped(name, &MOB_EFFECTS, &rules.data().mob_effects)
+}
+
+/// `isUnmapped`: in a registry whose names aren't a part of the data
+fn is_unmapped(name: &str, names: &Enum, registry: &Option<Mapped>) -> bool {
+    let Some(registry) = registry.as_ref().filter(|it| !it.is_full_identity()) else { return false };
+    let name = strip_minecraft_namespace(name);
+    let id = names.names.iter().position(|it| *it == name).and_then(|it| i32::try_from(it).ok());
+    id.is_some_and(|it| registry.ids.get(it).is_none())
+}
 
 /// Only the first one of these that is there. With a `!` the item doesn't have what it would have without it.
 pub(crate) fn remove_component(components: &mut Compound, key: &str) {
@@ -308,15 +421,16 @@ fn handle_identifiers(rules: Rules, components: &mut Compound) {
     for (key, registry) in [("entity_data", &data.entities), ("block_entity_data", &data.block_entities)] {
         if changes(registry)
             && let Some(tag) = nbt::find_compound(components, key)
+            && !rename(tag.get_mut("id"), registry)
         {
-            rename(tag.get_mut("id"), registry);
+            remove_component(components, key);
         }
     }
     if changes(&data.data_components)
         && let Some(display) = nbt::find_compound(components, "tooltip_display")
         && let Some(hidden) = nbt::list_of(display, "hidden_components", TagKind::String)
     {
-        hidden.retain_mut(|it| rename(Some(it), &data.data_components));
+        rename_all(hidden, &data.data_components);
     }
 }
 
@@ -471,4 +585,13 @@ pub(crate) fn text_of(mut json: &Json) -> Result<Cow<'_, str>, Error> {
         json = only;
     }
     json.as_text().ok_or_else(|| WRONG_JSON.into())
+}
+
+/// The levels of a component with enchantments, which may also stand in the component itself
+pub(crate) fn retain_enchantments(enchantments: Option<&mut Compound>, keep: impl FnMut(&Text, &Tag) -> bool) {
+    let Some(enchantments) = enchantments else { return };
+    match nbt::compound(enchantments, "levels") {
+        Some(levels) => levels.retain(keep),
+        None => enchantments.retain(keep),
+    }
 }

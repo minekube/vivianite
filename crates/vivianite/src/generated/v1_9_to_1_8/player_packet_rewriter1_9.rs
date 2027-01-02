@@ -12,6 +12,7 @@ pub(crate) fn register_of_rewriter_base(registry: &mut Registry) -> Result<(), E
 }
 
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
+    registry.register(packets::clientbound_play_1_9::CHAT, crate::by_hand::v1_9_to_1_8::chat);
     registry.register_nothing(packets::clientbound_play_1_9::BOSS_EVENT, |wrapper, context| {
         wrapper.cancel();
 
@@ -43,21 +44,29 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register(packets::clientbound_play_1_9::SET_PLAYER_TEAM, |wrapper, context| {
         wrapper.passthrough(STRING)?;
-        wrapper.passthrough(BYTE)?;
-        {
-            let mode = *wrapper.get(BYTE, 0)?;
-            if ((mode as i32) == 0 || (mode as i32) == 2) {
-                wrapper.passthrough(STRING)?;
-                wrapper.passthrough(STRING)?;
-                wrapper.passthrough(STRING)?;
-                wrapper.passthrough(BYTE)?;
-                wrapper.passthrough(STRING)?;
-                wrapper.read(STRING)?;
-            }
-        };
+        let mode = *wrapper.passthrough(BYTE)?;
+        if ((mode as i32) == 0 || (mode as i32) == 2) {
+            wrapper.passthrough(STRING)?;
+            wrapper.passthrough(STRING)?;
+            wrapper.passthrough(STRING)?;
+            wrapper.passthrough(BYTE)?;
+            wrapper.passthrough(STRING)?;
+            wrapper.read(STRING)?;
+        }
         Ok(())
     });
     registry.cancel(packets::clientbound_play_1_9::COOLDOWN);
+    registry.register(packets::clientbound_play_1_9::GAME_EVENT, |wrapper, context| {
+        let reason = *wrapper.passthrough(UNSIGNED_BYTE)?;
+        let value = *wrapper.passthrough(FLOAT)?;
+        if (reason as i32) == 4 && java::round_f32(value) == 0 {
+            wrapper.cancel();
+            let mut respawn = Wrapper::new(packets::serverbound_play_1_9::CLIENT_COMMAND);
+            respawn.write(VAR_INT, 0);
+            context.send_later(respawn);
+        }
+        Ok(())
+    });
     registry.register(packets::clientbound_play_1_9::SET_TITLES, |wrapper, context| {
         let action = *wrapper.passthrough(VAR_INT)?;
         if action == 0 {
@@ -97,162 +106,127 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::PLAYER_POSITION, |wrapper, context| {
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(BYTE)?;
-        {
-            let teleport_id = wrapper.read(VAR_INT)?;
-            let flags = *wrapper.get(BYTE, 0)?;
-            let mut x = *wrapper.get(DOUBLE, 0)?;
-            let mut y = *wrapper.get(DOUBLE, 1)?;
-            let mut z = *wrapper.get(DOUBLE, 2)?;
-            let mut yaw = *wrapper.get(FLOAT, 0)?;
-            let mut pitch = *wrapper.get(FLOAT, 1)?;
-            wrapper.set(BYTE, 0, ((flags as i32) & 24) as i8)?;
-            if (flags as i32) != 0 {
-                if ((flags as i32) & 1) != 0 {
-                    x = x + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pos_x);
-                    wrapper.set(DOUBLE, 0, x)?;
-                }
-                if ((flags as i32) & 2) != 0 {
-                    y = y + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pos_y);
-                    wrapper.set(DOUBLE, 1, y)?;
-                }
-                if ((flags as i32) & 4) != 0 {
-                    z = z + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pos_z);
-                    wrapper.set(DOUBLE, 2, z)?;
-                }
-                if ((flags as i32) & 8) != 0 {
-                    yaw = yaw + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.yaw);
-                }
-                if ((flags as i32) & 16) != 0 {
-                    pitch =
-                        pitch + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pitch);
-                }
+        let mut x = *wrapper.passthrough(DOUBLE)?;
+        let mut y = *wrapper.passthrough(DOUBLE)?;
+        let mut z = *wrapper.passthrough(DOUBLE)?;
+        let mut yaw = *wrapper.passthrough(FLOAT)?;
+        let mut pitch = *wrapper.passthrough(FLOAT)?;
+        let flags = *wrapper.passthrough(BYTE)?;
+
+        let teleport_id = wrapper.read(VAR_INT)?;
+        wrapper.set(BYTE, 0, ((flags as i32) & 24) as i8)?;
+        if (flags as i32) != 0 {
+            if ((flags as i32) & 1) != 0 {
+                x = x + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pos_x);
+                wrapper.set(DOUBLE, 0, x)?;
             }
-            crate::generated::v1_9_to_1_8::player_position_tracker::set_pos(context, x, y, z)?;
-            crate::generated::v1_9_to_1_8::player_position_tracker::set_yaw(context, yaw)?;
-            crate::generated::v1_9_to_1_8::player_position_tracker::set_pitch(context, pitch)?;
-            {
-                let given_5 = context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.yaw;
-                let given_6 = context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pitch;
-                crate::generated::v1_9_to_1_8::player_position_tracker::queue_teleport(
-                    context,
-                    teleport_id,
-                    x,
-                    y,
-                    z,
-                    given_5,
-                    given_6,
-                    ((flags as i32) & 24) != 0,
-                )?
-            };
+            if ((flags as i32) & 2) != 0 {
+                y = y + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pos_y);
+                wrapper.set(DOUBLE, 1, y)?;
+            }
+            if ((flags as i32) & 4) != 0 {
+                z = z + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pos_z);
+                wrapper.set(DOUBLE, 2, z)?;
+            }
+            if ((flags as i32) & 8) != 0 {
+                yaw = yaw + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.yaw);
+            }
+            if ((flags as i32) & 16) != 0 {
+                pitch = pitch + (context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pitch);
+            }
+        }
+        crate::generated::v1_9_to_1_8::player_position_tracker::set_pos(context, x, y, z)?;
+        crate::generated::v1_9_to_1_8::player_position_tracker::set_yaw(context, yaw)?;
+        crate::generated::v1_9_to_1_8::player_position_tracker::set_pitch(context, pitch)?;
+        {
+            let given_5 = context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.yaw;
+            let given_6 = context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.pitch;
+            crate::generated::v1_9_to_1_8::player_position_tracker::queue_teleport(
+                context,
+                teleport_id,
+                x,
+                y,
+                z,
+                given_5,
+                given_6,
+                ((flags as i32) & 24) != 0,
+            )?
         };
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::RESPAWN, |wrapper, context| {
-        wrapper.passthrough(INT)?;
-        {
-            let dimension = *wrapper.get(INT, 0)?;
-            if rewriter::entity::set_environment(context, dimension) {
-                rewriter::entity::clear_others(context, RULES)?;
-                crate::by_hand::v1_9_to_1_8::boss_bars::reset(context)?;
-            }
-        };
+        let dimension = *wrapper.passthrough(INT)?;
+        crate::generated::v1_9_to_1_8::levitation_storage::set_active(context, false)?;
+
+        if rewriter::entity::set_environment(context, dimension) {
+            rewriter::entity::clear_others(context, RULES)?;
+            crate::by_hand::v1_9_to_1_8::boss_bars::reset(context)?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::PLAYER_COMBAT, crate::by_hand::v1_9_to_1_8::combat);
     registry.register(packets::serverbound_play_1_8::CHAT, |wrapper, context| {
-        wrapper.passthrough(STRING)?;
-        {
-            let message = wrapper.get(STRING, 0)?;
-            if java::trim(&*java::lower_case(message)).starts_with("/offhand") {
-                wrapper.cancel();
-                let mut swap_items = Wrapper::new(packets::serverbound_play_1_9::PLAYER_ACTION);
-                swap_items.write(VAR_INT, 6);
-                swap_items.write(BLOCK_POSITION1_8, BlockPosition { x: 0, y: 0, z: 0 });
-                swap_items.write(UNSIGNED_BYTE, 255);
-                context.send_to_server(swap_items)?;
-            }
-        };
+        let message = wrapper.passthrough(STRING)?;
+        if java::trim(&*java::lower_case(&*message)).starts_with("/offhand") {
+            wrapper.cancel();
+            let mut swap_items = Wrapper::new(packets::serverbound_play_1_9::PLAYER_ACTION);
+            swap_items.write(VAR_INT, 6);
+            swap_items.write(BLOCK_POSITION1_8, BlockPosition { x: 0, y: 0, z: 0 });
+            swap_items.write(UNSIGNED_BYTE, 255);
+            context.send_to_server(swap_items)?;
+        }
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::INTERACT, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
-        wrapper.passthrough(VAR_INT)?;
-        {
-            let type_ = *wrapper.get(VAR_INT, 1)?;
-            if type_ == 2 {
-                wrapper.passthrough(FLOAT)?;
-                wrapper.passthrough(FLOAT)?;
-                wrapper.passthrough(FLOAT)?;
-            }
-            if (type_ == 2 || type_ == 0) {
-                wrapper.write(VAR_INT, 0);
-            }
-        };
+        let type_ = *wrapper.passthrough(VAR_INT)?;
+        if type_ == 2 {
+            wrapper.passthrough(FLOAT)?;
+            wrapper.passthrough(FLOAT)?;
+            wrapper.passthrough(FLOAT)?;
+        }
+        if (type_ == 2 || type_ == 0) {
+            wrapper.write(VAR_INT, 0);
+        }
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::MOVE_PLAYER_STATUS_ONLY, |wrapper, context| {
-        wrapper.passthrough(BOOLEAN)?;
-        {
-            crate::generated::v1_9_to_1_8::player_position_tracker::send_animations(context)?;
+        crate::generated::v1_9_to_1_8::player_position_tracker::send_animations(context)?;
 
-            if {
-                let given_1 = context.world().client_entity.ok_or(NULL)?;
-                crate::generated::v1_9_to_1_8::entity_tracker1_9::is_inside_vehicle(context, given_1)?
-            } {
-                wrapper.cancel();
-            }
-        };
+        if {
+            let given_1 = context.world().client_entity.ok_or(NULL)?;
+            crate::generated::v1_9_to_1_8::entity_tracker1_9::is_inside_vehicle(context, given_1)?
+        } {
+            wrapper.cancel();
+        }
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::MOVE_PLAYER_POS, |wrapper, context| {
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(DOUBLE)?;
-        wrapper.passthrough(BOOLEAN)?;
-        {
-            'handler8: {
-                crate::generated::v1_9_to_1_8::player_position_tracker::send_animations(context)?;
-                if crate::generated::v1_9_to_1_8::player_position_tracker::has_pending_teleports(context)? {
-                    break 'handler8;
-                }
-                crate::generated::v1_9_to_1_8::player_position_tracker::set_pos(
-                    context,
-                    *wrapper.get(DOUBLE, 0)?,
-                    *wrapper.get(DOUBLE, 1)?,
-                    *wrapper.get(DOUBLE, 2)?,
-                )?;
-                crate::generated::v1_9_to_1_8::player_position_tracker::set_on_ground(context, *wrapper.get(BOOLEAN, 0)?)?;
-            }
-        };
-        {
-            crate::by_hand::v1_9_to_1_8::boss_bars::update_location(context)?;
-        };
+        let x = *wrapper.passthrough(DOUBLE)?;
+        let y = *wrapper.passthrough(DOUBLE)?;
+        let z = *wrapper.passthrough(DOUBLE)?;
+        let on_ground = *wrapper.passthrough(BOOLEAN)?;
+
+        crate::generated::v1_9_to_1_8::player_position_tracker::send_animations(context)?;
+        if !crate::generated::v1_9_to_1_8::player_position_tracker::has_pending_teleports(context)? {
+            crate::generated::v1_9_to_1_8::player_position_tracker::set_pos(context, x, y, z)?;
+            crate::generated::v1_9_to_1_8::player_position_tracker::set_on_ground(context, on_ground)?;
+        }
+        crate::by_hand::v1_9_to_1_8::boss_bars::update_location(context)?;
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::MOVE_PLAYER_ROT, |wrapper, context| {
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(BOOLEAN)?;
-        {
-            'handler10: {
-                crate::generated::v1_9_to_1_8::player_position_tracker::send_animations(context)?;
-                if crate::generated::v1_9_to_1_8::player_position_tracker::has_pending_teleports(context)? {
-                    break 'handler10;
-                }
-                crate::generated::v1_9_to_1_8::player_position_tracker::set_yaw(context, *wrapper.get(FLOAT, 0)?)?;
-                crate::generated::v1_9_to_1_8::player_position_tracker::set_pitch(context, *wrapper.get(FLOAT, 1)?)?;
-                crate::generated::v1_9_to_1_8::player_position_tracker::set_on_ground(context, *wrapper.get(BOOLEAN, 0)?)?;
-            }
-        };
-        {
-            crate::by_hand::v1_9_to_1_8::boss_bars::update_location(context)?;
-        };
+        let yaw = *wrapper.passthrough(FLOAT)?;
+        let pitch = *wrapper.passthrough(FLOAT)?;
+        let on_ground = *wrapper.passthrough(BOOLEAN)?;
+
+        crate::generated::v1_9_to_1_8::player_position_tracker::send_animations(context)?;
+        if !crate::generated::v1_9_to_1_8::player_position_tracker::has_pending_teleports(context)? {
+            crate::generated::v1_9_to_1_8::player_position_tracker::set_yaw(context, yaw)?;
+            crate::generated::v1_9_to_1_8::player_position_tracker::set_pitch(context, pitch)?;
+            crate::generated::v1_9_to_1_8::player_position_tracker::set_on_ground(context, on_ground)?;
+        }
+        crate::by_hand::v1_9_to_1_8::boss_bars::update_location(context)?;
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::MOVE_PLAYER_POS_ROT, |wrapper, context| {
@@ -267,7 +241,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let teleport = crate::generated::v1_9_to_1_8::player_position_tracker::peek_teleport(context)?;
         if let Some(teleport) = teleport {
             let close_enough_y = (teleport.y - y).abs() <= (1.0e-7_f64);
-            let rotation_matches = teleport.view_relative || (teleport.yaw == yaw && teleport.pitch == pitch);
+            let rotation_matches = teleport.view_relative || (teleport.yaw == (yaw % 360.0_f32) && teleport.pitch == (pitch % 360.0_f32));
             if teleport.x == x && close_enough_y && teleport.z == z && rotation_matches {
                 let mut confirm_teleport = Wrapper::new(packets::serverbound_play_1_9::ACCEPT_TELEPORTATION);
                 confirm_teleport.write(VAR_INT, teleport.id);
@@ -308,32 +282,34 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register(packets::serverbound_play_1_8::USE_ITEM_ON, |wrapper, context| {
         wrapper.passthrough(BLOCK_POSITION1_8)?;
-        {
-            let value = wrapper.read(BYTE)?;
-            wrapper.write(VAR_INT, value as i32);
+        let face = {
+            let value = wrapper.read(BYTE)? as i32;
+            wrapper.write(VAR_INT, value);
+            value
         };
         wrapper.read(&OPTIONAL_ITEM1_8)?;
         wrapper.write(VAR_INT, 0);
-        {
-            let value = wrapper.read(BYTE)?;
-            wrapper.write(UNSIGNED_BYTE, value as i16);
+        let _ = {
+            let value = wrapper.read(BYTE)? as i16;
+            wrapper.write(UNSIGNED_BYTE, value);
+            value
         };
-        {
-            let value = wrapper.read(BYTE)?;
-            wrapper.write(UNSIGNED_BYTE, value as i16);
+        let _ = {
+            let value = wrapper.read(BYTE)? as i16;
+            wrapper.write(UNSIGNED_BYTE, value);
+            value
         };
-        {
-            let value = wrapper.read(BYTE)?;
-            wrapper.write(UNSIGNED_BYTE, value as i16);
+        let _ = {
+            let value = wrapper.read(BYTE)? as i16;
+            wrapper.write(UNSIGNED_BYTE, value);
+            value
         };
-        {
-            if (*wrapper.get(VAR_INT, 0)?) == (-1) {
-                wrapper.cancel();
-                let mut use_item = Wrapper::new(packets::serverbound_play_1_9::USE_ITEM);
-                use_item.write(VAR_INT, 0);
-                context.send_to_server(use_item)?;
-            }
-        };
+        if face == (-1) {
+            wrapper.cancel();
+            let mut use_item = Wrapper::new(packets::serverbound_play_1_9::USE_ITEM);
+            use_item.write(VAR_INT, 0);
+            context.send_to_server(use_item)?;
+        }
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::SET_CARRIED_ITEM, |wrapper, context| {
@@ -350,24 +326,21 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::PLAYER_COMMAND, |wrapper, context| {
-        wrapper.passthrough(VAR_INT)?;
-        wrapper.passthrough(VAR_INT)?;
-        wrapper.passthrough(VAR_INT)?;
+        let entity_id = *wrapper.passthrough(VAR_INT)?;
+        let action = *wrapper.passthrough(VAR_INT)?;
+
+        if action == 6 {
+            wrapper.set(VAR_INT, 1, 7)?;
+        } else if action == 0
+            && crate::generated::v1_9_to_1_8::inventory_provider::has_elytra()?
+            && !(context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.on_ground)
         {
-            let action = *wrapper.get(VAR_INT, 1)?;
-            if action == 6 {
-                wrapper.set(VAR_INT, 1, 7)?;
-            } else if action == 0
-                && crate::generated::v1_9_to_1_8::inventory_provider::has_elytra()?
-                && !(context.storage::<crate::generated::v1_9_to_1_8::player_position_tracker::PlayerPositionTracker>()?.on_ground)
-            {
-                let mut elytra = Wrapper::new(packets::serverbound_play_1_9::PLAYER_COMMAND);
-                elytra.write(VAR_INT, *wrapper.get(VAR_INT, 0)?);
-                elytra.write(VAR_INT, 8);
-                elytra.write(VAR_INT, 0);
-                context.send_later(elytra);
-            }
-        };
+            let mut elytra = Wrapper::new(packets::serverbound_play_1_9::PLAYER_COMMAND);
+            elytra.write(VAR_INT, entity_id);
+            elytra.write(VAR_INT, 8);
+            elytra.write(VAR_INT, 0);
+            context.send_later(elytra);
+        }
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::PLAYER_INPUT, |wrapper, context| {
@@ -390,42 +363,37 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register(packets::serverbound_play_1_8::SIGN_UPDATE, |wrapper, context| {
         wrapper.passthrough(BLOCK_POSITION1_8)?;
-        {
-            for _ in 0..4 {
-                let component = SerializerVersion::V1_8.read_json(&wrapper.read(COMPONENT)?)?;
-                wrapper.write(
-                    STRING,
-                    (if let Some(component) = &component { component.plain_text(None)?.to_utf8().into_owned() } else { String::from("") }),
-                );
-            }
-        };
+        for _ in 0..4 {
+            let component = SerializerVersion::V1_8.read_json(&wrapper.read(COMPONENT)?)?;
+            wrapper.write(
+                STRING,
+                (if let Some(component) = &component { component.plain_text(None)?.to_utf8().into_owned() } else { String::from("") }),
+            );
+        }
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::COMMAND_SUGGESTION, |wrapper, context| {
         wrapper.passthrough(STRING)?;
         wrapper.write(BOOLEAN, false);
-        wrapper.passthrough(OPTIONAL_POSITION1_8)?;
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::CLIENT_INFORMATION, |wrapper, context| {
         wrapper.passthrough(STRING)?;
         wrapper.passthrough(BYTE)?;
-        {
-            let value = wrapper.read(BYTE)?;
-            wrapper.write(VAR_INT, value as i32);
+        let _ = {
+            let value = wrapper.read(BYTE)? as i32;
+            wrapper.write(VAR_INT, value);
+            value
         };
         wrapper.passthrough(BOOLEAN)?;
-        wrapper.passthrough(UNSIGNED_BYTE)?;
+        let flags = *wrapper.passthrough(UNSIGNED_BYTE)?;
         wrapper.write(VAR_INT, 1);
-        {
-            let flags = *wrapper.get(UNSIGNED_BYTE, 0)?;
-            let mut update_skin = Wrapper::new(packets::clientbound_play_1_8::SET_ENTITY_DATA);
-            update_skin.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
-            let mut entity_data = Vec::new();
-            entity_data.push(java::entity_data(10, 0, flags as i8));
-            update_skin.write(&TYPES_1_8.entity_data, entity_data);
-            context.send_later(update_skin);
-        };
+        let mut update_skin = Wrapper::new(packets::clientbound_play_1_8::SET_ENTITY_DATA);
+        update_skin.write(VAR_INT, context.world().client_entity.ok_or(NULL)?);
+        let mut entity_data = Vec::new();
+        entity_data.push(java::entity_data(10, 0, flags as i8));
+        update_skin.write(&TYPES_1_8.entity_data, entity_data);
+        context.send_later(update_skin);
         Ok(())
     });
     registry.register(packets::serverbound_play_1_8::CUSTOM_PAYLOAD, |wrapper, context| {
@@ -433,22 +401,22 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         {
             let result = (|| -> Result<(), Error> {
                 {
-                    'handler16: {
+                    'handler2: {
                         let channel = String::from(wrapper.get(STRING, 0)?);
                         if (&*channel == "MC|BEdit" || &*channel == "MC|BSign") {
                             let mut book = wrapper.passthrough(&OPTIONAL_ITEM1_8)?.as_mut();
                             book.as_deref_mut().ok_or(NULL)?.set_id(386)?;
                             let mut tag = book.as_deref_mut().ok_or(NULL)?.tag.as_mut();
                             let Some(tag) = tag.as_deref_mut() else {
-                                break 'handler16;
+                                break 'handler2;
                             };
                             let mut pages = tag.list_of_mut("pages", TagKind::String);
                             let Some(pages) = pages.as_deref_mut() else {
-                                break 'handler16;
+                                break 'handler2;
                             };
                             if (pages.tags().len() as i32) > 100 {
                                 context.disconnect("Too many book pages");
-                                break 'handler16;
+                                break 'handler2;
                             }
                             {
                                 let mut i: i32 = 0;
@@ -457,10 +425,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                                     let mut value = page_tag.to_utf8().into_owned();
                                     if java::length(&*value) > 5000 {
                                         context.disconnect("Book page too large");
-                                        break 'handler16;
+                                        break 'handler2;
                                     }
-                                    *(&mut *page_tag) =
-                                        (&*rewriter::legacy_texts::json_text_to_text(context, &*value)?.to_utf8().into_owned()).into();
+                                    if &*channel == "MC|BSign" {
+                                        *(&mut *page_tag) =
+                                            (&*rewriter::legacy_texts::json_text_to_text(context, &*value)?.to_utf8().into_owned()).into();
+                                    }
                                     i = i.wrapping_add(1);
                                 }
                             }

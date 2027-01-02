@@ -1,5 +1,6 @@
 import com.viaversion.nbt.tag.CompoundTag;
 import com.viaversion.viabackwards.protocol.v1_21_2to1_21.Protocol1_21_2To1_21;
+import com.viaversion.viabackwards.protocol.v26_3to26_2.Protocol26_3To26_2;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.Protocol1_21_6To1_21_5;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ChestDialogStorage;
 import com.viaversion.viabackwards.protocol.v1_21_6to1_21_5.storage.ClickEvents;
@@ -240,8 +241,6 @@ final class Sessions {
         if (!invented(played, Direction.SERVERBOUND, 0, null)) return; // Hello
         for (int i = random.nextInt(4); i > 0; i--) {
             final var type = random.nextBoolean() ? ClientboundLoginPackets.LOGIN_DISCONNECT : LOGIN.get(random.nextInt(LOGIN.size()));
-            // Java can't take an older client to such a server with it, decision 152
-            if (type == ClientboundLoginPackets.LOGIN_COMPRESSION && client.olderThan(ProtocolVersion.v26_4) && server.newerThanOrEqualTo(ProtocolVersion.v26_4)) continue;
             if (!login(played, type)) return;
         }
         if (!invented(played, Direction.CLIENTBOUND, 2, null, player())) return; // Login finished
@@ -683,7 +682,8 @@ final class Sessions {
     /** The player walks, jumps, sneaks and steers a boat. Around 1.21.2 clients began to say more about that. */
     private boolean moves(final List<Packet> played) {
         final var steps = manager.getProtocolPath(client, server).stream().map(it -> it.protocol()).toList();
-        if (steps.stream().noneMatch(it -> it instanceof Protocol1_21_2To1_21 || it instanceof Protocol1_21To1_21_2)) return true;
+        final boolean isWaited = client.equalTo(ProtocolVersion.v1_21_2) && steps.stream().anyMatch(it -> it instanceof Protocol26_3To26_2);
+        if (!isWaited && steps.stream().noneMatch(it -> it instanceof Protocol1_21_2To1_21 || it instanceof Protocol1_21To1_21_2)) return true;
         final var toClient = serverProtocol().getPacketTypesProvider();
         final var toServer = clientProtocol().getPacketTypesProvider();
         final double[] at = {random.nextInt(-100, 100), 64, random.nextInt(-100, 100)};
@@ -1313,6 +1313,22 @@ final class Sessions {
                 if (!invented(played, Direction.CLIENTBOUND, types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA").getId(), null, ByteBufUtil.getBytes(data))) return false;
             }
         }
+        // Whether its name can be seen, by everybody
+        final Integer isShown = profile == null ? null : Stream.of(dataTypes()).filter(it -> it.type() == Types.BOOLEAN).map(it -> it.typeId()).findFirst().orElse(null);
+        for (int i = isShown == null ? 0 : random.nextInt(4); i > 0; i--) {
+            final ByteBuf data = packet(types.unmappedClientboundType(State.PLAY, "SET_ENTITY_DATA"));
+            Types.VAR_INT.writePrimitive(data, 101 + random.nextInt(Meant.ENTITIES));
+            Types.VAR_INT.writePrimitive(data.writeByte(3), isShown);
+            if (!toClient(played, List.of(data.writeBoolean(random.nextBoolean()).writeByte(255)))) return false;
+        }
+        // The teams that it is in
+        for (int i = profile == null ? 0 : random.nextInt(7); i > 0; i--) {
+            final ByteBuf team = Unpooled.buffer();
+            final String[] entries = random.ints(random.nextInt(4), 101, 101 + Meant.ENTITIES)
+                .mapToObj(it -> random.nextInt(8) == 0 ? "player" : new java.util.UUID(1, it).toString()).toArray(String[]::new);
+            meant.team(team, random.nextInt(3) == 0 ? "other" : "team", entries);
+            if (!toClient(played, List.of(packet(types.unmappedClientboundType(State.PLAY, "SET_PLAYER_TEAM")).writeBytes(team)))) return false;
+        }
         return true;
     }
 
@@ -1374,6 +1390,32 @@ final class Sessions {
         return true;
     }
 
+    private ByteBuf changedBlocks(final int x, final int z) {
+        final String name = List.of("BLOCK_UPDATE", "SECTION_BLOCKS_UPDATE", "EXPLODE").get(random.nextInt(3));
+        final ByteBuf packet = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, name));
+        final int y = random.nextInt(16);
+        switch (name) {
+            case "BLOCK_UPDATE" -> {
+                Types.BLOCK_POSITION1_14.write(packet, new com.viaversion.viaversion.api.minecraft.BlockPosition((x << 4) + random.nextInt(16), (y << 4) + random.nextInt(16), (z << 4) + random.nextInt(16)));
+                Types.VAR_INT.writePrimitive(packet, random.nextInt(17000));
+            }
+            case "SECTION_BLOCKS_UPDATE" -> {
+                packet.writeLong((x & 0x3FFFFFL) << 42 | (z & 0x3FFFFFL) << 20 | y).writeBoolean(random.nextBoolean());
+                final var changes = new com.viaversion.viaversion.api.minecraft.BlockChangeRecord[random.nextInt(5)];
+                java.util.Arrays.setAll(changes, it -> new com.viaversion.viaversion.api.minecraft.BlockChangeRecord1_16_2(random.nextInt(16), random.nextInt(16), random.nextInt(16), random.nextInt(17000)));
+                Types.VAR_LONG_BLOCK_CHANGE_ARRAY.write(packet, changes);
+            }
+            default -> {
+                packet.writeFloat((x << 4) + 8).writeFloat((y << 4) + 8).writeFloat((z << 4) + 8).writeFloat(4);
+                final int blocks = random.nextInt(6);
+                packet.writeInt(blocks);
+                for (int i = 0; i < blocks * 3; i++) packet.writeByte(random.nextInt(-8, 9));
+                packet.writeFloat(0).writeFloat(1).writeFloat(0);
+            }
+        }
+        return packet;
+    }
+
     /** Until 1.17.1 the light of a chunk came before it, and changed later. The same chunk can also come again without it. */
     private boolean chunks1_17(final List<Packet> played, final Chunks made) {
         final var world = Around1_14.isBefore(server) ? last.<com.viaversion.viaversion.api.connection.ProtocolStorables>storables(serverProtocol()).clientWorld() : null;
@@ -1402,6 +1444,16 @@ final class Sessions {
             final byte[] bytes = ByteBufUtil.getBytes(packet);
             if (!isWorth(played, Direction.CLIENTBOUND, bytes)) continue;
             if (!record(played, new Packet(Direction.CLIENTBOUND, bytes))) return false;
+            if (!name.equals("LEVEL_CHUNK") || server.olderThan(ProtocolVersion.v1_16_2) || !server.olderThan(ProtocolVersion.v1_17)) continue;
+            // Blocks change, and another part of the chunk comes after that. A step remembers a few chunks for it.
+            for (int j = random.nextInt(4); j > 0; j--) if (!toClient(played, List.of(changedBlocks(x, z)))) return false;
+            // Servers send the same part again after a few changes, of which the client only needs to hear what is different
+            if (random.nextBoolean() && !record(played, new Packet(Direction.CLIENTBOUND, bytes))) return false;
+            for (int j = random.nextInt(30) == 0 ? 34 : 0; j > 0; j--) {
+                final var other = packet(serverProtocol().getPacketTypesProvider().unmappedClientboundType(State.PLAY, name));
+                made.chunk1_17(other, 100 + j, 0);
+                if (isWorth(played, Direction.CLIENTBOUND, ByteBufUtil.getBytes(other)) && !toClient(played, List.of(other))) return false;
+            }
             valid.merge("PLAY " + name, 1, Integer::sum);
         }
         return true;

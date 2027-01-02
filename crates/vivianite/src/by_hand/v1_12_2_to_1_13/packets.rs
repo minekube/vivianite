@@ -40,7 +40,7 @@ const PAINTINGS: [&str; 26] = [
     "donkeykong",
 ];
 
-// Instead of: WorldPacketRewriter1_13.register/1 ADD_PAINTING #9e8403ef
+// Instead of: WorldPacketRewriter1_13.register/1 ADD_PAINTING #f96b6ee9
 pub(crate) fn painting(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     wrapper.passthrough(VAR_INT)?;
     wrapper.passthrough(UUID)?;
@@ -51,7 +51,7 @@ pub(crate) fn painting(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result
 }
 
 /// Java reads the whole answer and writes it again, unless it can't read it
-// Instead of: Protocol1_12_2To1_13.registerPackets/0 STATUS_RESPONSE #41238132
+// Instead of: Protocol1_12_2To1_13.registerPackets/0 STATUS_RESPONSE #63342095
 pub(crate) fn status(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
     let status = wrapper.passthrough(STRING)?;
     let mut json = match Json::parse_all(status) {
@@ -70,7 +70,7 @@ pub(crate) fn status(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(
 
 /// The commands say that the server has to be asked for everything, and the tags are always the same
 // Instead of: Protocol1_12_2To1_13.SEND_DECLARE_COMMANDS_AND_TAGS/0 #10245ca0
-pub(crate) fn commands_and_tags(_: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+pub(crate) fn commands_and_tags(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut commands = Wrapper::new(COMMANDS);
     commands.write(VAR_INT, 2);
     // The root, with the other one behind it
@@ -85,14 +85,14 @@ pub(crate) fn commands_and_tags(_: &mut Wrapper<'_>, context: &mut Context<'_>) 
     commands.write(VAR_INT, 2);
     commands.write(STRING, "minecraft:ask_server".into());
     commands.write(VAR_INT, 0);
-    context.send_later(commands);
+    wrapper.add_follower(context.step, commands);
 
     let tags = Wrapper::with_contents(UPDATE_TAGS, TAGS_1_13);
     // Then they belong to the configuration, whose registries can need them
     if context.route().client() >= ProtocolVersion::V1_20_5 {
         context.send(tags)
     } else {
-        context.send_later(tags);
+        wrapper.add_follower(context.step, tags);
         Ok(())
     }
 }
@@ -104,7 +104,7 @@ pub(crate) fn recipes(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<
 }
 
 /// The version before 1.13 needs the slash, and to know that nobody looks at a block
-// Instead of: Protocol1_12_2To1_13.registerPackets/0 COMMAND_SUGGESTION #aa3c1289
+// Instead of: Protocol1_12_2To1_13.registerPackets/0 COMMAND_SUGGESTION #b57181dd
 pub(crate) fn suggestion(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     use crate::generated::v1_12_2_to_1_13::protocol_storables1_13::ProtocolStorables1_13;
     let id = wrapper.read(VAR_INT)?;

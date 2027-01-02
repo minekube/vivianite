@@ -1,4 +1,3 @@
-import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.protocol.Protocol;
 import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeElement;
@@ -6,11 +5,10 @@ import java.lang.classfile.constantpool.StringEntry;
 import java.lang.classfile.instruction.ConstantInstruction;
 import java.lang.classfile.instruction.LookupSwitchInstruction;
 import java.lang.classfile.instruction.TableSwitchInstruction;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.TreeSet;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
 
 /**
  * Words and numbers that the classes of some steps mention. A handler that looks for "keep_inventory" or the event 1002 would
@@ -28,11 +26,10 @@ record Dictionary(List<String> words, List<Integer> numbers) {
     private static Dictionary read(final List<String> packages) throws Exception {
         final var words = new TreeSet<String>();
         final var numbers = new TreeSet<Integer>();
-        try (var jar = new JarFile(Via.class.getProtectionDomain().getCodeSource().getLocation().getPath())) {
-            for (final JarEntry entry : (Iterable<JarEntry>) jar.stream()::iterator) {
-                final String name = entry.getName();
+        try (var via = new Upstream(Path.of("via"), Path.of("viaproxy.jar"))) {
+            for (final String name : via.names()) {
                 if (!name.endsWith(".class") || packages.stream().noneMatch(name::startsWith)) continue;
-                final var type = ClassFile.of().parse(jar.getInputStream(entry).readAllBytes());
+                final var type = ClassFile.of().parse(via.read(name));
                 type.constantPool().forEach(it -> {
                     if (it instanceof final StringEntry string && isWord(string.stringValue())) words.add(string.stringValue());
                 });

@@ -10,7 +10,7 @@ pub(crate) fn update_enchantment_term(term: &mut Compound) -> Result<(), Error> 
     if java::is_key(condition.as_deref(), "entity_properties")? {
         let mut predicate = term.compound_mut("predicate");
         if let Some(predicate) = predicate.as_deref_mut() {
-            update_entity_predicate(&mut *predicate)?;
+            update_entity_predicate(Some(&mut *predicate))?;
         }
     } else if java::is_key(condition.as_deref(), "damage_source_properties")? {
         let mut predicate = term.compound_mut("predicate");
@@ -22,25 +22,25 @@ pub(crate) fn update_enchantment_term(term: &mut Compound) -> Result<(), Error> 
     Ok(())
 }
 
-pub(crate) fn update_entity_predicate(predicate: &mut Compound) -> Result<(), Error> {
-    let mut type_specific = (&mut *predicate).remove("type_specific").map(java::compound_from).transpose()?;
+pub(crate) fn update_entity_predicate(mut predicate: Option<&mut Compound>) -> Result<(), Error> {
+    let mut type_specific = predicate.as_deref_mut().ok_or(NULL)?.remove("type_specific").map(java::compound_from).transpose()?;
     if let Some(type_specific) = &mut type_specific {
-        update_type_specific_term(&mut *predicate, &mut *type_specific)?;
+        update_type_specific_term(predicate.as_deref_mut().ok_or(NULL)?, &mut *type_specific)?;
     }
-    let type_tag = predicate.remove("type");
+    let type_tag = predicate.as_deref_mut().ok_or(NULL)?.remove("type");
     if let Some(type_tag) = &type_tag {
-        predicate.put("entity_type", type_tag.clone());
+        predicate.as_deref_mut().ok_or(NULL)?.put("entity_type", type_tag.clone());
     }
-    update_nested_entity_predicate(&mut *predicate, "vehicle")?;
-    update_nested_entity_predicate(&mut *predicate, "passenger")?;
-    update_nested_entity_predicate(&mut *predicate, "targeted_entity")?;
+    update_nested_entity_predicate(predicate.as_deref_mut().ok_or(NULL)?, "vehicle")?;
+    update_nested_entity_predicate(predicate.as_deref_mut().ok_or(NULL)?, "passenger")?;
+    update_nested_entity_predicate(predicate.as_deref_mut().ok_or(NULL)?, "targeted_entity")?;
     Ok(())
 }
 
 pub(crate) fn update_nested_entity_predicate(predicate: &mut Compound, key: &str) -> Result<(), Error> {
     let mut nested_predicate = predicate.compound_mut(key);
     if let Some(nested_predicate) = nested_predicate.as_deref_mut() {
-        update_entity_predicate(&mut *nested_predicate)?;
+        update_entity_predicate(Some(&mut *nested_predicate))?;
     }
     Ok(())
 }

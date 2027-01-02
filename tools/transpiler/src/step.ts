@@ -15,15 +15,6 @@ const COMPOUND = "com.viaversion.nbt.tag.CompoundTag";
 const NBT = "com.viaversion.nbt.tag.";
 const ENTRIES = `${VIA}api.minecraft.RegistryEntry[]`;
 
-/**
- * What ViaVersion has corrected after the version that is pinned, where players can't join without it. `ViaHost.fix` tells the running
- * Java the same. Gone with the next pin.
- */
-const EARLY: Readonly<Record<string, readonly string[]>> = {
-  // ViaBackwards d337f816 (#1399): clients of 1.17 to 1.18.1 leave a server of 26.4 without this tag
-  Protocol26_4To26_3: ['renamed (rewriter::tag::RegistryType::Entity, "immune_to_freezing", "freeze_immune_entity_types")'],
-};
-
 const user: Value = { code: "context", type: USER, mode: "symbol", symbol: "user" };
 const changing = (code: string, type: string): Value => ({ code, type, mode: "mut" });
 
@@ -361,7 +352,13 @@ serverbound_to: &[${server}],
         }
         if (own && /^clear(Entities)?$/.test(it.name)) {
           usedByHand.set(own, it.node.body);
-          return it.name === "clear" ? [] : [`fn after_clear(&self) -> Option<rewriter::entity::AfterClear> {\nSome(${own.path}::${own.name})\n}`];
+          if (it.name === "clear" && of.methods.some((one) => one.name === "clearEntities")) return [];
+          const first = it.node.body.all?.[0]?.a as Node | undefined;
+          const isAfter = first?.k === "call" && first.n === it.name;
+          return [
+            `fn after_${it.name === "clear" ? "reset" : "clear"}(&self) -> Option<rewriter::entity::AfterClear> {\nSome(${own.path}::${own.name})\n}`,
+            ...(isAfter || it.name === "clear" ? [] : [`fn before_clear(&self) -> Option<rewriter::entity::AfterClear> {\nSome(${own.path}::before_clear)\n}`]),
+          ];
         }
         this.problems.push(this.note(new Refused(it.node, `an own EntityTracker.${it.name}/${it.sig.length}`), of));
         return [];
@@ -402,7 +399,7 @@ serverbound_to: &[${server}],
       const lines = [...byName].map(([key, it]) => `${string(key)} => ${refused(it) || `${it.name}(key, java::compound_tag_mut(tag)?)`},`);
       parts.push(`fn handle_registry_entry(&self, registry: &str, key: &str, tag: &mut Tag) -> Result<(), Error> {\nmatch registry {\n${lines.join("\n")}\n_ => Ok(()),\n}\n}`);
     }
-    const tags = [...of("tags").map((it) => it.key), ...(EARLY[simple(step.protocol.name)] ?? [])];
+    const tags = of("tags").map((it) => it.key);
     if (tags.length > 0) {
       const list = (name: string, all = tags) => `&[${all.filter((it) => it.startsWith(`${name} `)).map((it) => it.slice(name.length + 1)).join(", ")}]`;
       parts.push(`fn tags(&self) -> &'static rewriter::tag::Changes {

@@ -17,38 +17,23 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.passthrough(BLOCK_POSITION1_8)?;
         wrapper.passthrough(UNSIGNED_BYTE)?;
         wrapper.passthrough(UNSIGNED_BYTE)?;
-        wrapper.passthrough(VAR_INT)?;
-        {
-            let block = *wrapper.get(VAR_INT, 0)?;
-            if block >= 219 && block <= 234 {
-                wrapper.set(VAR_INT, 0, 130)?;
-            }
-        };
+        let block = *wrapper.passthrough(VAR_INT)?;
+        if block >= 219 && block <= 234 {
+            wrapper.set(VAR_INT, 0, 130)?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::CUSTOM_SOUND, |wrapper, context| {
-        wrapper.passthrough(STRING)?;
-        {
-            'handler2: {
-                let mut name = Some(String::from(wrapper.get(STRING, 0)?));
-                name = crate::generated::v1_9_to_1_8::backwards_mapping_data::get_mapped_named_sound(name.as_deref().ok_or(NULL)?)?
-                    .map(String::from);
-                let Some(name) = name.as_deref() else {
-                    break 'handler2;
-                };
-                if !name.is_empty() {
-                    wrapper.set(STRING, 0, String::from(name))?;
-                } else {
-                    wrapper.cancel();
-                }
+        let name = wrapper.passthrough(STRING)?;
+        let mapped_name = crate::generated::v1_9_to_1_8::backwards_mapping_data::get_mapped_named_sound(&*name)?;
+        if let Some(mapped_name) = mapped_name.as_deref() {
+            if mapped_name.is_empty() {
+                wrapper.cancel();
+                return Ok(());
             }
-        };
+            wrapper.set(STRING, 0, String::from(mapped_name))?;
+        }
         wrapper.read(VAR_INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(UNSIGNED_BYTE)?;
         Ok(())
     });
     registry.register_to(
@@ -58,47 +43,43 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     );
     registry.register(packets::clientbound_play_1_9::LEVEL_CHUNK, crate::by_hand::v1_9_to_1_8::chunk);
     registry.register(packets::clientbound_play_1_9::LEVEL_EVENT, |wrapper, context| {
-        wrapper.passthrough(INT)?;
+        let mut id = *wrapper.passthrough(INT)?;
         wrapper.passthrough(BLOCK_POSITION1_8)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(BOOLEAN)?;
-        {
-            'handler3: {
-                let mut id = *wrapper.get(INT, 0)?;
-                id = crate::generated::v1_9_to_1_8::effect_id_mappings1_8::get_old_id(id)?;
-                if id == (-1) {
-                    wrapper.cancel();
-                    break 'handler3;
-                }
-                wrapper.set(INT, 0, id)?;
-                if id == 2001 {
-                    let replaced_block = rewriter::legacy_items::block_id(RULES, *wrapper.get(INT, 1)?)?;
-                    wrapper.set(INT, 1, replaced_block)?;
-                }
+        let data = *wrapper.passthrough(INT)?;
+        id = crate::generated::v1_9_to_1_8::effect_id_mappings1_8::get_old_id(id)?;
+        if id == (-1) {
+            wrapper.cancel();
+            return Ok(());
+        }
+        wrapper.set(INT, 0, id)?;
+        if id == 2001 {
+            let replaced_block = rewriter::legacy_items::block(RULES, data & 4095, (data >> 12) & 15)?;
+            if let Some(replaced_block) = replaced_block {
+                wrapper.set(INT, 1, replaced_block.id | ((replaced_block.data as i32) << 12))?;
             }
-        };
+        } else if id == 2002 {
+            let mapped_splash = crate::by_hand::v1_9_to_1_8::items::id_for_splash(*wrapper.get(INT, 1)?)?;
+            if mapped_splash != (-1) {
+                wrapper.set(INT, 1, mapped_splash)?;
+            }
+        }
         Ok(())
     });
-    registry.register(packets::clientbound_play_1_9::LEVEL_PARTICLES, |wrapper, context| {
-        wrapper.passthrough(INT)?;
-        {
-            'handler4: {
-                let id = *wrapper.get(INT, 0)?;
-                if id > 41 && !context.route().settings().replace_particles {
-                    wrapper.cancel();
-                    break 'handler4;
-                }
-                if id == 42 {
-                    wrapper.set(INT, 0, 24)?;
-                } else if id == 43 {
-                    wrapper.set(INT, 0, 3)?;
-                } else if id == 44 {
-                    wrapper.set(INT, 0, 34)?;
-                } else if id == 45 {
-                    wrapper.set(INT, 0, 1)?;
-                }
-            }
-        };
+    registry.append(packets::clientbound_play_1_9::LEVEL_PARTICLES, |wrapper, context| {
+        let id = *wrapper.get(INT, 0)?;
+        if id > 41 && !context.route().settings().replace_particles {
+            wrapper.cancel();
+            return Ok(());
+        }
+        if id == 42 {
+            wrapper.set(INT, 0, 24)?;
+        } else if id == 43 {
+            wrapper.set(INT, 0, 3)?;
+        } else if id == 44 {
+            wrapper.set(INT, 0, 34)?;
+        } else if id == 45 {
+            wrapper.set(INT, 0, 1)?;
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_9::MAP_ITEM_DATA, |wrapper, context| {
@@ -108,21 +89,14 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         Ok(())
     });
     registry.register_to(packets::clientbound_play_1_9::SOUND, packets::clientbound_play_1_8::CUSTOM_SOUND, |wrapper, context| {
-        {
-            let sound_id = wrapper.read(VAR_INT)?;
-            let mapped_sound_id = java::new_id((&tables::V1_9_TO_1_8_REWIND).sounds.as_ref(), sound_id)?;
-            if mapped_sound_id == (-1) {
-                wrapper.cancel();
-            } else {
-                wrapper.write(STRING, java::mapped_name_of((&tables::V1_9_TO_1_8_REWIND).sounds.as_ref(), mapped_sound_id)?.ok_or(NULL)?);
-            }
-        };
+        let sound_id = wrapper.read(VAR_INT)?;
+        let mapped_sound_id = java::new_id((&tables::V1_9_TO_1_8_REWIND).sounds.as_ref(), sound_id)?;
+        if mapped_sound_id == (-1) {
+            wrapper.cancel();
+            return Ok(());
+        }
+        wrapper.write(STRING, java::mapped_name_of((&tables::V1_9_TO_1_8_REWIND).sounds.as_ref(), mapped_sound_id)?.ok_or(NULL)?);
         wrapper.read(VAR_INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(INT)?;
-        wrapper.passthrough(FLOAT)?;
-        wrapper.passthrough(UNSIGNED_BYTE)?;
         Ok(())
     });
     Ok(())

@@ -3,7 +3,7 @@
 use crate::generated::v26_2_to_26_3::RULES;
 use crate::generated::v26_2_to_26_3::protocol_storables26_3::ProtocolStorables26_3;
 use crate::item::components::{
-    CONSUMABLE1_21_2, CONSUMABLE26_3, DEATH_PROTECTION1_21_2, DEATH_PROTECTION26_3, POT_DECORATIONS1_20_5, POT_DECORATIONS26_3,
+    CONSUMABLE1_21_11, CONSUMABLE26_3, DEATH_PROTECTION1_21_2, DEATH_PROTECTION26_3, POT_DECORATIONS1_20_5, POT_DECORATIONS26_3,
     change_teleports,
 };
 use crate::item::{Component, Data, Entries, Item};
@@ -28,9 +28,9 @@ const DIRECTIONAL: Component = Component {
     is_hashable: false,
 };
 
-// Instead of: BlockItemPacketRewriter26_3.upgradeData/1 CONSUMABLE1_21_2 #2ae67c79
+// Instead of: BlockItemPacketRewriter26_3.upgradeData/1 CONSUMABLE1_21_11 #876edcfe
 pub(crate) fn upgrade_consumable(entries: &mut Entries) -> Result<(), Error> {
-    upgrade_effects(entries, &CONSUMABLE1_21_2, &CONSUMABLE26_3, &DIRECTIONAL_WHEN_USED)
+    upgrade_effects(entries, &CONSUMABLE1_21_11, &CONSUMABLE26_3, &DIRECTIONAL_WHEN_USED)
 }
 
 // Instead of: BlockItemPacketRewriter26_3.upgradeData/1 DEATH_PROTECTION1_21_2 #c269a741
@@ -51,9 +51,9 @@ fn upgrade_effects(
     })
 }
 
-// Instead of: BlockItemPacketRewriter26_3.downgradeData/1 CONSUMABLE26_3 #c60dc510
+// Instead of: BlockItemPacketRewriter26_3.downgradeData/1 CONSUMABLE26_3 #1eb8afcb
 pub(crate) fn downgrade_consumable(entries: &mut Entries) -> Result<(), Error> {
-    change_effects(entries, &CONSUMABLE26_3, &CONSUMABLE1_21_2, |_, value, output| output.extend(value.iter().take(4)))
+    change_effects(entries, &CONSUMABLE26_3, &CONSUMABLE1_21_11, |_, value, output| output.extend(value.iter().take(4)))
 }
 
 // Instead of: BlockItemPacketRewriter26_3.downgradeData/1 DEATH_PROTECTION26_3 #9d630638
@@ -108,7 +108,7 @@ pub(crate) fn item_ids(names: &[&str]) -> Result<Vec<i32>, Error> {
 // Tags
 
 /// Tags that nobody knows never fit before 26.3, so those that enchantments ask for and the server doesn't send are empty
-// Instead of: Protocol26_2To26_3.At114.handle/2 #ffd0c764
+// Instead of: Protocol26_2To26_3.At113.handle/2 #ffd0c764
 pub(crate) fn handle_tags(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, of: RegistryType) -> Result<(), Error> {
     if of != RegistryType::DamageType {
         return handle(RULES, wrapper, Some(of));

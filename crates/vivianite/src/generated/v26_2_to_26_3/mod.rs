@@ -214,7 +214,7 @@ impl Rewriters for Own {
     }
 
     fn recipe_tag(&self, _: Rules, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
-        crate::generated::v26_2_to_26_3::protocol26_2_to26_3::at136_handle_tag(wrapper)?;
+        crate::generated::v26_2_to_26_3::protocol26_2_to26_3::at135_handle_tag(wrapper)?;
         Ok(())
     }
 

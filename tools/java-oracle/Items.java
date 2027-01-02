@@ -213,6 +213,24 @@ final class Items {
                 put(container, key, id, fish);
                 return;
             }
+            if (key.identifier().equals("tooltip_display") && !oneIn(4)) {
+                // The default attributes of an item can only be hidden in this way
+                final var hidden = new com.viaversion.viaversion.libs.fastutil.ints.IntLinkedOpenHashSet();
+                for (int other = 0; other < components; other++) if (oneIn(20) || server.structuredData().key(other).identifier().equals("attribute_modifiers") && !oneIn(3)) hidden.add(other);
+                put(container, key, id, new com.viaversion.viaversion.api.minecraft.item.data.TooltipDisplay(oneIn(2) && key == StructuredDataKey.TOOLTIP_DISPLAY26_4, oneIn(2), hidden));
+                return;
+            }
+            if (key.type() == com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate.TYPE1_20_5 && oneIn(2)) {
+                final var blocks = oneIn(2) ? com.viaversion.viaversion.api.minecraft.HolderSet.of(tags.any("minecraft:planks", "test:all")) : com.viaversion.viaversion.api.minecraft.HolderSet.of(new int[]{random.nextInt(900), 1});
+                final var states = new ArrayList<com.viaversion.viaversion.api.minecraft.item.data.StatePropertyMatcher>();
+                for (int i = random.nextInt(4); i > 0; i--) states.add(new com.viaversion.viaversion.api.minecraft.item.data.StatePropertyMatcher(tags.any("facing", "a"), oneIn(3)
+                    ? com.viaversion.viaversion.util.Either.right(new com.viaversion.viaversion.api.minecraft.item.data.StatePropertyMatcher.RangedMatcher("1", null)) : com.viaversion.viaversion.util.Either.left("north")));
+                final CompoundTag about = oneIn(2) ? null : new CompoundTag();
+                if (about != null && oneIn(2)) about.putInt("a", 1);
+                final var predicate = new com.viaversion.viaversion.api.minecraft.item.data.BlockPredicate(blocks, oneIn(3) ? null : states.toArray(com.viaversion.viaversion.api.minecraft.item.data.StatePropertyMatcher[]::new), about);
+                put(container, key, id, new com.viaversion.viaversion.api.minecraft.item.data.AdventureModePredicate(new com.viaversion.viaversion.api.minecraft.item.data.BlockPredicate[]{predicate}, oneIn(2)));
+                return;
+            }
             if (key.identifier().equals("pot_decorations") && kindOfSherds(key) && !oneIn(4)) {
                 put(container, key, id, new com.viaversion.viaversion.api.minecraft.item.data.PotDecorations1_20_5(random.ints(4, 1, oneIn(3) ? count + 200 : count).toArray()));
                 return;

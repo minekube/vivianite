@@ -13,35 +13,33 @@ pub(crate) fn handle_block_entity(block_entity: &mut BlockEntity) -> Result<(), 
     tag.as_deref_mut().ok_or(NULL)?.put("front_text", Tag::Compound(front_text));
     let mut messages = List::of(TagKind::String);
     for i in 1_i32..5 {
-        let text = tag.as_deref_mut().ok_or(NULL)?.remove(&*format!("Text{}", i));
+        let text = normalize_sign_line(tag.as_deref_mut().ok_or(NULL)?.remove(&*format!("Text{}", i)).as_ref())?;
         java::add(
             &mut messages,
             Tag::String(
-                (if let Some(Tag::String(_)) = &text {
-                    text.as_ref().map(java::string_tag).transpose()?.map(|it| it.clone())
+                (if let Some(text) = &text {
+                    text.clone()
                 } else {
-                    Some(NbtText::from(&*crate::generated::api::component_util::empty_json_component_string()?))
-                })
-                .ok_or(NULL)?,
+                    NbtText::from(&*crate::generated::api::component_util::empty_json_component_string()?)
+                }),
             ),
         )?;
     }
     tag.as_deref_mut().ok_or(NULL)?.compound_mut("front_text").ok_or(NULL)?.put("messages", Tag::List(messages));
     let mut filtered_messages = List::of(TagKind::String);
     for i in 1_i32..5 {
-        let text = tag.as_deref_mut().ok_or(NULL)?.remove(&*format!("FilteredText{}", i));
+        let text = normalize_sign_line(tag.as_deref_mut().ok_or(NULL)?.remove(&*format!("FilteredText{}", i)).as_ref())?;
         java::add(
             &mut filtered_messages,
             Tag::String(
-                (if let Some(Tag::String(_)) = &text {
-                    text.as_ref().map(java::string_tag).transpose()?
+                (if let Some(text) = &text {
+                    text
                 } else {
-                    Some(java::string_tag(java::tag_at(
+                    java::string_tag(java::tag_at(
                         &*tag.as_deref_mut().ok_or(NULL)?.compound_mut("front_text").ok_or(NULL)?.list_mut("messages").ok_or(NULL)?,
                         i.wrapping_sub(1),
-                    )?)?)
+                    )?)?
                 })
-                .ok_or(NULL)?
                 .clone(),
             ),
         )?;
@@ -61,6 +59,20 @@ pub(crate) fn handle_block_entity(block_entity: &mut BlockEntity) -> Result<(), 
         tag.as_deref_mut().ok_or(NULL)?.compound_mut("front_text").ok_or(NULL)?.put("has_glowing_text", glowing.clone());
     }
     Ok(())
+}
+
+pub(crate) fn normalize_sign_line(tag: Option<&Tag>) -> Result<Option<NbtText>, Error> {
+    let Some(Tag::String(text)) = tag else {
+        return Ok(None);
+    };
+    let value = java::trim(&*text.to_utf8());
+    return Ok(Some(
+        (if (value.is_empty() || &*value == "null") {
+            NbtText::from(&*crate::generated::api::component_util::empty_json_component_string()?)
+        } else {
+            text.clone()
+        }),
+    ));
 }
 
 pub(crate) fn register_section_blocks_update_of_block_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {

@@ -26,7 +26,8 @@ import java.util.SplittableRandom;
 
 /**
  * Writes down what the real Via does: {@code Oracle <folder of Via> <folder for the answers> <effort> [<client>-on-<server>]}.
- * With a pair of versions it only writes their sessions, with {@code components} or {@code connections} only that file.
+ * With a pair of versions it only writes their sessions, with {@code components} or {@code connections}
+ * only that file, with {@code chains} those and the records, and with {@code tables} everything that isn't a session.
  *
  * The same effort gives the same answers. The small one is stored in the repository for the tests, a larger one finds more.
  */
@@ -44,9 +45,11 @@ public final class Oracle {
         {"1.15.2", "1.16"}, {"1.16", "1.15.2"}, {"1.15.1", "1.15.2"}, {"1.15.2", "1.15.1"}, {"1.15", "1.15.1"}, {"1.15.1", "1.15"}, {"1.14.4", "1.15"}, {"1.15", "1.14.4"},
         {"1.14.3", "1.14.4"}, {"1.14.4", "1.14.3"}, {"1.14.2", "1.14.3"}, {"1.14.3", "1.14.2"}, {"1.14.1", "1.14.2"}, {"1.14.2", "1.14.1"}, {"1.14", "1.14.1"}, {"1.14.1", "1.14"}, {"1.13.2", "1.14"}, {"1.14", "1.13.2"}, {"1.13.1", "1.13.2"}, {"1.13.2", "1.13.1"}, {"1.13", "1.13.1"}, {"1.13.1", "1.13"},
         {"1.12.2", "1.13"}, {"1.13", "1.12.2"},
-        {"1.7.2-1.7.5", "1.7.6-1.7.10"}, {"1.7.6-1.7.10", "1.8.x"}, {"1.8.x", "1.9"}, {"1.9", "1.8.x"}, {"1.9", "1.9.1"}, {"1.9.1", "1.9"}, {"1.9.2", "1.9.3"}, {"1.9.3", "1.9.2"}, {"1.9.3", "1.10"}, {"1.10", "1.9.3"}, {"1.10", "1.11"}, {"1.11", "1.10"}, {"1.11", "1.11.1"}, {"1.11.1", "1.11"}, {"1.11.1", "1.12"}, {"1.12", "1.11.1"}, {"1.12", "1.12.1"}, {"1.12.1", "1.12"}, {"1.12.1", "1.12.2"}, {"1.12.2", "1.12.1"},
+        {"1.7.2-1.7.5", "1.7.6-1.7.10"}, {"1.7.6-1.7.10", "1.8.x"}, {"1.7.2-1.7.5", "1.8.x"}, {"1.8.x", "1.9"}, {"1.9", "1.8.x"}, {"1.9", "1.9.1"}, {"1.9.1", "1.9"}, {"1.9.2", "1.9.3"}, {"1.9.3", "1.9.2"}, {"1.9.3", "1.10"}, {"1.10", "1.9.3"}, {"1.10", "1.11"}, {"1.11", "1.10"}, {"1.11", "1.11.1"}, {"1.11.1", "1.11"}, {"1.11.1", "1.12"}, {"1.12", "1.11.1"}, {"1.12", "1.12.1"}, {"1.12.1", "1.12"}, {"1.12.1", "1.12.2"}, {"1.12.2", "1.12.1"},
         // The hashes of items go through steps that keep them for the one before 1.21.5
         {"1.21.2", "1.21.5"},
+        // Clients of 1.21.2 say in another order where the server has put them, and until 1.18.1 they leave without the tags that they need
+        {"1.21.2", "26.3"}, {"1.18", "26.4"},
         // All steps there are, one after the other
         {"1.7.2-1.7.5", "26.4.1"}, {"26.4.1", "1.8.x"},
     };
@@ -65,7 +68,7 @@ public final class Oracle {
         final int effort = Integer.parseInt(args[2]);
         final String only = args.length > 3 ? args[3] : null;
         try {
-            Patches.write(Path.of("viaproxy.jar"), Path.of("classes"));
+            Patches.write(Path.of("via"), Path.of("viaproxy.jar"), Path.of("classes"));
             final ProtocolManager manager = ViaHost.start(new File(args[0]));
             if ("components".equals(only)) {
                 Components.write(answers.resolve("components.txt"), manager, COMPONENTS, (effort + 4) / 5);
@@ -75,7 +78,8 @@ public final class Oracle {
                 BlockConnections.write(answers.resolve("connections.txt"), manager, effort);
                 System.exit(0);
             }
-            if (only == null) tables(answers, manager, effort);
+            if (only == null || "tables".equals(only)) tables(answers, manager, effort);
+            if ("tables".equals(only)) System.exit(0);
             Via.getManager().getProviders().use(VersionProvider.class, new Session.Versions());
             Via.getManager().getProviders().use(ConnectionOptionsProvider.class, new Session.Options());
             Via.getManager().getProviders().use(CompressionProvider.class, new Session.Compression());
@@ -87,12 +91,13 @@ public final class Oracle {
                 replay(Path.of(args[4]), answers.resolve("sessions-recorded.txt"));
                 System.exit(0);
             }
-            if (only == null) {
+            if (only == null || "chains".equals(only)) {
                 Chains.write(answers, manager, (effort + 1) / 2);
                 try (var records = Files.list(Path.of("../../tools/java-oracle/records"))) {
                     for (final Path it : records.sorted().toList()) replay(it, answers.resolve("sessions-recorded-" + it.getFileName()));
                 }
             }
+            if ("chains".equals(only)) System.exit(0);
             // One that is asked for doesn't have to be among them
             for (final String[] pair : only == null ? PAIRS : new String[][]{only.split("-on-")}) {
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);
@@ -118,11 +123,6 @@ public final class Oracle {
                 // The last one can be cut off, if the program was ended
                 if (columns.length != 2 || columns[1].length() % 2 != 0) break;
                 final byte[] bytes = HexFormat.of().parseHex(columns[1]);
-                // Without compression, as Java can't take an older client to such a server with it, decision 152
-                if (server.newerThanOrEqualTo(ProtocolVersion.v26_4) && columns[0].equals(">to-client") && session.getProtocolInfo().getServerState() == State.LOGIN) {
-                    if (bytes[0] == 3) continue;
-                    if (bytes[0] == 2) bytes[bytes.length - 1] = 0;
-                }
                 out.line(columns[0], bytes);
                 final var events = session.play(switch (columns[0]) {
                     case ">tick" -> null;

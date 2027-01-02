@@ -29,6 +29,8 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             let mut mannequin_data = crate::generated::v1_21_9_to_1_21_7::mannequin_data::new(uuid, &*name)?;
 
             context.set_note(entity_id, mannequin_data);
+
+            crate::by_hand::v1_21_9_to_1_21_7::teams::add_mannequin(context, entity_id)?;
             send_initial_player_info_update(context, entity_id, &Vec::new())?;
             crate::generated::v1_21_9_to_1_21_7::mannequin_data::set_position(
                 (context.note::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(entity_id)).ok_or(NULL)?,
@@ -115,6 +117,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         }
         Ok(())
     });
+    registry.append(packets::clientbound_play_1_21_9::SET_PLAYER_TEAM, crate::by_hand::v1_21_9_to_1_21_7::teams::set_player_team);
     registry.register(packets::clientbound_play_1_21_9::SET_ENTITY_MOTION, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
         {
@@ -273,13 +276,7 @@ pub(crate) fn send_initial_player_info_update(
     player_info.write(VAR_INT, 1000);
     player_info.write(BOOLEAN, true);
     context.send(player_info)?;
-    {
-        let given_1_of_entity = (context.note::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(mannequin_data))
-            .ok_or(NULL)?
-            .display_name
-            .clone();
-        send_player_team_display_name(context, mannequin_data, given_1_of_entity.as_ref())?
-    };
+    crate::by_hand::v1_21_9_to_1_21_7::teams::send_team(context, mannequin_data)?;
     Ok(())
 }
 
@@ -299,53 +296,7 @@ pub(crate) fn send_player_info_display_name_update(
     );
     player_info.write(TRUSTED_OPTIONAL_TAG, display_name.map(|it| it.clone()));
     context.send(player_info)?;
-    send_player_team_display_name(context, mannequin_data, display_name)?;
-    Ok(())
-}
-
-pub(crate) fn send_player_team_display_name(
-    context: &mut Context<'_>,
-    mannequin_data: i32,
-    display_name: Option<&Tag>,
-) -> Result<(), Error> {
-    let non_null_display_name =
-        (if let Some(display_name) = display_name { display_name.clone() } else { Tag::String(NbtText::from("Mannequin")) });
-    let mut add_team = Wrapper::new(packets::clientbound_play_1_21_6::SET_PLAYER_TEAM);
-    add_team.write(
-        STRING,
-        (context.note::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(mannequin_data)).ok_or(NULL)?.name.to_string(),
-    );
-    add_team.write(
-        BYTE,
-        (if (context.note::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(mannequin_data)).ok_or(NULL)?.has_team {
-            2
-        } else {
-            0
-        }),
-    );
-    add_team.write(TRUSTED_TAG, Some(non_null_display_name.clone()));
-    add_team.write(BYTE, 0);
-    add_team.write(VAR_INT, 0);
-    add_team.write(VAR_INT, 0);
-    add_team.write(VAR_INT, 15);
-    add_team.write(TRUSTED_TAG, Some(non_null_display_name));
-    add_team.write(TRUSTED_TAG, Some(Tag::String(NbtText::from(""))));
-    if !(context.note::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(mannequin_data)).ok_or(NULL)?.has_team {
-        add_team.write(
-            STRING_ARRAY,
-            vec![
-                (context.note::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(mannequin_data))
-                    .ok_or(NULL)?
-                    .name
-                    .to_string(),
-            ],
-        );
-        crate::generated::v1_21_9_to_1_21_7::mannequin_data::set_has_team(
-            (context.note::<crate::generated::v1_21_9_to_1_21_7::mannequin_data::MannequinData>(mannequin_data)).ok_or(NULL)?,
-            true,
-        )?;
-    }
-    context.send(add_team)?;
+    crate::by_hand::v1_21_9_to_1_21_7::teams::send_team(context, mannequin_data)?;
     Ok(())
 }
 
@@ -379,10 +330,6 @@ pub(crate) fn register_rewrites() -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn type_from_id(type_: i32) -> Result<EntityType, Error> {
-    return Ok(crate::generated::api::entity_types1_21_9::get_type_from_id(type_)?);
-}
-
 pub(crate) fn register_login1_20_5_of_entity_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
     register_login1_20_5_of_entity_rewriter_2_with_byte(registry, packet_type)?;
     Ok(())
@@ -409,6 +356,10 @@ pub(crate) fn register_login1_20_5_of_entity_rewriter_2_with_byte(registry: &mut
         Ok(())
     });
     Ok(())
+}
+
+pub(crate) fn type_from_id(type_: i32) -> Result<EntityType, Error> {
+    return Ok(crate::generated::api::entity_types1_21_9::get_type_from_id(type_)?);
 }
 
 pub(crate) fn register_respawn1_20_5_of_entity_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {

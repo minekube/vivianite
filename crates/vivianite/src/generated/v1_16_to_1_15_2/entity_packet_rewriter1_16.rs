@@ -82,11 +82,9 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
 
             let keep_player_attributes = wrapper.read(BOOLEAN)?;
             if keep_player_attributes {
-                context.send_now(wrapper, Direction::Clientbound)?;
-                wrapper.cancel();
                 {
-                    let given_1 = context.world().client_entity.ok_or(NULL)?;
-                    crate::generated::v1_16_to_1_15_2::player_attributes_storage::send_attributes(context, given_1)?
+                    let given_2 = context.world().client_entity.ok_or(NULL)?;
+                    crate::generated::v1_16_to_1_15_2::player_attributes_storage::send_attributes_after(wrapper, context, given_2)?
                 };
             } else {
                 crate::generated::v1_16_to_1_15_2::player_attributes_storage::clear_attributes(context)?;

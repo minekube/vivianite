@@ -45,14 +45,11 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             }
             wrapper.write(&OPTIONAL_ITEM1_13_2, item);
             if crate::generated::api::item_rewriter::should_ignore1_20_5_click_items(context)? {
-                let container_id = *wrapper.get(BYTE, 0)?;
-                context.send_now(wrapper, Direction::Serverbound)?;
-                wrapper.cancel();
                 let mut acknowledgement = Wrapper::new(packets::serverbound_play_1_16_2::CONTAINER_ACK);
-                acknowledgement.write(BYTE, container_id);
+                acknowledgement.write(BYTE, *wrapper.get(BYTE, 0)?);
                 acknowledgement.write(SHORT, 0);
                 acknowledgement.write(BOOLEAN, true);
-                context.send_to_server(acknowledgement)?;
+                wrapper.add_follower(context.step, acknowledgement);
             }
         };
         Ok(())

@@ -848,6 +848,16 @@ pub(crate) fn remove_strings(list: &mut List, is_removed: impl Fn(&Text) -> Resu
     result
 }
 
+/// The same of a list of compounds
+pub(crate) fn remove_compounds(list: &mut List, is_removed: impl Fn(&Compound) -> Result<bool, Error>) -> Result<(), Error> {
+    let mut result = Ok(());
+    list.retain_mut(|tag| {
+        let is_removed = tag.as_compound().map_or(Ok(false), &is_removed);
+        is_removed.map_err(|it| result = Err(it)) != Ok(true)
+    });
+    result
+}
+
 macro_rules! getters {
     ($($name:ident $or:ident $value:ty: $to:ident;)*) => {$(
         /// Also of a number of another kind, 0 if there is none
@@ -1331,6 +1341,7 @@ macro_rules! data_values {
 
 data_values! {
     i8: crate::types::Byte, Kind::Fixed(1) => Kind::Fixed(1);
+    i16: crate::types::Short, Kind::Fixed(2) => Kind::Fixed(2);
     i32: crate::types::VarInt, Kind::VarInt => Kind::VarInt;
     f32: crate::types::Float, Kind::Fixed(4) => Kind::Fixed(4);
     bool: crate::types::Boolean, Kind::Boolean => Kind::Boolean;
@@ -1504,7 +1515,7 @@ pub(crate) fn is_null(data: &Data) -> bool {
 pub(crate) fn data_compound(data: &Data) -> Result<Option<Compound>, Error> {
     use crate::types::Type;
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Bytes(Kind::Shape(Shape::Nbt(Nbt::Compound)), bytes) => crate::types::CompoundTag { is_trusted: true, has_name: false }
             .read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH)),
         Data::Text(Some(Tag::Compound(it))) => Ok(Some(it.clone())),
@@ -1574,7 +1585,7 @@ pub(crate) fn data<T: DataValue>(data: &Data) -> Result<T, Error> {
 /// `EntityData.value` for any tag
 pub(crate) fn data_tag(data: &Data) -> Result<Option<Tag>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Text(it) => Ok(it.clone()),
         it => Ok(data_compound(it)?.map(Tag::Compound)),
     }
@@ -1604,7 +1615,7 @@ pub(crate) fn data_as<T: crate::types::Type>(
     of: &crate::types::Named<T>,
 ) -> Result<Option<T::Value>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::Bytes(Kind::Shape(it), bytes) if std::ptr::eq(*it, shape) => {
             of.read(&mut crate::Input::new(bytes, crate::Input::CLIENTBOUND_DEPTH)).map(Some)
         }
@@ -1615,7 +1626,7 @@ pub(crate) fn data_as<T: crate::types::Type>(
 /// `EntityData.value` for an `Integer`, which can be nothing
 pub(crate) fn data_number(data: &Data) -> Result<Option<i32>, Error> {
     match data {
-        it if is_nothing(it) => Ok(None),
+        it if is_null(it) => Ok(None),
         Data::OptionalVarInt(it) => Ok(Some(it.wrapping_sub(1))),
         Data::BlockState(it) | Data::OptionalBlockState(it) => Ok(Some(*it)),
         it => self::data(it).map(Some),
@@ -1984,16 +1995,27 @@ impl<K: Hash, V> Map<K, V> {
         self.all.values_mut().map(|it| &mut it.1)
     }
 
-    /// `entrySet`, in the order of Java
-    pub(crate) fn entries(&self) -> Result<impl Iterator<Item = (&K, &V)>, Error> {
+    /// Where a key is in the table of a `HashMap`
+    fn place(&self) -> impl Fn(&K) -> usize + use<K, V> {
         let mut size = self.room;
         while self.most > size * 3 / 4 {
             size *= 2;
         }
-        let place = |key: &K| {
+        move |key| {
             let hash = key.hash();
             (hash ^ hash >> 16) as usize & (size - 1)
-        };
+        }
+    }
+
+    /// The key of the first one in [Self::entries] of a `HashMap` that is so, without putting all of them in order
+    pub(crate) fn first_with(&self, is_so: impl Fn(&V) -> bool) -> Option<&K> {
+        let place = self.place();
+        self.all.iter().filter(|it| is_so(&it.1.1)).min_by_key(|(key, (came, _))| (place(key), *came)).map(|it| it.0)
+    }
+
+    /// `entrySet`, in the order of Java
+    pub(crate) fn entries(&self) -> Result<impl Iterator<Item = (&K, &V)>, Error> {
+        let place = self.place();
         let mut all: Vec<_> = match self.order {
             Order::Hash => self.all.iter().map(|(key, (came, value))| (place(key), *came, key, value)).collect(),
             Order::Came => self.all.iter().map(|(key, (came, value))| (0, *came, key, value)).collect(),

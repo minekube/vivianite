@@ -4,10 +4,13 @@ use super::cooldown::CooldownStorage;
 use super::items::{is_known_attribute, to_client};
 use crate::data::tables::{DATA_INDEXES_1_9, ENTITY_TYPES_1_9};
 use crate::entity_data::{Data, Kind};
+use crate::generated::v1_9_to_1_8::RULES;
 use crate::generated::v1_9_to_1_8::entity_packet_rewriter1_9::send_delayed_potion_spawn;
 use crate::generated::v1_9_to_1_8::entity_tracker1_9::EntityTracker1_9;
 use crate::java::{self, Event};
-use crate::types::{BYTE, DOUBLE, INT, STRING, UUID, VAR_INT};
+use crate::packets::clientbound_play_1_8::SET_ENTITY_LINK;
+use crate::rewriter::legacy_items;
+use crate::types::{BOOLEAN, BYTE, DOUBLE, INT, STRING, UUID, VAR_INT};
 use crate::{Context, Error, Wrapper};
 
 // Needs: EntityPacketRewriter1_9.sendDelayedPotionSpawn/3
@@ -57,7 +60,7 @@ fn owner(data: &Data) -> Result<Option<u128>, Error> {
     }
 }
 
-// Instead of: EntityPacketRewriter1_9.handleEntityData/2 #1829f29a
+// Instead of: EntityPacketRewriter1_9.handleEntityData/2 #4b8e3807
 pub(crate) fn data(event: &mut Event<'_, '_>) -> Result<(), Error> {
     let entity = event.entity;
     if event.of_type.is_some()
@@ -117,7 +120,7 @@ pub(crate) fn data(event: &mut Event<'_, '_>) -> Result<(), Error> {
         new::OPTIONAL_BLOCK_STATE => {
             event.cancel();
             let mut data = java::entity_data(known.old, SHORTS, 0_i8);
-            data.value = short(integer(&value)?);
+            data.value = short(mapped_block(integer(&value)?)?);
             event.extra.push(data);
         }
         new::VAR_INT => {
@@ -125,6 +128,7 @@ pub(crate) fn data(event: &mut Event<'_, '_>) -> Result<(), Error> {
             match old_kind {
                 BYTES => java::put_data(event.data, number as i8),
                 SHORTS => event.data.value = short(number),
+                INTS if known.name == "ABSTRACT_MINECART_BLOCK" => event.data.value = int(mapped_block(number)?),
                 INTS => event.data.value = int(number),
                 _ => {}
             }
@@ -145,10 +149,22 @@ pub(crate) fn data(event: &mut Event<'_, '_>) -> Result<(), Error> {
     Ok(())
 }
 
-// Instead of: EntityTracker1_9.removeEntity/1 #27359aff
+/// `handleBlockState`, for a block whose data stand in front of its id
+fn mapped_block(state: i32) -> Result<i32, Error> {
+    Ok(legacy_items::block(RULES, state & 0xfff, state >> 12 & 15)?.map_or(state, |it| it.id | it.data << 12))
+}
+
+/// The client only takes the first passenger off by itself
+// Instead of: EntityTracker1_9.removeEntity/1 #5f516a9d
 pub(crate) fn before_remove(context: &mut Context<'_>, entity: i32) -> Result<(), Error> {
+    for passenger in context.storage::<EntityTracker1_9>()?.vehicles.remove(&entity).into_iter().flatten() {
+        let mut packet = Wrapper::new(SET_ENTITY_LINK);
+        packet.write(INT, passenger);
+        packet.write(INT, -1);
+        packet.write(BOOLEAN, false);
+        context.send_later(packet);
+    }
     let tracker = context.storage::<EntityTracker1_9>()?;
-    tracker.vehicles.remove(&entity);
     tracker.offsets.remove(&entity);
     tracker.status.remove(&entity);
     tracker.hand_active.remove(&entity);

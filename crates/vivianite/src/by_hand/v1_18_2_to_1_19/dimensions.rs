@@ -101,7 +101,7 @@ pub(crate) fn write_key(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) ->
     Ok(())
 }
 
-// Instead of: EntityPacketRewriter1_19.registerPackets/0 LOGIN #928ad2ea
+// Instead of: EntityPacketRewriter1_19.registerPackets/0 LOGIN #13f331b2
 pub(crate) fn login(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let player = *wrapper.passthrough(INT)?;
     wrapper.passthrough(BOOLEAN)?; // Hardcore
@@ -136,6 +136,6 @@ pub(crate) fn login(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Res
     rewriter::entity::track_world_named(context, RULES, &dimension, &world)?;
     let mut preview = Wrapper::new(SET_DISPLAY_CHAT_PREVIEW);
     preview.write(BOOLEAN, false);
-    context.send_later(preview);
+    wrapper.add_follower(context.step, preview);
     Ok(())
 }

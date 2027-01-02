@@ -81,8 +81,6 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let z = wrapper.read(DOUBLE)?;
         let y_rot = wrapper.read(FLOAT)?;
         let x_rot = wrapper.read(FLOAT)?;
-        context.send_now(wrapper, Direction::Serverbound)?;
-        wrapper.cancel();
         let mut move_player = Wrapper::new(packets::serverbound_play_26_1::MOVE_PLAYER_POS_ROT);
         move_player.write(DOUBLE, x);
         move_player.write(DOUBLE, y);
@@ -90,7 +88,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         move_player.write(FLOAT, y_rot);
         move_player.write(FLOAT, x_rot);
         move_player.write(UNSIGNED_BYTE, 0);
-        context.send_to_server(move_player)?;
+        wrapper.add_follower(context.step, move_player);
         Ok(())
     });
     registry.register_to(packets::serverbound_play_26_3::PUNCH, packets::serverbound_play_26_1::SWING, |wrapper, context| {

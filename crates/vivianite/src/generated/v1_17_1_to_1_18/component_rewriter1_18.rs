@@ -56,6 +56,10 @@ pub(crate) fn register_component_packet_of_component_rewriter_base(registry: &mu
     Ok(())
 }
 
+pub(crate) fn mapped_translation_key(translation_key: &str) -> Result<Option<String>, Error> {
+    return Ok(java::find(&MAPPINGS, translation_key).map(String::from));
+}
+
 pub(crate) fn register_boss_event_of_component_rewriter_base(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
     registry.register(packet_type, |wrapper, context| {
         wrapper.passthrough(UUID)?;
@@ -66,10 +70,6 @@ pub(crate) fn register_boss_event_of_component_rewriter_base(registry: &mut Regi
         Ok(())
     });
     Ok(())
-}
-
-pub(crate) fn mapped_translation_key(translation_key: &str) -> Result<Option<String>, Error> {
-    return Ok(java::find(&MAPPINGS, translation_key).map(String::from));
 }
 
 pub(crate) fn register_player_combat_kill_of_json_nbt_component_rewriter(

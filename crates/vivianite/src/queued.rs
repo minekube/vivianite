@@ -38,6 +38,7 @@ impl Queued {
             Direction::Clientbound => Input::CLIENTBOUND_DEPTH,
             Direction::Serverbound => Input::SERVERBOUND_DEPTH,
         };
+        context.begin_packet();
         let body = self.body.bytes()?;
         let mut wrapper = Wrapper::from_input(self.id, Input::new(&body, depth));
         if let Some(it) = self.packet_type {

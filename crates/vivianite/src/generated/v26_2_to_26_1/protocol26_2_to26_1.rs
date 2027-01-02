@@ -5,7 +5,7 @@
 use super::RULES;
 use crate::java::prelude::*;
 
-pub(crate) fn at66_rewrite_particle(context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
+pub(crate) fn at65_rewrite_particle(context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
     let id = particle.id;
     let geyser_id = java::id_of((&tables::V26_2_TO_26_1).particles.as_ref(), "geyser")?;
     if (id == geyser_id
@@ -20,7 +20,7 @@ pub(crate) fn at66_rewrite_particle(context: &mut Context<'_>, particle: &mut Pa
     Ok(())
 }
 
-pub(crate) fn at84_update_enchantment_term(term: &mut Compound) -> Result<(), Error> {
+pub(crate) fn at83_update_enchantment_term(term: &mut Compound) -> Result<(), Error> {
     rewriter::registry::handle_term(RULES, &mut *term)?;
     let condition = term.text("condition");
     if java::is_key(condition.as_deref(), "entity_properties")? {
@@ -44,8 +44,8 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         let action = *wrapper.passthrough(BYTE)?;
         if ((action as i32) == 0 || (action as i32) == 2) {
             rewriter::text::passthrough(RULES, wrapper, context)?;
-            let mut prefix = wrapper.read(TAG)?;
-            let mut suffix = wrapper.read(TAG)?;
+            let mut prefix = wrapper.read(TRUSTED_TAG)?;
+            let mut suffix = wrapper.read(TRUSTED_TAG)?;
             rewriter::text::process(RULES, context, prefix.as_mut())?;
             rewriter::text::process(RULES, context, suffix.as_mut())?;
             let nametag_visibility = wrapper.read(VAR_INT)?;
@@ -56,8 +56,8 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.write(VAR_INT, nametag_visibility);
             wrapper.write(VAR_INT, collision_rule);
             wrapper.write(VAR_INT, (if let Some(color) = color { color } else { 15 }));
-            wrapper.write(TAG, prefix);
-            wrapper.write(TAG, suffix);
+            wrapper.write(TRUSTED_TAG, prefix);
+            wrapper.write(TRUSTED_TAG, suffix);
         }
         Ok(())
     });
@@ -72,7 +72,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn at66_register_level_particles1_21_4_of_particle_rewriter(
+pub(crate) fn at65_register_level_particles1_21_4_of_particle_rewriter(
     registry: &mut Registry,
     packet_type: PacketType,
 ) -> Result<(), Error> {
@@ -88,7 +88,7 @@ pub(crate) fn at66_register_level_particles1_21_4_of_particle_rewriter(
         wrapper.passthrough(FLOAT)?;
         wrapper.passthrough(INT)?;
         let particle = wrapper.passthrough_and_map(&TYPES_26_2.particle, &TYPES_26_1.particle)?;
-        at66_rewrite_particle(context, &mut *particle)?;
+        at65_rewrite_particle(context, &mut *particle)?;
         Ok(())
     });
     Ok(())

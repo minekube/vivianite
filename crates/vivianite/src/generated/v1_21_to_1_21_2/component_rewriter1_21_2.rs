@@ -34,13 +34,12 @@ pub(crate) fn handle_show_item(
         let _ = rewriter::nbt::find_compound(&mut *components_tag, "food").ok_or(NULL)?.remove("eat_seconds");
         let _ = rewriter::nbt::find_compound(&mut *components_tag, "food").ok_or(NULL)?.remove("effects");
     }
-    let mut enchantments = rewriter::nbt::find_compound(&mut *components_tag, "enchantments");
-    if let Some(enchantments) = enchantments.as_deref_mut() {
-        let mut levels = enchantments.compound_mut("levels");
-        java::remove_if(levels.as_deref_mut().ok_or(NULL)?, |entry_value| Ok(java::tag_to_int(java::number_tag(entry_value)?) == 0))?;
-    }
-    rewriter::text::remove_component(&mut *components_tag, FIRE_RESISTANT.name);
-    rewriter::text::remove_component(&mut *components_tag, LOCK1_20_5.name);
+    crate::by_hand::v1_21_to_1_21_2::items::remove_zero_levels(
+        rewriter::nbt::find_compound(&mut *components_tag, "enchantments").as_deref_mut(),
+    )?;
+    crate::by_hand::v1_21_to_1_21_2::items::remove_zero_levels(
+        rewriter::nbt::find_compound(&mut *components_tag, "stored_enchantments").as_deref_mut(),
+    )?;
     let custom_name = crate::generated::api::tag_util::get_namespaced_string_tag(&*components_tag, "custom_name")?;
     let item_name = crate::generated::api::tag_util::get_namespaced_string_tag(&*components_tag, "item_name")?;
     if let Some(custom_name) = &custom_name {
@@ -173,10 +172,6 @@ pub(crate) fn register_player_chat_of_json_nbt_component_rewriter_with_crate_gen
     Ok(())
 }
 
-pub(crate) fn input_serializer_version() -> Result<SerializerVersion, Error> {
-    return Ok(SerializerVersion::V1_20_5);
-}
-
 pub(crate) fn register_set_player_team1_13_of_component_rewriter_base(
     registry: &mut Registry,
     packet_type: PacketType,
@@ -196,6 +191,10 @@ pub(crate) fn register_set_player_team1_13_of_component_rewriter_base(
         Ok(())
     });
     Ok(())
+}
+
+pub(crate) fn input_serializer_version() -> Result<SerializerVersion, Error> {
+    return Ok(SerializerVersion::V1_20_5);
 }
 
 pub(crate) fn output_serializer_version_of_json_nbt_component_rewriter() -> Result<Option<SerializerVersion>, Error> {

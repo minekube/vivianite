@@ -145,10 +145,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         for _ in 0..size {
             let recipe_identifier = wrapper.read(STRING)?;
             let serializer_type_id = wrapper.read(VAR_INT)?;
-            let serializer_type = java::mapped_name_of((&tables::V1_20_5_TO_1_20_3).recipe_serializers.as_ref(), serializer_type_id)?;
-            wrapper.write(STRING, String::from(serializer_type.as_deref().ok_or(NULL)?));
+            let serializer_type = java::mapped_name_of((&tables::V1_20_5_TO_1_20_3).recipe_serializers.as_ref(), serializer_type_id)?
+                .map(|it| java::Key::of(&it))
+                .transpose()?;
+            wrapper.write(STRING, java::namespaced(serializer_type.as_ref().ok_or(NULL)?.original()));
             wrapper.write(STRING, String::from(recipe_identifier));
-            rewriter::recipes::recipe(RULES, wrapper, context, strip_minecraft_namespace(serializer_type.as_deref().ok_or(NULL)?), false)?;
+            rewriter::recipes::recipe(RULES, wrapper, context, serializer_type.as_ref().ok_or(NULL)?.original(), false)?;
         }
         Ok(())
     });

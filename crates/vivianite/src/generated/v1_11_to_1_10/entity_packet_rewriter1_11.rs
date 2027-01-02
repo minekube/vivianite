@@ -280,9 +280,10 @@ pub(crate) fn register_legacy_add_mob_of_entity_rewriter_2_with_var_int_and_unsi
     registry.register(packet_type, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(UUID)?;
-        {
-            let value = wrapper.read(VAR_INT)?;
-            wrapper.write(UNSIGNED_BYTE, value as i16);
+        let _ = {
+            let value = wrapper.read(VAR_INT)? as i16;
+            wrapper.write(UNSIGNED_BYTE, value);
+            value
         };
         wrapper.passthrough(DOUBLE)?;
         wrapper.passthrough(DOUBLE)?;

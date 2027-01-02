@@ -98,8 +98,16 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     });
     registry.register_nothing(packets::serverbound_configuration_1_20_2::FINISH_CONFIGURATION, |wrapper, context| {
         wrapper.cancel();
-        context.connection.client_state = State::Play;
 
+        if !(context
+            .storage::<crate::generated::v1_20_to_1_20_2::protocol_storables1_20_2::ProtocolStorables1_20_2>()?
+            .configuration_state
+            .queued_join_game)
+        {
+            context.connection.client_state = State::Configuration;
+            return Ok(());
+        }
+        context.connection.client_state = State::Play;
         crate::generated::v1_20_to_1_20_2::configuration_state::set_bridge_phase(
             context,
             crate::generated::v1_20_to_1_20_2::configuration_state::ConfigurationStateBridgePhase::NONE,

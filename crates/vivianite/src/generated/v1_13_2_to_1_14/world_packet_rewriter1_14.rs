@@ -101,10 +101,8 @@ pub(crate) fn register(registry: &mut Registry, protocol: Rules) -> Result<(), E
                 let mut difficulty_packet = Wrapper::new(packets::clientbound_play_1_14::CHANGE_DIFFICULTY);
                 difficulty_packet.write(UNSIGNED_BYTE, difficulty);
                 difficulty_packet.write(BOOLEAN, false);
-                context.send_later(difficulty_packet);
-                context.send_now(wrapper, Direction::Clientbound)?;
-                wrapper.cancel();
-                send_view_distance_packet(context)?;
+                wrapper.add_follower(context.step, difficulty_packet);
+                send_view_distance_packet_after(wrapper, context)?;
             }
         };
         Ok(())
@@ -116,9 +114,9 @@ pub(crate) fn register(registry: &mut Registry, protocol: Rules) -> Result<(), E
     Ok(())
 }
 
-pub(crate) fn send_view_distance_packet(context: &mut Context<'_>) -> Result<(), Error> {
+pub(crate) fn send_view_distance_packet_after(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut set_view_distance = Wrapper::new(packets::clientbound_play_1_14::SET_CHUNK_CACHE_RADIUS);
     set_view_distance.write(VAR_INT, 64);
-    context.send(set_view_distance)?;
+    wrapper.add_follower(context.step, set_view_distance);
     Ok(())
 }

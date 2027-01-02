@@ -87,3 +87,9 @@ pub(crate) fn enchantments_to_server(
     }
     item.components.change_value(key, TYPE1_20_5, &all)
 }
+
+// Instead of: ComponentRewriter1_21.removeUnknownEnchantments/1 #8e6a9a22
+pub(crate) fn remove_unknown_enchantments(enchantments: Option<&mut Compound>) -> Result<(), Error> {
+    crate::rewriter::text::retain_enchantments(enchantments, |name, _| known().key_to_id(&name.to_utf8()).is_some());
+    Ok(())
+}

@@ -154,7 +154,7 @@ fn light_of(chunk: &OldChunk) -> Wrapper<'static> {
     packet
 }
 
-// Instead of: WorldPacketRewriter1_14.register/1 LEVEL_CHUNK #9ac627dd
+// Instead of: WorldPacketRewriter1_14.register/1 LEVEL_CHUNK #42fd9e77
 pub(crate) fn chunk(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut chunk = wrapper.read(chunk_1_13(context.world().environment))?;
     chunk.height_tag = Some(change(&mut chunk)?);

@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /** Asks the real ViaVersion, ViaBackwards and ViaRewind, and compares Vivianite with them. */
 
-import { join, resolve } from "path";
-import { mkdir, rename, rm } from "fs/promises";
+import { dirname, join, resolve } from "path";
+import { copyFile, mkdir, rename, rm } from "fs/promises";
 import { Console, Data, Effect } from "effect";
 
 const USAGE = `Usage: bun run oracle [command]
@@ -15,7 +15,7 @@ const USAGE = `Usage: bun run oracle [command]
   replay <record>    Compare a connection that the program has recorded (option record of its file)
   steps              Write down which packets each step reads, for tools/port-analyzer`;
 
-/** ViaProxy ships exactly the versions that are pinned under upstream/ */
+/** The libraries of Via come from here, already moved into its package. Via itself is compiled from the pins under upstream/. */
 const JAR = "https://github.com/ViaVersion/ViaProxy/releases/download/v3.5.1/ViaProxy-3.5.1.jar";
 const SHA256 = "d2e5a69bea90e3b5d9e1c8be182070f9af22b008d1ba2ddae998bd3961be660c";
 
@@ -43,6 +43,13 @@ const run = (command: string[], options: { cwd: string; env?: Record<string, str
     if (code !== 0) throw new Error(`exit code ${code}`);
   });
 
+const text = (command: string[], env: Record<string, string> = {}) => attempt(command[0]!, async () => {
+  const child = Bun.spawn(command, { cwd: ROOT, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
+  const [out, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  if (code !== 0) throw new Error(error.slice(-2000));
+  return out + error;
+});
+
 const hashOf = async (path: string) => new Bun.CryptoHasher("sha256").update(await Bun.file(path).arrayBuffer()).digest("hex");
 
 const jar = attempt("The jar of ViaProxy", async () => {
@@ -57,11 +64,95 @@ const jar = attempt("The jar of ViaProxy", async () => {
   await rename(`${path}.new`, path);
 });
 
-const java = (main: string, args: string[], output?: string) => Effect.gen(function* () {
+/** What the jar has instead: they need interfaces of libraries that ViaProxy leaves out, and nothing here uses what they do with them */
+const FROM_JAR = ["util/Int2IntBiMap.java", "util/Int2IntBiHashMap.java", "api/compression/ThreadLocalCompressionProvider.java"];
+
+/** Goes up when this builds another thing out of the same sources */
+const BUILD = 1;
+
+/** As the builds of Via move them, and as they are in the jar */
+const MOVED: [string, string][] = [
+  ["it.unimi.dsi.fastutil.", "com.viaversion.viaversion.libs.fastutil."],
+  ["com.google.gson.", "com.viaversion.viaversion.libs.gson."],
+  ["org.yaml.snakeyaml.", "com.viaversion.viaversion.libs.snakeyaml."],
+];
+
+const PROJECTS = [
+  { name: "ViaVersion", sources: ["api/src/main/java", "api/src/main/java-templates", "common/src/main/java"] },
+  { name: "ViaBackwards", sources: ["common/src/main/java", "common/src/main/java-templates"] },
+  { name: "ViaRewind", sources: ["common/src/main/java"] },
+];
+
+/** The commits that the index has for the submodules, if that is what is checked out there too */
+const pins = Effect.gen(function* () {
+  const found: string[] = [];
+  for (const { name } of PROJECTS) {
+    const folder = `upstream/${name}`;
+    const pin = (yield* text(["git", "ls-files", "-s", folder])).split(/\s+/)[1]!;
+    const head = (yield* text(["git", "-C", folder, "rev-parse", "HEAD"])).trim();
+    const changed = (yield* text(["git", "-C", folder, "status", "--porcelain"])).trim();
+    if (head !== pin) return yield* new OracleError({ message: `${folder} is at ${head} and the pin is ${pin}` });
+    if (changed) return yield* new OracleError({ message: `${folder} isn't what was committed:\n${changed}` });
+    found.push(`${name} ${pin}`);
+  }
+  return found;
+});
+
+/** Compiles the pinned Via into target/oracle/via, where via.txt has the commits. Gives them back. */
+const via = Effect.gen(function* () {
   yield* jar;
+  const commits = yield* pins;
+  const folder = join(TARGET, "via");
+  const stamp = join(folder, "via.txt");
+  const wanted = `${[...commits, `build ${BUILD}`].join("\n")}\n`;
+  if (yield* attempt(stamp, async () => (await Bun.file(stamp).exists()) && (await Bun.file(stamp).text()) === wanted)) return commits;
+  yield* Console.error(`Compiling ${commits.join(", ")}`);
+  const sources = join(TARGET, "via-sources");
+  yield* attempt("The sources of Via", async () => {
+    for (const it of [folder, sources]) await rm(it, { recursive: true, force: true });
+    const files: string[] = [];
+    for (const [index, project] of PROJECTS.entries()) {
+      const root = join(ROOT, "upstream", project.name);
+      const version = /^(?:projectVersion|project_version)\s*=\s*(\S+)$/m.exec(await Bun.file(join(root, "gradle.properties")).text())?.[1];
+      if (!version) throw new Error(`${project.name} has no version`);
+      const implementation = `git-${project.name}-${version}:${commits[index]!.split(" ")[1]}`;
+      for (const source of project.sources) {
+        for (const file of new Bun.Glob("**/*.java").scanSync(join(root, source))) {
+          if (FROM_JAR.some((it) => file.endsWith(it))) continue;
+          let code = await Bun.file(join(root, source, file)).text();
+          for (const [from, to] of MOVED) code = code.replaceAll(from, to);
+          if (source.endsWith("templates") || file.endsWith("/ViaRewindPlatform.java"))
+            code = code.replace(/\$\{version\}|\{\{ version \}\}/g, version).replace(/\$\{impl_version\}|\{\{ impl_version \}\}/g, implementation);
+          const target = join(sources, project.name, file);
+          await Bun.write(target, code);
+          files.push(target);
+        }
+      }
+      const resources = join(root, "common/src/main/resources");
+      for (const file of new Bun.Glob("**/*").scanSync(resources)) {
+        await mkdir(dirname(join(folder, file)), { recursive: true });
+        await copyFile(join(resources, file), join(folder, file));
+      }
+    }
+    const stubs = join(ROOT, "tools/transpiler/java/stubs");
+    for (const file of new Bun.Glob("**/*.java").scanSync(stubs)) files.push(join(stubs, file));
+    await Bun.write(join(sources, "files.txt"), files.map((it) => `"${it}"`).join("\n"));
+  });
+  yield* run(["javac", "-J-Xmx1g", "-proc:none", "-nowarn", "-Xlint:-removal", "-g", "-cp", "viaproxy.jar", "-d", "via", "@via-sources/files.txt"], { cwd: TARGET });
+  yield* attempt("via.txt", async () => {
+    await rm(sources, { recursive: true, force: true });
+    await Bun.write(stamp, wanted);
+  });
+  return commits;
+});
+
+const java = (main: string, args: string[], output?: string) => Effect.gen(function* () {
+  yield* via;
+  // Classes of the last time would stand in front of those of this Via
+  yield* attempt("target/oracle/classes", () => rm(join(TARGET, "classes"), { recursive: true, force: true }));
   const sources = [...new Bun.Glob("*.java").scanSync(import.meta.dir)].map((it) => join(import.meta.dir, it));
-  yield* run(["javac", "-nowarn", "-cp", "viaproxy.jar", "-d", "classes", ...sources], { cwd: TARGET });
-  yield* run(["java", ...EXACT, "-Xmx1g", "-cp", "classes:viaproxy.jar", main, "run", ...args], { cwd: TARGET, output });
+  yield* run(["javac", "-nowarn", "-Xlint:-removal", "-cp", "via:viaproxy.jar", "-d", "classes", ...sources], { cwd: TARGET });
+  yield* run(["java", ...EXACT, "-Xmx1g", "-cp", "classes:via:viaproxy.jar", main, "run", ...args], { cwd: TARGET, output });
 });
 
 const compare = (effort: string) => Effect.gen(function* () {
@@ -74,13 +165,6 @@ const replay = (record: string) => Effect.gen(function* () {
   const answers = join(TARGET, "replay");
   yield* java("Oracle", [answers, "1", "replay", resolve(record)]);
   yield* run(["cargo", "test", "-p", "vivianite", "--locked", "--test", "java", "sessions", "--", "--nocapture"], { cwd: ROOT, env: { VIVIANITE_ANSWERS: answers } });
-});
-
-const text = (command: string[], env: Record<string, string> = {}) => attempt(command[0]!, async () => {
-  const child = Bun.spawn(command, { cwd: ROOT, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
-  const [out, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  if (code !== 0) throw new Error(error.slice(-2000));
-  return out + error;
 });
 
 /** A line of a closing bracket or of nothing but \`Ok\` says nothing */

@@ -43,6 +43,7 @@ mod version;
 mod version_types;
 mod wrapper;
 
+pub(crate) use connection::EXTRA_PACKET;
 pub use connection::{Clock, Connection, Context, KeyRequest, Options, Output, Random, Verdict};
 pub use error::{Error, ErrorKind};
 pub use input::Input;

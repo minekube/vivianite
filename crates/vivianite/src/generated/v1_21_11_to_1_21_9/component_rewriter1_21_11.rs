@@ -17,26 +17,6 @@ pub(crate) fn process_compound_tag(context: &mut Context<'_>, tag: &mut Compound
     Ok(())
 }
 
-pub(crate) fn handle_show_item(
-    context: &mut Context<'_>,
-    item_tag: &mut Compound,
-    mut components_tag: Option<&mut Compound>,
-) -> Result<(), Error> {
-    rewriter::text::show_item(RULES, context, &mut *item_tag, components_tag.as_deref_mut())?;
-    let Some(components_tag) = components_tag.as_deref_mut() else {
-        return Ok(());
-    };
-    rewriter::text::remove_component(&mut *components_tag, SWING_ANIMATION.name);
-    rewriter::text::remove_component(&mut *components_tag, KINETIC_WEAPON.name);
-    rewriter::text::remove_component(&mut *components_tag, PIERCING_WEAPON.name);
-    rewriter::text::remove_component(&mut *components_tag, DAMAGE_TYPE26_1.name);
-    rewriter::text::remove_component(&mut *components_tag, MINIMUM_ATTACK_CHARGE.name);
-    rewriter::text::remove_component(&mut *components_tag, USE_EFFECTS.name);
-    rewriter::text::remove_component(&mut *components_tag, ZOMBIE_NAUTILUS_VARIANT1_21_11.name);
-    rewriter::text::remove_component(&mut *components_tag, ATTACK_RANGE.name);
-    Ok(())
-}
-
 pub(crate) fn register_player_chat1_21_5_of_nbt_component_rewriter(registry: &mut Registry, packet_type: PacketType) -> Result<(), Error> {
     register_player_chat_of_nbt_component_rewriter_with_long_array_primitive(registry, packet_type)?;
     Ok(())

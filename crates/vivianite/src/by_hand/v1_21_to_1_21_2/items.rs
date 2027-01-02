@@ -85,7 +85,7 @@ pub(crate) fn handle_remainder(
     Ok(())
 }
 
-// Instead of: BlockItemPacketRewriter1_21_2.handleItemToClient/2 food #4bddcdd0
+// Instead of: BlockItemPacketRewriter1_21_2.handleItemDataComponentsToClient/3 food #a0a4fd04
 pub(crate) fn remainder_to_client(components: &mut Entries, context: &mut Context<'_>) -> Result<(), Error> {
     handle_remainder(components, (&TYPES_1_21.optional_item, &TYPES_1_21_2.optional_item), |it| {
         rewriter::item::to_client(RULES, context, it, false)
@@ -218,5 +218,12 @@ pub(crate) fn convert_attributes(components: &mut Compound, mappings: Option<&'s
     if let Some(Tag::List(list)) = attributes.get_mut("modifiers") {
         list.retain_mut(|_| is_known.next().unwrap_or(true));
     }
+    Ok(())
+}
+
+/// Level 0 isn't allowed any more. The levels may also stand in the component itself.
+// Instead of: ComponentRewriter1_21_2.removeZeroLevels/1 #b35c6c1e
+pub(crate) fn remove_zero_levels(enchantments: Option<&mut Compound>) -> Result<(), Error> {
+    rewriter::text::retain_enchantments(enchantments, |_, level| !(crate::java::is_number(level) && crate::java::tag_to_int(level) == 0));
     Ok(())
 }

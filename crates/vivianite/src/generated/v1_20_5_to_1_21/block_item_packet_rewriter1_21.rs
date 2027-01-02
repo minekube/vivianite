@@ -60,8 +60,6 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 .on_ground,
         );
         context.send_to_server(player_rotation)?;
-        context.send_now(wrapper, Direction::Serverbound)?;
-        wrapper.cancel();
         Ok(())
     });
     rewriter::recipes::register_1_20_5(registry, RULES, packets::clientbound_play_1_20_5::UPDATE_RECIPES);
@@ -153,7 +151,6 @@ pub(crate) fn downgrade_item_data(item: &mut Item) -> Result<(), Error> {
         (&FOOD1_20_5, crate::generated::api::food_properties1_20_5::TYPE1_20_5),
         |it| Ok(Some(it)),
     )?;
-    item.components.remove(&JUKEBOX_PLAYABLE1_21);
     item.components.replace_value(
         (&ATTRIBUTE_MODIFIERS1_21, crate::generated::api::attribute_modifiers1_21::TYPE1_21),
         (&ATTRIBUTE_MODIFIERS1_20_5, crate::generated::api::attribute_modifiers1_20_5::TYPE),

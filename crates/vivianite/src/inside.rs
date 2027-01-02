@@ -124,14 +124,8 @@ pub fn connect_chunk(
 ) -> Result<(Vec<u8>, Vec<NeighbourUpdate>), Error> {
     let kind: &crate::chunk::old::OldChunkType = crate::chunk::old::chunk_1_13(crate::state::Environment::Normal);
     let mut chunk = crate::types::Type::read(kind, &mut Input::new(packet, Input::CLIENTBOUND_DEPTH))?;
-    for (y, section) in (0..).zip(&chunk.sections) {
-        let Some(section) = section else { continue };
-        if chunk.biomes.is_none() {
-            storage.unload_section(chunk.x, y, chunk.z);
-        }
-        storage.store_section(chunk.x, y, chunk.z, &section.blocks)?;
-    }
     storage.connect_blocks(server, &mut chunk)?;
+    storage.store_blocks(&chunk)?;
     let mut updates = Vec::new();
     for (y, _) in (0..).zip(&chunk.sections).filter(|it| it.1.is_some()) {
         updates.extend(storage.update_neighbours(server, chunk.x, chunk.z, y)?);

@@ -44,6 +44,10 @@ pub(crate) fn register(registry: &mut Registry, protocol: Rules) -> Result<(), E
             if let Some(entity_type) = entity_type {
                 context.add_entity(entity_id, entity_type)?;
             }
+            if entity_type == Some(entity_type!(ENTITY_TYPES_1_9, "BOAT")) {
+                let yaw = *wrapper.get(BYTE, 2)?;
+                wrapper.set(BYTE, 2, (yaw as i32).wrapping_add(64) as i8)?;
+            }
         };
         {
             let data = *wrapper.get(INT, 0)?;
@@ -81,9 +85,7 @@ pub(crate) fn register(registry: &mut Registry, protocol: Rules) -> Result<(), E
                     packet
                 };
                 wrapper.set(INT, 0, 0)?;
-                context.send_now(wrapper, Direction::Clientbound)?;
-                context.send(entity_data_packet)?;
-                wrapper.cancel();
+                wrapper.add_follower(context.step, entity_data_packet);
             }
         };
         Ok(())

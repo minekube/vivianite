@@ -213,18 +213,21 @@ impl Rewriters for Own {
         Some(&tables::TRANSLATIONS_1_21_2)
     }
 
-    fn own_item_to_client(&self) -> Option<rewriter::item::ItemToClient> {
-        Some(|context, item, _| {
-            crate::generated::v1_21_2_to_1_21::block_item_packet_rewriter1_21_2::handle_item_to_client(context, item)?;
-            Ok(())
-        })
-    }
-
     fn own_item_to_server(&self) -> Option<rewriter::item::ItemToServer> {
         Some(|context, item| {
             crate::generated::v1_21_2_to_1_21::block_item_packet_rewriter1_21_2::handle_item_to_server(context, item)?;
             Ok(())
         })
+    }
+
+    fn item_to_client(&self, _: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+        crate::generated::v1_21_2_to_1_21::block_item_packet_rewriter1_21_2::handle_item_data_components_to_client(context, item)?;
+        Ok(())
+    }
+
+    fn item_to_server(&self, _: Rules, context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+        crate::generated::v1_21_2_to_1_21::block_item_packet_rewriter1_21_2::handle_item_data_components_to_server(context, item)?;
+        Ok(())
     }
 
     fn back_up_item(&self, _: Rules, context: &mut Context<'_>, item: &mut Item, backup: &mut Compound) -> Result<(), Error> {

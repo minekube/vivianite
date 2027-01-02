@@ -136,6 +136,10 @@ impl Rewriters for Own {
         Some(crate::by_hand::v1_8_to_1_7_6_10::entities::after_clear)
     }
 
+    fn before_clear(&self) -> Option<rewriter::entity::AfterClear> {
+        Some(crate::by_hand::v1_8_to_1_7_6_10::entities::before_clear)
+    }
+
     fn before_client_entity(&self) -> Option<rewriter::entity::BeforeRemove> {
         Some(crate::by_hand::v1_8_to_1_7_6_10::entities::before_client_entity)
     }

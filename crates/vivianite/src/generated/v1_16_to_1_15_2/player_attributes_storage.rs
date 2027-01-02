@@ -27,7 +27,7 @@ pub(crate) struct PlayerAttributesStorageAttributeModifier {
     pub(crate) operation: i8,
 }
 
-pub(crate) fn send_attributes(context: &mut Context<'_>, entity_id: i32) -> Result<(), Error> {
+pub(crate) fn send_attributes_after(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>, entity_id: i32) -> Result<(), Error> {
     let mut update_attributes = Wrapper::new(packets::clientbound_play_1_15::UPDATE_ATTRIBUTES);
     update_attributes.write(VAR_INT, entity_id);
     update_attributes.write(
@@ -54,7 +54,7 @@ pub(crate) fn send_attributes(context: &mut Context<'_>, entity_id: i32) -> Resu
             update_attributes.write(BYTE, modifier.operation);
         }
     }
-    context.send(update_attributes)?;
+    wrapper.add_follower(context.step, update_attributes);
     Ok(())
 }
 

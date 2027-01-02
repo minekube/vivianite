@@ -3,14 +3,6 @@
 
 use crate::java::prelude::*;
 
-pub(crate) fn at54_transform(wrapper: &mut Wrapper<'_>, input_value: f64) -> Result<i32, Error> {
-    return Ok(math::round(input_value * 32.0_f64) as i32);
-}
-
-pub(crate) fn at60_transform(wrapper: &mut Wrapper<'_>, degrees: f32) -> Result<i8, Error> {
-    return Ok((((degrees / 360.0_f32) * 256.0) as i32) as i8);
-}
-
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     crate::generated::v1_9_to_1_8::entity_packet_rewriter1_9::register_of_rewriter_base(registry)?;
     crate::generated::v1_9_to_1_8::block_item_packet_rewriter1_9::register_of_rewriter_base(registry)?;

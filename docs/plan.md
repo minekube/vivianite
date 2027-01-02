@@ -8,25 +8,25 @@ Java classes on 26 December 2026. Where something is an estimate, it says so.
 
 | Upstream | Pin | Java files | Lines | Lines of code* | In scope |
 |---|---|--:|--:|--:|---|
-| ViaVersion `api` | 5.13.2 | 513 | 48,224 | 18,160 | yes, without the plugin API (commands, platform, boss bar API) |
-| ViaVersion `common` | 5.13.2 | 577 | 78,113 | 40,869 | yes, without commands, update check, dump |
-| ViaBackwards `common` | 5.13.2 | 327 | 42,818 | 20,789 | yes |
-| ViaRewind `common` | 4.2.1 | 83 | 11,993 | 6,429 | yes |
+| ViaVersion `api` | 65b509a1 (5.13.3-SNAPSHOT) | 513 | 48,423 | 18,238 | yes, without the plugin API (commands, platform, boss bar API) |
+| ViaVersion `common` | 65b509a1 (5.13.3-SNAPSHOT) | 580 | 78,608 | 40,948 | yes, without commands, update check, dump |
+| ViaBackwards `common` | 03aa879b (5.13.3-SNAPSHOT) | 326 | 43,014 | 20,909 | yes |
+| ViaRewind `common` | 0556bf81 (5.0.1-SNAPSHOT) | 83 | 11,932 | 6,348 | yes |
 | ViaNBT | 5.4.2 | 44 | 4,491 | 1,912 | yes, without SNBT until a step needs it |
-| **Sum** | | **1,544** | **185,639** | **88,159** | |
+| **Sum** | | **1,546** | **186,468** | **88,355** | |
 | ViaLegacy (servers older than 1.8) | not pinned | 275 | 33,206 | 19,154 | later, only if somebody needs it |
 | ViaProxy | 3.5.1 | 163 | 13,363 | 5,511 | only what vialite uses: login, compression, encryption, version detection |
 
 \* Without comments, imports, blank lines and lines of only brackets.
 
-These versions belong together: ViaProxy 3.5.1 ships exactly them, and its jar is what the oracle runs. ViaBedrock, ViaAprilFools
+These commits belong together: they build with each other, and the oracle compiles and runs exactly them (decision 165). ViaBedrock, ViaAprilFools
 and all platform code (Bukkit, Velocity, Bungee, Fabric, Sponge) are out of scope.
 
-**102 protocol steps** (50 up, 49 down, 3 of ViaRewind) are 777 of these files and 104,868 lines. [steps.md](steps.md) lists each one
+**102 protocol steps** (50 up, 49 down, 3 of ViaRewind) are 779 of these files and 105,141 lines. [steps.md](steps.md) lists each one
 with its size and how many packets it reads. The other 80,000 lines are the shared layer: types, items, entities, chunks, rewriters.
 
-The five largest steps are 29 % of all step code: 1.12.2 to 1.13 (7,508 lines), 1.20.3 to 1.20.5 (7,379), 1.8 to 1.7 (5,471),
-1.8 to 1.9 (5,447) and 1.9 to 1.8 (4,105). 21 of the 102 steps have fewer than 100 lines.
+The five largest steps are 28 % of all step code: 1.12.2 to 1.13 (7,713 lines), 1.20.3 to 1.20.5 (7,387), 1.8 to 1.7 (5,473),
+1.8 to 1.9 (5,468) and 1.9 to 1.8 (4,010). 21 of the 102 steps have fewer than 100 lines.
 
 Data: 128 files, 1.32 MB, of which 446 KB are one JSON of translations.
 
@@ -151,7 +151,7 @@ A test asks the running Java for **every** id of **every** mapping and compares.
 
 ## Oracle
 
-`tools/java-oracle` starts the real Via from the jar of ViaProxy 3.5.1 (SHA-256 is pinned) without a server or a network, and answers
+`tools/java-oracle` compiles the real Via from the pinned commits, with the libraries in the jar of ViaProxy 3.5.1 (SHA-256 is pinned), starts it without a server or a network, and answers
 questions about whole sessions: a pair of versions, then packets in both directions. For each packet it writes what came out: the bytes,
 "cancelled", or "error", and all additional packets. The Rust side plays the same session and must give the same bytes.
 
@@ -215,7 +215,7 @@ garbage collection is not in it). `tools/java-oracle/Chains.java` and the exampl
 
 ### Real clients (1 January 2027)
 
-Each session was recorded, and Java (ViaVersion 5.13.2) gives the same bytes for all of it. Nobody has looked at a picture: the clients draw nothing.
+Each session was recorded, and Java (ViaVersion 5.13.2 unless it says otherwise) gives the same bytes for all of it. Nobody has looked at a picture: the clients draw nothing.
 
 - **The game as it is sold, shown everything the server knows** (`bun run join`), on 26.4.1: 1.7.10, 1.8.9, 1.12.2, 1.14.4, 1.16.5, 1.17.1, 1.18.2, 1.19.4, 1.20.1, 1.20.4,
   1.20.6, 1.21.1, 1.21.4, 1.21.8, 1.21.11, 26.1.2, 26.2, 26.3, and 26.4.1, whose bytes go through unread. 26.4.1 on servers of 1.8.8, 1.12.2, 1.14.4, 1.16.5, 1.18.2,
@@ -225,6 +225,9 @@ Each session was recorded, and Java (ViaVersion 5.13.2) gives the same bytes for
   26.3. On 1.12.2: 1.8.9, 26.3. On 1.8.8: 1.7.10, 1.16.5, 1.21.4, 26.3.
 - They found what invented packets had not: joining a 26.4.1 server that compresses (decision 152), recipes for old clients (153), small armor stands for 1.7, and the order
   in a tick (160).
+- **With the pins of 2 January 2027** (ViaVersion 65b509a1, ViaBackwards 03aa879b, ViaRewind 0556bf81) seven pairs again, 242,841 packets, all equal: 1.7.10, 1.8.9, 1.17.1 and
+  1.21.4 on 26.4.1, 1.8.9 on 1.12.2, 1.7.10 and 26.4.1 on 1.8.9. Two mistakes of Via showed in the log of the client, which we keep: 1.8 gets a `structure_void` as block 287,
+  which it doesn't have, and ignores the rest of that packet, and 1.17.1 gets `generic.jump_strength` for horses, which it calls `horse.jump_strength`.
 - Not tested: accounts of Mojang (all servers were in offline mode), many real players at once, and clients of 26.4.1 that play, as there is no mod for their keys.
 - **With plugins:** 1.21.4 on Paper 26.4.1 with LuckPerms 5.5.106, EssentialsX, TAB, FastAsyncWorldEdit, Simple Voice Chat and Chunky. 18 of 19 things worked and it was never
   kicked. The other one was `/me`, which EssentialsX takes over. Not compared with Java.
@@ -240,7 +243,7 @@ Each session was recorded, and Java (ViaVersion 5.13.2) gives the same bytes for
 
 ## Risks
 
-- **Upstream moves fast.** 21 commits in ViaVersion between 5.13.2 (16 December) and 24 December. The pin only moves when everything up to it is ported,
+- **Upstream moves fast.** 37 commits in ViaVersion between 5.13.2 (16 December) and 1 January. The pin only moves when everything up to it is ported,
   so the tool that shows changes per file has to exist from the start.
 - **Items.** 166 component keys in `StructuredDataKey`, and hashes of components that must be equal bit by bit. This is the largest part of the shared layer.
 - **1.12.2 to 1.13** and **1.20.3 to 1.20.5** are models of their own (block connections, items from NBT to components).

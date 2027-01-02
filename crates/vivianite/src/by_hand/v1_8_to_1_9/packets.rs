@@ -88,7 +88,7 @@ const NO_CHANGES: [(u128, f64, i8); 3] = [
     (0x55FC_ED67_E92A_486E_9800_B47F_202C_4386, 0.0, 2),
 ];
 
-// Instead of: EntityPacketRewriter1_9.registerPackets/0 UPDATE_ATTRIBUTES #576d8713
+// Instead of: EntityPacketRewriter1_9.registerPackets/0 UPDATE_ATTRIBUTES #d90ff85d
 pub(crate) fn attributes(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     if *wrapper.passthrough(VAR_INT)? != player(context)? {
         return Ok(());
@@ -118,7 +118,7 @@ pub(crate) fn attributes(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -
 }
 
 /// The table for enchantments: what it offers and how strong that is were one number
-// Instead of: ItemPacketRewriter1_9.registerPackets/0 CONTAINER_SET_DATA #fa326fdb
+// Instead of: ItemPacketRewriter1_9.registerPackets/0 CONTAINER_SET_DATA #ec61c088
 pub(crate) fn window_property(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let window = *wrapper.passthrough(UNSIGNED_BYTE)?;
     let property = *wrapper.passthrough(SHORT)?;
@@ -131,7 +131,7 @@ pub(crate) fn window_property(wrapper: &mut Wrapper<'_>, context: &mut Context<'
     enchantment.write(UNSIGNED_BYTE, window);
     enchantment.write(SHORT, property);
     enchantment.write(SHORT, value & 0xFF);
-    context.send_later(enchantment);
+    wrapper.add_follower(context.step, enchantment);
     wrapper.set(SHORT, 0, property + 3)?;
     wrapper.set(SHORT, 1, value >> 8)
 }

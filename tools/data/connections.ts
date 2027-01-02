@@ -4,7 +4,7 @@ import { Compound } from "./nbt.ts";
 
 /** `BlockFace` without top and bottom, which nothing attaches to */
 const FACES = ["north", "south", "east", "west"];
-/** `BlockData.CONNECTION_TYPES`. The last one is only there or not. */
+/** `BlockFaceConnections.CONNECTION_TYPES`. The last one is only there or not. */
 const CONNECTION_TYPES = 5;
 const STAIR = String(CONNECTION_TYPES);
 
@@ -132,8 +132,8 @@ export interface Connections {
   readonly states: Uint8Array;
   /** The kind of each block, and where its ways begin */
   readonly blocks: readonly (readonly [kind: string, ways: number])[];
-  /** For each type of connection which faces it attaches to, and whether it is a stair, which old fences ignore */
-  readonly attached: readonly { readonly faces: readonly number[]; readonly isStair: boolean }[];
+  /** For each type of connection which faces it attaches to, and whether it is a stair, which old fences ignore, or a gate, which they attach to on all sides */
+  readonly attached: readonly { readonly faces: readonly number[]; readonly isStair: boolean; readonly isGate: boolean }[];
   /** The state for each way of connecting, -1 if there is none */
   readonly ways: readonly number[];
 }
@@ -182,17 +182,30 @@ export const connections = (states: Compound, data: Compound, idsOf: (ranges: Ui
   if (blocks.length > 256) throw new Error("too many blocks connect");
 
   for (let id = 0; id < keys.length; id++) all[id * 3 + 2]! |= NO_ATTACHMENT;
-  const attached = (data.get("profiles") as Compound[]).map((profile, index) => {
-    if (index >= NO_ATTACHMENT) throw new Error("too many ways to attach");
+  const profiles = data.get("profiles") as Compound[];
+  const profileOf = new Map<number, number>();
+  for (const [index, profile] of profiles.entries()) {
     const unknown = [...profile.keys()].filter((it) => it !== "ids" && !(Number(it) <= CONNECTION_TYPES));
     if (unknown.length > 0) throw new Error(`the connections ${unknown} would be lost`);
     for (const id of idsOf(profile.get("ids") as Uint8Array)) {
       if (id >= keys.length || id === 0) throw new Error(`the state ${id} can't attach`);
-      all[id * 3 + 2] = (all[id * 3 + 2]! & BURNS) | index;
+      profileOf.set(id, index);
     }
-    const faces = Array.from({ length: CONNECTION_TYPES }, (_, it) => ((profile.get(String(it)) as number | undefined) ?? 0) & 15);
-    return { faces, isStair: profile.has(STAIR) };
-  });
+  }
+  // Which of them it is also says whether it is a gate. Without a face, a stair or a gate there is none.
+  const attached: { faces: number[]; isStair: boolean; isGate: boolean }[] = [];
+  const attachments = new Map<string, number>();
+  for (let id = 0; id < keys.length; id++) {
+    const profile = profiles[profileOf.get(id) ?? -1];
+    const faces = Array.from({ length: CONNECTION_TYPES }, (_, it) => ((profile?.get(String(it)) as number | undefined) ?? 0) & 15);
+    const one = { faces, isStair: profile?.has(STAIR) ?? false, isGate: keys[id]!.split("[")[0]!.endsWith("_fence_gate") };
+    if (!one.isStair && !one.isGate && faces.every((it) => it === 0)) continue;
+    const key = JSON.stringify(one);
+    const place = attachments.get(key) ?? attached.push(one) - 1;
+    attachments.set(key, place);
+    if (place >= NO_ATTACHMENT) throw new Error("too many ways to attach");
+    all[id * 3 + 2] = (all[id * 3 + 2]! & BURNS) | place;
+  }
   for (const id of idsOf(data.get("occluding-states") as Uint8Array)) {
     if (id >= keys.length) throw new Error(`there is no state ${id}`);
     all[id * 3 + 2]! |= OCCLUDES;

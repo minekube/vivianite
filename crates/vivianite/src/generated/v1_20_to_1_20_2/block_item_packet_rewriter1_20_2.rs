@@ -165,6 +165,17 @@ pub(crate) fn at113_handle_stonecutting_of_recipe_rewriter(wrapper: &mut Wrapper
     Ok(())
 }
 
+pub(crate) fn handle_item_to_server(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
+    if item.is_hole() {
+        return Ok(());
+    }
+    if item.tag.is_some() {
+        to1_20_1_effects(&mut *item)?;
+    }
+    rewriter::item::base_to_server(RULES, context, &mut *item)?;
+    return Ok(());
+}
+
 pub(crate) fn at113_handle_smithing_of_recipe_rewriter(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
     rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
@@ -177,17 +188,6 @@ pub(crate) fn at113_handle_simple_recipe_of_recipe_rewriter(wrapper: &mut Wrappe
     Ok(())
 }
 
-pub(crate) fn handle_item_to_server(context: &mut Context<'_>, item: &mut Item) -> Result<(), Error> {
-    if item.is_hole() {
-        return Ok(());
-    }
-    if item.tag.is_some() {
-        to1_20_1_effects(&mut *item)?;
-    }
-    rewriter::item::base_to_server(RULES, context, &mut *item)?;
-    return Ok(());
-}
-
 pub(crate) fn at113_handle_smithing_transform_of_recipe_rewriter(
     wrapper: &mut Wrapper<'_>,
     context: &mut Context<'_>,
@@ -196,13 +196,6 @@ pub(crate) fn at113_handle_smithing_transform_of_recipe_rewriter(
     rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
     rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
     rewriter::item_packets::item(RULES, wrapper, context, false)?;
-    Ok(())
-}
-
-pub(crate) fn at113_handle_smithing_trim_of_recipe_rewriter(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
-    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
-    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
     Ok(())
 }
 
@@ -235,11 +228,10 @@ pub(crate) fn to1_20_2_effects(item: &mut Item) -> Result<(), Error> {
     Ok(())
 }
 
-pub(crate) fn at113_handle_ingredients_of_recipe_rewriter(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
-    let ingredients = *wrapper.passthrough(VAR_INT)?;
-    for _ in 0..ingredients {
-        rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
-    }
+pub(crate) fn at113_handle_smithing_trim_of_recipe_rewriter(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
+    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
+    rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
     Ok(())
 }
 
@@ -263,6 +255,14 @@ pub(crate) fn to1_20_1_effects(item: &mut Item) -> Result<(), Error> {
             rename_tag(&mut *effect_tag, "factor_calculation_data", "FactorCalculationData")?;
         }
         item.tag.as_mut().ok_or(NULL)?.put("CustomPotionEffects", Tag::List(effects_tag.clone()));
+    }
+    Ok(())
+}
+
+pub(crate) fn at113_handle_ingredients_of_recipe_rewriter(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
+    let ingredients = *wrapper.passthrough(VAR_INT)?;
+    for _ in 0..ingredients {
+        rewriter::recipes::ingredients(RULES, wrapper, context, 1)?;
     }
     Ok(())
 }

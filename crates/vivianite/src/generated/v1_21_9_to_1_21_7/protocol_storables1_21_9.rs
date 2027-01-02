@@ -8,6 +8,7 @@ pub(crate) struct ProtocolStorables1_21_9 {
     pub(crate) player_rotation_storage: crate::generated::v1_21_9_to_1_21_7::player_rotation_storage::PlayerRotationStorage,
     pub(crate) dimension_scale_storage: crate::generated::v1_21_9_to_1_21_7::dimension_scale_storage::DimensionScaleStorage,
     pub(crate) bundle_state_tracker: crate::generated::v1_21_to_1_21_2::bundle_state_tracker::BundleStateTracker,
+    pub(crate) mannequin_team_storage: crate::by_hand::v1_21_9_to_1_21_7::teams::MannequinTeamStorage,
 }
 
 impl Default for ProtocolStorables1_21_9 {
@@ -16,6 +17,7 @@ impl Default for ProtocolStorables1_21_9 {
             player_rotation_storage: crate::generated::v1_21_9_to_1_21_7::player_rotation_storage::PlayerRotationStorage::default(),
             dimension_scale_storage: crate::generated::v1_21_9_to_1_21_7::dimension_scale_storage::DimensionScaleStorage::default(),
             bundle_state_tracker: crate::generated::v1_21_to_1_21_2::bundle_state_tracker::BundleStateTracker::default(),
+            mannequin_team_storage: Default::default(),
         }
     }
 }

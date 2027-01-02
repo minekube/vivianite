@@ -53,8 +53,13 @@ pub(crate) fn handle_show_item(
 ) -> Result<(), Error> {
     rewriter::text::show_item(RULES, context, &mut *item_tag, components_tag.as_deref_mut())?;
     if let Some(components_tag) = components_tag.as_deref_mut() {
-        rewriter::text::remove_component(&mut *components_tag, JUKEBOX_PLAYABLE1_21.name);
         convert_attribute_modifiers_component(&mut *components_tag)?;
+        crate::by_hand::v1_21_to_1_20_5::items::remove_unknown_enchantments(
+            rewriter::nbt::find_compound(&mut *components_tag, "enchantments").as_deref_mut(),
+        )?;
+        crate::by_hand::v1_21_to_1_20_5::items::remove_unknown_enchantments(
+            rewriter::nbt::find_compound(&mut *components_tag, "stored_enchantments").as_deref_mut(),
+        )?;
     }
     Ok(())
 }

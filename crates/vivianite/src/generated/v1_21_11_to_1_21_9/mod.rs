@@ -251,17 +251,6 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn handle_show_item(
-        &self,
-        _: Rules,
-        context: &mut Context<'_>,
-        item: &mut Compound,
-        mut components: Option<&mut Compound>,
-    ) -> Result<(), Error> {
-        crate::generated::v1_21_11_to_1_21_9::component_rewriter1_21_11::handle_show_item(context, item, components.as_deref_mut())?;
-        Ok(())
-    }
-
     fn handle_text(&self, _: Rules, context: &mut Context<'_>, text: &mut Compound) -> Result<(), Error> {
         crate::generated::v1_21_11_to_1_21_9::component_rewriter1_21_11::process_compound_tag(context, text)?;
         Ok(())

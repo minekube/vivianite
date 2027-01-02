@@ -1094,15 +1094,16 @@ pub(crate) fn convert_block_predicates(
     hide_flag: i32,
 ) -> Result<(), Error> {
     let mut predicated_list_tag = List::of(TagKind::String);
+    let mut length: i32 = 0;
     for predicate in data.predicates.iter() {
         let holders = predicate.blocks()?;
         let Some(holders) = &holders else {
             if this.backup_inconvertible_data {}
             continue;
         };
+        let conditions = crate::by_hand::v1_20_3_to_1_20_5::blocks::block_conditions(this, predicate)?;
         if matches!(holders, HolderSet::Tag(_)) {
-            let tag_key = format!("#{}", &*java::tag_key(holders)?);
-            java::add(&mut predicated_list_tag, Tag::String(serialize_block_predicate(this, predicate, &*tag_key)?))?;
+            java::add(&mut predicated_list_tag, Tag::String(NbtText::from(&*format!("#{}{}", &*java::tag_key(holders)?, &*conditions))))?;
         } else {
             for id in java::set_ids(holders)?.iter().copied() {
                 let name = crate::generated::v1_20_3_to_1_20_5::mapping_data1_20_5::block_name(id)?;
@@ -1110,7 +1111,11 @@ pub(crate) fn convert_block_predicates(
                     if this.backup_inconvertible_data {}
                     continue;
                 };
-                java::add(&mut predicated_list_tag, Tag::String(serialize_block_predicate(this, predicate, name)?))?;
+                length = length.wrapping_add(java::length(name).wrapping_add(java::length(&*conditions)));
+                if length > 128_i32.wrapping_mul(1024) {
+                    break;
+                }
+                java::add(&mut predicated_list_tag, Tag::String(NbtText::from(&*format!("{}{}", name, &*conditions))))?;
             }
         }
     }
@@ -1119,27 +1124,6 @@ pub(crate) fn convert_block_predicates(
         put_hide_flag(this, &mut *tag, hide_flag)?;
     }
     Ok(())
-}
-
-pub(crate) fn serialize_block_predicate(
-    this: &StructuredDataConverter,
-    predicate: &BlockPredicate,
-    identifier: &str,
-) -> Result<NbtText, Error> {
-    let mut builder = String::from(identifier);
-    if predicate.matchers()?.is_some() {
-        for matcher in predicate.matchers()?.ok_or(NULL)?.iter() {
-            if matches!(matcher.matcher, java::Either::Left(_)) {
-                builder.push_str(&*matcher.name);
-                builder.push('=');
-                builder.push_str(matcher.matcher.left()?.as_str());
-            }
-        }
-    }
-    if predicate.tag()?.is_some() {
-        builder.push_str(&crate::text::tag_text(&predicate.tag()?.ok_or(NULL)?)?.to_utf8());
-    }
-    return Ok(NbtText::from(&*builder.clone()));
 }
 
 pub(crate) fn convert_explosion(

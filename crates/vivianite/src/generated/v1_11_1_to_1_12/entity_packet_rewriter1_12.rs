@@ -15,13 +15,17 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         };
         {
             if context.route().client() >= ProtocolVersion::V1_13 {
-                context.send_later({
-                    let mut packet = Wrapper::new(packets::clientbound_play_1_13::UPDATE_RECIPES);
-                    {
-                        packet.write(VAR_INT, 0);
-                    }
-                    packet
-                });
+                {
+                    let packet = {
+                        let mut packet = Wrapper::new(packets::clientbound_play_1_13::UPDATE_RECIPES);
+                        {
+                            packet.write(VAR_INT, 0);
+                        }
+                        packet
+                    };
+                    let step = context.route().place_of("Protocol1_12_2To1_13").ok_or(java::NULL)?;
+                    wrapper.add_follower(step, packet);
+                };
             }
         };
         Ok(())

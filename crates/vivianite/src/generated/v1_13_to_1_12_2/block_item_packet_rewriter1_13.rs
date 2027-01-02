@@ -233,23 +233,28 @@ pub(crate) fn rewrite_can_place_to_server(tag: &mut Compound, tag_name: &str) ->
         let _ = tag.remove(&*format!("{}|{}", &*rewriter::item::backup_name(RULES, "2"), tag_name));
         tag.put(tag_name, Tag::List(block_tag.as_ref().ok_or(NULL)?.clone()));
     } else if let Some(block_tag) = tag.list(tag_name) {
-        let mut new_can_place_on = List::of(TagKind::String);
+        let mut new_ids = java::Set::in_line();
         for old_tag in block_tag.tags().iter() {
             let mut old_id = String::from(strip_minecraft_namespace(&*java::value_text(old_tag)?));
             let key = java::try_parse(&*old_id);
-            let number_converted = crate::by_hand::v1_12_2_to_1_13::names::block_of_number(key.ok_or(NULL)?);
+            let number_converted =
+                (if let Some(key) = key { crate::by_hand::v1_12_2_to_1_13::names::block_of_number(key).map(String::from) } else { None });
             if let Some(number_converted) = number_converted.as_deref() {
                 old_id = String::from(number_converted);
             }
             let lower_case_id = java::lower_case(&*old_id);
             let new_values = crate::by_hand::v1_12_2_to_1_13::names::new_blocks(&*lower_case_id);
             if let Some(new_values) = &new_values {
-                for new_value in new_values.iter() {
-                    java::add(&mut new_can_place_on, Tag::String(NbtText::from(new_value)))?;
+                for it in new_values {
+                    (&mut new_ids).add(it.clone())?;
                 }
             } else {
-                java::add(&mut new_can_place_on, Tag::String(NbtText::from(&*lower_case_id)))?;
+                new_ids.add(String::from(lower_case_id))?;
             }
+        }
+        let mut new_can_place_on = List::of(TagKind::String);
+        for new_id in new_ids.in_order()? {
+            java::add(&mut new_can_place_on, Tag::String(NbtText::from(new_id)))?;
         }
         tag.put(tag_name, Tag::List(new_can_place_on));
     }

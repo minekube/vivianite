@@ -10,6 +10,7 @@ use crate::json::{Json, Object};
 use crate::key::strip_minecraft_namespace;
 use crate::nbt::{Tag, Text};
 use crate::packets::clientbound_play_1_7_2_5::CHAT;
+use crate::rewriter::item::ItemToClient;
 use crate::rewriter::text::text_of;
 use crate::text::SerializerVersion;
 use crate::text::convert::read_old_item;
@@ -20,14 +21,14 @@ use crate::{Context, Error, ErrorKind, Wrapper};
 
 const ABOVE_HOTBAR: i8 = 2;
 
-// Instead of: PlayerPacketRewriter1_8.registerPackets/0 CHAT #d86de2b1
+// Instead of: PlayerPacketRewriter1_8.registerPackets/0 CHAT #bf33dc8e
 pub(crate) fn chat(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let mut text = wrapper.read(COMPONENT)?;
     if wrapper.read(BYTE)? == ABOVE_HOTBAR {
         wrapper.cancel();
         return Ok(());
     }
-    shown_items(context, &mut text)?;
+    shown_items(context, &mut text, SerializerVersion::V1_7, items::to_client)?;
     // Without a line that ends it is always one
     if has_lines(&text) {
         let lines = Splitter { left: MAX_COPIED }.split(&text, &Style::default())?;
@@ -45,32 +46,54 @@ pub(crate) fn chat(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resu
     Ok(())
 }
 
-/// `ChatItemRewriter.toClient`
-fn shown_items(context: &mut Context<'_>, element: &mut Json) -> Result<(), Error> {
+/// `ChatItemRewriter.toClient`, for the step from 1.9 to 1.8 too
+pub(crate) fn shown_items(
+    context: &mut Context<'_>,
+    element: &mut Json,
+    client: SerializerVersion,
+    to_client: ItemToClient,
+) -> Result<(), Error> {
     let object = match element {
-        Json::Array(all) => return all.iter_mut().try_for_each(|it| shown_items(context, it)),
+        Json::Array(all) => return all.iter_mut().try_for_each(|it| shown_items(context, it, client, to_client)),
         Json::Object(object) => object,
         _ => return Ok(()),
     };
-    if object.get("hoverEvent").is_none() {
-        let inside = if object.get("extra").is_some() || object.get("translate").is_none() { "extra" } else { "with" };
-        return object.get_mut(inside).map_or(Ok(()), |it| shown_items(context, it));
+    if let Some(Json::Object(event)) = object.get_mut("hoverEvent") {
+        shown_item(context, event, client, to_client)?;
     }
-    let Some(Json::Object(event)) = object.get_mut("hoverEvent") else { return Ok(()) };
+    if let Some(extra) = object.get_mut("extra") {
+        shown_items(context, extra, client, to_client)?;
+    }
+    if object.get("translate").is_some()
+        && let Some(with) = object.get_mut("with")
+    {
+        shown_items(context, with, client, to_client)?;
+    }
+    Ok(())
+}
+
+/// `handleHoverEvent`
+fn shown_item(context: &mut Context<'_>, event: &mut Object, client: SerializerVersion, to_client: ItemToClient) -> Result<(), Error> {
     let (Some(action), Some(value)) = (event.get("action"), event.get("value")) else { return Ok(()) };
     if text_of(action)? != "show_item" {
         return Ok(());
     }
-    let mut shown = read_old_item(value, SerializerVersion::V1_8)?;
+    let mut shown = match read_old_item(value, SerializerVersion::V1_8) {
+        // Clients show that it is no item
+        Err(error) if java::is_caught(&error, true) => return Ok(()),
+        other => other?,
+    };
     let number = shown.number_tag("id").map_or(0, |it| java::tag_to_short(it).into());
     let id = shown.text_tag("id").and_then(|it| java::find(&NAME_TO_ID, strip_minecraft_namespace(&it.to_utf8()))).unwrap_or(number);
-    let mut item = Item { id, amount: 1, tag: shown.compound("tag").cloned(), ..Item::default() };
-    items::to_client(context, &mut item, false)?;
+    let data = shown.number_tag("Damage").map_or(0, java::tag_to_short);
+    let mut item = Item { id, amount: 1, data, tag: shown.compound("tag").cloned(), ..Item::default() };
+    to_client(context, &mut item, false)?;
     shown.put("id", Tag::Int(item.id));
+    shown.put("Damage", Tag::Short(item.data));
     if let Some(tag) = item.tag {
         shown.put("tag", Tag::Compound(tag));
     }
-    event.put("value", Json::Text(SerializerVersion::V1_7.to_snbt(&Tag::Compound(shown))?));
+    event.put("value", Json::Text(client.to_snbt(&Tag::Compound(shown))?));
     Ok(())
 }
 

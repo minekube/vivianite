@@ -43,9 +43,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             motion_packet.write(SHORT, velocity_x);
             motion_packet.write(SHORT, velocity_y);
             motion_packet.write(SHORT, velocity_z);
-            context.send_now(wrapper, Direction::Clientbound)?;
-            context.send(motion_packet)?;
-            wrapper.cancel();
+            wrapper.add_follower(context.step, motion_packet);
         }
         Ok(())
     });

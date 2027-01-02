@@ -637,7 +637,7 @@ const generate = Effect.gen(function* () {
   define("CONNECTIONS_1_13", "Connections", `Connections {
     states: ${pool.add(connected.states)},
     blocks: &[${connected.blocks.map(([kind, ways]) => `(BlockKind::${kind}, ${ways})`).join(", ")}],
-    attached: &[${connected.attached.map((it) => `Attached { faces: [${it.faces.join(", ")}], is_stair: ${it.isStair} }`).join(", ")}],
+    attached: &[${connected.attached.map((it) => `Attached { faces: [${it.faces.join(", ")}], is_stair: ${it.isStair}, is_gate: ${it.isGate} }`).join(", ")}],
     ways: ${pool.add(u16(connected.ways.map(none)))},
 }`);
 

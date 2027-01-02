@@ -5,7 +5,7 @@ use crate::java::prelude::*;
 
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.register(packets::serverbound_play_26_3::SET_GAME_RULE, |wrapper, context| {
-        let size = *wrapper.passthrough(VAR_INT)?;
+        let size = java::limit(*wrapper.passthrough(VAR_INT)?, 256)?;
         let mut mapped_size: i32 = 0;
         for _ in 0..size {
             let game_rule_id = crate::generated::v26_4_to_26_4_1::game_rules26_4_1::key_to_id(&*wrapper.read(STRING)?)?;

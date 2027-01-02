@@ -53,14 +53,14 @@ impl Type for ChatTypeChatTypeDecorationType {
 
     fn read(&self, input: &mut Input<'_>) -> Result<ChatTypeChatTypeDecoration, Error> {
         let translation_key = STRING.read(input)?;
-        let parameters = INT_ARRAY_PRIMITIVE.read(input)?;
+        let parameters = VAR_INT_ARRAY_PRIMITIVE.read(input)?;
         let style = TRUSTED_TAG.read(input)?;
         return Ok(ChatTypeChatTypeDecoration { translation_key: String::from(translation_key), parameters: parameters, style: style });
     }
 
     fn write(&self, output: &mut Vec<u8>, value: &ChatTypeChatTypeDecoration) -> Result<(), Error> {
         STRING.write(output, &value.translation_key.to_string())?;
-        INT_ARRAY_PRIMITIVE.write(output, &value.parameters)?;
+        VAR_INT_ARRAY_PRIMITIVE.write(output, &value.parameters)?;
         TRUSTED_TAG.write(output, &value.style.clone())?;
         Ok(())
     }

@@ -3,7 +3,6 @@
 
 pub(crate) mod block_item_packet_rewriter26_4;
 pub(crate) mod block_packet_rewriter26_4;
-pub(crate) mod component_rewriter26_4;
 pub(crate) mod entity_packet_rewriter26_4;
 pub(crate) mod particle_rewriter26_4;
 pub(crate) mod protocol26_4_to26_3;
@@ -183,17 +182,6 @@ impl Rewriters for Own {
         Ok(())
     }
 
-    fn handle_show_item(
-        &self,
-        _: Rules,
-        context: &mut Context<'_>,
-        item: &mut Compound,
-        mut components: Option<&mut Compound>,
-    ) -> Result<(), Error> {
-        crate::generated::v26_4_to_26_3::component_rewriter26_4::handle_show_item(context, item, components.as_deref_mut())?;
-        Ok(())
-    }
-
     fn rewrite_particle(&self, _: Rules, context: &mut Context<'_>, particle: &mut Particle) -> Result<(), Error> {
         crate::generated::v26_4_to_26_3::particle_rewriter26_4::rewrite_particle(context, particle)?;
         Ok(())
@@ -213,7 +201,7 @@ impl Rewriters for Own {
         context: &mut Context<'_>,
         of: rewriter::tag::RegistryType,
     ) -> Result<(), Error> {
-        crate::generated::v26_4_to_26_3::protocol26_4_to26_3::at105_handle(wrapper, of)?;
+        crate::generated::v26_4_to_26_3::protocol26_4_to26_3::at104_handle(wrapper, of)?;
         Ok(())
     }
 

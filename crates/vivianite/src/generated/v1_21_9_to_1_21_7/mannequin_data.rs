@@ -18,6 +18,7 @@ pub(crate) struct MannequinData {
     pub(crate) entity_data: Vec<EntityData>,
     pub(crate) item_map: java::Map<i8, Item>,
     pub(crate) display_name: Option<Tag>,
+    pub(crate) custom_name_visible: bool,
 }
 
 pub(crate) fn new(uuid: u128, name: &str) -> Result<MannequinData, Error> {
@@ -34,6 +35,7 @@ pub(crate) fn new(uuid: u128, name: &str) -> Result<MannequinData, Error> {
     let this_entity_data: Vec<EntityData> = Vec::new();
     let this_item_map: java::Map<i8, Item> = java::Map::default();
     let mut this_display_name: Option<Tag> = Default::default();
+    let mut this_custom_name_visible: bool = Default::default();
     this_uuid = uuid;
     this_name = String::from(name);
     Ok(MannequinData {
@@ -50,12 +52,8 @@ pub(crate) fn new(uuid: u128, name: &str) -> Result<MannequinData, Error> {
         entity_data: this_entity_data,
         item_map: this_item_map,
         display_name: this_display_name,
+        custom_name_visible: this_custom_name_visible,
     })
-}
-
-pub(crate) fn set_has_team(this: &mut MannequinData, has_team: bool) -> Result<(), Error> {
-    this.has_team = has_team;
-    Ok(())
 }
 
 pub(crate) fn set_position(this: &mut MannequinData, x: f64, y: f64, z: f64) -> Result<(), Error> {
@@ -78,6 +76,11 @@ pub(crate) fn set_passengers(this: &mut MannequinData, passengers: &[i32]) -> Re
 
 pub(crate) fn set_display_name(this: &mut MannequinData, display_name: Option<&Tag>) -> Result<(), Error> {
     this.display_name = display_name.map(|it| it.clone());
+    Ok(())
+}
+
+pub(crate) fn set_custom_name_visible(this: &mut MannequinData, custom_name_visible: bool) -> Result<(), Error> {
+    this.custom_name_visible = custom_name_visible;
     Ok(())
 }
 

@@ -1,10 +1,12 @@
 //! Particles have names, maps come in columns, and the border of the world is only seen as sparks
 
+use super::items::to_client;
 use crate::chunk::old::{CHUNKS_1_8, PACKED_CHUNKS};
 use crate::generated::v1_8_to_1_7_6_10::RULES;
 use crate::generated::v1_8_to_1_7_6_10::player_session_storage::PlayerSessionStorage;
 use crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::{self, ScoreboardTracker};
 use crate::generated::v1_8_to_1_7_6_10::world_border_emulator::{self, WorldBorderEmulator};
+use crate::item::Item;
 use crate::java;
 use crate::packets::clientbound_play_1_7_2_5::SET_DISPLAY_OBJECTIVE;
 use crate::packets::clientbound_play_1_7_2_5::{LEVEL_PARTICLES, MAP_ITEM_DATA};
@@ -15,6 +17,7 @@ use crate::{Context, Direction, Error, Options, Output, State, Wrapper};
 
 // Needs: WorldBorderEmulator.getSize/0
 // Needs: ScoreboardTracker.getPlayerTeamColor/1
+// Needs: ScoreboardTracker.getTeam/1
 // Needs: ScoreboardTracker.removeObjective/1
 
 // Ported from: ViaRewind/common/src/main/java/com/viaversion/viarewind/protocol/v1_8to1_7_6_10/data/Particles1_8.java
@@ -66,8 +69,8 @@ const ITEM: &str = "iconcrack";
 const BLOCK: &str = "blockcrack";
 const DUST: &str = "blockdust";
 
-// Instead of: WorldPacketRewriter1_8.registerPackets/0 LEVEL_PARTICLES #7c4de03b
-pub(crate) fn particles(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Result<(), Error> {
+// Instead of: WorldPacketRewriter1_8.registerPackets/0 LEVEL_PARTICLES #7769ba74
+pub(crate) fn particles(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     let id = wrapper.read(INT)?;
     let mut name = usize::try_from(id).ok().and_then(|it| PARTICLES.get(it)).copied().unwrap_or("crit");
     wrapper.read(BOOLEAN)?; // Whether it is seen from far away
@@ -76,8 +79,16 @@ pub(crate) fn particles(wrapper: &mut Wrapper<'_>, _: &mut Context<'_>) -> Resul
     let mut shown = name.to_owned();
     if [ITEM, BLOCK, DUST].contains(&name) {
         let id = wrapper.read(VAR_INT)?;
-        let data = if name == ITEM { wrapper.read(VAR_INT)? } else { id / 4096 };
-        let id = id % 4096;
+        let mut data = if name == ITEM { wrapper.read(VAR_INT)? } else { id / 4096 };
+        let mut id = id % 4096;
+        // The client doesn't know all of them
+        if name == ITEM {
+            let mut item = Item { id, amount: 1, data: data as i16, ..Item::default() };
+            to_client(context, &mut item, false)?;
+            (id, data) = (item.id, item.data.into());
+        } else if let Some(other) = legacy_items::block(RULES, id, data)? {
+            (id, data) = (other.id, other.data);
+        }
         if matches!(id, 256..=422 | 2256..=2267) {
             name = ITEM;
         } else if matches!(id, 0..=164 | 170..=175) {
@@ -106,7 +117,7 @@ fn send_map(context: &mut Context<'_>, id: i32, content: Vec<u8>) -> Result<(), 
     context.send(packet)
 }
 
-// Instead of: WorldPacketRewriter1_8.registerPackets/0 MAP_ITEM_DATA #4b0cf644
+// Instead of: WorldPacketRewriter1_8.registerPackets/0 MAP_ITEM_DATA #61bbab24
 pub(crate) fn map(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Result<(), Error> {
     wrapper.cancel();
     let id = wrapper.read(VAR_INT)?;
@@ -133,9 +144,8 @@ pub(crate) fn map(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resul
             send_map(context, id, content)?;
         }
     }
-    if count > 0 {
-        send_map(context, id, icons)?;
-    }
+    // Without any too, as the client only forgets the old ones then
+    send_map(context, id, icons)?;
     send_map(context, id, vec![2, scale as u8])
 }
 
@@ -202,14 +212,33 @@ pub(crate) fn border(context: &mut Context<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The first team that somebody is in decides
-// Instead of: ScoreboardTracker.isNametagHidden/1 #7f0842b9
+/// The first team that somebody is in decides, and for some which one the player itself is in
+// Instead of: ScoreboardTracker.isNametagHidden/1 #1fbacd83
 pub(crate) fn is_nametag_hidden(context: &mut Context<'_>, username: &str) -> Result<bool, Error> {
+    // Each name is looked for among the members of all teams, and a packet can name many, or the player itself many times
+    const NAMES_PER_BYTE: usize = 8;
+    let members: usize = context.storage::<ScoreboardTracker>()?.teams.values_mut().map(|it| it.len() + 1).sum();
+    context.spend(32 + members / NAMES_PER_BYTE)?;
+    let own_name = context.connection.username.clone();
     let known = context.storage::<ScoreboardTracker>()?;
-    let teams = known.teams.entries()?;
-    let team = teams.into_iter().find(|it| it.1.iter().any(|it| it == username));
-    let shown = team.and_then(|it| known.team_name_tag_visibilities.get(it.0.as_str()));
-    Ok(shown.is_some_and(|it| java::equals_ignore_case("never", Some(it))))
+    let team_of = |name: &str| known.teams.first_with(|members| members.iter().any(|it| it == name));
+    let Some(team) = team_of(username) else { return Ok(false) };
+    let own_team = || own_name.as_deref().and_then(team_of);
+    Ok(match known.team_name_tag_visibilities.get(team).map(String::as_str) {
+        Some("never") => true,
+        Some("hideForOtherTeams") => own_team().is_some_and(|it| it != team),
+        Some("hideForOwnTeam") => own_team() == Some(team) && own_name.as_deref() != Some(username),
+        _ => false,
+    })
+}
+
+/// The one for the color of the team, if there is one
+// Instead of: ScoreboardTracker.getActiveSidebar/1 #57b189fb
+pub(crate) fn active_sidebar(context: &mut Context<'_>, player: &str) -> Result<String, Error> {
+    let color = scoreboard_tracker::get_player_team_color(context, player)?;
+    let known = context.storage::<ScoreboardTracker>()?;
+    let of_color = color.and_then(|it| known.color_dependent_sidebar.get(&it));
+    Ok(of_color.or(known.color_independent_sidebar.as_ref()).cloned().unwrap_or_default())
 }
 
 // Instead of: ScoreboardPacketRewriter1_8.registerPackets/0 SET_OBJECTIVE #84296909

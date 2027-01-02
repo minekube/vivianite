@@ -34,7 +34,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         if context.route().client() >= ProtocolVersion::V1_20_2 {
             context.send(enable_features_packet)?;
         } else {
-            context.send_later(enable_features_packet);
+            wrapper.add_follower(context.step, enable_features_packet);
         }
         Ok(())
     });

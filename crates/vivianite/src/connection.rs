@@ -31,7 +31,7 @@ pub struct Connection {
     pub(crate) compression_enabled: bool,
     output: Vec<Output>,
     /// What steps send after the packet that is handled right now, and whether they leave it as it is themselves
-    later: Vec<(usize, Wrapper<'static>, bool)>,
+    later: Vec<(usize, Later)>,
     /// The step that waits for keys, and how it writes them
     key_exchange: Option<(usize, WriteKeys)>,
     /// The steps that wait for time to pass
@@ -45,6 +45,8 @@ pub struct Connection {
     pub(crate) original_items: OriginalItems,
     /// How many texts the one that is changed right now is in, each of them as JSON
     texts: u8,
+    /// What the packet that is handled right now may still cost, see [Context::spend]
+    left: usize,
     /// For each step, the base protocols too
     steps: Box<[StepState]>,
     random: Random,
@@ -56,6 +58,13 @@ const KEPT_BYTES: usize = 4096;
 
 /// Somebody can look at an item in a chest, on whose text an item is shown that has a text
 const MAX_TEXTS: u8 = 8;
+
+/// So many bytes can come out of one packet in addition to what stands in it. A client refuses a packet with more than 8 MiB, so no server that
+/// somebody can play on reaches it with a single one.
+const MAX_SPENT: usize = 8 << 20;
+
+/// What a packet that a step sends in addition costs, without what is in it
+pub(crate) const EXTRA_PACKET: usize = 256;
 
 /// What a step does in each tick of the game
 type Tick = fn(&mut Context<'_>) -> Result<(), Error>;
@@ -109,6 +118,21 @@ pub enum Output {
     },
 }
 
+/// What waits until the packet that is handled right now is through
+enum Later {
+    Send { wrapper: Wrapper<'static>, skips: bool },
+    Run { task: fn(&mut Context<'_>, i32) -> Result<(), Error>, entity: i32 },
+}
+
+impl Output {
+    fn of(direction: Direction, packet: Vec<u8>) -> Self {
+        match direction {
+            Direction::Clientbound => Self::ToClient(packet),
+            Direction::Serverbound => Self::ToServer(packet),
+        }
+    }
+}
+
 /// What a server asks for that wants to encrypt the connection. The client can't answer it, as another version does it in another
 /// way, so the owner of the connection has to: it makes the keys, joins the session server if the server wants that, answers, and
 /// encrypts what goes to the server.
@@ -154,6 +178,7 @@ impl Connection {
             entities: Entities::new(steps),
             original_items: OriginalItems::default(),
             texts: 0,
+            left: MAX_SPENT,
             steps: (0..steps).map(|_| StepState::default()).collect(),
             random,
             clock,
@@ -279,6 +304,7 @@ impl Connection {
         if self.ticks.is_empty() || !self.active {
             return Ok(());
         }
+        self.left = MAX_SPENT;
         let mut now = Vec::new();
         for task in &mut self.ticks {
             if task.count == 0 {
@@ -295,10 +321,15 @@ impl Connection {
     /// They can have others behind them
     fn send_all_later(&mut self, output: &mut Vec<Output>) -> Result<(), Error> {
         while !self.later.is_empty() {
-            for (step, wrapper, skips) in std::mem::take(&mut self.later) {
+            for (step, later) in std::mem::take(&mut self.later) {
                 let mut context = Context { connection: self, step };
-                let direction = wrapper.packet_type().map_or(Direction::Clientbound, |it| it.direction);
-                context.send_kept(direction, wrapper, skips)?;
+                match later {
+                    Later::Send { wrapper, skips } => {
+                        let direction = wrapper.packet_type().map_or(Direction::Clientbound, |it| it.direction);
+                        context.send_kept(direction, wrapper, skips)?;
+                    }
+                    Later::Run { task, entity } => task(&mut context, entity)?,
+                }
                 output.append(&mut self.output);
             }
         }
@@ -309,6 +340,7 @@ impl Connection {
         if !self.active || packet.is_empty() {
             return Ok(Verdict::Pass);
         }
+        self.left = MAX_SPENT;
         let mut changed = std::mem::take(&mut self.spare);
         let result = self.transform(direction, packet, &mut changed);
         output.append(&mut self.output);
@@ -327,7 +359,7 @@ impl Connection {
         let before = output.len();
         if passes {
             let packet = std::mem::take(packet);
-            output.push(if direction == Direction::Clientbound { Output::ToClient(packet) } else { Output::ToServer(packet) });
+            output.push(Output::of(direction, packet));
         }
         self.send_all_later(output)?;
         // Nothing came of them on the way
@@ -351,7 +383,16 @@ impl Connection {
         let mut head = Input::new(packet, max_depth);
         let id = VarInt::get(&mut head)?;
         let mut wrapper = Wrapper::with_buffers(id, Input::new(head.rest(), max_depth), std::mem::take(&mut self.buffers));
-        let result = if !self.run(direction, self.state(direction), &mut wrapper, 0)? {
+        let passes = self.run(direction, self.state(direction), &mut wrapper, 0)?;
+        let result = if !passes {
+            self.send_followers(&mut wrapper)?;
+            None
+        } else if wrapper.has_followers() {
+            // The owner would send the packet behind everything in `output`, so it stands there itself
+            let mut packet = Vec::with_capacity(wrapper.input().remaining() + 16);
+            wrapper.write_to(&mut packet)?;
+            self.output.push(Output::of(direction, packet));
+            self.send_followers(&mut wrapper)?;
             None
         } else if wrapper.id() == id && wrapper.is_untouched() {
             Some(false)
@@ -362,6 +403,16 @@ impl Connection {
         };
         self.buffers = wrapper.into_buffers();
         Ok(result)
+    }
+
+    /// Sends what steps want to have right behind a packet, which was sent or cancelled. Each one only goes through later steps than the
+    /// one that made it, so this ends.
+    fn send_followers(&mut self, wrapper: &mut Wrapper<'_>) -> Result<(), Error> {
+        for (step, follower) in wrapper.take_followers() {
+            let direction = follower.packet_type().map_or(Direction::Clientbound, |it| it.direction);
+            Context { connection: self, step }.send_kept(direction, follower, true)?;
+        }
+        Ok(())
     }
 
     /// Takes a packet through all base protocols and then through the steps from `start` on. `false` if it is cancelled.
@@ -478,9 +529,7 @@ impl Context<'_> {
     }
 
     fn send_after(&mut self, wrapper: Wrapper<'_>, skips: bool) -> Result<(), Error> {
-        self.send_from(Direction::Clientbound, wrapper, skips).map(|packet| {
-            self.connection.output.extend(packet.map(Output::ToClient));
-        })
+        self.send_kept(Direction::Clientbound, wrapper, skips)
     }
 
     /// `UserConnection.disconnect`
@@ -494,29 +543,38 @@ impl Context<'_> {
 
     /// Sends another packet that arrives after the one that is handled right now, `scheduleSend` and `scheduleSendToServer`
     pub(crate) fn send_later(&mut self, wrapper: Wrapper<'static>) {
-        self.connection.later.push((self.step, wrapper, true));
+        self.connection.later.push((self.step, Later::Send { wrapper, skips: true }));
     }
 
     /// The same, but this step changes it too
     pub(crate) fn send_through_later(&mut self, wrapper: Wrapper<'static>) {
-        self.connection.later.push((self.step, wrapper, false));
+        self.connection.later.push((self.step, Later::Send { wrapper, skips: false }));
+    }
+
+    /// `eventLoop().execute`: what is done for an entity when all packets before it are sent
+    pub(crate) fn run_later(&mut self, entity: i32, task: fn(&mut Context<'_>, i32) -> Result<(), Error>) {
+        self.connection.later.push((self.step, Later::Run { task, entity }));
     }
 
     /// Sends another packet to the server
     pub(crate) fn send_to_server(&mut self, wrapper: Wrapper<'_>) -> Result<(), Error> {
-        self.send_from(Direction::Serverbound, wrapper, true).map(|packet| {
-            self.connection.output.extend(packet.map(Output::ToServer));
-        })
+        self.send_kept(Direction::Serverbound, wrapper, true)
     }
 
-    /// Sends a packet that has waited. If this step hasn't seen it yet, it does now.
-    pub(crate) fn send_kept(&mut self, direction: Direction, wrapper: Wrapper<'_>, skips: bool) -> Result<(), Error> {
-        let packet = self.send_from(direction, wrapper, skips)?;
-        self.connection.output.extend(packet.map(|it| match direction {
-            Direction::Clientbound => Output::ToClient(it),
-            Direction::Serverbound => Output::ToServer(it),
-        }));
-        Ok(())
+    /// Sends a packet, one that has waited too. If this step hasn't seen it yet, it does now.
+    pub(crate) fn send_kept(&mut self, direction: Direction, mut wrapper: Wrapper<'_>, skips: bool) -> Result<(), Error> {
+        if wrapper.is_cancelled() {
+            return Ok(());
+        }
+        wrapper.reset_reader();
+        let state = wrapper.state().unwrap_or(self.connection.state(direction));
+        let start = self.route().turn(direction, self.step).map_or(0, |it| if skips { it + 1 } else { it });
+        if self.connection.run(direction, state, &mut wrapper, start)? {
+            let mut packet = Vec::new();
+            wrapper.write_to(&mut packet)?;
+            self.connection.output.push(Output::of(direction, packet));
+        }
+        self.connection.send_followers(&mut wrapper)
     }
 
     /// Sends the packet itself, before everything that the handler sends after it
@@ -562,6 +620,18 @@ impl Context<'_> {
         let result = run(self);
         self.connection.texts -= 1;
         result
+    }
+
+    /// Before something is copied out of what a step remembers, or looked for in all of it, as often as a packet asks for that. Otherwise some bytes
+    /// of it could become gigabytes, or keep the program busy for minutes. `bytes` is about what it costs.
+    pub(crate) fn spend(&mut self, bytes: usize) -> Result<(), Error> {
+        self.connection.left = self.connection.left.checked_sub(bytes).ok_or(ErrorKind::Limit("what one packet asks for"))?;
+        Ok(())
+    }
+
+    /// Another packet of the server comes now, one that has waited
+    pub(crate) fn begin_packet(&mut self) {
+        self.connection.left = MAX_SPENT;
     }
 
     /// The step that has this name in the backups of items, if it works with hashes
@@ -698,20 +768,5 @@ impl Context<'_> {
 
     pub(crate) fn set_note<T: Send + 'static>(&mut self, entity: i32, note: T) {
         self.connection.entities.set_note(self.step, entity, note);
-    }
-
-    fn send_from(&mut self, direction: Direction, mut wrapper: Wrapper<'_>, skips: bool) -> Result<Option<Vec<u8>>, Error> {
-        if wrapper.is_cancelled() {
-            return Ok(None);
-        }
-        wrapper.reset_reader();
-        let state = wrapper.state().unwrap_or(self.connection.state(direction));
-        let start = self.route().turn(direction, self.step).map_or(0, |it| if skips { it + 1 } else { it });
-        if !self.connection.run(direction, state, &mut wrapper, start)? {
-            return Ok(None);
-        }
-        let mut packet = Vec::new();
-        wrapper.write_to(&mut packet)?;
-        Ok(Some(packet))
     }
 }

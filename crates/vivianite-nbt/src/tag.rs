@@ -187,7 +187,7 @@ impl Tag {
             Tag::ByteArray(it) => it.len(),
             Tag::String(it) => it.as_bytes().len(),
             Tag::List(it) => it.tags().iter().map(Tag::size).sum(),
-            Tag::Compound(it) => it.iter().map(|(name, tag)| 16 + name.as_bytes().len() + tag.size()).sum(),
+            Tag::Compound(it) => it.size(),
             Tag::IntArray(it) => 4 * it.len(),
             Tag::LongArray(it) => 8 * it.len(),
             _ => 0,
@@ -443,6 +443,11 @@ impl Compound {
 
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// As [Tag::size] of everything in it
+    pub fn size(&self) -> usize {
+        self.iter().map(|(name, tag)| 16 + name.as_bytes().len() + tag.size()).sum()
     }
 
     pub fn len(&self) -> usize {

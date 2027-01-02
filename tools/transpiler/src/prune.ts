@@ -138,6 +138,17 @@ export const prune = (root: Node, setting: Setting) => {
   };
 
   /**
+   * `item = wrapper.passthroughAndMap(..); if (..) wrapper.set(..); change(item);`: what is set is another part, so it can also be set first.
+   */
+  const isSetBeside = (part: Node, set: Node): boolean => {
+    if (part.k !== "var" || part.init?.k !== "call" || part.init.n !== "passthroughAndMap" || simple(part.init.o ?? "") !== "PacketWrapper" || set.k !== "if" || set.else) return false;
+    const typeOf = (it: Node | undefined) => it?.k === "sel" ? it.n : undefined;
+    const [written, inside] = [typeOf(part.init.args[1]), [...walk(set)]];
+    return written !== undefined && inside.some((it) => it.k === "call") && inside.every((it) => !(it.k === "id" && it.n === part.n) && it.k !== "return" &&
+      (it.k !== "call" || simple(it.o ?? "") !== "PacketWrapper" || (it.n === "set" && typeOf(it.args[0]) !== undefined && typeOf(it.args[0]) !== written)));
+  };
+
+  /**
    * `tag.put("list", list); for (it : list) change(it);`: Java puts a list into a tag and changes it there. As the loop doesn't look at
    * the tag, it can also be changed first.
    */
@@ -164,6 +175,7 @@ export const prune = (root: Node, setting: Setting) => {
       }
       out.push(...(flat !== it && flat.k === "block" ? statements(flat.all) : [flat]));
       if (out.length > 1 && isChangeOf(out.at(-1)!, out.at(-2)!)) out.push(...out.splice(-2).reverse());
+      if (out.length > 1 && isSetBeside(out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());
       if (out.length > 1 && isPutOf(out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());
       if (out.length > 2 && isOfFirst(out.at(-3)!, out.at(-2)!, out.at(-1)!)) out.push(...out.splice(-2).reverse());
       if (leaves(out.at(-1))) break;

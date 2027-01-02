@@ -13,85 +13,81 @@ pub(crate) fn register_of_rewriter_base(registry: &mut Registry) -> Result<(), E
 pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
     registry.register(packets::clientbound_play_1_8::SET_OBJECTIVE, crate::by_hand::v1_8_to_1_7_6_10::world::objective);
     registry.register(packets::clientbound_play_1_8::SET_SCORE, |wrapper, context| {
-        wrapper.passthrough(STRING)?;
-        {
-            let value = wrapper.read(VAR_INT)?;
-            wrapper.write(BYTE, value as i8);
+        let mut name = wrapper.passthrough(STRING)?.to_string();
+        let mode = {
+            let value = wrapper.read(VAR_INT)? as i8;
+            wrapper.write(BYTE, value);
+            value
         };
-        {
-            let mut name = String::from(wrapper.get(STRING, 0)?);
-            let mode = *wrapper.get(BYTE, 0)?;
-            if (mode as i32) == 1 {
-                name = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::remove_team_for_score(context, &*name)?;
-            } else {
-                name = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::send_team_for_score(context, &*name)?;
-            }
+
+        if (mode as i32) == 1 {
+            name = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::remove_team_for_score(context, &*name)?;
+        } else {
+            name = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::send_team_for_score(context, &*name)?;
+        }
+        if java::length(&*name) > 16 {
+            name = rewriter::colors::strip(&*name);
             if java::length(&*name) > 16 {
-                name = rewriter::colors::strip(&*name);
-                if java::length(&*name) > 16 {
-                    name = java::substring(&*name, 0, Some(16))?;
-                }
+                name = java::substring(&*name, 0, Some(16))?;
             }
-            wrapper.set(STRING, 0, String::from(name))?;
-            let mut objective = wrapper.read(STRING)?;
-            if java::length(&*objective) > 16 {
-                objective = java::substring(&*objective, 0, Some(16))?;
-            }
-            if (mode as i32) != 1 {
-                let score = wrapper.read(VAR_INT)?;
-                wrapper.write(STRING, String::from(objective));
-                wrapper.write(INT, score);
-            }
-        };
+        }
+        wrapper.set(STRING, 0, String::from(name))?;
+        let mut objective = wrapper.read(STRING)?;
+        if java::length(&*objective) > 16 {
+            objective = java::substring(&*objective, 0, Some(16))?;
+        }
+        if (mode as i32) != 1 {
+            let score = wrapper.read(VAR_INT)?;
+            wrapper.write(STRING, String::from(objective));
+            wrapper.write(INT, score);
+        }
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::SET_DISPLAY_OBJECTIVE, |wrapper, context| {
-        wrapper.passthrough(BYTE)?;
-        wrapper.passthrough(STRING)?;
-        {
-            'handler2: {
-                let mut position = *wrapper.get(BYTE, 0)?;
-                let name = String::from(wrapper.get(STRING, 0)?);
+        let mut position = *wrapper.passthrough(BYTE)?;
+        let name = wrapper.passthrough(STRING)?.to_string();
 
-                if (position as i32) > 2 {
-                    let receiver_team_color = (position as i32).wrapping_sub(3) as i8;
-                    (context
-                        .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
-                        .color_dependent_sidebar)
-                        .put(receiver_team_color, String::from(name))?;
-                    let username = context.connection.username.clone();
-                    let color = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_player_team_color(
-                        context,
-                        username.as_deref().ok_or(NULL)?,
-                    )?;
-                    if color.is_some() && (color.ok_or(NULL)? as i32) == (receiver_team_color as i32) {
-                        position = 1;
-                    } else {
-                        position = -1;
-                    }
-                } else if (position as i32) == 1 {
-                    crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::set_color_independent_sidebar(context, Some(&*name))?;
-                    let username = context.connection.username.clone();
-                    let color = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_player_team_color(
-                        context,
-                        username.as_deref().ok_or(NULL)?,
-                    )?;
-                    if color.is_some()
-                        && (context
-                            .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
-                            .color_dependent_sidebar)
-                            .contains(&color.ok_or(NULL)?)
-                    {
-                        position = -1;
-                    }
-                }
-                if (position as i32) == (-1) {
-                    wrapper.cancel();
-                    break 'handler2;
-                }
-                wrapper.set(BYTE, 0, position)?;
+        if (position as i32) > 2 {
+            let receiver_team_color = (position as i32).wrapping_sub(3) as i8;
+            if name.is_empty() {
+                let _ = (context
+                    .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
+                    .color_dependent_sidebar)
+                    .remove(&receiver_team_color);
+            } else {
+                (context.storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?.color_dependent_sidebar)
+                    .put(receiver_team_color, String::from(name))?;
             }
-        };
+            let username = context.connection.username.clone();
+            let color =
+                crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_player_team_color(context, username.as_deref().ok_or(NULL)?)?;
+            if color.is_some() && (color.ok_or(NULL)? as i32) == (receiver_team_color as i32) {
+                position = 1;
+                wrapper.set(
+                    STRING,
+                    0,
+                    crate::by_hand::v1_8_to_1_7_6_10::world::active_sidebar(context, username.as_deref().ok_or(NULL)?)?,
+                )?;
+            } else {
+                position = -1;
+            }
+        } else if (position as i32) == 1 {
+            crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::set_color_independent_sidebar(context, Some(&*name))?;
+            let username = context.connection.username.clone();
+            let color =
+                crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_player_team_color(context, username.as_deref().ok_or(NULL)?)?;
+            if color.is_some()
+                && (context.storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?.color_dependent_sidebar)
+                    .contains(&color.ok_or(NULL)?)
+            {
+                position = -1;
+            }
+        }
+        if (position as i32) == (-1) {
+            wrapper.cancel();
+            return Ok(());
+        }
+        wrapper.set(BYTE, 0, position)?;
         Ok(())
     });
     registry.register(packets::clientbound_play_1_8::SET_PLAYER_TEAM, |wrapper, context| {
@@ -115,10 +111,24 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         if (mode as i32) == 0 {
             crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::add_team(context, &*team)?;
         } else if (mode as i32) == 1 {
-            for member in crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_team_members(context, &*team)?.iter() {
+            let members = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_team_members(context, &*team)?;
+            let username = context.connection.username.clone();
+            let own_team = crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::is_player_in_team(
+                context,
+                username.as_deref().ok_or(NULL)?,
+                &*team,
+            )?;
+            crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::remove_team(context, &*team)?;
+            for member in members.iter() {
                 crate::by_hand::v1_8_to_1_7_6_10::players::check_nametags(context, member)?;
             }
-            crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::remove_team(context, &*team)?;
+            if own_team {
+                crate::by_hand::v1_8_to_1_7_6_10::players::check_all_nametags(context)?;
+                {
+                    let given_1 = &*crate::by_hand::v1_8_to_1_7_6_10::world::active_sidebar(context, username.as_deref().ok_or(NULL)?)?;
+                    send_sidebar(context, given_1)?
+                };
+            }
         }
         if ((mode as i32) == 0 || (mode as i32) == 2) {
             wrapper.passthrough(STRING)?;
@@ -130,18 +140,39 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_team_name_tag_visibility(context, &*team)?;
             crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::set_team_name_tag_visibility(context, &*team, &*name_tag_visibility)?;
             let color = wrapper.read(BYTE)?;
+            let username = context.connection.username.clone();
             if (mode as i32) == 2
                 && (crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_team_color(context, &*team)?.ok_or(NULL)? as i32)
                     != (color as i32)
+                && crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::is_player_in_team(
+                    context,
+                    username.as_deref().ok_or(NULL)?,
+                    &*team,
+                )?
             {
+                let previous_color =
+                    crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::get_team_color(context, &*team)?.ok_or(NULL)?;
+                let previous_sidebar = (context
+                    .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
+                    .color_dependent_sidebar)
+                    .get(&previous_color)
+                    .cloned()
+                    .or((context
+                        .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
+                        .color_independent_sidebar)
+                        .clone());
                 let sidebar = (context
                     .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
                     .color_dependent_sidebar)
-                    .get(&color);
-                let mut sidebar_packet = Wrapper::new(packets::clientbound_play_1_7_2_5::SET_DISPLAY_OBJECTIVE);
-                sidebar_packet.write(BYTE, 1);
-                sidebar_packet.write(STRING, String::from((if let Some(sidebar) = sidebar { sidebar } else { "" })));
-                context.send_later(sidebar_packet);
+                    .get(&color)
+                    .cloned()
+                    .or((context
+                        .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
+                        .color_independent_sidebar)
+                        .clone());
+                if !(previous_sidebar.as_deref() == sidebar.as_deref()) {
+                    send_sidebar(context, (if let Some(sidebar) = sidebar.as_deref() { sidebar } else { "" }))?;
+                }
             }
             crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::set_team_color(context, &*team, color)?;
             if (mode as i32) == 2 && !(&*name_tag_visibility == &*previous_visibility) {
@@ -163,6 +194,7 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                     crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::remove_player_from_team(context, entry, &*team)?;
                     crate::by_hand::v1_8_to_1_7_6_10::players::check_nametags(context, entry)?;
                     if username.as_deref() == Some(entry) {
+                        crate::by_hand::v1_8_to_1_7_6_10::players::check_all_nametags(context)?;
                         let mut sidebar_packet = Wrapper::new(packets::clientbound_play_1_7_2_5::SET_DISPLAY_OBJECTIVE);
                         sidebar_packet.write(BYTE, 1);
                         sidebar_packet.write(
@@ -187,6 +219,9 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                 } else {
                     crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::add_player_to_team(context, entry, &*team)?;
                     crate::by_hand::v1_8_to_1_7_6_10::players::check_nametags(context, entry)?;
+                    if username.as_deref() == Some(entry) {
+                        crate::by_hand::v1_8_to_1_7_6_10::players::check_all_nametags(context)?;
+                    }
                     if username.as_deref() == Some(entry)
                         && (context
                             .storage::<crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker>()?
@@ -217,5 +252,13 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         }
         Ok(())
     });
+    Ok(())
+}
+
+pub(crate) fn send_sidebar(context: &mut Context<'_>, objective: &str) -> Result<(), Error> {
+    let mut sidebar_packet = Wrapper::new(packets::clientbound_play_1_7_2_5::SET_DISPLAY_OBJECTIVE);
+    sidebar_packet.write(BYTE, 1);
+    sidebar_packet.write(STRING, String::from(objective));
+    context.send_later(sidebar_packet);
     Ok(())
 }

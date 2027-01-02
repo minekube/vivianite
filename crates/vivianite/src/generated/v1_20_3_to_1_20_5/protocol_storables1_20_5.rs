@@ -9,7 +9,7 @@ pub(crate) struct ProtocolStorables1_20_5 {
     pub(crate) acknowledged_messages: crate::generated::v1_20_3_to_1_20_5::acknowledged_messages_storage::AcknowledgedMessagesStorage,
     pub(crate) scoreboard_teams: crate::generated::v1_20_3_to_1_20_5::scoreboard_team_storage::ScoreboardTeamStorage,
     pub(crate) banner_patterns: Option<crate::generated::v1_20_3_to_1_20_5::banner_pattern_storage::BannerPatternStorage>,
-    pub(crate) tag_keys: Option<crate::generated::v1_20_3_to_1_20_5::tag_keys::TagKeys>,
+    pub(crate) block_tags: Option<crate::by_hand::v1_20_3_to_1_20_5::blocks::BlockTags>,
 }
 
 impl Default for ProtocolStorables1_20_5 {
@@ -20,7 +20,7 @@ impl Default for ProtocolStorables1_20_5 {
             ),
             scoreboard_teams: crate::generated::v1_20_3_to_1_20_5::scoreboard_team_storage::ScoreboardTeamStorage::default(),
             banner_patterns: Default::default(),
-            tag_keys: Default::default(),
+            block_tags: Default::default(),
         }
     }
 }

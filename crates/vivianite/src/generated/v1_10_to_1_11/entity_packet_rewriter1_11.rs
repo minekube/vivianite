@@ -42,14 +42,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             try_fix_fishing_hook_velocity(wrapper)?;
         } else if (type_ as i32) == object_type!(OBJECT_TYPES_1_10, "ITEM").id() {
             let entity_id = *wrapper.get(VAR_INT, 0)?;
-            context.send_now(wrapper, Direction::Clientbound)?;
-            wrapper.cancel();
             let mut entity_data_list = Vec::new();
             entity_data_list.push(java::entity_data(6, 5, Item { id: 1, amount: i32::from(1), ..Item::default() }));
             let mut set_item = Wrapper::new(packets::clientbound_play_1_9_3::SET_ENTITY_DATA);
             set_item.write(VAR_INT, entity_id);
             set_item.write(&TYPES_1_9.entity_data, entity_data_list);
-            context.send(set_item)?;
+            wrapper.add_follower(context.step, set_item);
         }
         Ok(())
     });
@@ -226,9 +224,10 @@ pub(crate) fn register_legacy_add_mob_of_entity_rewriter_2_with_unsigned_byte_an
     registry.register(packet_type, |wrapper, context| {
         wrapper.passthrough(VAR_INT)?;
         wrapper.passthrough(UUID)?;
-        {
-            let value = wrapper.read(UNSIGNED_BYTE)?;
-            wrapper.write(VAR_INT, value as i32);
+        let _ = {
+            let value = wrapper.read(UNSIGNED_BYTE)? as i32;
+            wrapper.write(VAR_INT, value);
+            value
         };
         wrapper.passthrough(DOUBLE)?;
         wrapper.passthrough(DOUBLE)?;

@@ -106,9 +106,24 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         wrapper.write(UNSIGNED_BYTE, (if hand == 0 { 0 } else { 3 }) as i16);
         Ok(())
     });
+    registry.register(packets::clientbound_play_26_3::PLAYER_POSITION, |wrapper, context| {
+        if context.route().client() == ProtocolVersion::V1_21_2 {
+            crate::generated::v26_3_to_26_2::protocol_storables26_3::add_pending_teleport(context)?;
+        }
+        Ok(())
+    });
     registry.register(packets::serverbound_play_26_1::ACCEPT_TELEPORTATION, |wrapper, context| {
         let id = *wrapper.passthrough(VAR_INT)?;
 
+        let teleport_position = crate::generated::v26_3_to_26_2::protocol_storables26_3::remove_pending_teleport(context)?;
+        if let Some(teleport_position) = teleport_position {
+            wrapper.write(DOUBLE, teleport_position.x);
+            wrapper.write(DOUBLE, teleport_position.y);
+            wrapper.write(DOUBLE, teleport_position.z);
+            wrapper.write(FLOAT, teleport_position.y_rot);
+            wrapper.write(FLOAT, teleport_position.x_rot);
+            return Ok(());
+        }
         crate::generated::v26_3_to_26_2::protocol_storables26_3::set_current_teleport_id(context, Some(id))?;
         wrapper.cancel();
         Ok(())
@@ -130,6 +145,23 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
             wrapper.passthrough(FLOAT)?;
             wrapper.read(UNSIGNED_BYTE)?;
             crate::generated::v26_3_to_26_2::protocol_storables26_3::set_current_teleport_id(context, None)?;
+        } else if crate::generated::v26_3_to_26_2::protocol_storables26_3::has_pending_teleport(context)? {
+            let x = wrapper.read(DOUBLE)?;
+            let y = wrapper.read(DOUBLE)?;
+            let z = wrapper.read(DOUBLE)?;
+            let y_rot = *wrapper.passthrough(FLOAT)?;
+            let x_rot = *wrapper.passthrough(FLOAT)?;
+            crate::generated::v26_3_to_26_2::protocol_storables26_3::set_teleport_position(
+                context,
+                Some(crate::generated::v26_3_to_26_2::protocol_storables26_3::ProtocolStorables26_3TeleportPosition {
+                    x: x,
+                    y: y,
+                    z: z,
+                    y_rot: y_rot,
+                    x_rot: x_rot,
+                }),
+            )?;
+            wrapper.set_packet_type(packets::serverbound_play_26_3::MOVE_PLAYER_ROT);
         }
         Ok(())
     });
@@ -156,14 +188,12 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
         }
         wrapper.set(VAR_INT, 2, 12896)?;
         wrapper.set(LOW_PRECISION_VECTOR, 0, crate::generated::api::vector3d::zero())?;
-        context.send_now(wrapper, Direction::Clientbound)?;
-        wrapper.cancel();
         let mut entity_data_list = Vec::new();
         entity_data_list.push(java::entity_data(5, 8, true));
         let mut entity_data_packet = Wrapper::new(packets::clientbound_play_26_1::SET_ENTITY_DATA);
         entity_data_packet.write(VAR_INT, entity_id);
         entity_data_packet.write(&TYPES_26_2.entity_data, entity_data_list);
-        context.send(entity_data_packet)?;
+        wrapper.add_follower(context.step, entity_data_packet);
         Ok(())
     });
     registry.register(packets::clientbound_play_26_3::SET_ENTITY_MOTION, |wrapper, context| {

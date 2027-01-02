@@ -8,6 +8,7 @@ pub(crate) mod entity_tracker1_17;
 pub(crate) mod item_packet_rewriter1_17;
 pub(crate) mod particle_rewriter;
 pub(crate) mod protocol1_16_4_to1_17;
+pub(crate) mod protocol_storables1_17;
 pub(crate) mod recipe_rewriter;
 pub(crate) mod sound_rewriter;
 pub(crate) mod world_packet_rewriter1_17;

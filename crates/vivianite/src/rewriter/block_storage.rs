@@ -51,6 +51,12 @@ impl<V> Blocks<V> {
         }
     }
 
+    /// Of 16 blocks in height
+    pub(crate) fn remove_section(&mut self, x: i32, y: i32, z: i32) {
+        let first = y << 4;
+        self.0.extract_if((x, z, first, i32::MIN, i32::MIN)..(x, z, first + 16, i32::MIN, i32::MIN), |_, _| true).for_each(drop);
+    }
+
     pub(crate) fn clear(&mut self) {
         self.0.clear();
     }

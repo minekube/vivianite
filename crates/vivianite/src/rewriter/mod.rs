@@ -407,7 +407,17 @@ pub(crate) trait Rewriters: Send + Sync {
         None
     }
 
+    /// What it does before that
+    fn before_clear(&self) -> Option<entity::AfterClear> {
+        None
+    }
+
     fn after_clear(&self) -> Option<entity::AfterClear> {
+        None
+    }
+
+    /// What a step does when the player leaves all worlds, and not when it goes to another one: an own `EntityTracker.clear` alone
+    fn after_reset(&self) -> Option<entity::AfterClear> {
         None
     }
 

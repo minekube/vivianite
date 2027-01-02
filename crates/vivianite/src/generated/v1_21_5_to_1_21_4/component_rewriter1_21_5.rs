@@ -93,9 +93,6 @@ pub(crate) fn handle_show_item(
     };
     insert_ugly_json(context, &mut *components_tag)?;
     update_data_components(&mut *components_tag)?;
-    for it in (&crate::generated::v1_21_4_to_1_21_5::block_item_packet_rewriter1_21_5::NEW_DATA_TO_REMOVE).iter() {
-        rewriter::text::remove_component(&mut *components_tag, it.name);
-    }
     Ok(())
 }
 
@@ -118,12 +115,13 @@ pub(crate) fn update_data_components(components_tag: &mut Compound) -> Result<()
     {
         components_tag.put("hide_additional_tooltip", Tag::Compound(Compound::new()));
     }
-    let attribute_modifiers = rewriter::nbt::find_compounds(&mut *components_tag, "attribute_modifiers").map(std::mem::take);
-    if let Some(attribute_modifiers) = &attribute_modifiers {
+    let mut attribute_modifiers = rewriter::nbt::find_compounds(&mut *components_tag, "attribute_modifiers").map(std::mem::take);
+    if let Some(attribute_modifiers) = &mut attribute_modifiers {
         let _ = rewriter::nbt::remove(&mut *components_tag, "attribute_modifiers");
+        java::remove_compounds(&mut *attribute_modifiers, |value| Ok(value.text("slot").as_deref() == Some("saddle")))?;
         let mut attributes_parent = Compound::new();
         attributes_parent.put("modifiers", Tag::List(attribute_modifiers.clone()));
-        attributes_parent.put("show_in_tooltip", Tag::Byte(i8::from(hidden_components.contains("attribute_modifiers"))));
+        attributes_parent.put("show_in_tooltip", Tag::Byte(i8::from(!hidden_components.contains("attribute_modifiers"))));
         components_tag.put("attribute_modifiers", Tag::Compound(attributes_parent));
     }
     let dyed_color = crate::generated::api::tag_util::get_namespaced_number_tag(&*components_tag, "dyed_color")?;
@@ -131,7 +129,6 @@ pub(crate) fn update_data_components(components_tag: &mut Compound) -> Result<()
         let _ = rewriter::nbt::remove(&mut *components_tag, "dyed_color");
         let mut dyed_color_parent = Compound::new();
         dyed_color_parent.put("rgb", dyed_color.clone());
-        dyed_color_parent.put("show_in_tooltip", Tag::Byte(i8::from(hidden_components.contains("dyed_color"))));
         components_tag.put("dyed_color", Tag::Compound(dyed_color_parent));
     }
     update_show_in_tooltip(&mut *components_tag, "unbreakable", &hidden_components)?;

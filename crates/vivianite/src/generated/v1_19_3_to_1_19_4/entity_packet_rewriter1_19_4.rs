@@ -56,10 +56,8 @@ pub(crate) fn register_packets(registry: &mut Registry) -> Result<(), Error> {
                     );
                     set_passengers.write(VAR_INT_ARRAY_PRIMITIVE, Vec::new());
                     context.send(set_passengers)?;
-                    context.send_now(wrapper, Direction::Clientbound)?;
-                    wrapper.cancel();
                     let mut bundle_end = Wrapper::new(packets::clientbound_play_1_19_4::BUNDLE_DELIMITER);
-                    context.send(bundle_end)?;
+                    wrapper.add_follower(context.step, bundle_end);
                     crate::generated::v1_19_3_to_1_19_4::player_vehicle_tracker::set_vehicle_id(context, -1)?;
                 }
             }

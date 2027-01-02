@@ -12,7 +12,7 @@ use crate::item::rewrite::{Rewriting, Role};
 use crate::java::{self, NULL, Tags};
 use crate::json::Json;
 use crate::nbt::{Compound, Tag, TagKind, Text};
-use crate::{Context, Error};
+use crate::{Context, Error, ProtocolVersion};
 
 /// `DataItemWithExtras`: the texts of an item as they were when the first step of ViaBackwards saw it. Later steps look at the same ones,
 /// so what a step before them has changed is lost if they change something, too.
@@ -47,7 +47,7 @@ pub(crate) fn to_client(rules: Rules, context: &mut Context<'_>, item: &mut Item
         if rules.has_texts() {
             texts_to_client(rules, context, item)?;
         }
-        if to_mapped(rules, item)? {
+        if to_mapped(rules, context, item)? {
             return Ok(());
         }
     }
@@ -136,7 +136,7 @@ pub(crate) fn save(rules: Rules, tag: &mut Compound, name: &str, original: Tag) 
 }
 
 /// Whether the client doesn't have the item, so that another one stands for it
-fn to_mapped(rules: Rules, item: &mut Item) -> Result<bool, Error> {
+fn to_mapped(rules: Rules, context: &Context<'_>, item: &mut Item) -> Result<bool, Error> {
     let data = rules.data();
     let Some(model) = data.custom_models.as_ref().and_then(|it| it.get(item.id)) else { return Ok(false) };
     let name = data.item_name(item.id).ok_or(NULL)?;
@@ -152,8 +152,15 @@ fn to_mapped(rules: Rules, item: &mut Item) -> Result<bool, Error> {
     if let Some(Tag::Compound(display)) = tag.get_mut("display")
         && !display.contains("Name")
     {
-        let name = Json::Text(super::item::mapped_name(rules, name).into()).to_text();
-        display.put("Name", Tag::String(format!("{{\"italic\":false,\"color\":\"white\",\"text\":{}}}\n", name.to_utf8()).into()));
+        let quoted = |it: String| Json::Text(it.into()).to_text().to_utf8().into_owned();
+        let shown = quoted(super::item::mapped_name(rules, name));
+        // Packs of resources can translate it where a text can say what it is without them
+        let text = if context.route().client() >= ProtocolVersion::V1_19_4 {
+            format!("\"translate\":{},\"fallback\":{shown}", quoted(format!("vb.item.{name}")))
+        } else {
+            format!("\"text\":{shown}")
+        };
+        display.put("Name", Tag::String(format!("{{\"italic\":false,\"color\":\"white\",{text}}}\n").into()));
         display.put(backup_name(rules, "customName"), Tag::Byte(0));
     }
     Ok(true)

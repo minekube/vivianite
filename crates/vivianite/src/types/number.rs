@@ -80,6 +80,11 @@ impl VarInt {
         output.push(rest as u8);
     }
 
+    /// How many bytes [Self::put] writes
+    pub(crate) fn size(value: i32) -> usize {
+        ((value as u32 | 1).ilog2() / 7 + 1) as usize
+    }
+
     /// A length: negative ones are an error, as Java can't make an array of them
     pub(crate) fn get_length(input: &mut Input<'_>) -> Result<usize, Error> {
         usize::try_from(Self::get(input)?).map_err(|_| ErrorKind::Malformed("a length").into())

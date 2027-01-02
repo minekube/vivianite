@@ -168,6 +168,8 @@ final class Around1_8 {
                 "{AttributeModifiers:[{AttributeName:'generic.armor',Amount:1d},{AttributeName:'generic.maxHealth',Amount:2d},{Amount:1d}]}", "{AttributeModifiers:[]}",
                 "{BlockEntityTag:{Patterns:[" + any(List.of("", "{Pattern:'a',Color:1}")) + "],Base:" + random.nextInt(16) + "}}", "{BlockEntityTag:{id:'MobSpawner'}}", "{pages:['\"a\"']}",
                 "{'VR|1.9to1.8|noData':1b}", "{'VR|Protocol1_9To1_8|id':443s,'VR|Protocol1_9To1_8|noDisplay':1b,display:{color:1}}", "{'VR|Protocol1_9To1_8|noData':1b,'VR|Protocol1_9To1_8|noDisplay':1b,display:{Name:'a'}}",
+                "{'VR|Protocol1_9To1_8|lingering':1b}", "{'VR|Protocol1_9To1_8|noName':1b,display:{Name:'a',Lore:['b']}}", "{'VR|Protocol1_9To1_8|id':443s,display:{color:1}}", "{'VR|Protocol1_9To1_8|id':443s,display:{color:1,Name:'a'}}",
+                "{'VR|Protocol1_9To1_8|Unbreakable':1b,display:{Lore:['\u00a79Unbreakable']}}", "{'VR|Protocol1_9To1_8|Unbreakable':1b,display:{Lore:['a','\u00a79Unbreakable']}}",
                 "{'VR|Protocol1_9To1_8|Unbreakable':1b,'VR|Protocol1_9To1_8|AttributeModifiers':[{Amount:1d}]}", "{'VR|Protocol1_9To1_8|ench':[{id:9s,lvl:1s}]}"
             ))));
         }
@@ -612,7 +614,7 @@ final class Around1_8 {
             case 3 -> {
                 final var event = toClient("LEVEL_EVENT").writeInt(any(List.of(2001, 2002, 2002, 2003, 1000, 1003, 1005, 1010, 1024, 1033, 3000, random.nextInt(1000, 1040))));
                 Types.BLOCK_POSITION1_8.write(event, near());
-                event.writeInt(any(List.of(210 | 1 << 12, 1, 8193, 16, 3 << 12 | 198))).writeBoolean(false);
+                event.writeInt(any(List.of(210 | 1 << 12, 1, 8193, 16, 3 << 12 | 198, random.nextInt(-1, 40), 36))).writeBoolean(false);
             }
             case 4 -> {
                 final var event = toClient("BLOCK_EVENT");

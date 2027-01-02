@@ -243,12 +243,6 @@ pub(crate) fn downgrade_data(container: &mut Entries) -> Result<(), Error> {
             }));
         },
     )?;
-    container.remove(&ADDITIONAL_TRADE_COST);
-    container.remove(&DYE);
-    container.remove(&CAT_SOUND_VARIANT);
-    container.remove(&CHICKEN_SOUND_VARIANT);
-    container.remove(&COW_SOUND_VARIANT);
-    container.remove(&PIG_SOUND_VARIANT);
     crate::by_hand::v1_21_11_to_26_1::with_empty_items(&mut *container)?;
     Ok(())
 }
@@ -323,12 +317,6 @@ pub(crate) fn downgrade_data_with_whole_items(container: &mut Entries) -> Result
             }));
         },
     )?;
-    container.remove(&ADDITIONAL_TRADE_COST);
-    container.remove(&DYE);
-    container.remove(&CAT_SOUND_VARIANT);
-    container.remove(&CHICKEN_SOUND_VARIANT);
-    container.remove(&COW_SOUND_VARIANT);
-    container.remove(&PIG_SOUND_VARIANT);
     crate::by_hand::v1_21_11_to_26_1::with_empty_items(&mut *container)?;
     Ok(())
 }

@@ -1598,7 +1598,7 @@ Protocol1_16_4To1_17 to-client PLAY 24 25 read
 Protocol1_16_4To1_17 to-client PLAY 25 26 read
 Protocol1_16_4To1_17 to-client PLAY 26 27 read
 Protocol1_16_4To1_17 to-client PLAY 27 28 read
-Protocol1_16_4To1_17 to-client PLAY 28 29 renumber
+Protocol1_16_4To1_17 to-client PLAY 28 29 read
 Protocol1_16_4To1_17 to-client PLAY 29 30 renumber
 Protocol1_16_4To1_17 to-client PLAY 30 31 renumber
 Protocol1_16_4To1_17 to-client PLAY 31 33 renumber
@@ -4436,6 +4436,7 @@ Protocol1_21_11To1_21_9 to-server CONFIGURATION 3 3 read
 Protocol1_21_11To1_21_9 to-server PLAY 12 12 read
 Protocol1_21_11To1_21_9 to-server PLAY 15 15 read
 Protocol1_21_11To1_21_9 to-server PLAY 17 17 read
+Protocol1_21_11To1_21_9 to-server PLAY 25 25 read
 Protocol1_21_11To1_21_9 to-server PLAY 55 55 read
 Protocol1_21_11To26_1 to-client LOGIN 0 0 read
 Protocol1_21_11To26_1 to-client CONFIGURATION 2 2 read
@@ -5932,7 +5933,12 @@ Protocol1_21_9To1_21_7 to-server PLAY 31 31 read
 Protocol1_21_9To1_21_7 to-server PLAY 55 55 read
 Protocol1_7_6_10To1_7_2_5 to-client LOGIN 2 2 read
 Protocol1_7_6_10To1_7_2_5 to-client PLAY 12 12 read
+Protocol1_7_6_10To1_7_2_5 to-client PLAY 47 47 read
+Protocol1_7_6_10To1_7_2_5 to-client PLAY 48 48 read
 Protocol1_7_6_10To1_7_2_5 to-client PLAY 62 62 read
+Protocol1_7_6_10To1_7_2_5 to-server PLAY 8 8 read
+Protocol1_7_6_10To1_7_2_5 to-server PLAY 14 14 read
+Protocol1_7_6_10To1_7_2_5 to-server PLAY 16 16 read
 Protocol1_8To1_7_6_10 to-client LOGIN 1 1 read
 Protocol1_8To1_7_6_10 to-client LOGIN 3 3 read
 Protocol1_8To1_7_6_10 to-client PLAY 0 0 read
@@ -6043,7 +6049,7 @@ Protocol1_8To1_9 to-client PLAY 18 59 renumber
 Protocol1_8To1_9 to-client PLAY 19 48 read
 Protocol1_8To1_9 to-client PLAY 20 40 renumber
 Protocol1_8To1_9 to-client PLAY 21 37 read
-Protocol1_8To1_9 to-client PLAY 22 39 renumber
+Protocol1_8To1_9 to-client PLAY 22 39 read
 Protocol1_8To1_9 to-client PLAY 23 38 read
 Protocol1_8To1_9 to-client PLAY 24 74 read
 Protocol1_8To1_9 to-client PLAY 25 52 renumber
@@ -6140,7 +6146,7 @@ Protocol1_9To1_8 to-client PLAY 11 35 read
 Protocol1_9To1_8 to-client PLAY 12 - read
 Protocol1_9To1_8 to-client PLAY 13 65 renumber
 Protocol1_9To1_8 to-client PLAY 14 58 renumber
-Protocol1_9To1_8 to-client PLAY 15 2 renumber
+Protocol1_9To1_8 to-client PLAY 15 2 read
 Protocol1_9To1_8 to-client PLAY 16 34 read
 Protocol1_9To1_8 to-client PLAY 17 50 renumber
 Protocol1_9To1_8 to-client PLAY 18 46 read
@@ -6155,7 +6161,7 @@ Protocol1_9To1_8 to-client PLAY 26 64 renumber
 Protocol1_9To1_8 to-client PLAY 27 26 read
 Protocol1_9To1_8 to-client PLAY 28 39 renumber
 Protocol1_9To1_8 to-client PLAY 29 33 read
-Protocol1_9To1_8 to-client PLAY 30 43 renumber
+Protocol1_9To1_8 to-client PLAY 30 43 read
 Protocol1_9To1_8 to-client PLAY 31 0 renumber
 Protocol1_9To1_8 to-client PLAY 32 33 read
 Protocol1_9To1_8 to-client PLAY 33 40 read
@@ -6835,7 +6841,7 @@ Protocol26_3To26_2 to-client PLAY 69 68 read
 Protocol26_3To26_2 to-client PLAY 70 69 renumber
 Protocol26_3To26_2 to-client PLAY 71 70 read
 Protocol26_3To26_2 to-client PLAY 72 71 renumber
-Protocol26_3To26_2 to-client PLAY 73 72 renumber
+Protocol26_3To26_2 to-client PLAY 73 72 read
 Protocol26_3To26_2 to-client PLAY 74 73 renumber
 Protocol26_3To26_2 to-client PLAY 75 74 read
 Protocol26_3To26_2 to-client PLAY 76 75 renumber
