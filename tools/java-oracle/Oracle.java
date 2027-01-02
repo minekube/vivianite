@@ -27,7 +27,7 @@ import java.util.SplittableRandom;
 /**
  * Writes down what the real Via does: {@code Oracle <folder of Via> <folder for the answers> <effort> [<client>-on-<server>]}.
  * With a pair of versions it only writes their sessions, with {@code components} or {@code connections}
- * only that file, with {@code chains} those and the records, and with {@code tables} everything that isn't a session.
+ * only that file, with {@code chains} those and the records, with {@code registries} what {@link Registries} has, and with {@code tables} everything that isn't a session.
  *
  * The same effort gives the same answers. The small one is stored in the repository for the tests, a larger one finds more.
  */
@@ -53,6 +53,11 @@ public final class Oracle {
         // All steps there are, one after the other
         {"1.7.2-1.7.5", "26.4.1"}, {"26.4.1", "1.8.x"},
     };
+
+    /** Each step that reads registries in which something is new to the client, and those who get through several of them */
+    private static final String[][] REGISTRIES = {{"26.3", "26.4"}, {"26.2", "26.3"}, {"26.1", "26.2"}, {"1.21.11", "26.1"}, {"1.21.9", "1.21.11"}, {"1.21.7", "1.21.9"},
+        {"1.21.6", "1.21.7"}, {"1.21.5", "1.21.6"}, {"1.21.4", "1.21.5"}, {"1.21.2", "1.21.4"}, {"1.21", "1.21.2"}, {"1.20.5", "1.21"},
+        {"1.21.11", "26.4.1"}, {"1.21.9", "26.4.1"}, {"1.21.4", "26.4.1"}, {"1.21", "26.4.1"}, {"1.20.3", "26.4.1"}, {"1.8.x", "26.4.1"}, {"1.21", "1.21.11"}};
 
     /** Those of the ported steps that change the components of items */
     private static final String[][] COMPONENTS = {{"26.4", "26.3"}, {"26.3", "26.4"}, {"26.3", "26.2"}, {"26.2", "26.3"},
@@ -98,6 +103,10 @@ public final class Oracle {
                 }
             }
             if ("chains".equals(only)) System.exit(0);
+            if (only == null || "registries".equals(only)) {
+                for (final String[] pair : REGISTRIES) Sessions.writeRegistries(answers.resolve("sessions-registries-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1]);
+            }
+            if ("registries".equals(only)) System.exit(0);
             // One that is asked for doesn't have to be among them
             for (final String[] pair : only == null ? PAIRS : new String[][]{only.split("-on-")}) {
                 Sessions.write(answers.resolve("sessions-" + pair[0] + "-on-" + pair[1] + ".txt"), manager, pair[0], pair[1], (effort + 4) / 5);

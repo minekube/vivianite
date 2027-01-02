@@ -3,7 +3,7 @@
 
 use crate::java::prelude::*;
 
-pub(crate) fn at80_update_type(tag: &mut Compound, key: &str, mappings: Option<&'static Mapped>) -> Result<(), Error> {
+pub(crate) fn at82_update_type(tag: &mut Compound, key: &str, mappings: Option<&'static Mapped>) -> Result<(), Error> {
     rewriter::registry::update_type(&mut *tag, key, mappings);
     if key == "sound"
         && let Some(Tag::List(list_tag)) = tag.get(key)

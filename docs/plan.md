@@ -10,10 +10,10 @@ Java classes on 26 December 2026. Where something is an estimate, it says so.
 |---|---|--:|--:|--:|---|
 | ViaVersion `api` | 65b509a1 (5.13.3-SNAPSHOT) | 513 | 48,423 | 18,238 | yes, without the plugin API (commands, platform, boss bar API) |
 | ViaVersion `common` | 65b509a1 (5.13.3-SNAPSHOT) | 580 | 78,608 | 40,948 | yes, without commands, update check, dump |
-| ViaBackwards `common` | 03aa879b (5.13.3-SNAPSHOT) | 326 | 43,014 | 20,909 | yes |
+| ViaBackwards `common` | eb6da905 (5.13.3-SNAPSHOT) | 327 | 43,119 | 20,955 | yes |
 | ViaRewind `common` | 0556bf81 (5.0.1-SNAPSHOT) | 83 | 11,932 | 6,348 | yes |
 | ViaNBT | 5.4.2 | 44 | 4,491 | 1,912 | yes, without SNBT until a step needs it |
-| **Sum** | | **1,546** | **186,468** | **88,355** | |
+| **Sum** | | **1,547** | **186,573** | **88,401** | |
 | ViaLegacy (servers older than 1.8) | not pinned | 275 | 33,206 | 19,154 | later, only if somebody needs it |
 | ViaProxy | 3.5.1 | 163 | 13,363 | 5,511 | only what vialite uses: login, compression, encryption, version detection |
 
@@ -22,7 +22,7 @@ Java classes on 26 December 2026. Where something is an estimate, it says so.
 These commits belong together: they build with each other, and the oracle compiles and runs exactly them (decision 165). ViaBedrock, ViaAprilFools
 and all platform code (Bukkit, Velocity, Bungee, Fabric, Sponge) are out of scope.
 
-**102 protocol steps** (50 up, 49 down, 3 of ViaRewind) are 779 of these files and 105,141 lines. [steps.md](steps.md) lists each one
+**102 protocol steps** (50 up, 49 down, 3 of ViaRewind) are 780 of these files and 105,229 lines. [steps.md](steps.md) lists each one
 with its size and how many packets it reads. The other 80,000 lines are the shared layer: types, items, entities, chunks, rewriters.
 
 The five largest steps are 28 % of all step code: 1.12.2 to 1.13 (7,713 lines), 1.20.3 to 1.20.5 (7,387), 1.8 to 1.7 (5,473),
@@ -163,6 +163,8 @@ Where the packets come from:
    427. What is missing needs state first (login, registries), which comes from 2, or better guesses (component text, entity data).
 2. **A beginning for each version:** handshake, login, configuration with registries, the login packet, a chunk, some entities.
 3. **Recorded sessions** of a real client on a real server (`bun run oracle replay`), for what is typical and for the weights of the measurement.
+4. **Registries with an entry for each way to write something** (`Registries.java`): sounds and colors of biomes, and what enchantments ask for and do. One that the client can't read ends its connection, and by
+   chance most of them never came.
 
 Additional comparisons: folded against plain chain in Rust, on the same input. Coverage of the Java classes per step, so that a handler that
 never ran is visible. Time and `ThreadLocalRandom` are set to fixed values on both sides.

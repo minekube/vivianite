@@ -6,8 +6,8 @@ use std::cell::Cell;
 use std::sync::Arc;
 use std::time::Instant;
 use vivianite::packets::{
-    clientbound_play_1_8 as play_1_8, clientbound_play_1_9_3 as play_1_9_3, clientbound_play_1_20_3 as play_1_20_3,
-    clientbound_play_1_21_9 as play_1_21_9,
+    clientbound_configuration_1_21_9 as configuration_1_21_9, clientbound_play_1_8 as play_1_8, clientbound_play_1_9_3 as play_1_9_3,
+    clientbound_play_1_20_3 as play_1_20_3, clientbound_play_1_21_9 as play_1_21_9,
 };
 use vivianite::{Connection, Error, ErrorKind, Output, ProtocolVersion, Route};
 
@@ -397,4 +397,91 @@ fn chunks_of_all_blocks() {
     }
     let packet = chunk(|_, place| all(place ^ 140 << 4), 50_000);
     assert!(play("a chunk with many flower pots", &mut fresh(), packet).result.is_ok());
+}
+
+/// The name of a tag in a compound, behind the number of its kind
+fn nbt_named(kind: u8, name: &str, to: &mut Vec<u8>) {
+    to.push(kind);
+    nbt_text(name, to);
+}
+
+/// An enchantment that asks for what `requirements` writes, which ends the compound too, and the connection to which the server sends it
+fn enchantment(requirements: impl Fn(&mut Vec<u8>)) -> (Connection, Vec<u8>) {
+    let (client, server) = (ProtocolVersion::V1_21_11, ProtocolVersion::V26_1);
+    let mut connection = Connection::new(Arc::new(Route::new(client, server).unwrap()), Box::new(|| 7), || 0);
+    let mut handshake = vec![0];
+    var_int(client.number() as u32, &mut handshake);
+    text("localhost", &mut handshake);
+    handshake.extend([0, 1, 2]);
+    connection.serverbound(&mut handshake, &mut Vec::new()).unwrap();
+    let mut success = vec![2];
+    success.extend(uuid(1));
+    text("a", &mut success);
+    success.push(0);
+    play("the login", &mut connection, success).result.unwrap();
+    connection.serverbound(&mut vec![3], &mut Vec::new()).unwrap();
+
+    let mut packet = vec![configuration_1_21_9::REGISTRY_DATA.id];
+    text("minecraft:enchantment", &mut packet);
+    packet.push(1);
+    text("test:a", &mut packet);
+    packet.extend([1, 10]);
+    for name in ["effects", "a", "requirements"] {
+        nbt_named(10, name, &mut packet);
+    }
+    requirements(&mut packet);
+    packet.extend([0; 3]);
+    (connection, packet)
+}
+
+fn value_check(to: &mut Vec<u8>) {
+    nbt_named(8, "condition", to);
+    nbt_text("value_check", to);
+}
+
+/// A number which is this deep in others
+fn number(depth: usize) -> (Connection, Vec<u8>) {
+    enchantment(|to| {
+        value_check(to);
+        (0..depth).for_each(|_| nbt_named(10, "value", to));
+        nbt_named(8, "type", to);
+        nbt_text("sum", to);
+        to.extend(vec![0; depth + 1]);
+    })
+}
+
+#[test]
+fn numbers_in_numbers() {
+    let run = |depth| {
+        let (mut connection, packet) = number(depth);
+        play("an enchantment that asks for a number", &mut connection, packet)
+    };
+    // The number is found as deep as a tag can be, and then the client gets none of it
+    let deepest = (1..600).rfind(|&it| run(it).result.is_ok()).unwrap();
+    assert!((500..512).contains(&deepest));
+    assert!(run(deepest + 1).result.is_err() && run(200_000).result.is_err());
+    let (mut connection, mut packet) = number(deepest);
+    connection.clientbound(&mut packet, &mut Vec::new()).unwrap();
+    assert!(packet.len() < 200 && packet.windows(6).any(|it| it == b"all_of"));
+}
+
+#[test]
+fn terms_in_terms() {
+    const TERMS: usize = 240;
+    const TAGS: usize = 10_000;
+    let (mut connection, packet) = enchantment(|to| {
+        for _ in 0..TERMS {
+            value_check(to);
+            nbt_named(9, "terms", to);
+            to.extend([10, 0, 0, 0, 1]);
+        }
+        for tag in 0..TAGS {
+            nbt_named(1, &tag.to_string(), to);
+            to.push(1);
+        }
+        to.extend([0; TERMS + 1]);
+    });
+    let played = play("terms in each other", &mut connection, packet);
+    // What is in the last one isn't copied for each that is around it
+    assert!(played.result.is_ok() && played.allocations < 20 * TAGS);
 }

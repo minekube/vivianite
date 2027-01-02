@@ -9,6 +9,8 @@ const TRUE: Tag = Tag::Byte(1);
 const FALSE: Tag = Tag::Byte(0);
 const END_FOG_COLOR: i32 = 10518688;
 const OVERWORLD_FOG_COLOR: i32 = -4138753;
+const OVERWORLD_SKY_COLOR: i32 = 7907327;
+const WATER_FOG_COLOR: i32 = -16448205;
 const NOT_A_COLOR: ErrorKind = ErrorKind::Malformed("a color");
 
 // Instead of: Protocol1_21_11To1_21_9.registerPackets/0 dimension_type #b1397797
@@ -69,7 +71,12 @@ fn color(tag: &Tag) -> Result<Tag, Error> {
     }
 }
 
-// Instead of: Protocol1_21_11To1_21_9.registerPackets/0 worldgen/biome #b4da372a
+/// `mapColor` with a color for modifiers: they change the one of the dimension, which a biome can't do in older versions
+fn color_or(tag: &Tag, base: i32) -> Result<Tag, Error> {
+    if matches!(tag, Tag::Compound(_)) { Ok(Tag::Int(base)) } else { color(tag) }
+}
+
+// Instead of: Protocol1_21_11To1_21_9.registerPackets/0 worldgen/biome #ca8ff64b
 pub(crate) fn handle_biome(key: &str, tag: &mut Compound) -> Result<(), Error> {
     let effects = tag.compound_mut("effects").ok_or(NULL)?;
     for (name, otherwise) in [("water_color", Some(4159204)), ("foliage_color", None), ("dry_foliage_color", None), ("grass_color", None)] {
@@ -85,12 +92,12 @@ pub(crate) fn handle_biome(key: &str, tag: &mut Compound) -> Result<(), Error> {
     };
     let effects = tag.compound_mut("effects").ok_or(NULL)?;
     let fog = if is_key(Some(key), "the_end")? { END_FOG_COLOR } else { OVERWORLD_FOG_COLOR };
-    for (old, new, otherwise) in [
-        ("visual/sky_color", "sky_color", 0),
-        ("visual/water_fog_color", "water_fog_color", -16448205),
-        ("visual/fog_color", "fog_color", fog),
+    for (old, new, base, otherwise) in [
+        ("visual/sky_color", "sky_color", OVERWORLD_SKY_COLOR, 0),
+        ("visual/water_fog_color", "water_fog_color", WATER_FOG_COLOR, WATER_FOG_COLOR),
+        ("visual/fog_color", "fog_color", fog, fog),
     ] {
-        let found = attributes.as_mut().and_then(|it| find(it, old)).map(|it| color(it)).transpose()?;
+        let found = attributes.as_mut().and_then(|it| find(it, old)).map(|it| color_or(it, base)).transpose()?;
         effects.put(new, found.unwrap_or(Tag::Int(otherwise)));
     }
     let Some(attributes) = &mut attributes else { return Ok(()) };
@@ -110,7 +117,12 @@ pub(crate) fn handle_biome(key: &str, tag: &mut Compound) -> Result<(), Error> {
     }
     if let Some(sounds) = find_compound(attributes, "audio/ambient_sounds") {
         for (old, new) in [("loop", "ambient_sound"), ("mood", "mood_sound"), ("additions", "additions_sound")] {
-            if let Some(it) = sounds.get(old) {
+            let found = match sounds.get(old) {
+                // Back to a single one
+                Some(Tag::List(all)) if old == "additions" => all.tags().first(),
+                it => it,
+            };
+            if let Some(it) = found {
                 effects.put(new, it.clone());
             }
         }

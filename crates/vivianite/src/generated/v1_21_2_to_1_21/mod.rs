@@ -292,6 +292,7 @@ impl Rewriters for Own {
     fn enchantment_effect(&self, kind: &str, effect: &mut Compound) -> Result<bool, Error> {
         match kind {
             "change_item_damage" => effect_1(effect).map(|_| true),
+            "spawn_particles" => effect_2(effect).map(|_| true),
             _ => Ok(false),
         }
     }
@@ -299,6 +300,18 @@ impl Rewriters for Own {
 
 fn effect_1(effect: &mut Compound) -> Result<(), Error> {
     effect.put("type", Tag::String("damage_item".into()));
+    Ok(())
+}
+
+fn effect_2(effect: &mut Compound) -> Result<(), Error> {
+    let mut particle = effect.compound_mut("particle");
+    if let Some(particle) = particle.as_deref_mut() {
+        {
+            let whole_1 = particle.text("type").ok_or(NULL)?;
+            let given_1 = strip_minecraft_namespace(&whole_1);
+            crate::generated::v1_21_2_to_1_21::entity_packet_rewriter1_21_2::update_particle_format(&mut *particle, given_1)?
+        };
+    }
     Ok(())
 }
 

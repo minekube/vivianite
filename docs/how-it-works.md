@@ -65,5 +65,5 @@ Where Vivianite differs on purpose, [decisions.md](decisions.md) says so. Mostly
 
 ## Staying up to date
 
-Now it is ViaVersion 65b509a1, ViaBackwards 03aa879b and ViaRewind 0556bf81, all from the time after ViaVersion 5.13.2 and ViaRewind 5.0.0. The oracle compiles these commits itself. For new ones, `bun run port changes` lists which Java files changed and what they became. The transpiler
+Now it is ViaVersion 65b509a1, ViaBackwards eb6da905 and ViaRewind 0556bf81, all from the time after ViaVersion 5.13.2 and ViaRewind 5.0.0. The oracle compiles these commits itself. For new ones, `bun run port changes` lists which Java files changed and what they became. The transpiler
 writes the steps again, the oracle asks the new Java, and the pins only move when all of it agrees.

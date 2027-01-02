@@ -264,7 +264,7 @@ impl Rewriters for Own {
     }
 
     fn registry_type(&self, tag: &mut Compound, key: &str, registry: Option<&'static Mapped>) -> Result<(), Error> {
-        crate::generated::v1_21_11_to_1_21_9::protocol1_21_11_to1_21_9::at80_update_type(tag, key, registry)?;
+        crate::generated::v1_21_11_to_1_21_9::protocol1_21_11_to1_21_9::at82_update_type(tag, key, registry)?;
         Ok(())
     }
 
