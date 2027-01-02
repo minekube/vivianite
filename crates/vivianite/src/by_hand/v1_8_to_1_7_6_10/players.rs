@@ -4,6 +4,7 @@ use super::entities::update;
 use super::holograms::{self, VirtualHologramEntity};
 use super::profiles::{Profile, SPECTATOR, get, storage};
 use super::{entities, items};
+use crate::by_hand::v1_7_6_10_to_1_7_2_5;
 use crate::data::tables::ENTITY_TYPES_1_8;
 use crate::generated::v1_8_to_1_7_6_10::RULES;
 use crate::generated::v1_8_to_1_7_6_10::entity_tracker1_8::{
@@ -15,7 +16,7 @@ use crate::generated::v1_8_to_1_7_6_10::scoreboard_tracker::ScoreboardTracker;
 use crate::item::Item;
 use crate::java::{self, NULL, Tags};
 use crate::json::Json;
-use crate::nbt::TagKind;
+use crate::nbt::{Compound, TagKind};
 use crate::packets::clientbound_play_1_7_2_5 as to;
 use crate::packets::serverbound_play_1_8 as to_server;
 use crate::rewriter::{self, legacy_texts};
@@ -25,7 +26,7 @@ use crate::types::{
     SHORT_BYTE_ARRAY, STRING, Type, UNSIGNED_BYTE, UUID, VAR_INT, VAR_INT_ARRAY_PRIMITIVE,
 };
 use crate::version_types::{COMPRESSED_NBT_ITEM, OPTIONAL_ITEM1_8, TYPES_1_7, TYPES_1_8};
-use crate::{Context, Error, Wrapper};
+use crate::{Context, EXTRA_PACKET, Error, ProtocolVersion, Wrapper};
 
 // Needs: EntityTracker1_8.addPlayer/2
 // Needs: EntityTracker1_8.checkNametagVisibility/1
@@ -131,7 +132,7 @@ pub(crate) fn add(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resul
     }
     if let Some(head) = head {
         for slot in 0..5 {
-            equip(context, entity, slot, if slot == 4 { head.clone() } else { Item::hole() });
+            equip(context, entity, slot, if slot == 4 { head.clone() } else { Item::hole() })?;
         }
     }
     add_player(context, entity, player)?;
@@ -151,12 +152,14 @@ fn shortened(text: &str, length: i32) -> Result<String, Error> {
     if java::length(text) > length { java::substring(text, 0, Some(length)) } else { Ok(text.to_owned()) }
 }
 
-fn equip(context: &mut Context<'_>, entity: i32, slot: i16, item: Item) {
+fn equip(context: &mut Context<'_>, entity: i32, slot: i16, item: Item) -> Result<(), Error> {
+    context.spend(EXTRA_PACKET + item.tag.as_ref().map_or(0, Compound::size))?;
     let mut packet = Wrapper::new(to::SET_EQUIPPED_ITEM);
     packet.write(INT, entity);
     packet.write(SHORT, slot);
     packet.write(&COMPRESSED_NBT_ITEM, Some(item));
     context.send_later(packet);
+    Ok(())
 }
 
 // Instead of: EntityPacketRewriter1_8.registerPackets/0 SET_EQUIPPED_ITEM #3725b5ab
@@ -174,7 +177,7 @@ pub(crate) fn equipment(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) ->
         holograms::set_equipment(context, &VirtualHologramEntity(entity), slot.into(), Some(&item))?;
     }
     if let Some(player) = context.storage::<EntityTracker1_8>()?.entity_id_to_uuid.get(&entity).copied() {
-        set_player_equipment(context, player, Some(&item), slot.into())?;
+        remember_equipment(context, player, Some(&item), slot.into())?;
         if get(context, player)?.is_some_and(|it| it.game_mode == SPECTATOR) {
             wrapper.cancel();
         }
@@ -183,9 +186,25 @@ pub(crate) fn equipment(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) ->
     Ok(())
 }
 
-/// Nothing is something that somebody can wear too
+/// What the player has put on itself. In Java it is the very item of the packet, which goes on to the step for 1.7.2, and that changes heads.
+/// Only so does the client know whose head it is when it gets it again, as nobody changes the packet that says so then.
 // Instead of: PlayerSessionStorage.setPlayerEquipment/3 #fd665913
 pub(crate) fn set_player_equipment(context: &mut Context<'_>, player: u128, item: Option<&Item>, slot: i32) -> Result<(), Error> {
+    let mut item = item.cloned();
+    // A spectator doesn't get the packet
+    if !entity_tracker1_8::is_spectator(context)? {
+        as_client_has(context, item.as_mut())?;
+    }
+    remember_equipment(context, player, item.as_ref(), slot)
+}
+
+/// What the step after this one makes of an item in a window
+fn as_client_has(context: &Context<'_>, item: Option<&mut Item>) -> Result<(), Error> {
+    if context.route().client() <= ProtocolVersion::V1_7_2 { v1_7_6_10_to_1_7_2_5::to_client(item) } else { Ok(()) }
+}
+
+/// Nothing is something that somebody can wear too
+pub(crate) fn remember_equipment(context: &mut Context<'_>, player: u128, item: Option<&Item>, slot: i32) -> Result<(), Error> {
     let worn = context.storage::<PlayerSessionStorage>()?.player_equipment.or_put(player, java::array(Item::hole(), 5)?)?;
     if let Some(worn) = usize::try_from(slot).ok().and_then(|it| worn.get_mut(it)) {
         *worn = item.cloned().unwrap_or_else(Item::hole);
@@ -342,7 +361,12 @@ pub(crate) fn game_event(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -
     }
     if game_mode == SPECTATOR || entity_tracker1_8::is_spectator(context)? {
         let player = own_uuid(context)?;
-        for (slot, item) in (0_i16..).zip(worn(context, player, game_mode, 4)?) {
+        for (slot, mut item) in (0_i16..).zip(worn(context, player, game_mode, 4)?) {
+            if game_mode != SPECTATOR {
+                // It is still the one that is remembered
+                as_client_has(context, Some(&mut item))?;
+                remember_equipment(context, player, Some(&item), slot.into())?;
+            }
             let mut packet = Wrapper::new(to::CONTAINER_SET_SLOT);
             packet.write(BYTE, 0);
             packet.write(SHORT, 8 - slot);
@@ -416,7 +440,7 @@ pub(crate) fn info(wrapper: &mut Wrapper<'_>, context: &mut Context<'_>) -> Resu
                     let is_own = entity == context.world().client_entity.ok_or(NULL)?;
                     if entity != -1 {
                         for (slot, item) in (0..).zip(worn(context, player, game_mode, if is_own { 4 } else { 5 })?) {
-                            equip(context, entity, slot, item);
+                            equip(context, entity, slot, item)?;
                         }
                     }
                 }

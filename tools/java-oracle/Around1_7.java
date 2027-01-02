@@ -75,7 +75,7 @@ final class Around1_7 {
     /** One without a direction is a number of ticks */
     List<Around1_19_3.Said> packets() {
         all.clear();
-        switch (random.nextInt(20)) {
+        switch (random.nextInt(21)) {
             case 0, 1, 2 -> stands();
             case 3, 4 -> players();
             case 5 -> spectates();
@@ -90,6 +90,7 @@ final class Around1_7 {
             case 16 -> entities();
             case 17 -> aims();
             case 18 -> framed();
+            case 19 -> heads();
             default -> rest();
         }
         return List.copyOf(all);
@@ -352,6 +353,44 @@ final class Around1_7 {
                 case 6 -> list(any(List.of(0, 1)));
                 case 7 -> Types.ITEM1_8_SHORT_ARRAY.write(toClient("CONTAINER_SET_CONTENT").writeByte(0), items(random.nextInt(8) == 0 ? 7 : 45));
                 default -> Types.ITEM1_8.write(toClient("CONTAINER_SET_SLOT").writeByte(0).writeShort(random.nextInt(10)), item());
+            }
+        }
+    }
+
+    /** What the player wears, which it gets again when it was a spectator. In Java the step for 1.7.2 has changed the same items by then. */
+    private void heads() {
+        final var known = toClient("PLAYER_INFO");
+        number(known, 0, 1);
+        Types.UUID.write(known, own);
+        Types.STRING.write(known, name);
+        number(known, 0, 0, 0);
+        known.writeBoolean(false);
+        int mode = 0;
+        for (int i = random.nextInt(3, 12); i > 0; i--) {
+            final var tag = SNBT.deserializeCompoundTag(any(List.of("{SkullOwner:{Id:'00000000-0000-0001-0000-000000000002',Name:'a'}}", "{SkullOwner:{Name:'b'},a:1}", "{SkullOwner:{Id:'a'}}", "{SkullOwner:'a'}")));
+            final var head = new DataItem(random.nextInt(8) == 0 ? 1 : 397, (byte) 1, (short) 3, tag);
+            switch (random.nextInt(7)) {
+                case 0, 1 -> Types.ITEM1_8.write(toClient("CONTAINER_SET_SLOT").writeByte(0).writeShort(random.nextInt(4) == 0 ? 6 : 5), head);
+                case 2 -> {
+                    final var items = new Item[45];
+                    items[random.nextInt(5, 9)] = head;
+                    items[5] = head.copy();
+                    Types.ITEM1_8_SHORT_ARRAY.write(toClient("CONTAINER_SET_CONTENT").writeByte(0), items);
+                }
+                case 3 -> {
+                    final var worn = toClient("SET_EQUIPPED_ITEM");
+                    number(worn, player);
+                    Types.ITEM1_8.write(worn.writeShort(3), head);
+                }
+                case 4 -> toClient("GAME_EVENT").writeByte(3).writeFloat(mode = 3 - mode);
+                default -> {
+                    for (int j = random.nextInt(1, 3); j > 0; j--) {
+                        final var changed = toClient("PLAYER_INFO");
+                        number(changed, 1, 1);
+                        Types.UUID.write(changed, own);
+                        number(changed, mode = 3 - mode);
+                    }
+                }
             }
         }
     }

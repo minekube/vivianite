@@ -215,14 +215,19 @@ pub(crate) fn border(context: &mut Context<'_>) -> Result<(), Error> {
 /// The first team that somebody is in decides, and for some which one the player itself is in
 // Instead of: ScoreboardTracker.isNametagHidden/1 #1fbacd83
 pub(crate) fn is_nametag_hidden(context: &mut Context<'_>, username: &str) -> Result<bool, Error> {
-    let Some(team) = scoreboard_tracker::get_team(context, username)? else { return Ok(false) };
+    // Each name is looked for among the members of all teams, and a packet can name many, or the player itself many times
+    const NAMES_PER_BYTE: usize = 8;
+    let members: usize = context.storage::<ScoreboardTracker>()?.teams.values_mut().map(|it| it.len() + 1).sum();
+    context.spend(32 + members / NAMES_PER_BYTE)?;
     let own_name = context.connection.username.clone();
-    let own_team = own_name.as_deref().map_or(Ok(None), |it| scoreboard_tracker::get_team(context, it))?;
-    let shown = context.storage::<ScoreboardTracker>()?.team_name_tag_visibilities.get(team.as_str());
-    Ok(match shown.map(String::as_str) {
+    let known = context.storage::<ScoreboardTracker>()?;
+    let team_of = |name: &str| known.teams.first_with(|members| members.iter().any(|it| it == name));
+    let Some(team) = team_of(username) else { return Ok(false) };
+    let own_team = || own_name.as_deref().and_then(team_of);
+    Ok(match known.team_name_tag_visibilities.get(team).map(String::as_str) {
         Some("never") => true,
-        Some("hideForOtherTeams") => own_team.is_some_and(|it| it != team),
-        Some("hideForOwnTeam") => own_team.is_some_and(|it| it == team) && own_name.as_deref() != Some(username),
+        Some("hideForOtherTeams") => own_team().is_some_and(|it| it != team),
+        Some("hideForOwnTeam") => own_team() == Some(team) && own_name.as_deref() != Some(username),
         _ => false,
     })
 }

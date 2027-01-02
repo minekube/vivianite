@@ -6,7 +6,7 @@ use crate::java::{self, NULL};
 use crate::nbt::{Compound, List, Tag};
 use crate::packets::clientbound_play_1_21_6::SET_PLAYER_TEAM;
 use crate::types::{BYTE, STRING, STRING_ARRAY, TRUSTED_TAG, VAR_INT};
-use crate::{Context, Error, Wrapper};
+use crate::{Context, EXTRA_PACKET, Error, Wrapper};
 
 const UUID_LENGTH: usize = 36;
 
@@ -149,6 +149,8 @@ pub(crate) fn send_team(context: &mut Context<'_>, entity: i32) -> Result<(), Er
     // Clients before 1.19.3 always show it in the list of players
     let shown = mannequin.display_name.clone().unwrap_or_else(|| Tag::String(if is_visible { "Mannequin" } else { "" }.into()));
     let Settings { flags, nametag, collision, color, prefix, suffix } = storage(context)?.settings(uuid);
+
+    context.spend(EXTRA_PACKET + prefix.size() + suffix.size() + 2 * shown.size())?;
 
     let mut team = Wrapper::new(SET_PLAYER_TEAM);
     team.write(STRING, name.clone());

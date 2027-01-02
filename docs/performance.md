@@ -48,6 +48,22 @@ With 20 players at once that is less than a tenth of one processor. Nothing in i
 
 The container with 20 players, static program: 73 MB before and 20 MB now with 1.8.9 on 26.4.1, 117 MB and 46 MB with 26.3 on 1.8.8, and 4 MB with 1.21.4 on 26.4.1, where nothing has to be kept.
 
+## Packets that are made to hurt
+
+`cargo test --release -p vivianite --test hostile -- --nocapture --test-threads 1`, M4 Pro, 2 January 2027. Decisions 168 and 173 say why.
+
+| What comes in | Before | Now |
+| --- | --- | --- |
+| 4 KB, one item with the same tag of 100,000 blocks 1,000 times | 100 MB out, 402 MB at once, 105 ms | Refused, 11 MB at once, 12 ms |
+| 4,096 players with the same 16 letters (1.7) | 1.6 s | 6 ms |
+| 2,000 of them get another name | 349 ms | 5 ms |
+| 4,000 times spectator and back (1.7) | 76 MB at once, 465 ms | Refused, 10 MB at once, 1 ms |
+| 4 KB, the own name 2,000 times in a team, with 1,000 players and teams (1.7) | 59 s | Refused, 165 ms |
+| A mannequin 5,000 times in a team with a long prefix | 300 MB out, 602 MB at once | Refused, 17 MB at once, 4 ms |
+| 50 KB, 5,000 skins for one mannequin | 901 MB out, 1.8 GB at once | Refused, 1 MB at once, 0.3 ms |
+| A chunk in which every block connects to others, 172 KB | 5 to 7 ms | The same, nothing was changed |
+| A chunk with 50,000 flower pots, 2.9 MB | 73 ms | The same, nothing was changed |
+
 ## In, and why it stays
 
 | What | Why |

@@ -45,6 +45,8 @@ pub struct Connection {
     pub(crate) original_items: OriginalItems,
     /// How many texts the one that is changed right now is in, each of them as JSON
     texts: u8,
+    /// What the packet that is handled right now may still cost, see [Context::spend]
+    left: usize,
     /// For each step, the base protocols too
     steps: Box<[StepState]>,
     random: Random,
@@ -56,6 +58,13 @@ const KEPT_BYTES: usize = 4096;
 
 /// Somebody can look at an item in a chest, on whose text an item is shown that has a text
 const MAX_TEXTS: u8 = 8;
+
+/// So many bytes can come out of one packet in addition to what stands in it. A client refuses a packet with more than 8 MiB, so no server that
+/// somebody can play on reaches it with a single one.
+const MAX_SPENT: usize = 8 << 20;
+
+/// What a packet that a step sends in addition costs, without what is in it
+pub(crate) const EXTRA_PACKET: usize = 256;
 
 /// What a step does in each tick of the game
 type Tick = fn(&mut Context<'_>) -> Result<(), Error>;
@@ -169,6 +178,7 @@ impl Connection {
             entities: Entities::new(steps),
             original_items: OriginalItems::default(),
             texts: 0,
+            left: MAX_SPENT,
             steps: (0..steps).map(|_| StepState::default()).collect(),
             random,
             clock,
@@ -294,6 +304,7 @@ impl Connection {
         if self.ticks.is_empty() || !self.active {
             return Ok(());
         }
+        self.left = MAX_SPENT;
         let mut now = Vec::new();
         for task in &mut self.ticks {
             if task.count == 0 {
@@ -329,6 +340,7 @@ impl Connection {
         if !self.active || packet.is_empty() {
             return Ok(Verdict::Pass);
         }
+        self.left = MAX_SPENT;
         let mut changed = std::mem::take(&mut self.spare);
         let result = self.transform(direction, packet, &mut changed);
         output.append(&mut self.output);
@@ -608,6 +620,18 @@ impl Context<'_> {
         let result = run(self);
         self.connection.texts -= 1;
         result
+    }
+
+    /// Before something is copied out of what a step remembers, or looked for in all of it, as often as a packet asks for that. Otherwise some bytes
+    /// of it could become gigabytes, or keep the program busy for minutes. `bytes` is about what it costs.
+    pub(crate) fn spend(&mut self, bytes: usize) -> Result<(), Error> {
+        self.connection.left = self.connection.left.checked_sub(bytes).ok_or(ErrorKind::Limit("what one packet asks for"))?;
+        Ok(())
+    }
+
+    /// Another packet of the server comes now, one that has waited
+    pub(crate) fn begin_packet(&mut self) {
+        self.connection.left = MAX_SPENT;
     }
 
     /// The step that has this name in the backups of items, if it works with hashes

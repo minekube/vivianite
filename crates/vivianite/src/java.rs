@@ -1995,16 +1995,27 @@ impl<K: Hash, V> Map<K, V> {
         self.all.values_mut().map(|it| &mut it.1)
     }
 
-    /// `entrySet`, in the order of Java
-    pub(crate) fn entries(&self) -> Result<impl Iterator<Item = (&K, &V)>, Error> {
+    /// Where a key is in the table of a `HashMap`
+    fn place(&self) -> impl Fn(&K) -> usize + use<K, V> {
         let mut size = self.room;
         while self.most > size * 3 / 4 {
             size *= 2;
         }
-        let place = |key: &K| {
+        move |key| {
             let hash = key.hash();
             (hash ^ hash >> 16) as usize & (size - 1)
-        };
+        }
+    }
+
+    /// The key of the first one in [Self::entries] of a `HashMap` that is so, without putting all of them in order
+    pub(crate) fn first_with(&self, is_so: impl Fn(&V) -> bool) -> Option<&K> {
+        let place = self.place();
+        self.all.iter().filter(|it| is_so(&it.1.1)).min_by_key(|(key, (came, _))| (place(key), *came)).map(|it| it.0)
+    }
+
+    /// `entrySet`, in the order of Java
+    pub(crate) fn entries(&self) -> Result<impl Iterator<Item = (&K, &V)>, Error> {
+        let place = self.place();
         let mut all: Vec<_> = match self.order {
             Order::Hash => self.all.iter().map(|(key, (came, value))| (place(key), *came, key, value)).collect(),
             Order::Came => self.all.iter().map(|(key, (came, value))| (0, *came, key, value)).collect(),

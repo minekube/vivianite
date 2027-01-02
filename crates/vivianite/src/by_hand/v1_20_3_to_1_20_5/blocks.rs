@@ -7,7 +7,7 @@ use crate::java::Either;
 use crate::key::strip_minecraft_namespace;
 use crate::rewriter::{block, tag};
 use crate::text::tag_text;
-use crate::types::{HolderSet, STRING, VAR_INT, VAR_INT_ARRAY_PRIMITIVE};
+use crate::types::{HolderSet, STRING, VAR_INT, VAR_INT_ARRAY_PRIMITIVE, VarInt};
 use crate::{Context, Error, State, Wrapper};
 use std::collections::HashMap;
 
@@ -43,9 +43,17 @@ pub(crate) struct BlockTags {
 
 // Instead of: BlockTags.holderSetFromTag/1 #7b874696
 pub(crate) fn blocks_of_tag(context: &mut Context<'_>, tag: &str) -> Result<Option<HolderSet>, Error> {
+    let name = strip_minecraft_namespace(tag);
     let Some(known) = &context.storage::<ProtocolStorables1_20_5>()?.block_tags else { return Ok(None) };
-    let ids = known.tags.get(strip_minecraft_namespace(tag));
-    Ok(ids.map(|ids| if known.inlines_ids { HolderSet::Ids(ids.clone()) } else { HolderSet::Tag(tag.to_owned()) }))
+    let Some(ids) = known.tags.get(name) else { return Ok(None) };
+    if !known.inlines_ids {
+        return Ok(Some(HolderSet::Tag(tag.to_owned())));
+    }
+    // Java shares the ids, but the client gets them each time too
+    let size = ids.iter().map(|it| VarInt::size(*it)).sum();
+    context.spend(size)?;
+    let known = &context.storage::<ProtocolStorables1_20_5>()?.block_tags;
+    Ok(known.as_ref().and_then(|it| it.tags.get(name)).map(|it| HolderSet::Ids(it.clone())))
 }
 
 // Instead of: Protocol1_20_3To1_20_5.At82.handleGeneric/1 #dba4db62

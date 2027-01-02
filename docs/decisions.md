@@ -353,7 +353,8 @@ Newest last. A decision that changes gets a new entry, the old one stays.
 167. **The chunks that 1.16.4 to 1.17 keeps are 4 MiB at most** (`partial_chunks.rs`): a client of 1.17 only takes whole sections, so since ViaVersion 65b509a1 the blocks of the last 32 chunks that came in parts
     are kept, as in Java. They change all the time, so they aren't packed as in decision 163.
 168. **At most 4,096 players look the same in the list of a client of 1.7** (`MAX_ALIKE`). Names are cut to 16 letters there, and since ViaRewind 5.0.0 codes of colors keep those apart that are the same then. Java
-    counts on without an end.
+    counts on without an end, and for each player it tries all numbers from the first one. Here each name knows its free numbers (`profiles.rs`), and the result is the same: a test compares 40,000 random steps with the slow way.
+    4,096 players with one name need 6 ms instead of 1.6 s.
 169. **A mannequin whose number another entity has taken gets no team any more.** 1.21.9 to 1.21.7 finds mannequins by who they are, and here what it keeps of them is with the entity. Java still sends the
     team of the one that is gone, which nobody sees.
 170. **Java forgets clicks too now, so we do it in the same way** (replaces a part of decision 48). When there are more than 1,024, the one that nobody used for the longest time goes, and it counts as used when the
@@ -362,3 +363,13 @@ Newest last. A decision that changes gets a new entry, the old one stays.
     when somebody reads that block, as in Java, and not before. The limits stay.
 172. **What a mannequin wears is sent again as the server said it** (as in decision 59). 1.21.9 to 1.21.7 sends the items and data that it keeps when the mannequin gets another skin, and in Java the steps after it have changed them by then, so a
     client of 1.21.2 sees other items. The oracle gives Java copies there.
+173. **One packet can ask for 8 MiB more than what stands in it** (`Context::spend`, 2 January 2027), then it is `Error::Limit`. It counts what a step copies out of what it remembers, or searches, as often as the packet asks for it, and
+    before the memory is taken. Java has no such limit. Without one, 4 KB that name a tag of 100,000 blocks a thousand times became 100 MB, and 402 MB of memory at once. It counts for the tags in the predicates of blocks
+    (1.20.3 to 1.20.5), teams and skins of mannequins (1.21.9 to 1.21.7), and for 1.7 the armor of spectators and the members of teams whose names are hidden. A packet that has waited starts at nothing again.
+    - **Why no honest server reaches it:** 1.20.3 has 1,058 blocks, so no tag can have more, which is about 2 KB each time. A client takes 8 MiB for one packet at most (1.8: 2 MiB), so it would refuse a chest with that many blocks anyway. A chest
+      of 90 items with five tags of 1,500 blocks each, which is more than there are, needs 684 KB.
+    - The ids aren't shared between items: a later step keeps them as bytes, so that would only move the copy.
+174. **For a client of 1.7.2 the head that the player wears is remembered as the client gets it**, as in Java, where it is the same object that the last step changes. That client reads the owner of a head only as a name, and nobody changes the
+    packet with which it gets the head back after it was a spectator. So here Java's way is the right one, unlike in decisions 59 and 172. `records/worn-head.txt` has the packets.
+175. **The `KeyExchangeVersionProvider` of Via isn't here.** It tells a platform inside a server of 26.4 or newer which key exchange its server does. On the client's side of a server nobody asks for it. What Via asks of its other
+    providers is in `Output`, in `Settings` or with the caller.
