@@ -114,7 +114,7 @@ It can also tell [OpenTelemetry](docs/telemetry.md) who plays with which version
 
 ## What works
 
-**Players with 1.7.2 to 26.4.1 on servers with 1.8 to 26.4.1**, in every combination, as in ViaVersion 5.13.2, ViaBackwards 5.13.2 and ViaRewind 4.2.1.
+**Players with 1.7.2 to 26.4.1 on servers with 1.8 to 26.4.1**, in every combination, as in ViaVersion and ViaBackwards 5.13.2 and ViaRewind 5.0.0 with the fixes after them.
 
 | Area | What is translated |
 | --- | --- |

@@ -4,81 +4,81 @@
 One line per protocol class. *Read* is the number of packets of the state PLAY that the step has a handler for, *all* the number that exist there, 
 and *id only* the number that just get another id. The numbers of packets come from the running Java Via, not from reading its source.
 
-## ViaVersion: 50 steps, 444 files, 57553 lines
+## ViaVersion: 50 steps, 447 files, 57708 lines
 
 | Client | Server | Class | Files | Lines | To client: read / id only / all | To server: read / id only / all |
 |---|---|---|--:|--:|--:|--:|
-| 26.4.1 | 26.4 | Protocol26_4To26_4_1 | 2 | 166 | 1 / 0 / 145 | 2 / 0 / 69 |
-| 26.4 | 26.3 | Protocol26_3To26_4 | 23 | 3037 | 57 / 86 / 144 | 4 / 0 / 69 |
-| 26.3 | 26.2 | Protocol26_2To26_3 | 14 | 2097 | 57 / 62 / 141 | 8 / 15 / 69 |
-| 26.2 | 26.1-26.1.2 | Protocol26_1To26_2 | 5 | 630 | 74 / 0 / 141 | 10 / 0 / 69 |
-| 26.1-26.1.2 | 1.21.11 | Protocol1_21_11To26_1 | 11 | 1222 | 51 / 63 / 139 | 9 / 59 / 69 |
-| 1.21.11 | 1.21.9-1.21.10 | Protocol1_21_9To1_21_11 | 9 | 918 | 50 / 0 / 139 | 5 / 0 / 66 |
-| 1.21.9-1.21.10 | 1.21.7-1.21.8 | Protocol1_21_7To1_21_9 | 13 | 1065 | 55 / 63 / 134 | 4 / 0 / 66 |
+| 26.4.1 | 26.4 | Protocol26_4To26_4_1 | 2 | 167 | 1 / 0 / 145 | 2 / 0 / 69 |
+| 26.4 | 26.3 | Protocol26_3To26_4 | 24 | 3048 | 57 / 86 / 144 | 4 / 0 / 69 |
+| 26.3 | 26.2 | Protocol26_2To26_3 | 14 | 2049 | 57 / 62 / 141 | 8 / 15 / 69 |
+| 26.2 | 26.1-26.1.2 | Protocol26_1To26_2 | 5 | 600 | 74 / 0 / 141 | 10 / 0 / 69 |
+| 26.1-26.1.2 | 1.21.11 | Protocol1_21_11To26_1 | 11 | 1187 | 51 / 63 / 139 | 9 / 59 / 69 |
+| 1.21.11 | 1.21.9-1.21.10 | Protocol1_21_9To1_21_11 | 9 | 883 | 50 / 0 / 139 | 5 / 0 / 66 |
+| 1.21.9-1.21.10 | 1.21.7-1.21.8 | Protocol1_21_7To1_21_9 | 13 | 1040 | 55 / 63 / 134 | 4 / 0 / 66 |
 | 1.21.7-1.21.8 | 1.21.6 | Protocol1_21_6To1_21_7 | 3 | 216 | 31 / 0 / 134 | 3 / 0 / 66 |
-| 1.21.6 | 1.21.5 | Protocol1_21_5To1_21_6 | 10 | 848 | 51 / 0 / 131 | 8 / 55 / 66 |
-| 1.21.5 | 1.21.4 | Protocol1_21_4To1_21_5 | 12 | 2104 | 53 / 70 / 131 | 7 / 5 / 64 |
-| 1.21.4 | 1.21.2-1.21.3 | Protocol1_21_2To1_21_4 | 9 | 776 | 50 / 0 / 131 | 7 / 24 / 62 |
-| 1.21.2-1.21.3 | 1.21-1.21.1 | Protocol1_21To1_21_2 | 19 | 3133 | 60 / 47 / 124 | 17 / 42 / 60 |
-| 1.21-1.21.1 | 1.20.5-1.20.6 | Protocol1_20_5To1_21 | 14 | 1592 | 44 / 0 / 122 | 8 / 0 / 58 |
-| 1.20.5-1.20.6 | 1.20.3-1.20.4 | Protocol1_20_3To1_20_5 | 31 | 7379 | 48 / 56 / 117 | 11 / 44 / 58 |
-| 1.20.3-1.20.4 | 1.20.2 | Protocol1_20_2To1_20_3 | 11 | 1238 | 48 / 25 / 113 | 6 / 36 / 55 |
-| 1.20.2 | 1.20-1.20.1 | Protocol1_20To1_20_2 | 16 | 1836 | 31 / 78 / 111 | 7 / 40 / 54 |
-| 1.20-1.20.1 | 1.19.4 | Protocol1_19_4To1_20 | 4 | 472 | 29 / 0 / 111 | 3 / 0 / 51 |
-| 1.19.4 | 1.19.3 | Protocol1_19_3To1_19_4 | 10 | 866 | 33 / 74 / 107 | 2 / 26 / 51 |
+| 1.21.6 | 1.21.5 | Protocol1_21_5To1_21_6 | 10 | 823 | 51 / 0 / 131 | 8 / 55 / 66 |
+| 1.21.5 | 1.21.4 | Protocol1_21_4To1_21_5 | 12 | 2063 | 53 / 70 / 131 | 7 / 5 / 64 |
+| 1.21.4 | 1.21.2-1.21.3 | Protocol1_21_2To1_21_4 | 9 | 758 | 50 / 0 / 131 | 7 / 24 / 62 |
+| 1.21.2-1.21.3 | 1.21-1.21.1 | Protocol1_21To1_21_2 | 19 | 3113 | 60 / 47 / 124 | 17 / 42 / 60 |
+| 1.21-1.21.1 | 1.20.5-1.20.6 | Protocol1_20_5To1_21 | 14 | 1568 | 44 / 0 / 122 | 8 / 0 / 58 |
+| 1.20.5-1.20.6 | 1.20.3-1.20.4 | Protocol1_20_3To1_20_5 | 31 | 7387 | 48 / 56 / 117 | 11 / 44 / 58 |
+| 1.20.3-1.20.4 | 1.20.2 | Protocol1_20_2To1_20_3 | 11 | 1235 | 48 / 25 / 113 | 6 / 36 / 55 |
+| 1.20.2 | 1.20-1.20.1 | Protocol1_20To1_20_2 | 16 | 1846 | 31 / 78 / 111 | 7 / 40 / 54 |
+| 1.20-1.20.1 | 1.19.4 | Protocol1_19_4To1_20 | 4 | 483 | 29 / 0 / 111 | 3 / 0 / 51 |
+| 1.19.4 | 1.19.3 | Protocol1_19_3To1_19_4 | 10 | 864 | 33 / 74 / 107 | 2 / 26 / 51 |
 | 1.19.3 | 1.19.1-1.19.2 | Protocol1_19_1To1_19_3 | 10 | 1199 | 48 / 56 / 108 | 6 / 25 / 51 |
 | 1.19.1-1.19.2 | 1.19 | Protocol1_19To1_19_1 | 7 | 774 | 4 / 80 / 105 | 3 / 45 / 51 |
-| 1.19 | 1.18.2 | Protocol1_18_2To1_19 | 13 | 1442 | 42 / 51 / 104 | 11 / 36 / 50 |
+| 1.19 | 1.18.2 | Protocol1_18_2To1_19 | 13 | 1439 | 42 / 51 / 104 | 11 / 36 / 50 |
 | 1.18.2 | 1.18-1.18.1 | Protocol1_18To1_18_2 | 1 | 92 | 5 / 0 / 104 | 0 / 0 / 48 |
-| 1.18-1.18.1 | 1.17.1 | Protocol1_17_1To1_18 | 10 | 989 | 36 / 7 / 103 | 3 / 0 / 48 |
+| 1.18-1.18.1 | 1.17.1 | Protocol1_17_1To1_18 | 10 | 1013 | 36 / 7 / 103 | 3 / 0 / 48 |
 | 1.17.1 | 1.17 | Protocol1_17To1_17_1 | 3 | 443 | 7 / 0 / 103 | 3 / 0 / 48 |
-| 1.17 | 1.16.4-1.16.5 | Protocol1_16_4To1_17 | 8 | 1090 | 47 / 43 / 92 | 5 / 20 / 48 |
+| 1.17 | 1.16.4-1.16.5 | Protocol1_16_4To1_17 | 10 | 1268 | 48 / 42 / 92 | 5 / 20 / 48 |
 | 1.16.4-1.16.5 | 1.16.3 | Protocol1_16_3To1_16_4 | 1 | 46 | 0 / 0 / 92 | 1 / 0 / 48 |
 | 1.16.3 | 1.16.2 | Protocol1_16_2To1_16_3 | 1 | 29 | 0 / 0 / 92 | 0 / 0 / 48 |
-| 1.16.2 | 1.16.1 | Protocol1_16_1To1_16_2 | 7 | 626 | 27 / 32 / 92 | 5 / 15 / 48 |
+| 1.16.2 | 1.16.1 | Protocol1_16_1To1_16_2 | 7 | 634 | 27 / 32 / 92 | 5 / 15 / 48 |
 | 1.16.1 | 1.16 | Protocol1_16To1_16_1 | 1 | 29 | 0 / 0 / 92 | 0 / 0 / 47 |
 | 1.16 | 1.15.2 | Protocol1_15_2To1_16 | 12 | 1412 | 42 / 43 / 93 | 10 / 27 / 47 |
 | 1.15.2 | 1.15.1 | Protocol1_15_1To1_15_2 | 1 | 29 | 0 / 0 / 93 | 0 / 0 / 46 |
 | 1.15.1 | 1.15 | Protocol1_15To1_15_1 | 1 | 29 | 0 / 0 / 93 | 0 / 0 / 46 |
-| 1.15 | 1.14.4 | Protocol1_14_4To1_15 | 6 | 558 | 26 / 63 / 93 | 3 / 0 / 46 |
+| 1.15 | 1.14.4 | Protocol1_14_4To1_15 | 6 | 554 | 26 / 63 / 93 | 3 / 0 / 46 |
 | 1.14.4 | 1.14.3 | Protocol1_14_3To1_14_4 | 2 | 180 | 1 / 0 / 92 | 0 / 0 / 0 |
 | 1.14.3 | 1.14.2 | Protocol1_14_2To1_14_3 | 1 | 55 | 1 / 0 / 92 | 0 / 0 / 0 |
 | 1.14.2 | 1.14.1 | Protocol1_14_1To1_14_2 | 1 | 29 | 0 / 0 / 92 | 0 / 0 / 46 |
 | 1.14.1 | 1.14 | Protocol1_14To1_14_1 | 2 | 104 | 4 / 0 / 92 | 0 / 0 / 46 |
-| 1.14 | 1.13.2 | Protocol1_13_2To1_14 | 10 | 1876 | 40 / 39 / 86 | 14 / 31 / 46 |
+| 1.14 | 1.13.2 | Protocol1_13_2To1_14 | 10 | 1871 | 40 / 39 / 86 | 14 / 31 / 46 |
 | 1.13.2 | 1.13.1 | Protocol1_13_1To1_13_2 | 4 | 270 | 10 / 0 / 86 | 3 / 0 / 43 |
 | 1.13.1 | 1.13 | Protocol1_13To1_13_1 | 4 | 407 | 24 / 0 / 86 | 4 / 0 / 43 |
-| 1.13 | 1.12.2 | Protocol1_12_2To1_13 | 59 | 7508 | 43 / 32 / 80 | 18 / 21 / 43 |
+| 1.13 | 1.12.2 | Protocol1_12_2To1_13 | 59 | 7713 | 43 / 32 / 80 | 18 / 21 / 43 |
 | 1.12.2 | 1.12.1 | Protocol1_12_1To1_12_2 | 1 | 48 | 1 / 0 / 80 | 1 / 0 / 33 |
 | 1.12.1 | 1.12 | Protocol1_12To1_12_1 | 3 | 217 | 0 / 36 / 79 | 1 / 17 / 33 |
 | 1.12 | 1.11.1-1.11.2 | Protocol1_11_1To1_12 | 10 | 1008 | 13 / 27 / 76 | 6 / 26 / 33 |
 | 1.11.1-1.11.2 | 1.11 | Protocol1_11To1_11_1 | 2 | 112 | 1 / 0 / 76 | 1 / 0 / 30 |
-| 1.11 | 1.10.x | Protocol1_10To1_11 | 7 | 1081 | 19 / 0 / 76 | 4 / 0 / 30 |
+| 1.11 | 1.10.x | Protocol1_10To1_11 | 7 | 1077 | 19 / 0 / 76 | 4 / 0 / 30 |
 | 1.10.x | 1.9.3-1.9.4 | Protocol1_9_3To1_10 | 4 | 353 | 11 / 0 / 76 | 2 / 0 / 30 |
 | 1.9.3-1.9.4 | 1.9.2 | Protocol1_9_1To1_9_3 | 4 | 412 | 5 / 5 / 77 | 0 / 0 / 30 |
 | 1.9.2 | 1.9 | Protocol1_9To1_9_1 | 1 | 64 | 2 / 0 / 77 | 0 / 0 / 30 |
-| 1.9 | 1.8.x | Protocol1_8To1_9 | 31 | 5447 | 43 / 31 / 74 | 22 / 8 / 30 |
+| 1.9 | 1.8.x | Protocol1_8To1_9 | 31 | 5468 | 44 / 30 / 74 | 22 / 8 / 30 |
 
-## ViaBackwards: 49 steps, 279 files, 37469 lines
+## ViaBackwards: 49 steps, 278 files, 37648 lines
 
 | Client | Server | Class | Files | Lines | To client: read / id only / all | To server: read / id only / all |
 |---|---|---|--:|--:|--:|--:|
-| 26.4 | 26.4.1 | Protocol26_4_1To26_4 | 1 | 71 | 1 / 0 / 145 | 2 / 0 / 69 |
-| 26.3 | 26.4 | Protocol26_4To26_3 | 7 | 1226 | 60 / 84 / 145 | 4 / 0 / 69 |
-| 26.2 | 26.3 | Protocol26_3To26_2 | 7 | 1704 | 63 / 60 / 144 | 8 / 15 / 69 |
-| 26.1-26.1.2 | 26.2 | Protocol26_2To26_1 | 4 | 478 | 51 / 0 / 141 | 4 / 0 / 69 |
-| 1.21.11 | 26.1-26.1.2 | Protocol26_1To1_21_11 | 6 | 595 | 53 / 63 / 141 | 4 / 61 / 66 |
-| 1.21.9-1.21.10 | 1.21.11 | Protocol1_21_11To1_21_9 | 6 | 831 | 52 / 0 / 139 | 4 / 0 / 66 |
-| 1.21.7-1.21.8 | 1.21.9-1.21.10 | Protocol1_21_9To1_21_7 | 11 | 1383 | 68 / 56 / 139 | 6 / 0 / 66 |
+| 26.4 | 26.4.1 | Protocol26_4_1To26_4 | 1 | 72 | 1 / 0 / 145 | 2 / 0 / 69 |
+| 26.3 | 26.4 | Protocol26_4To26_3 | 6 | 1190 | 60 / 84 / 145 | 4 / 0 / 69 |
+| 26.2 | 26.3 | Protocol26_3To26_2 | 7 | 1752 | 64 / 59 / 144 | 8 / 15 / 69 |
+| 26.1-26.1.2 | 26.2 | Protocol26_2To26_1 | 3 | 436 | 51 / 0 / 141 | 4 / 0 / 69 |
+| 1.21.11 | 26.1-26.1.2 | Protocol26_1To1_21_11 | 6 | 593 | 53 / 63 / 141 | 4 / 61 / 66 |
+| 1.21.9-1.21.10 | 1.21.11 | Protocol1_21_11To1_21_9 | 6 | 838 | 52 / 0 / 139 | 5 / 0 / 66 |
+| 1.21.7-1.21.8 | 1.21.9-1.21.10 | Protocol1_21_9To1_21_7 | 12 | 1579 | 68 / 56 / 139 | 6 / 0 / 66 |
 | 1.21.6 | 1.21.7-1.21.8 | Protocol1_21_7To1_21_6 | 3 | 221 | 47 / 0 / 134 | 3 / 0 / 66 |
-| 1.21.5 | 1.21.6 | Protocol1_21_6To1_21_5 | 23 | 2979 | 55 / 0 / 134 | 9 / 52 / 64 |
-| 1.21.4 | 1.21.5 | Protocol1_21_5To1_21_4 | 7 | 1614 | 51 / 71 / 131 | 5 / 5 / 62 |
+| 1.21.5 | 1.21.6 | Protocol1_21_6To1_21_5 | 23 | 2981 | 55 / 0 / 134 | 9 / 52 / 64 |
+| 1.21.4 | 1.21.5 | Protocol1_21_5To1_21_4 | 7 | 1621 | 51 / 71 / 131 | 5 / 5 / 62 |
 | 1.21.2-1.21.3 | 1.21.4 | Protocol1_21_4To1_21_2 | 5 | 604 | 50 / 0 / 131 | 5 / 24 / 60 |
-| 1.21-1.21.1 | 1.21.2-1.21.3 | Protocol1_21_2To1_21 | 12 | 2698 | 63 / 50 / 131 | 15 / 41 / 58 |
-| 1.20.5-1.20.6 | 1.21-1.21.1 | Protocol1_21To1_20_5 | 7 | 1038 | 48 / 0 / 124 | 6 / 0 / 58 |
+| 1.21-1.21.1 | 1.21.2-1.21.3 | Protocol1_21_2To1_21 | 12 | 2689 | 63 / 50 / 131 | 15 / 41 / 58 |
+| 1.20.5-1.20.6 | 1.21-1.21.1 | Protocol1_21To1_20_5 | 7 | 1049 | 48 / 0 / 124 | 6 / 0 / 58 |
 | 1.20.3-1.20.4 | 1.20.5-1.20.6 | Protocol1_20_5To1_20_3 | 11 | 1623 | 55 / 55 / 122 | 4 / 47 / 55 |
 | 1.20.2 | 1.20.3-1.20.4 | Protocol1_20_3To1_20_2 | 6 | 825 | 52 / 25 / 117 | 5 / 36 / 54 |
-| 1.20-1.20.1 | 1.20.2 | Protocol1_20_2To1_20 | 6 | 844 | 33 / 78 / 113 | 3 / 41 / 51 |
+| 1.20-1.20.1 | 1.20.2 | Protocol1_20_2To1_20 | 6 | 841 | 33 / 78 / 113 | 3 / 41 / 51 |
 | 1.19.4 | 1.20-1.20.1 | Protocol1_20To1_19_4 | 6 | 564 | 40 / 0 / 111 | 3 / 0 / 51 |
 | 1.19.3 | 1.19.4 | Protocol1_19_4To1_19_3 | 6 | 1086 | 48 / 63 / 111 | 2 / 26 / 51 |
 | 1.19.1-1.19.2 | 1.19.3 | Protocol1_19_3To1_19_1 | 6 | 838 | 43 / 58 / 107 | 6 / 25 / 51 |
@@ -92,7 +92,7 @@ and *id only* the number that just get another id. The numbers of packets come f
 | 1.16.2 | 1.16.3 | Protocol1_16_3To1_16_2 | 1 | 29 | 0 / 0 / 92 | 0 / 0 / 48 |
 | 1.16.1 | 1.16.2 | Protocol1_16_2To1_16_1 | 7 | 712 | 40 / 28 / 92 | 4 / 15 / 47 |
 | 1.16 | 1.16.1 | Protocol1_16_1To1_16 | 1 | 29 | 0 / 0 / 92 | 0 / 0 / 47 |
-| 1.15.2 | 1.16 | Protocol1_16To1_15_2 | 12 | 1314 | 45 / 40 / 92 | 7 / 27 / 46 |
+| 1.15.2 | 1.16 | Protocol1_16To1_15_2 | 12 | 1310 | 45 / 40 / 92 | 7 / 27 / 46 |
 | 1.15.1 | 1.15.2 | Protocol1_15_2To1_15_1 | 1 | 29 | 0 / 0 / 93 | 0 / 0 / 46 |
 | 1.15 | 1.15.1 | Protocol1_15_1To1_15 | 1 | 29 | 0 / 0 / 93 | 0 / 0 / 46 |
 | 1.14.4 | 1.15 | Protocol1_15To1_14_4 | 4 | 485 | 43 / 49 / 93 | 3 / 0 / 46 |
@@ -103,23 +103,23 @@ and *id only* the number that just get another id. The numbers of packets come f
 | 1.13.2 | 1.14 | Protocol1_14To1_13_2 | 11 | 1661 | 56 / 31 / 92 | 12 / 30 / 43 |
 | 1.13.1 | 1.13.2 | Protocol1_13_2To1_13_1 | 4 | 365 | 10 / 0 / 86 | 3 / 0 / 43 |
 | 1.13 | 1.13.1 | Protocol1_13_1To1_13 | 5 | 496 | 33 / 0 / 86 | 4 / 0 / 43 |
-| 1.12.2 | 1.13 | Protocol1_13To1_12_2 | 24 | 3453 | 49 / 34 / 86 | 9 / 20 / 33 |
+| 1.12.2 | 1.13 | Protocol1_13To1_12_2 | 24 | 3459 | 49 / 34 / 86 | 9 / 20 / 33 |
 | 1.12.1 | 1.12.2 | Protocol1_12_2To1_12_1 | 2 | 97 | 1 / 0 / 80 | 1 / 0 / 33 |
 | 1.12 | 1.12.1 | Protocol1_12_1To1_12 | 1 | 37 | 1 / 36 / 80 | 1 / 17 / 33 |
-| 1.11.1-1.11.2 | 1.12 | Protocol1_12To1_11_1 | 9 | 1168 | 28 / 25 / 79 | 3 / 26 / 30 |
+| 1.11.1-1.11.2 | 1.12 | Protocol1_12To1_11_1 | 9 | 1165 | 28 / 25 / 79 | 3 / 26 / 30 |
 | 1.11 | 1.11.1-1.11.2 | Protocol1_11_1To1_11 | 3 | 210 | 14 / 0 / 76 | 2 / 0 / 30 |
 | 1.10.x | 1.11 | Protocol1_11To1_10 | 7 | 1021 | 28 / 0 / 76 | 4 / 0 / 30 |
 | 1.9.3-1.9.4 | 1.10.x | Protocol1_10To1_9_3 | 3 | 298 | 21 / 0 / 76 | 3 / 0 / 30 |
 | 1.9.2 | 1.9.3-1.9.4 | Protocol1_9_3To1_9_1 | 2 | 203 | 5 / 6 / 76 | 0 / 0 / 30 |
 | 1.9 | 1.9.1 | Protocol1_9_1To1_9 | 1 | 69 | 3 / 0 / 77 | 0 / 0 / 30 |
 
-## ViaRewind: 3 steps, 54 files, 9846 lines
+## ViaRewind: 3 steps, 54 files, 9785 lines
 
 | Client | Server | Class | Files | Lines | To client: read / id only / all | To server: read / id only / all |
 |---|---|---|--:|--:|--:|--:|
-| 1.8.x | 1.9 | Protocol1_9To1_8 | 27 | 4105 | 46 / 31 / 77 | 19 / 7 / 26 |
-| 1.7.6-1.7.10 | 1.8.x | Protocol1_8To1_7_6_10 | 24 | 5471 | 64 / 0 / 74 | 20 / 0 / 24 |
-| 1.7.2-1.7.5 | 1.7.6-1.7.10 | Protocol1_7_6_10To1_7_2_5 | 3 | 270 | 2 / 0 / 65 | 0 / 0 / 24 |
+| 1.8.x | 1.9 | Protocol1_9To1_8 | 27 | 4010 | 48 / 29 / 77 | 19 / 7 / 26 |
+| 1.7.6-1.7.10 | 1.8.x | Protocol1_8To1_7_6_10 | 24 | 5473 | 64 / 0 / 74 | 20 / 0 / 24 |
+| 1.7.2-1.7.5 | 1.7.6-1.7.10 | Protocol1_7_6_10To1_7_2_5 | 3 | 302 | 4 / 0 / 65 | 3 / 0 / 24 |
 
 ## Chains to and from 26.4.1
 
@@ -127,18 +127,19 @@ How many steps read a packet on its way, as a mean over all kinds of packets (no
 
 | Client | Server | Steps | To client | To server |
 |---|---|--:|---|---|
+| 1.7.2-1.7.5 | 26.4.1 | 52 | 0 of 145 never read, 11.8 readings each | 0 of 24 never read, 6.6 readings each |
 | 1.7.6-1.7.10 | 26.4.1 | 51 | 0 of 145 never read, 11.7 readings each | 0 of 24 never read, 6.5 readings each |
 | 1.8.x | 26.4.1 | 50 | 2 of 145 never read, 11.2 readings each | 1 of 26 never read, 5.3 readings each |
-| 1.9 | 26.4.1 | 49 | 4 of 145 never read, 10.8 readings each | 2 of 30 never read, 4.1 readings each |
-| 1.9.1 | 26.4.1 | 48 | 4 of 145 never read, 10.8 readings each | 2 of 30 never read, 4.1 readings each |
-| 1.9.2 | 26.4.1 | 48 | 4 of 145 never read, 10.8 readings each | 2 of 30 never read, 4.1 readings each |
-| 1.9.3-1.9.4 | 26.4.1 | 47 | 4 of 145 never read, 10.7 readings each | 2 of 30 never read, 4.1 readings each |
-| 1.10.x | 26.4.1 | 46 | 4 of 145 never read, 10.6 readings each | 2 of 30 never read, 4.0 readings each |
+| 1.9 | 26.4.1 | 49 | 4 of 145 never read, 10.8 readings each | 2 of 30 never read, 4.2 readings each |
+| 1.9.1 | 26.4.1 | 48 | 4 of 145 never read, 10.8 readings each | 2 of 30 never read, 4.2 readings each |
+| 1.9.2 | 26.4.1 | 48 | 4 of 145 never read, 10.8 readings each | 2 of 30 never read, 4.2 readings each |
+| 1.9.3-1.9.4 | 26.4.1 | 47 | 4 of 145 never read, 10.7 readings each | 2 of 30 never read, 4.2 readings each |
+| 1.10.x | 26.4.1 | 46 | 4 of 145 never read, 10.6 readings each | 2 of 30 never read, 4.1 readings each |
 | 1.11 | 26.4.1 | 45 | 5 of 145 never read, 10.3 readings each | 2 of 30 never read, 3.9 readings each |
-| 1.11.1-1.11.2 | 26.4.1 | 44 | 5 of 145 never read, 10.2 readings each | 2 of 30 never read, 3.8 readings each |
+| 1.11.1-1.11.2 | 26.4.1 | 44 | 5 of 145 never read, 10.3 readings each | 2 of 30 never read, 3.9 readings each |
 | 1.12 | 26.4.1 | 43 | 6 of 145 never read, 10.0 readings each | 4 of 33 never read, 3.5 readings each |
 | 1.12.1 | 26.4.1 | 42 | 6 of 145 never read, 10.0 readings each | 4 of 33 never read, 3.5 readings each |
-| 1.12.2 | 26.4.1 | 41 | 7 of 145 never read, 10.0 readings each | 5 of 33 never read, 3.4 readings each |
+| 1.12.2 | 26.4.1 | 41 | 7 of 145 never read, 10.0 readings each | 5 of 33 never read, 3.5 readings each |
 | 1.13 | 26.4.1 | 40 | 8 of 145 never read, 9.6 readings each | 9 of 43 never read, 2.9 readings each |
 | 1.13.1 | 26.4.1 | 39 | 8 of 145 never read, 9.4 readings each | 10 of 43 never read, 2.8 readings each |
 | 1.13.2 | 26.4.1 | 38 | 9 of 145 never read, 9.3 readings each | 10 of 43 never read, 2.7 readings each |
@@ -147,9 +148,9 @@ How many steps read a packet on its way, as a mean over all kinds of packets (no
 | 1.14.2 | 26.4.1 | 35 | 13 of 145 never read, 8.8 readings each | 14 of 46 never read, 2.3 readings each |
 | 1.14.3 | 26.4.1 | 34 | 13 of 145 never read, 8.8 readings each | 14 of 46 never read, 2.3 readings each |
 | 1.14.4 | 26.4.1 | 33 | 13 of 145 never read, 8.8 readings each | 14 of 46 never read, 2.3 readings each |
-| 1.15 | 26.4.1 | 32 | 14 of 145 never read, 8.5 readings each | 14 of 46 never read, 2.2 readings each |
-| 1.15.1 | 26.4.1 | 31 | 14 of 145 never read, 8.5 readings each | 14 of 46 never read, 2.2 readings each |
-| 1.15.2 | 26.4.1 | 30 | 14 of 145 never read, 8.5 readings each | 14 of 46 never read, 2.2 readings each |
+| 1.15 | 26.4.1 | 32 | 14 of 145 never read, 8.5 readings each | 14 of 46 never read, 2.3 readings each |
+| 1.15.1 | 26.4.1 | 31 | 14 of 145 never read, 8.5 readings each | 14 of 46 never read, 2.3 readings each |
+| 1.15.2 | 26.4.1 | 30 | 14 of 145 never read, 8.5 readings each | 14 of 46 never read, 2.3 readings each |
 | 1.16 | 26.4.1 | 29 | 14 of 145 never read, 8.1 readings each | 16 of 47 never read, 2.1 readings each |
 | 1.16.1 | 26.4.1 | 28 | 14 of 145 never read, 8.1 readings each | 16 of 47 never read, 2.1 readings each |
 | 1.16.2 | 26.4.1 | 27 | 14 of 145 never read, 7.8 readings each | 17 of 48 never read, 2.0 readings each |
@@ -159,24 +160,24 @@ How many steps read a packet on its way, as a mean over all kinds of packets (no
 | 1.17.1 | 26.4.1 | 23 | 22 of 145 never read, 7.4 readings each | 20 of 48 never read, 1.8 readings each |
 | 1.18-1.18.1 | 26.4.1 | 22 | 23 of 145 never read, 7.1 readings each | 20 of 48 never read, 1.7 readings each |
 | 1.18.2 | 26.4.1 | 21 | 23 of 145 never read, 7.1 readings each | 20 of 48 never read, 1.7 readings each |
-| 1.19 | 26.4.1 | 20 | 24 of 145 never read, 6.7 readings each | 20 of 50 never read, 1.6 readings each |
+| 1.19 | 26.4.1 | 20 | 24 of 145 never read, 6.8 readings each | 20 of 50 never read, 1.6 readings each |
 | 1.19.1-1.19.2 | 26.4.1 | 19 | 26 of 145 never read, 6.6 readings each | 20 of 51 never read, 1.5 readings each |
 | 1.19.3 | 26.4.1 | 18 | 27 of 145 never read, 6.3 readings each | 22 of 51 never read, 1.4 readings each |
 | 1.19.4 | 26.4.1 | 17 | 29 of 145 never read, 6.0 readings each | 22 of 51 never read, 1.4 readings each |
 | 1.20-1.20.1 | 26.4.1 | 16 | 30 of 145 never read, 5.7 readings each | 22 of 51 never read, 1.3 readings each |
 | 1.20.2 | 26.4.1 | 15 | 36 of 145 never read, 5.4 readings each | 25 of 54 never read, 1.5 readings each |
-| 1.20.3-1.20.4 | 26.4.1 | 14 | 42 of 145 never read, 5.0 readings each | 28 of 55 never read, 1.3 readings each |
-| 1.20.5-1.20.6 | 26.4.1 | 13 | 45 of 145 never read, 4.7 readings each | 30 of 58 never read, 1.2 readings each |
-| 1.21-1.21.1 | 26.4.1 | 12 | 47 of 145 never read, 4.3 readings each | 31 of 58 never read, 1.1 readings each |
-| 1.21.2-1.21.3 | 26.4.1 | 11 | 53 of 145 never read, 3.9 readings each | 39 of 60 never read, 0.9 readings each |
-| 1.21.4 | 26.4.1 | 10 | 54 of 145 never read, 3.5 readings each | 43 of 62 never read, 0.8 readings each |
-| 1.21.5 | 26.4.1 | 9 | 55 of 145 never read, 3.2 readings each | 46 of 64 never read, 0.7 readings each |
-| 1.21.6 | 26.4.1 | 8 | 59 of 145 never read, 2.8 readings each | 54 of 66 never read, 0.5 readings each |
-| 1.21.7-1.21.8 | 26.4.1 | 7 | 59 of 145 never read, 2.4 readings each | 54 of 66 never read, 0.5 readings each |
-| 1.21.9-1.21.10 | 26.4.1 | 6 | 70 of 145 never read, 2.0 readings each | 56 of 66 never read, 0.4 readings each |
-| 1.21.11 | 26.4.1 | 5 | 72 of 145 never read, 1.6 readings each | 57 of 66 never read, 0.3 readings each |
-| 26.1-26.1.2 | 26.4.1 | 4 | 75 of 145 never read, 1.2 readings each | 59 of 69 never read, 0.3 readings each |
-| 26.2 | 26.4.1 | 3 | 76 of 145 never read, 0.9 readings each | 60 of 69 never read, 0.2 readings each |
+| 1.20.3-1.20.4 | 26.4.1 | 14 | 42 of 145 never read, 5.1 readings each | 28 of 55 never read, 1.4 readings each |
+| 1.20.5-1.20.6 | 26.4.1 | 13 | 45 of 145 never read, 4.7 readings each | 30 of 58 never read, 1.3 readings each |
+| 1.21-1.21.1 | 26.4.1 | 12 | 47 of 145 never read, 4.3 readings each | 31 of 58 never read, 1.2 readings each |
+| 1.21.2-1.21.3 | 26.4.1 | 11 | 52 of 145 never read, 3.9 readings each | 39 of 60 never read, 0.9 readings each |
+| 1.21.4 | 26.4.1 | 10 | 53 of 145 never read, 3.5 readings each | 43 of 62 never read, 0.8 readings each |
+| 1.21.5 | 26.4.1 | 9 | 54 of 145 never read, 3.2 readings each | 46 of 64 never read, 0.7 readings each |
+| 1.21.6 | 26.4.1 | 8 | 58 of 145 never read, 2.8 readings each | 54 of 66 never read, 0.5 readings each |
+| 1.21.7-1.21.8 | 26.4.1 | 7 | 58 of 145 never read, 2.4 readings each | 54 of 66 never read, 0.5 readings each |
+| 1.21.9-1.21.10 | 26.4.1 | 6 | 69 of 145 never read, 2.0 readings each | 56 of 66 never read, 0.4 readings each |
+| 1.21.11 | 26.4.1 | 5 | 71 of 145 never read, 1.6 readings each | 57 of 66 never read, 0.3 readings each |
+| 26.1-26.1.2 | 26.4.1 | 4 | 74 of 145 never read, 1.2 readings each | 59 of 69 never read, 0.3 readings each |
+| 26.2 | 26.4.1 | 3 | 75 of 145 never read, 0.9 readings each | 60 of 69 never read, 0.2 readings each |
 | 26.3 | 26.4.1 | 2 | 85 of 145 never read, 0.4 readings each | 64 of 69 never read, 0.1 readings each |
 | 26.4 | 26.4.1 | 1 | 144 of 145 never read, 0.0 readings each | 67 of 69 never read, 0.0 readings each |
 | 26.4.1 | 1.8.x | 50 | 1 of 74 never read, 12.6 readings each | 1 of 69 never read, 3.9 readings each |
